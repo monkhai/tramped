@@ -1,0 +1,448 @@
+import {TimedFlight} from './timed-flight.js'
+import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
+import {poses,signed} from './flight.js'
+import {drops} from './drops.js'
+import {Fall} from './fall.js'
+import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
+
+export const springDefaults=Object.freeze({...releaseDefaults,strictness:.0980392})
+export const maxStats=Object.freeze({jump:1,flip:1,twist:1})
+export const maxJumpHeight=6
+const rad=Math.PI/180
+const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
+const ease=x=>clamp(x)**2*(3-2*clamp(x))
+const within=(value,target,width)=>target-width<value&&value<=target+width
+const horizontal=a=>within(a,90,28)||within(a,-90,28)
+const closed=s=>s==='straight'||s==='twist'||s==='tuck'
+const seated=s=>s==='pike'||s==='seat'
+const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
+const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
+const seatBend={...seat,hip:101,knee:12,lean:11,elbow:28}
+const mixPose=(a,b,k)=>Object.fromEntries(Object.keys(a).map(key=>[key,a[key]+(b[key]-a[key])*k]))
+const impactPose=side=>side==='seat'?seat:drops[side]?.touch??poses.straight
+const contactPose=side=>side==='seat'?seatBend:drops[side]?.bent??bend
+const landingTarget=a=>horizontal(a)?Math.sign(a)*90:0
+const supportScale={feet:1,back:.5,front:.35,seat:.35}
+
+// Screen right is +x. Positive roll (degrees) leans left, while positive
+// rotation (rad/s) sweeps the feet right. Neither sign changes with yaw.
+// The bed absorbs sideways travel and returns some of the foot sweep.
+// Fit to observed feet landings at practice strictness in landing-travel.mjs.
+const sweepSpeed=spin=>.18*Math.tanh(spin/1.5)
+export function landingVelocity(tilt,offset,strictness,support='feet',incoming=0,spin=0){
+  const level=clamp(strictness)
+  if(support==='feet'){
+    const lean=(.001+.276*level)*tilt
+    const returnSpeed=(1-level)*(.266*offset+.61*incoming)
+    return sweepSpeed(spin)-lean-returnSpeed
+  }
+  const flat=support==='back'||support==='front'
+  const leanSpeed=(.001+.296*level)*(flat?.5:1)
+  const bedSlope=(flat?.61:.70)*(1-level)
+  return -leanSpeed*tilt-bedSlope*offset
+}
+
+export function pushSpeed(power,vy,support='feet'){
+  return (2.4+1.5*clamp(power,.1,1))*clamp(1+vy/11.7)*supportScale[support]
+}
+
+// Experimental compensation for losses in a deeply compressed bed. Use
+// measured work per kg, not an apex target or the number of bounces. The
+// factor ramps up between 6.5 and 8 m/s of downward impact speed.
+export function recoverLaunch(speed,entrySpeed,fallDistance,work,gravity){
+  const fraction=.4*clamp((-entrySpeed-6.5)/1.5)
+  if(!fraction||speed<=0||work<=0)return speed
+  const lost=gravity*fallDistance+work-.5*speed*speed
+  return lost>0?Math.sqrt(speed*speed+2*fraction*lost):speed
+}
+
+// High Bounce uses energy per kg. The measured takeoff still contributes
+// to the result, but a noisy contact or a changing collision hull cannot
+// by itself determine how much work the athlete puts into the next jump.
+export function highBounceLaunch(speed,y,peak,work,opening,gravity){
+  // This integrator applies gravity before moving. The half-step term
+  // accounts for that loss. Limit launch speed, never position in flight.
+  const halfStep=gravity*releaseTick/2
+  const toSpeed=energy=>Math.sqrt(2*Math.max(0,energy-gravity*y))+halfStep
+  const limit=toSpeed(gravity*maxJumpHeight)
+  if(speed<=0||work<=0)return Math.min(speed,limit)
+  const bedEnergy=.5*speed*speed+gravity*y
+  const returned=.9125*(gravity*peak+work)
+  const extension=.5*gravity*clamp(opening)
+  return Math.min(limit,toSpeed(.9*returned+.1*bedEnergy+extension))
+}
+
+// Inputs are degrees. Test the last completed pose and the blend target
+// independently so that starting to open before touchdown matters.
+export function landingSurface(angle,yaw,current,target,remaining=0){
+  if(remaining>15+1e-8)return {reason:'Twist unfinished'}
+  if(closed(current)&&closed(target))return {reason:'Release the shape before landing'}
+  if(within(angle,0,23))return {to:seated(current)||seated(target)?'seat':'feet'}
+  if(!horizontal(angle))return {reason:'Rotation unfinished'}
+  if(seated(current)||seated(target))return {reason:'Open the pike before landing flat'}
+  return {to:Math.sin(angle*rad)*Math.cos(yaw*rad)>=0?'back':'front'}
+}
+
+// Time, initial charge and angular changes come from Pose timing. All
+// translations and contact transitions come from the live spring system.
+export class SpringFlight extends TimedFlight {
+  constructor(settings={},meter,clips){
+    super({...springDefaults,...settings},meter,clips)
+  }
+  reset(){
+    super.reset()
+    this.dynamics=new SpringBed(this.settings.progressive?{...loadFit,progressive:true}:
+      this.settings.unload?loadFit:undefined)
+    this.status='ready'
+    this.candidate=null
+    this.observations=0
+    this.reversals=0
+    this.touching=false
+    this.jointAngle=0
+    this.pendingLanding=null
+    this.takeoffSpeed=0
+    this.push=0
+    this.pushWork=0
+    this.tuckExtension=0
+    this.balancing=false
+    this.contactTilt=0
+    this.contactLow=Infinity
+    this.contactX=this.x
+    this.contactHeight=0
+    this.incomingVX=0
+    this.incomingSpin=0
+    this.sideLoad=false
+    this.quietContact=false
+    this.entrySpeed=0
+    this.airY=this.bodyHeight-matTop
+    this.clearance=this.dynamics.gap.clearance
+    this.h=this.bodyHeight-standingPlane
+    this.depth=0
+    this.formName='open'
+    this.formTime=0
+    this.formDirection=1
+    this.support='feet'
+    this.liftoffSupport='feet'
+    this.action='takeoff'
+    this.pose=this.basePose=poses.straight
+    this.duration=.32
+  }
+  get stage(){return this.phase==='miss'?'miss':this.status}
+  get bodyHeight(){return this.dynamics.athlete.pos[1]}
+  get surface(){return this.dynamics.surface}
+  get x(){return this.freeX}
+  set x(value){this.freeX=value}
+  get openNow(){
+    if(!this.flipped)return false
+    if(!this.settings.unload||this.activeShape!=='tuck'||this.impulseShape!=='tuck'||!this.spin)
+      return super.openNow
+    // A tucked athlete passes the standing plane before contact. Allow
+    // for the shorter body and the four observations that confirm a hit.
+    // This guides the opening cue only. It cannot turn or brake the body.
+    const speed=Math.abs(this.spin),progress=this.openingProgress
+    const remaining=Math.max(0,(this.v+Math.sqrt(Math.max(0,this.v**2+
+      2*this.gravity*(this.bodyHeight-tuckPlane))))/this.gravity)+4*releaseTick
+    const goal=Math.max(1,Math.floor((progress+speed*remaining+10*rad)/(2*Math.PI)))
+    const until=(goal*2*Math.PI-progress)/speed
+    // A late opening can land partway through the blend. Earlier ones
+    // finish the blend, then coast at 20% of the previous angular speed.
+    const reaction=.085
+    if(remaining-until<.06)return until<=reaction+.055
+    const openTime=Math.min(remaining,reaction+blendTime)
+    return until<=openTime+.2*(remaining-openTime)
+  }
+  contact(){
+    // First Space releases the practice drop. No energy goes into the
+    // gymnast until the bed has actually made contact.
+    if(this.phase!=='ready')return
+    this.phase='air'
+    this.status='fall'
+    this.t=0
+    this.starting=true
+    this.touching=false
+  }
+  requestTwist(){
+    // The practice drop has no airborne controls. Count taps here just
+    // like taps on the bed, and start the first turn at actual takeoff.
+    if(this.phase==='air'&&!this.count){
+      this.twistGoal+=.5
+      return true
+    }
+    return super.requestTwist()
+  }
+  power(){
+    if(this.phase!=='bed'||this.powered)return
+    this.powered=true
+    this.push=pushSpeed(this.settings.jump,this.v,this.support)
+    if(this.settings.progressive&&this.support==='feet'){
+      // More leg drive on low bounces, including after losing height.
+      // Based on the incoming flight, independent of the jump counter.
+      this.push*=1+.70*clamp(1-this.peak/4.2)
+    }
+    this.pushWork=this.push*(.5*this.push-this.v)
+    this.v-=this.push
+    this.dynamics.athlete.vel[1]=this.v
+  }
+  // A contact computed by this tick's solver becomes input to the next
+  // tick. A candidate starts at zero and must stay active beyond 10 ms.
+  observe(){
+    const next=this.touching?(this.v>0?'rebound':'compression'):(this.v>0?'rise':'fall')
+    // A recovering node can brush the soles from below just after
+    // separation. Only a new compression can start another bounce.
+    if(next==='rebound'&&this.phase==='air'){this.candidate=null;return}
+    if(next===this.status){this.candidate=null;return}
+    if(this.candidate!==next){
+      this.candidate=next
+      this.observations=1
+      return
+    }
+    if(++this.observations<4)return
+    const old=this.status
+    this.status=next
+    this.candidate=null
+    if(next==='compression'){
+      if(old==='rebound'&&this.powered&&++this.reversals>=4)return this.crash('Rebound stalled')
+      this.touchdown()
+    }else if(next==='rebound'){
+      this.bottom=this.bodyHeight
+      this.turnaround=this.total
+      if(this.pendingLanding){
+        this.lastLanding=this.pendingLanding
+        this.pendingLanding=null
+      }
+    }else if(this.phase==='bed'&&next==='rise'){
+      this.takeoff()
+    }
+  }
+  result(to,reason=''){
+    const turns=(this.angle-this.startAngle)/(2*Math.PI)
+    const direction=Math.abs(turns)<.01?'':(turns>0)===(this.facing==='right')?'back':'front'
+    const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
+      this.tuckTime>=this.pikeTime?'tuck':'pike'
+    return Object.freeze({jump:this.count,from:this.liftoffSupport,to,ok:!reason,reason,peak:this.peak,
+      flip:Math.abs(turns),direction,twist:this.twist,shape,twistShape:this.twistShape,
+      facing:Math.cos(this.yaw)>0?'right':'left'})
+  }
+  crash(reason){
+    this.lastLanding=this.result('feet',reason)
+    this.notice=reason
+    this.phase='miss'
+    this.fall=new Fall(this)
+    this.turns.length=0
+  }
+  touchdown(){
+    const a=signed(this.jointAngle)/rad
+    let face=(this.yaw/rad)%360
+    if(face>300)face-=360
+    const orientation=face>45?180:0
+    // Include a turn still in preparation. On the final yaw tick posture
+    // can lag one step behind a completed straight twist. Apply the usual
+    // 15° cutoff without requiring a nonexistent shape key to be released.
+    const remaining=this.turns.length?(this.twistGoal-this.twist)*360:0
+    const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
+      this.twistShape==='straight'&&!this.heldShape
+    const verdict=landingSurface(a,orientation,this.activeShape,opening?'open':this.nextShape,remaining)
+    if(verdict.reason)return this.crash(verdict.reason)
+    const arrived=this.phase==='air'
+    if(arrived&&this.count){
+      this.lastTurn=(this.angle-this.startAngle)/(2*Math.PI)
+      this.pendingLanding=this.result(verdict.to)
+    }
+    this.support=verdict.to
+    // A completed tuck opening through touchdown can add extension work.
+    // Full credit halfway through opening, fading to zero at either end.
+    const extending=arrived&&this.support==='feet'&&this.tuckTime>=.04&&
+      this.activeShape==='tuck'&&this.nextShape==='open'
+    const opened=extending?clamp(this.blendElapsed/blendTime):0
+    this.tuckExtension=4*opened*(1-opened)
+    this.contactTilt=a-landingTarget(a)
+    this.contactLow=this.contactHeight=this.bodyHeight
+    this.contactX=this.x
+    this.quietContact=!this.flipped&&Math.abs(this.contactTilt)<.5
+    this.sideLoad=this.support==='feet'&&
+      (!this.quietContact||Math.abs(this.x)>=.05||Math.abs(this.incomingVX)>=.03)
+    this.balancing=!this.flipped&&this.support==='feet'&&
+      (this.settings.recover||!this.quietContact)
+    this.facing=orientation?'left':'right'
+    this.yaw=this.startYaw=orientation*rad
+    this.turns.length=0
+    if(arrived&&this.count)this.twistGoal=0
+    this.twist=0
+    this.twistShape=''
+    this.touch=this.pose
+    this.t=0
+    this.phase='bed'
+    this.angle=this.jointAngle
+    this.entrySpeed=this.v
+    this.powered=false
+    this.push=0
+    this.pushWork=0
+    this.spin=this.rotation=0
+    this.puckWeight=0
+    this.curve=null
+    this.plantX=this.x
+    this.starting=false
+    this.armed=0
+    this.resetShapes()
+    this.notice=''
+  }
+  travelSpeed(){
+    return landingVelocity(this.quietContact?0:this.contactTilt,this.contactX,
+      this.settings.strictness,this.support,this.incomingVX,this.incomingSpin)
+  }
+  bedTravel(){
+    // As the feet engage, the mat first resists their sweep. The return
+    // starts near maximum compression, before the feet leave the mat.
+    const incoming=this.incomingVX,sweep=sweepSpeed(this.incomingSpin)
+    const low=-.33*incoming+.15*this.contactX-.4*sweep+.004*this.contactTilt
+    if(this.v<0){
+      const load=clamp(1+this.v/Math.max(.01,this.push-this.entrySpeed))
+      return incoming+(low-incoming)*load-2*sweep*load*(1-load)
+    }
+    const travel=Math.max(.01,this.contactHeight-this.contactLow)
+    const rise=clamp((this.bodyHeight-this.contactLow)/travel)
+    const level=this.settings.strictness
+    const flat=landingVelocity(0,this.contactX,level,'feet',incoming,this.incomingSpin)
+    return low+(flat-low)*ease(2*rise)+(this.travelSpeed()-flat)*ease((rise-.35)/.6)
+  }
+  takeoff(){
+    if(this.settings.progressive){
+      const work=this.powered&&this.support==='feet'?this.pushWork:0
+      this.v=highBounceLaunch(this.v,this.bodyHeight-standingPlane,this.peak,work,
+        this.tuckExtension,this.gravity)
+      this.dynamics.athlete.vel[1]=this.v
+    }else if(this.settings.recover&&this.powered&&this.support==='feet'){
+      const fall=this.peak-(this.bodyHeight-standingPlane)
+      this.v=recoverLaunch(this.v,this.entrySpeed,fall,this.pushWork,this.gravity)
+      this.dynamics.athlete.vel[1]=this.v
+    }
+    const level=this.settings.strictness
+    // Preserve the solver's millimetres of slip on a quiet central jump.
+    if(!this.sideLoad&&this.quietContact&&Math.abs(this.contactX)<.05&&Math.abs(this.vx)<.03){
+      const a=signed(this.angle)/rad
+      this.vx=clamp(this.vx+(.001+.229*level)*(a-landingTarget(a)),-.03,.03)
+    }else{
+      this.vx=this.travelSpeed()
+    }
+    this.dynamics.athlete.vel[0]=this.vx
+    this.liftoffSupport=this.support
+    this.phase='air'
+    this.count++
+    this.t=0
+    this.startAngle=this.angle
+    this.takeoffSpeed=this.v
+    this.reversals=0
+    this.peak=0
+    this.tuckTime=this.pikeTime=0
+    this.action=this.support==='feet'?'takeoff':'drop'
+    this.basePose=this.pose=this.support==='feet'?poses.takeoff:impactPose(this.support)
+    this.curve=null
+    this.launchRotation()
+    this.armed=0
+    // A forecast is used only for rendering and the opening cue.
+    const dy=this.bodyHeight-standingPlane
+    this.duration=Math.max(releaseTick,(this.v+Math.sqrt(Math.max(0,this.v*this.v+2*this.gravity*dy)))/this.gravity)
+    const queued=this.twistQueued
+    this.twistGoal=0
+    for(let n=0;n<queued;n++)this.requestTwist()
+    this.notice=''
+  }
+  bedPose(){
+    const target=contactPose(this.support)
+    if(this.stage==='compression'){
+      this.pose=mixPose(this.touch,target,ease(this.t/.16))
+    }else{
+      const top=this.support==='feet'?poses.takeoff:impactPose(this.support)
+      this.pose=mixPose(target,top,ease((this.total-this.turnaround)/.14))
+    }
+    this.basePose=this.pose
+  }
+  collisionForm(){
+    if(this.phase==='bed'){
+      if(this.support==='seat')return 'seat'
+      if(this.support==='feet')return this.powered||this.stage==='rebound'?'lift':'open'
+      return this.support+(this.powered?'Push':this.stage==='compression'?'Load':'')
+    }
+    if(this.nextShape!=='open')return this.nextShape
+    if(this.stage==='rise'&&this.powered){
+      if(this.liftoffSupport==='seat')return 'seat'
+      return this.liftoffSupport==='feet'?'lift':this.liftoffSupport+'Push'
+    }
+    const a=signed(this.angle)/rad
+    if(horizontal(a)&&Math.abs(this.spin)<3)return Math.sin(this.angle)*Math.cos(this.yaw)>=0?'back':'front'
+    return this.stage==='fall'?'open':'lift'
+  }
+  updateForm(dt){
+    const name=this.collisionForm()
+    if(this.formName!==name){
+      this.formName=name
+      this.formDirection=Math.cos(this.yaw)>=0?1:-1
+      if(this.formTime<=0||this.activeShape==='twist'&&this.nextShape==='open')this.formTime=blendTime
+      if(name==='twist')this.formTime=Math.max(this.formTime,this.turns[0]?.delay??0)
+    }
+    if(this.formTime>0){
+      this.dynamics.morph(name,this.formDirection,Math.min(1,dt/this.formTime))
+      this.formTime=Math.max(0,this.formTime-dt)
+    }
+  }
+  integrate(dt){
+    this.updateForm(dt)
+    const bed=this.phase==='bed'
+    // Small off-axis impulses accumulate during contact confirmation.
+    // Settle a neutral landing over the compression and rebound. Keep
+    // existing horizontal position, travel and deliberate flip landings.
+    if(bed&&this.balancing){
+      const tilt=signed(this.angle)
+      if(Math.abs(tilt)>.1*rad)this.angle-=5*dt*tilt
+    }
+    this.jointAngle=this.angle
+    // The solver starts braking the rotation several samples before
+    // observe() confirms a landing. Keep the last free-flight rates.
+    if(!bed&&!this.touching&&this.v<0){
+      this.incomingVX=this.vx
+      this.incomingSpin=this.spin
+    }
+    if(bed&&this.sideLoad)this.dynamics.athlete.vel[0]=this.bedTravel()
+    this.touching=this.dynamics.advance(dt,this.angle,this.spin,bed,
+      this.stage==='rebound'&&this.support==='feet')
+    const b=this.dynamics.athlete
+    this.x=b.pos[0]
+    if(bed&&this.bodyHeight<this.contactLow){
+      this.contactLow=this.bodyHeight
+      this.contactX=this.x
+    }
+    this.v=b.vel[1]
+    this.vx=b.vel[0]
+    this.rotation=this.spin=b.omega[2]
+    this.angle+=this.rotation*dt
+    this.airY=this.bodyHeight-matTop
+    const {low,x,clearance}=this.dynamics.gap
+    this.clearance=clearance
+    this.depth=Math.max(0,-Math.min(...this.surface.heights))
+    this.h=Math.max(0,this.bodyHeight-standingPlane)
+    if(!bed)this.peak=Math.max(this.peak,this.h)
+    if(low<0||Math.abs(x)>2.1&&low<=matTop+.04)this.crash('Off center')
+  }
+  step(dt=releaseTick){
+    this.total+=dt
+    if(this.phase==='miss')return this.fall?.advance(dt)
+    if(this.hand)this.advanceCharge(dt)
+    if(this.phase==='ready'&&this.settings.auto)this.contact()
+    if(this.phase==='ready')return
+    if(this.settings.focus){
+      const delta=5*dt/this.focusScale
+      this.focusScale=clamp(this.focusScale+(this.phase==='bed'?-delta:delta),.2,1)
+    }else this.focusScale=1
+    if(this.phase==='bed'&&(this.keys.has('Space')||this.settings.auto))this.power()
+    this.observe()
+    if(this.phase==='miss')return
+    this.t+=dt
+    if(this.phase==='bed')this.bedPose()
+    else if(this.count){
+      this.posture(dt)
+      this.turnBody()
+      this.spin=this.rotationStep(dt)
+    }
+    this.integrate(dt)
+  }
+}

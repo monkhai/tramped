@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tramped · Competition trampoline</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#182b42;background:#faf9f6;font:14px/1.4 -apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;--line:#dfded8;--red:#d75420}header,.brand,nav,.bar,.buttons,.stage .zoom,.controls,.settings,footer,label{display:flex;align-items:center}header{background:#fff;min-height:66px;border-bottom:1px solid var(--line);padding:0 3%;gap:18px}.brand{gap:9px;font-size:21px;font-weight:760;letter-spacing:-1px}.brand svg{stroke:var(--red)}.slash{font-size:22px;color:#a6aaaf;font-weight:300}h1{font-size:16px;margin:0;font-weight:550;letter-spacing:-.38px}button{font:inherit;color:inherit;border:1px solid var(--line);background:white;border-radius:7px;padding:9px 14px;cursor:pointer;font-size:13px;white-space:nowrap;font-weight:500}button:hover{background:#f4f0eb}button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}.buttons{margin-left:auto;gap:8px}.primary{color:#fff;background:#182b42;border-color:#182b42}.primary:hover{background:#2f455c}main{max-width:1640px;margin:auto;padding:0 3%}.bar,.controls,footer{justify-content:space-between;gap:14px}.bar{margin:15px 0}nav{gap:3px;border-radius:10px;background:#eceae6;padding:3px}nav button{background:none;border-color:transparent;padding:7px 15px;border-radius:7px}nav button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #52300f20;color:#182b42}.stage{position:relative;height:calc(100svh - 285px);min-height:350px;overflow:hidden;border-radius:16px;border:1px solid #e9dacf;background:#faeee5}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#status{position:absolute;inset:0;display:grid;place-items:center;background:#faeee5}#status[hidden]{display:none}.zoom{gap:5px;position:absolute;bottom:14px;right:16px}.zoom button{font-size:19px;padding:0;width:35px;height:35px;border-color:#e4d4c9}.hint{position:absolute;bottom:19px;left:20px;font-size:12px;color:#765e51;pointer-events:none}label{min-width:0;gap:8px;font-size:13px;white-space:nowrap}input{min-width:0;width:clamp(80px,10vw,180px);accent-color:var(--red);cursor:pointer}output{font-variant-numeric:tabular-nums;min-width:58px;font-weight:620}#load{color:#953508;background:#fff4eb;border-color:#edbc9e}#load:hover{background:#ffe6d2}.controls{padding:18px 0;border-bottom:1px solid var(--line)}footer{font-size:12px;color:#626e79;padding:15px 0 24px}footer b{color:#243a53;font-weight:600}footer p{margin:0}footer p:last-child{text-align:right;max-width:48%}
+@media(max-width:940px){nav button{padding:7px 10px}.controls{flex-wrap:wrap}.controls label{width:45%}.controls input{flex:1;max-width:190px}.stage{height:55svh}}
+@media(max-width:690px){header{min-height:56px;gap:8px}.brand{font-size:18px;gap:5px}header h1{font-size:13px}.slash{font-size:16px}header button{padding:8px 9px;font-size:12px}.buttons{gap:5px}nav{display:grid;grid-template-columns:repeat(3,1fr);width:100%;gap:3px}nav button{font-size:12px;padding:7px 4px}.bar{gap:6px;margin:10px 0}.stage{height:40svh;min-height:258px}.hint{font-size:11px;left:12px;bottom:16px}.zoom{right:9px;bottom:8px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px 6px;padding:12px 0}.controls label{width:100%;grid-column:1/-1;display:grid;grid-template-columns:75px 1fr 57px}.controls input{width:100%;max-width:none}output{text-align:right}footer{display:block;line-height:1.5}footer p:last-child{max-width:none;text-align:left;margin-top:6px}}
+@media(max-width:530px){.slash,h1{display:none}.bar{flex-direction:column;position:relative}.bar #reset{position:absolute;top:calc(100% + 20px);right:9px;z-index:2;padding:6px 9px;font-size:12px}.hint{max-width:62%}}
+.hint{border-radius:5px;padding:4px 8px;background:#fffaf6d9;bottom:16px;left:15px}
+@media(max-width:690px){#load{grid-column:1/-1}.hint{bottom:9px;left:9px;max-width:70%;font-size:10.5px}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg width="27" height="27" viewBox="0 0 32 32" fill="none" stroke-width="3.8" stroke-linecap="round"><path d="M3 22Q15 35 29 22M8 13Q15 20 24 13M16 9V2"/></svg>Tramped</div>
+<span class="slash">/</span><h1>Competition trampoline</h1>
+<div class="buttons"><button id="png">Save PNG</button><button id="sheet" class="primary">Save 6 views</button></div>
+</header>
+<main>
+<div class="bar"><nav id="views" aria-label="Camera"></nav><button id="reset">↺ &nbsp;Reset</button></div>
+<div class="stage">
+<canvas id="live" aria-label="Interactive 3D competition trampoline"></canvas>
+<div class="hint">Drag to orbit · Tap the bed to press it</div>
+<div class="zoom"><button id="farther" aria-label="Zoom out">−</button><button id="closer" aria-label="Zoom in">+</button></div>
+<div id="status" role="status">Assembling the trampoline…</div>
+</div>
+<div class="controls">
+<button id="load">Off-center landing</button>
+<label>Bed depth <input type="range" id="depth" min="0" max="95" value="0"><output id="depthOut">0 cm</output></label>
+<label>Left / right <input type="range" id="x" min="-203" max="203" value="0"><output id="xOut">0 cm</output></label>
+<label>Far / near <input type="range" id="z" min="-98" max="98" value="0"><output id="zOut">0 cm</output></label>
+</div>
+<footer>
+<p><b>Frame</b> 5.20 × 3.05 m &nbsp;·&nbsp; <b>Bed</b> 4.26 × 2.13 m &nbsp;·&nbsp; <b>Height</b> 1.15 m</p>
+<p>Adjust the bed to inspect a landing. The woven surface, blue markings and springs move together. The depth here is set by hand.</p>
+</footer>
+</main>
+<script>/* PROGRAM */</script>
+<!-- THREE_LICENCE -->
+</body>
+</html>

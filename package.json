@@ -1,0 +1,20 @@
+{
+  "name": "tramped",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node studies/physics/build.mjs",
+    "physics": "node studies/physics/build.mjs",
+    "compare": "node scripts/compare-render.mjs",
+    "studio": "node pose/build.mjs && node pose/server.mjs",
+    "transitions": "node transition/build.mjs && node transition/server.mjs",
+    "test": "node --test pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs studies/physics/*.test.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "pngjs": "^7.0.0"
+  }
+}

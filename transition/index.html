@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f4f0">
+<title>Tramped · Transition Studio</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 40 38" aria-hidden="true"><path fill="currentColor" d="M2 6h37l-3 7H23l-7 20H7l7-20H0z"/><path fill="currentColor" d="m23 18 10-1-3 7-10 2z"/></svg>
+    <strong>Tramped</strong><span>Transition Studio</span>
+  </div>
+  <div id="picker">
+    <button id="choose" aria-label="Choose transition" aria-expanded="false" aria-controls="choices"><span id="current"></span><i data-icon="down"></i></button>
+    <button id="reverse" aria-label="Switch to the opposite transition" title="Open the opposite transition"><i data-icon="swap"></i></button>
+    <div id="choices" role="group" aria-label="Transitions" hidden></div>
+  </div>
+  <div class="files">
+    <button id="help" aria-label="Keyboard shortcuts and tips" title="Keyboard shortcuts and tips (?)"><i data-icon="keyboard"></i></button>
+    <button id="import" aria-label="Import transitions" title="Open transition files"><i data-icon="folder"></i><span>Import</span></button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <button id="export" aria-label="Export transitions" title="Download all transitions"><i data-icon="out"></i><span>Export</span></button>
+  </div>
+</header>
+<main>
+  <div id="workbench">
+    <section id="stage" aria-label="Animated 3D athlete">
+      <div id="viewport" tabindex="0" aria-label="Drag to orbit. Scroll to zoom. Shift and drag to pan."><canvas id="ghosts" hidden></canvas></div>
+      <div id="handles" hidden></div>
+      <div class="viewTools">
+        <div class="toolset" aria-label="Camera view">
+          <button data-view="side" aria-pressed="true">Side</button><button data-view="three">¾ view</button><button data-view="front">Front</button>
+        </div>
+        <div class="overlayTools">
+          <button id="ghost" class="toolset" aria-label="Ghosts" title="Show poses two frames before and after (G)" aria-pressed="false"><i data-icon="onion"></i><span>Ghosts</span></button>
+          <button id="joints" class="toolset" aria-label="Joints" title="Drag the joints to edit the current frame (J)" aria-pressed="false"><i data-icon="bones"></i><span>Joints</span></button>
+        </div>
+      </div>
+      <div class="lower">
+        <div class="toolset zoom">
+          <button id="minus" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+          <button id="fit" aria-label="Fit animation in view" title="Fit animation in view (F)"><i data-icon="fit"></i></button>
+          <button id="plus" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+        </div>
+        <div class="hints"><span id="gesture"><i data-icon="orbit"></i><span id="hint">Drag to orbit</span></span><span id="ghostHint" hidden>Ghosts ±2 frames</span></div>
+      </div>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div id="failure" hidden>The 3D view needs WebGL 2. Open this page in Safari or Chrome with hardware acceleration enabled.</div>
+    </section>
+    <section id="timeline" aria-label="Transition timeline">
+      <div class="transport">
+        <div class="readout">
+          <label for="frame">Frame</label><input type="number" id="frame" min="0" step="1" aria-label="Current frame">
+          <span>/ <span id="last">24</span></span>
+        </div>
+        <div class="playgroup">
+          <button id="prevKey" title="Previous keyframe (Shift ←)" aria-label="Previous keyframe"><i data-icon="prevKey"></i></button>
+          <button id="prev" title="Previous frame (←)" aria-label="Previous frame"><i data-icon="prev"></i></button>
+          <button id="play" title="Play from this frame (Space)" aria-label="Play"><i data-icon="play"></i></button>
+          <button id="next" title="Next frame (→)" aria-label="Next frame"><i data-icon="next"></i></button>
+          <button id="nextKey" title="Next keyframe (Shift →)" aria-label="Next keyframe"><i data-icon="nextKey"></i></button>
+        </div>
+        <div class="options">
+          <button id="loop" aria-label="Loop playback" title="Loop playback (L)" aria-pressed="true"><i data-icon="loop"></i></button>
+          <div class="speed"><select id="speed" aria-label="Playback speed" title="Preview speed">
+            <option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5" selected>0.5×</option><option value="1">1×</option><option value="2">2×</option>
+          </select><i data-icon="down"></i></div>
+        </div>
+        <div class="duration">
+          <label for="duration">Length</label><input type="number" min="2" max="180" id="duration" aria-label="Transition length in frames" title="Change length and spread all keyframes proportionally">
+          <span>frames</span><span id="seconds"></span>
+        </div>
+      </div>
+      <div id="track" role="slider" tabindex="0" aria-label="Scrub animation" aria-valuemin="0" aria-valuemax="24">
+        <div id="ticks"></div><div id="strip"></div>
+        <canvas id="curve" aria-hidden="true" hidden title="Drag a dot up or down to change both shoulders. Drag the diamonds below to change timing."></canvas>
+        <div id="keyrail"></div><div id="cursor"></div>
+      </div>
+      <div class="editrow">
+        <button id="key" title="Add or remove a keyframe here (K)"></button>
+        <button id="copy" title="Copy the visible pose (⌘C)"><i data-icon="copy"></i>Copy</button>
+        <button id="paste" title="Paste a copied pose here (⌘V)" disabled><i data-icon="paste"></i>Paste</button>
+        <button id="showCurve" aria-label="Shoulder curve" aria-pressed="false" title="Switch between the filmstrip and the shoulder flexion graph"><i data-icon="curve"></i><span>Shoulders</span><output id="angle" aria-live="off"></output></button>
+        <span id="summary"></span>
+        <button id="bake" aria-label="Key every frame" title="Turn every frame into a keyframe. Each frame can then be edited independently."><i data-icon="bake"></i><span>Key every frame</span></button>
+      </div>
+    </section>
+  </div>
+  <aside aria-label="Frame editor">
+    <div class="sideTitle"><div class="frameTitle"><h1 id="title">Frame 12</h1><span id="kind"></span></div><div class="history">
+      <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+      <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><i data-icon="redo"></i></button>
+    </div></div>
+    <div class="axisBar">
+      <div id="axes" role="group" aria-label="Rotation axis">
+        <button data-mode="1" aria-pressed="true" title="Flex or extend">Bend</button>
+        <button data-mode="2" aria-pressed="false" title="Move both sides in or out">Sideways</button>
+        <button data-mode="3" aria-pressed="false" title="Rotate around the length of each bone">Twist</button>
+      </div>
+      <p id="explain"></p>
+      <div id="takeoff" role="group" aria-label="Takeoff settings" hidden>
+        <label><span id="liftLabel">Arm lift</span>
+          <span class="value"><input type="number" id="lift" step="0.1">°</span>
+        </label>
+        <label title="Add or remove frames before the arms start moving. The rest of the motion keeps its speed.">Hold
+          <span class="value"><input type="number" id="hold" aria-label="Hold takeoff for this many frames" step="1">frames</span>
+        </label>
+      </div>
+    </div>
+    <div id="controls"></div>
+    <footer>
+      <div class="actions">
+        <button id="reset" title="Restore this transition to the starting motion. You can undo this."><i data-icon="reset"></i>Reset</button>
+        <button id="save"><i data-icon="save"></i>Save transition</button>
+      </div>
+      <div id="status" role="status">Loading poses…</div>
+    </footer>
+  </aside>
+</main>
+<dialog id="shortcuts">
+  <div class="row"><h2>Editing a transition</h2><button id="dismiss" aria-label="Close">×</button></div>
+  <p>Each diamond marks a <b>keyframe</b>, a pose you set. Drag a diamond to change its timing. The studio fills in the frames between them.</p>
+  <p>Changing a joint adds a key at the current frame. Choose <b>Key every frame</b> if you want your edits to affect only one frame at a time. You can undo it.</p>
+  <p><b>Takeoff</b> starts when the feet leave the bed. Set <b>Arm lift</b> to 180° for an overhead reach. Switch to <b>Sideways</b> to widen the arms into a V or <b>Twist</b> to turn the upper arms. <b>Hold</b> adds or removes still frames before the sweep.</p>
+  <p>Choose <b>Shoulders</b> below the filmstrip to see shoulder flexion over time. Drag a dot up or down to change its angle. Use the joint controls to adjust any frame.</p>
+  <dl>
+    <dt>Play or pause</dt><dd>Space</dd><dt>Step one frame</dt><dd>← &nbsp; →</dd>
+    <dt>Jump between keys</dt><dd>Shift + ← &nbsp; →</dd><dt>First or last frame</dt><dd>Home &nbsp; End</dd>
+    <dt>Add or remove a key</dt><dd>K</dd><dt>Loop playback</dt><dd>L</dd>
+    <dt>Joints / ghosts / fit</dt><dd>J &nbsp; G &nbsp; F</dd>
+    <dt>Copy / paste pose</dt><dd>⌘ C &nbsp; ⌘ V</dd><dt>Undo / redo</dt><dd>⌘ Z &nbsp; ⇧ ⌘ Z</dd>
+    <dt>Save current transition</dt><dd>⌘ S</dd>
+  </dl>
+  <p>The timeline runs at 60 frames per second. Preview speed only changes playback. <b>Length</b> changes the motion itself. Pose Studio files stay separate.</p>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* BUNDLE */</script>
+</body>
+</html>

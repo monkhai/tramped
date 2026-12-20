@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Flight,poses} from './flight.js'
+import {ReleaseFlight} from './release-flight.js'
+import {fallInput,fallTrials} from './fall-demo.js'
+import {Fall} from './fall.js'
+import {advanceSession} from './input-clock.js'
+import {Score} from './score.js'
+import {createAthlete} from '../../pose/athlete.js'
+import {measure} from './anatomy.js'
+
+const close=(a,b,eps=1e-8)=>assert.ok(Math.abs(a-b)<eps,`${a} should be within ${eps} of ${b}`)
+function miss(trial=fallTrials[0]){
+  const game=new ReleaseFlight({},()=>1)
+  for(let i=0;i<2400&&game.phase!=='miss';i++){
+    fallInput(game,trial)
+    game.step()
+  }
+  assert.equal(game.phase,'miss')
+  return game
+}
+
+test('323° continues from the exact visual pose, linear velocity and scoring angle',()=>{
+  const game=miss(),fall=game.fall
+  const rig=createAthlete()
+  rig.applyPose(poses.straight,true)
+  const body=measure(rig)
+  close(fall.y,body.center.y-body.minY,1e-6)
+  close(fall.x,game.x)
+  close(fall.body.vy,game.v)
+  close(fall.body.vx,game.vx)
+  close(fall.angle,game.angle)
+  for(const key in game.pose)close(fall.pose[key],game.pose[key])
+  assert.equal(Math.round(game.lastLanding.flip*360),323)
+  const landing=game.lastLanding
+  game.step()
+  assert.ok(fall.y<body.center.y-body.minY)
+  assert.ok(fall.angle>game.angle)
+  close(fall.depth,0) // Toes are initially still clear of the bed.
+  for(let i=1;i<40;i++)game.step()
+  assert.ok(fall.pose.knee>50&&fall.pose.shoulder>75)
+  assert.ok(fall.depth>.2)
+  const low=fall.y
+  for(let i=0;i<80;i++)game.step()
+  assert.ok(fall.y>low&&fall.depth<.05,'bed has returned upward')
+  assert.equal(game.lastLanding,landing)
+  close(game.angle,landing.flip*2*Math.PI)
+  assert.equal(game.phase,'miss')
+})
+
+test('an oblique miss rolls onto the back, compresses the sheet and comes to rest',()=>{
+  const game=miss(fallTrials[1]),f=game.fall
+  assert.equal(Math.round(game.lastLanding.flip*360),405)
+  const board=new Score({storage:null})
+  const run={game,board,started:true,elapsed:0}
+  const advance=seconds=>advanceSession(run,seconds/game.settings.speed)
+  advance(.30)
+  assert.ok(f.depth>.45&&f.y<-.24)
+  advance(.50)
+  assert.ok(f.y>.4&&f.depth<.05)
+  for(let i=0;i<10;i++)advance(.5)
+  assert.ok(f.settled)
+  assert.ok(f.depth>.025&&f.depth<.18)
+  const rest=[f.x,f.y,f.t,f.pose]
+  advance(.4)
+  assert.deepEqual([f.x,f.y,f.t,f.pose],rest)
+  assert.equal(board.jump,6)
+  assert.equal(board.score,0)
+  assert.equal(board.chain,0)
+  close(run.elapsed,6.2/game.settings.speed)
+  game.press('KeyR')
+  assert.equal(game.fall,null)
+  assert.equal(game.phase,'ready')
+})
+
+test('simulation is independent of rendering frequency and mirrors after a half twist',()=>{
+  const game=miss()
+  const mirror=new Fall({angle:-game.angle,pose:game.pose,rotation:-game.rotation,
+    gravity:game.gravity,yaw:Math.PI,x:-game.x,vx:-game.vx,v:game.v})
+  const f=game.fall
+  for(let i=0;i<12;i++)f.advance(1/24)
+  for(let i=0;i<72;i++)mirror.advance(1/144)
+  close(mirror.x,-f.x);close(mirror.angle,-f.angle)
+  close(mirror.y,f.y);close(mirror.depth,f.depth)
+  assert.deepEqual(f.pose,mirror.pose)
+})
+
+test('both controllers keep clean bounces live and allow an immediate retry mid-fall',()=>{
+  for(const Controller of [Flight,ReleaseFlight]){
+    const game=new Controller({},()=>1)
+    game.press('Space')
+    for(let n=0;n<1200&&game.count<2;n++)game.step()
+    assert.equal(game.lastLanding.ok,true)
+    assert.equal(game.fall,null)
+    game.press('KeyS')
+    for(let n=0;n<800&&game.phase!=='miss';n++)game.step()
+    const f=game.fall
+    assert.ok(f)
+    game.advance(.25)
+    assert.ok(f.t>0&&!f.settled)
+    game.press('KeyR')
+    game.press('Space')
+    game.advance(1)
+    assert.equal(game.fall,null)
+    assert.equal(game.phase,'air')
+    assert.equal(game.count,1)
+  }
+})
+
+test('inverted, folded and off-center crashes stay finite and settle on the bed, pad or floor',()=>{
+  for(const [pose,angle,x,rotation] of [[poses.straight,180,0,0],[poses.pike,270,1.76,-1],
+      [poses.tuck,90,1.76,6],[poses.straight,40,2.3,2],[poses.puck,-135,-.7,-5],[poses.straight,0,4,0]]){
+    const f=new Fall({pose,angle:angle*Math.PI/180,rotation,x,yaw:0,gravity:9.8,vx:.2,v:-7})
+    for(let i=0;i<240&&!f.settled;i++){
+      f.advance(1/24)
+      assert.ok([f.x,f.y,f.depth,...Object.values(f.pose)].every(Number.isFinite))
+      assert.ok(f.pose.knee>-2&&f.pose.knee<155)
+      assert.ok(f.pose.elbow>-2&&f.pose.elbow<155)
+      assert.ok(f.depth>=-.13&&f.depth<=1.04)
+    }
+    assert.ok(f.settled,'did not settle at '+x+' m')
+    if(x===4)assert.ok(f.y<-.6&&f.y>-1.15)
+  }
+})

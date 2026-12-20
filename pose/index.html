@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f4f0">
+<title>Tramped · Pose studio</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 40 38" aria-hidden="true"><path fill="currentColor" d="M2 6h37l-3 7H23l-7 20H7l7-20H0z"/><path fill="currentColor" d="m23 18 10-1-3 7-10 2z"/></svg>
+    <strong>Tramped</strong><span>Pose studio</span>
+  </div>
+  <nav id="tabs" aria-label="Model and poses">
+    <button id="model"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 1.6 18 6v8l-8 4.4L2 14V6zM2 6l8 4.3L18 6M10 10.3v8"/></svg>Model</button>
+  </nav>
+  <div class="files">
+    <button id="import" title="Load a pose file" aria-label="Load a pose file"><i data-icon="folder"></i><span>Import</span></button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <button id="export" title="Download all three poses in a JSON file" aria-label="Export all poses"><i data-icon="out"></i><span>Export</span></button>
+  </div>
+</header>
+<main>
+  <section id="stage" aria-label="3D pose viewport">
+    <div id="reference" hidden><div id="cardCrop"><img id="cardImg" alt="Standing reference from the character card"></div></div>
+    <div id="viewport" tabindex="0" aria-label="Drag a joint to pose. Drag empty space to turn. Scroll to zoom."></div>
+    <div id="handles"></div>
+    <div id="modelTools" class="viewTools" hidden>
+      <div class="toolset" aria-label="Framing"><button data-frame="body" aria-pressed="true">Full body</button><button data-frame="kit">Torso</button><button data-frame="head">Head</button></div>
+      <button class="toolset" id="compare" aria-pressed="true"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 18 18"><path d="M8.9 1v16M6.5 3H2v12h4.5M11.5 3H16v12h-4.5"/></svg>Compare</button>
+    </div>
+    <div id="modelLabels" hidden><span>Character card</span><span>Live 3D</span></div>
+    <div class="viewTools" id="poseTools">
+      <div class="toolset" id="views" aria-label="Camera view">
+        <button data-view="side" aria-pressed="true">Side</button><button data-view="three">¾ view</button><button data-view="front">Front</button>
+      </div>
+      <button id="joints" class="toolset" aria-pressed="true" title="Show or hide the draggable joints (J)"><i data-icon="bones"></i>Joints</button>
+    </div>
+    <div class="lower">
+      <div class="toolset zoom">
+        <button id="minus" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+        <button id="fit" aria-label="Fit athlete in view" title="Fit athlete in view (F)"><i data-icon="fit"></i></button>
+        <button id="plus" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+      </div>
+      <div class="hints"><span><i data-icon="drag"></i><span id="dragHint">Drag a joint to pose</span></span><span><i data-icon="orbit"></i>Drag the background to orbit</span></div>
+    </div>
+    <div id="message" role="status" aria-live="polite"></div>
+    <div id="failure" hidden>3D view unavailable. Enable WebGL 2 in your browser or open this page in Safari or Chrome.</div>
+  </section>
+  <aside id="wardrobe" hidden>
+    <div class="modelBody">
+      <div class="row"><h1>Athlete</h1><button id="openCard">View card <span aria-hidden="true">↗</span></button></div>
+      <div id="thumbnails" aria-label="Camera angles"></div>
+      <div class="row angle"><button id="prevAngle" aria-label="Previous angle">‹</button><strong id="angleName">Front</strong><button id="nextAngle" aria-label="Next angle">›</button></div>
+      <section class="closet">
+        <div class="row"><h2>Leotard</h2><button id="restoreKit">Reset design</button></div>
+        <div id="designs" role="group" aria-label="Leotard design"></div>
+        <div id="colors"></div>
+      </section>
+      <button id="renderSheet" title="Render all six camera views to a 1774 × 887 PNG"><i data-icon="out"></i>Render six views · PNG</button>
+      <p id="kitStatus" role="status">Your design is saved in this browser and applies to every pose.</p>
+    </div>
+  </aside>
+  <aside id="posePanel">
+    <div class="sideTitle"><h1 id="title">Tuck</h1><div class="history">
+      <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+      <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><i data-icon="redo"></i></button>
+    </div></div>
+    <div class="axisBar">
+      <div id="axes" role="group" aria-label="Rotation axis">
+        <button data-mode="1" aria-pressed="true" title="Flex or extend">Bend</button>
+        <button data-mode="2" aria-pressed="false" title="Move both sides in or out, or lean the spine sideways">Sideways</button>
+        <button data-mode="3" aria-pressed="false" title="Rotate around the length of each bone">Twist</button>
+      </div>
+      <p id="explain">Positive back angles round the spine. Negative angles arch it.</p>
+    </div>
+    <div id="controls"></div>
+    <footer>
+      <div class="actions">
+        <button id="reset" title="Restore this starting pose. You can undo this change."><i data-icon="reset"></i>Reset</button>
+        <button id="save"><i data-icon="save"></i>Save pose</button>
+      </div>
+      <div id="status" role="status"></div>
+    </footer>
+  </aside>
+</main>
+<dialog id="sheet">
+  <div class="row"><h2 id="cardTitle">Athlete · Character card</h2><button id="closeCard" aria-label="Close card">×</button></div>
+  <div id="proof">
+    <img id="fullCard" alt="Front, three-quarter, side, rear three-quarter, back and opposite profile of the athlete">
+    <img id="renderedCard" alt="Six views rendered from the 3D model" hidden>
+  </div>
+  <div id="proofTools" hidden>
+    <button id="artOnly">Original</button>
+    <input id="blendCard" type="range" min="0" max="100" value="100" aria-label="3D render opacity">
+    <button id="renderOnly">3D render</button>
+    <button id="saveCard" title="Replace design/renders/athlete.png with this 3D render" hidden>Save to project</button>
+    <a id="downloadCard" download="tramped-3d-turnaround.png">Download PNG</a>
+  </div>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* BUNDLE */</script>
+</body>
+</html>
