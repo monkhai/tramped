@@ -452,6 +452,73 @@ test('Hands sweep around the shin when entering or leaving a tuck',()=>{
   }
 })
 
+test('The grip pulls the fabric over both calves and releases without changing the leg pose',()=>{
+  const rig=displayRig()
+  const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
+  const pose=stillPose('pike'),loose={...pose,elbow:25}
+  const copy=()=>panels.map(m=>m.geometry.attributes.position.array.slice())
+  near(rig.applyPose(loose).cradle,0)
+  const before=copy()
+  near(rig.applyPose(pose).cradle,1)
+  const held=copy()
+  for(const [i,panel] of panels.entries()){
+    const {cutPoint}=panel.geometry.attributes
+    let peak=0
+    for(let k=0;k<held[i].length;k++){
+      const change=Math.abs(before[i][k]-held[i][k])
+      if(cutPoint.getX(Math.floor(k/3))<.39)assert.equal(change,0)
+      peak=Math.max(peak,change)
+    }
+    assert.ok(peak>.002&&peak<.005,'pike pressure '+peak)
+  }
+  rig.applyPose(loose)
+  assert.deepEqual(copy(),before)
+  rig.applyPose(stillPose('tuck'))
+  rig.applyPose(pose)
+  assert.deepEqual(copy(),held)
+})
+
+test('Pike reaches around the calves without hand intersections or a wrist snap',()=>{
+  const rig=displayRig(),v=new Vector3()
+  const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const {position,bindPoint:b}=upper.geometry.attributes
+  const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
+  const moments={
+    'straight-pike':[19.5,20,20.5,21,22],
+    'pike-straight':[3,4,4.5,4.75,5,5.25,5.5,6],
+    'tuck-pike':[11.5,12,12.25,12.5,13],
+    'pike-tuck':[4,4.5,5,5.5,6],
+    'takeoff-pike':[26,27,27.5,28]
+  }
+  for(const [id,frames] of Object.entries(moments)){
+    const clip=makeClip(id,poses)
+    const prev=[]
+    for(const frame of frames){
+      rig.applyPose(sample(clip,frame))
+      for(const [i,panel] of panels.entries()){
+        const {s,shoulder,elbow,wrist}=rig.sides[i]
+        const label=id+' frame '+frame+' hand '+i
+        const hand=point(wrist)
+        near(hand.distanceTo(point(elbow)),.255)
+        near(point(shoulder).distanceTo(point(elbow)),.30)
+        if(prev[i]&&id!=='takeoff-pike'){
+          const travel=hand.distanceTo(prev[i].hand)/(frame-prev[i].frame)
+          assert.ok(travel<.105,label+' wrist moved '+travel+' m/frame')
+        }
+        prev[i]={hand,frame}
+        const cloth=panel.geometry.attributes.cutPoint
+        const mm=surfaceDistance(panel,k=>cloth.getX(k)>.32)
+        let closest=Infinity
+        for(let k=0;k<b.count;k++){
+          if(b.getY(k)>-.035||b.getZ(k)*s<.08||b.getW(k)<.9)continue
+          closest=Math.min(closest,mm(v.fromBufferAttribute(position,k).applyMatrix4(upper.matrixWorld)))
+        }
+        assert.ok(closest>=0,label+' inside calf by '+(-closest)+' mm')
+      }
+    }
+  }
+})
+
 test('Every angle is unique and every painted view has valid registration and matching mesh data',async()=>{
   assert.equal(new Set(Array.from({length:360},(_,i)=>degrees(i))).size,360)
   assert.equal(degrees(-1),359)

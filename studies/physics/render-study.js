@@ -1,5 +1,6 @@
 // Camera studies for inspecting the moving meshes under actual game light.
 import {stage} from './scene.js'
+import {pikeReview} from '../../scripts/athlete/pike-review.js'
 import {bodyMeter,poses} from './flight.js'
 import {SpringFlight,springDefaults,maxStats} from './spring-flight.js'
 import {strongTripleTuck,seatDrop,twistDemo} from './spring-demo.js'
@@ -66,6 +67,34 @@ function record(){
     g.step()
   }
 }
+
+// Play the unmodified High Bounce simulation. Record only keyboard
+// actions and let each physics tick determine the shape and rotation.
+const pikes=[]
+function pikeRecord(){
+  const g=new SpringFlight(strongTripleTuck.settings,bodyMeter())
+  for(let i=0;i<=Math.round(200*pikeReview.seconds);i++){
+    pikeReview.input(g)
+    if(i>=760)pikes[i]=snap(g)
+    g.step()
+  }
+  const result=pikes.find(frame=>frame?.pendingLanding?.jump===3)?.pendingLanding
+  if(!result?.ok||result.to!=='feet'||result.shape!=='pike'||Math.abs(result.flip*360-1080)>1)
+    throw Error('Triple pike did not finish on its feet')
+}
+
+function pikeCamera(tick,close){
+  if(!close)return {az:0,shot:{distance:10.4,lift:1.74,span:5.2}}
+  const ease=(a,b)=>{
+    const t=Math.min(1,Math.max(0,(tick-a)/(b-a)))
+    return t*t*(3-2*t)
+  }
+  const folded=ease(933,1014)*(1-ease(1234,1288))
+  const az=.57-.42*ease(976,1150)+.47*ease(1168,1318)
+  return {az,shot:{distance:6.4,lift:1.38,span:3.15-1.09*folded}}
+}
+const routines={pike:pikes,seat:seats,twist:rotation,tuck:samples}
+
 window.renderStudy={
   async start(){
     record()
@@ -75,11 +104,16 @@ window.renderStudy={
     return Object.keys(shots)
   },
   motion(name,tick,close){
-    const sample=(name==='seat'?seats:name==='twist'?rotation:samples)[tick]
+    if(name==='pike'&&!pikes.length)pikeRecord()
+    const sample=routines[name]?.[tick]
     if(!sample||sample.fall)throw Error('Unexpected frame '+name+' '+tick)
-    world.resize(1152,1008)
+    world.resize(1152,name==='pike'?1320:1008)
     let shot,az=0
-    if(close){
+    if(name==='pike'){
+      const camera=pikeCamera(tick,close)
+      az=camera.az
+      shot=camera.shot
+    }else if(close){
       if(name==='seat'){
         az=.52
         const w=Math.min(1,Math.max(0,(Math.abs(tick-1340)-45)/65))

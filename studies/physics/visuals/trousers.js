@@ -14,14 +14,14 @@ const softInside=z=>z>.021?z:.0006+.0033*Math.log1p(Math.exp((z-.0006)/.0033))
 // Cast a ray from the shin axis through the folded garment. Store just
 // the local hand targets at rig creation. No runtime raycast or body
 // collision is added to the simulation. Each leg has its own actual folds.
-function gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded){
+function gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,pull){
   const rings=[]
   for(let r=0;r<rows.length;r++){
     const d=rows[r][0]-.445
     if(d<.05||d>.35)continue
     const axis=.057-.016*s(d,0,.43),x=[],z=[]
     for(let j=0;j<stride;j++){
-      const i=r*stride+j,fold=folded?heights.getW(i):heights.getY(i)
+      const i=r*stride+j,fold=(folded?heights.getW(i):heights.getY(i))+pull[i]
       x.push(fixedX[i]+fold*cos[j]+.021)
       z.push(softInside(side*(fixedZ[i]+fold*sin[j]))-axis)
     }
@@ -98,12 +98,13 @@ const threads=`
 export function fitLeg(thigh,knee,ankle,side,state){
   return (g,rows,stride,material,px,pz)=>{
     material.userData.threads=threads
-    const {map,offset}=cutPattern(side)
+    const {map,offset,pikePull,tuckPull}=cutPattern(side)
     material.userData.drape=map
     material.roughness=.61
     material.bumpScale=.00013
     const {uv,color,position}=g.attributes
     const n=uv.count
+    const tucked=new Float32Array(n),piked=new Float32Array(n)
     const cut=new Float32BufferAttribute(new Float32Array(3*n),3)
     const heights=new Float32BufferAttribute(new Float32Array(4*n),4)
     const hipMix=new Vector4(),kneeMix=new Vector4(),rowMix=new Vector4()
@@ -157,6 +158,8 @@ export function fitLeg(thigh,knee,ankle,side,state){
         // the full-resolution map for the normals and the shadowed troughs.
         const slack=.76-.28*s(d,.56,.68)*(1-s(d,.732,.824))+.13*bell(d-.768,.082)
         cut.setXYZ(i,d,t,s(d,.175,.315))
+        tucked[i]=tuckPull(a,d)
+        piked[i]=pikePull(a,d)
         heights.setXYZW(i,offset(a,d,0)*slack,offset(a,d,1)*slack,offset(a,t,2)*slack,offset(a,t,3)*slack)
         // In a deep tuck the back of the thigh compresses into the
         // calf. Keep the folded, inner fan underneath the shin surface.
@@ -172,7 +175,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     const base=color.array.slice()
     state.shins??={}
-    const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded)
+    const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,folded?tucked:piked)
     state.shins[side]={round:profile(1),straight:profile(0)}
     const step=stride*3
     // Fair the junctions between the rotating and stationary rings.
@@ -206,13 +209,15 @@ export function fitLeg(thigh,knee,ankle,side,state){
       }
     }
     const hipRotation=new Euler(),kneeRotation=new Euler()
-    let previousLean,previousSit
+    let previousLean,previousSit,lastTuck,lastPike
     finish.beforeBend=()=>{
-      // This mesh is in pelvis space. Moving the whole gymnast or changing
-      // the arms does not affect it. Seat contact also depends on the lean.
+      // Seat contact depends on lean. The two shin grips contribute only
+      // in the last part of a closure, as the fingers meet the cloth.
+      const tuck=s(state.grab??0,.90,1),pike=s(state.cradle??0,.965,1)
+      const samePull=tuck===lastTuck&&pike===lastPike
       const sit=state.sit??0,lean=sit>.84?state.lean:0
       const pointed=s(-ankle.rotation.z,.18,1.12)
-      if(pointed===lastPoint&&sit===previousSit&&lean===previousLean&&hipRotation.equals(thigh.rotation)&&
+      if(samePull&&pointed===lastPoint&&sit===previousSit&&lean===previousLean&&hipRotation.equals(thigh.rotation)&&
           kneeRotation.equals(knee.rotation))return false
       hipRotation.copy(thigh.rotation)
       kneeRotation.copy(knee.rotation)
@@ -220,7 +225,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
       const a=thigh.rotation.z,b=-knee.rotation.z
       const hip=s(a,.12,1.78),kneeFlex=s(b,.18,2.38)
       const tight=s(b,2.13,2.61)
-      if(hip===lastHip&&b===lastKnee&&pointed===lastPoint)return
+      if(samePull&&hip===lastHip&&b===lastKnee&&pointed===lastPoint)return
       weights(hipMix,pointed,s(a,.12,1.32),s(a,1.36,1.78))
       weights(kneeMix,pointed,s(b,.18,1.55),s(b,1.6,2.59))
       const relief=heights.array
@@ -230,6 +235,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
         for(let j=0;j<stride;j++){
           const i=r*stride+j,k=i*4
           const w=relief[k]*x+relief[k+1]*y+relief[k+2]*half+relief[k+3]*full-pressure[i]*tight
+            +tucked[i]*tuck+piked[i]*pike
           const z=side*(fixedZ[i]+w*sin[j])
           px[i]=fixedX[i]+w*cos[j]
           pz[i]=side*lerp(z,softInside(z),inside)
@@ -239,7 +245,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
         }
       }
       uv.needsUpdate=color.needsUpdate=true
-      lastHip=hip;lastKnee=b;lastPoint=pointed
+      lastHip=hip;lastKnee=b;lastPoint=pointed;lastTuck=tuck;lastPike=pike
     }
     // The inseam is closed above the fork. Both trouser halves should
     // share a tangent here even though they have distinct UV charts.

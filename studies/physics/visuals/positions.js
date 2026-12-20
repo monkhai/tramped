@@ -66,7 +66,9 @@ export function fittedPose(source,wrap=0){
   p.sit=sit
   p.grab=ease(tuck,.72-.21*low,1)*(1-p.hold)
   p.gripArc=low
-  p.cradle=ease(pike,.62,1)*(1-p.hold)*(1-sit)
+  // Release the calf before the knee bends away from the straight-leg fit.
+  p.cradle=ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90)
+    *(1-p.hold)*(1-sit)*(1-ease(p.knee,1,54))
   return p
 }
 
@@ -120,6 +122,7 @@ export function fitArms(sides,p){
       elbow.rotation.z+=.105*p.grab
     }
   }
+  if(p.cradle)for(const side of sides)calfReach(side,p.cradle)
   if(sit)seatArms(sides,p)
   if(!hold)return
   sides.forEach(({shoulder,elbow,wrist},i)=>{
@@ -129,6 +132,59 @@ export function fitArms(sides,p){
     elbow.quaternion.slerp(bend,hold)
     wrist.quaternion.slerp(hand,hold)
   })
+}
+
+// The visible wrist travels with a fixed spot on the calf while the hand
+// closes. Solve the arm in chest space so twisting and tumbling rotate
+// this entire construction together. The bones retain their lengths.
+function calfReach({shoulder,elbow,wrist,knee,s},grip){
+  const chest=shoulder.parent
+  chest.updateWorldMatrix(true,false)
+  knee.updateWorldMatrix(true,false)
+  const shin=new Matrix4().copy(chest.matrixWorld).invert().multiply(knee.matrixWorld)
+  shoulder.updateMatrix()
+  elbow.updateMatrix()
+  wrist.updateMatrix()
+  const upper=shoulder.matrix.clone().multiply(elbow.matrix)
+  const palm=upper.clone().multiply(wrist.matrix)
+  if(!wrist.userData.calf){
+    wrist.userData.calf=shin.invert().multiply(palm)
+    return
+  }
+  const target=wrist.userData.calf.clone()
+  // Sweep outside the shin first, then lift into the underside of the
+  // calf. The wrist interpolation below supplies the remaining factor
+  // of grip in the arc, so its offset is zero at both ends.
+  const arc=4*(1-grip)
+  target.elements[12]-=.052*arc*grip
+  target.elements[14]+=s*.056*arc*(1-.82*ease(grip,.54,.98))
+  target.premultiply(shin)
+  const point=m=>new Vector3().setFromMatrixPosition(m)
+  const turn=m=>new Quaternion().setFromRotationMatrix(m)
+  const axis=(a,b)=>new Quaternion().setFromUnitVectors(a,b)
+  const start=shoulder.position,mid=point(upper),end=point(palm)
+  const wristAim=end.clone().lerp(point(target),grip)
+  const direction=wristAim.sub(start)
+  if(direction.lengthSq()<1e-12)return
+  const a=elbow.position.length(),b=wrist.position.length()
+  const distance=MathUtils.clamp(direction.length(),Math.abs(a-b)+.001,a+b-.001)
+  direction.normalize()
+  const rise=(a*a-b*b+distance*distance)/(2*distance)
+  const away=Math.sqrt(Math.max(0,a*a-rise*rise))
+  const initial=mid.clone().sub(start).normalize()
+  // Project the authored elbow onto the circle of possible elbow
+  // positions, preserving the original bend plane and twist.
+  const normal=initial.clone().addScaledVector(direction,-initial.dot(direction))
+  if(normal.lengthSq()<1e-12)return
+  normal.normalize()
+  const position=direction.clone().multiplyScalar(rise).addScaledVector(normal,away)
+  const low=direction.clone().multiplyScalar(distance).sub(position).normalize()
+  const newArm=axis(initial,position.normalize()).multiply(shoulder.quaternion)
+  const newForearm=axis(end.sub(mid).normalize(),low).multiply(turn(upper))
+  const newHand=turn(palm).slerp(turn(target),grip)
+  shoulder.quaternion.copy(newArm)
+  elbow.quaternion.copy(newArm.invert().multiply(newForearm))
+  wrist.quaternion.copy(newForearm.invert().multiply(newHand))
 }
 
 const radians=Math.PI/180

@@ -1,5 +1,5 @@
-// Regression check for the visual pass. Run both versions of the four
-// Free Play demos on their own measuring rigs, outside the renderer.
+// Run both builds on their own measuring rigs, outside the renderer.
+import {pikeReview} from './pike-review.js'
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -14,7 +14,8 @@ async function runs(root){
   const {strongTripleTuck,strongHeightRun,seatDrop,twistDemo}=await load('spring-demo.js')
   const twist=twistDemo({...springDefaults,...maxStats,progressive:true,recover:true,unload:true})
   const measure=bodyMeter()
-  return [strongTripleTuck,twist,seatDrop,strongHeightRun].map(d=>[new SpringFlight(d.settings,measure),d])
+  const pike={...pikeReview,settings:strongTripleTuck.settings}
+  return [strongTripleTuck,twist,seatDrop,strongHeightRun,pike].map(d=>[new SpringFlight(d.settings,measure),d])
 }
 
 const fields=['phase','stage','support','count','t','total','x','h','airY','vx','v','takeoffSpeed',

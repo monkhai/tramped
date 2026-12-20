@@ -1,4 +1,5 @@
 import {createAthlete} from '../../../pose/athlete.js'
+import pike from '../../../design/poses/pike.json' with {type:'json'}
 import {fitHead} from './head.js'
 import {fitSock} from './feet.js'
 import {fittedPose,fitArms} from './positions.js'
@@ -24,5 +25,9 @@ export function displayRig(){
     return next
   }
   rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
+  // Establish the pike contact in the saved pose, independently of
+  // which frame happens to play first after a load or a scrub.
+  rig.applyPose(pike)
+  rig.applyPose({})
   return rig
 }

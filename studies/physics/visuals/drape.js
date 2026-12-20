@@ -239,6 +239,58 @@ function shin({across,along},side,bent){
   across(4.5,4.8,[[153,827],[210,825-j],[270,814],[320,813,.73],[367,786]])
 }
 
+// The hands load opposite sides of the lower leg. In pike the pull starts
+// under the calf. In tuck it starts across the front of the shin. Bake
+// the broad folds at mesh resolution. Both the hand fit and the actual
+// trouser vertices use these same displacements, in metres.
+function handPull(side,round){
+  const start=384,step=2,rows=226,columns=72
+  const {field,across,along}=reliefField(width,512,-start)
+  const j=side*3
+  if(round){
+    // Folded leg. The thumb lands ahead of the other four fingers.
+    along(3.4,9,[[67,465],[99,505,.68],[92,540+j],[67,569,.76],[40,588]])
+    along(3.7,10,[[153,480],[135,538,.54],[104,573],[68,608,.69],[32,623]],1)
+    along(3.2,8,[[141,545],[111,607,.86],[91,646],[56,708],[45,744]])
+    along(4.8,10,[[93,631],[79,665+j],[75,708,.78],[102,761],[125,790]],1)
+    along(3.7,9,[[19,634],[35,680,.69],[52,715],[57,800]])
+    across(3.1,7,[[-98,607],[-55,631,.81],[-24,634+j],[4,644],[56,656]])
+  }else{
+    // Straight leg. Long bias pulls spread toward the knee and ankle.
+    along(5.7,11,[[162,405],[127,503,.8],[90,573],[51,651+j,.77],[15,749]])
+    along(4.7,9,[[196,411],[164,479,.58],[128,541+j],[92,600,.83],[63,641]],1)
+    along(4.3,8,[[127,457],[100,484,.76],[76,518],[41,555-j,.8],[7,626]])
+    along(4.9,9,[[190,520],[166,587],[150,633+j,.92],[119,694,.55],[108,740]],1)
+    along(4.8,9,[[173,592],[132,672,.76],[91,739],[48,770,.71],[25,790]])
+    along(3.6,7,[[183,593],[168,632,.63],[179,683],[204,712,.75],[226,765]])
+    along(4.4,8,[[215,619],[192,656,.73],[174,689],[141,760]],1)
+    along(3.6,8,[[264,645],[252,709,.91],[230,762+j],[212,808]])
+  }
+  const result=new Float32Array(rows*columns)
+  for(let i=0;i<rows;i++){
+    const d=start+i*step
+    const gain=s(d,412,491)*(1-s(d,760,822))
+    if(!gain)continue
+    for(let k=0;k<columns;k++){
+      const u=Math.round(k*width/columns)
+      const at=width*(d-start)+u
+      const fold=.58*field[at]+.21*(field[at-width*2]+field[at+width*2])
+      const center=round?24:211
+      const distance=Math.min(Math.abs(u-center),width-Math.abs(u-center))
+      const print=round?2.65*Math.exp(-((distance/75)**2+((d-623)/56)**2)):
+        3.35*Math.exp(-((distance/70)**2+((d-662)/53)**2))
+      result[i*columns+k]=gain*clamp(.88*fold-print,-4.4,3.5)/1000
+    }
+  }
+  return (turn,depth)=>{
+    const y=(depth*1000-start)/step
+    if(y<0||y>=rows-1)return 0
+    const x=((turn*side%1+1)%1)*columns
+    const i=Math.floor(y)*columns+Math.round(x)%columns
+    return lerp(result[i],result[i+columns],y%1)
+  }
+}
+
 // A single RGBA texture on each side carries four displacements, each
 // spanning ±8 mm. Use one pair of coordinates for the open and extended
 // cuts, and a second for the partially and fully compressed ones.
@@ -290,7 +342,7 @@ function pattern(side){
     const at=(a,b)=>sample(x+a,y+b,channel)
     return (.38*at(0,0)+.18*(at(-3,0)+at(3,0))+.13*(at(0,-2)+at(0,2)))/16000
   }
-  return {map,offset}
+  return {map,offset,pikePull:handPull(side,false),tuckPull:handPull(side,true)}
 }
 
 const panels=new Map()

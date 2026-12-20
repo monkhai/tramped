@@ -24,9 +24,15 @@ Look at the curve of the neck, the fingers around the shins and the cloth gather
 
 ## Pike
 
-[Full turn](../turns/pike.mp4) · [Eight painted views](../../reference-turns/pike.png)
+[Full turn](../turns/pike.mp4) · [Triple pike in Free Play](../motion/pike.mp4) · [Eight painted views](../../reference-turns/pike.png)
+
+In the [close-up film](../material-study.mp4), watch the diagonal creases over the lower leg from 12 to 18 seconds. They relax when the gymnast lets go of his calves and bends his knees for tuck.
 
 ![Pike with straight knees and the hands under the calves](pike-0.png)
+
+The [Free Play recording](../motion/pike.mp4) shows one jump twice. The first shot runs at game speed. The second follows the athlete at about 32% of that speed. The gymnast reaches 4.23 m, completes 1,079.5° and lands on his feet.
+
+![The second rotation of a triple pike in the practice gym](../motion/pike.jpg)
 
 ## Straight twist
 

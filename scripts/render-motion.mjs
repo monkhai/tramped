@@ -7,7 +7,8 @@ import {renderer,movie} from './athlete/offscreen.mjs'
 const shots={
   seat:[[1100,1710,.73,false],[1240,1462,.22,true]],
   twist:[[32,480,.73,false],[103,350,.31,true]],
-  tuck:[[789,1340,.73,false],[938,1288,.35,true]]
+  tuck:[[789,1340,.73,false],[938,1288,.35,true]],
+  pike:[[790,1350,.73,false],[882,1338,.23,true]]
 }
 const names=process.argv.slice(2)
 const target='design/renders/motion'
@@ -30,6 +31,10 @@ await renderer('render-study.js',async invoke=>{
       console.log(name,close?'review':'live',count,'frames')
     }
     movie(join(dir,'%03d.jpg'),join(target,name+'.mp4'),30,n)
+    if(name==='pike'){
+      const {pixels}=await invoke('motion',name,1152,true)
+      await writeFile(join(target,'pike.jpg'),Buffer.from(pixels,'base64'))
+    }
     console.log('Verified',name,n,'frames')
   }
 })

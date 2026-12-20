@@ -158,7 +158,9 @@ export function hands(mesh,sides,state){
     a[i+1]=lerp(a[i+1],y,weight)
     a[i+2]=lerp(a[i+2],z,weight)
   }
-  function underCalf(v,k,weight){
+  // Store only the difference from the natural palm, expressed in the
+  // wrist frame. The arm can then open without sliding along the leg.
+  function pinCalf(v,k,m){
     const {i,sign,opposed,pocket,t}=v
     const x=p.getX(i)-k[12],y=p.getY(i)-k[13]
     const d=-k[4]*x-k[5]*y
@@ -166,7 +168,8 @@ export function hands(mesh,sides,state){
     const f=k[0]*x+k[1]*y+.021,z=p.getZ(i)*sign-outer
     const angle=Math.atan2(z,-f)+(.13+.135*s(t,79,154))*opposed
     const [forward,lateral]=state.shins[sign].straight(d,Math.PI-angle,.001+pocket)
-    onLeg(v,k,weight,d,forward,sign*lateral)
+    const dx=-k[4]*d+k[0]*forward-x,dy=-k[5]*d+k[1]*forward-y,dz=sign*lateral-p.getZ(i)
+    return {x:dx*m[0]+dy*m[1]+dz*m[2],y:dx*m[4]+dy*m[5]+dz*m[6],z:dx*m[8]+dy*m[9]+dz*m[10]}
   }
   // A weighted seat contact follows the actual webbing under EACH hand.
   // Transform a vertical world offset back into the unscaled rig frame.
@@ -201,7 +204,13 @@ export function hands(mesh,sides,state){
           const bow=arc*v.sweep
           onLeg(v,k,grab*v.strength,v.u,v.b+.042*bow,v.f+v.sign*.019*bow)
         }
-        if(cradle)underCalf(v,k,cradle*v.strength)
+        if(cradle){
+          const pin=v.calf??=pinCalf(v,k,m),grip=v.strength*cradle
+          const a=3*i,vp=p.array
+          vp[a]+=grip*(m[0]*pin.x+m[4]*pin.y+m[8]*pin.z)
+          vp[a+1]+=grip*(m[1]*pin.x+m[5]*pin.y+m[9]*pin.z)
+          vp[a+2]+=grip*(m[2]*pin.x+m[6]*pin.y+m[10]*pin.z)
+        }
         if(sit>.75)p.setY(i,lerp(p.getY(i),-.109+v.pad,s(sit,.75,1)*v.support))
         if(hold){
           const weight=hold*v.close

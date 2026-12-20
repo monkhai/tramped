@@ -17,9 +17,11 @@ The [pose paintings](../reference-turns/README.md) add eight views of each of te
 - **Arms.** The [muscle shapes](../../studies/physics/visuals/muscles.js) travel with the upper arm and forearm. As the elbow bends, the biceps shorten toward the shoulder. The triceps, elbow crease and forearm change with them. The raised arms have a separate fit to keep the elbows centred when the palms turn forward.
 - **Singlet.** The [jersey](../../studies/physics/visuals/singlet.js) spans the chest and shoulder blades. The fabric gathers at the waist at rest and pulls taut overhead. The [armhole trim](../../studies/physics/visuals/binding.js) follows distances measured along the surface in both stances. The print, body colour and binding remain editable in [the leotard material](../../pose/leotard.js).
 - **Trousers.** Each leg has a [sewing pattern](../../studies/physics/visuals/drape.js) with four sets of folds for a relaxed leg, a straight leg with a pointed foot, a partial bend and a deep bend. The hip and knee blend these independently. A pike can have deep folds at the hip with the knee still straight. The broad folds change the mesh silhouette. Smaller folds, stitching and the direction of the sheen follow the same fabric coordinates.
-- **Grip.** The palm, thumb and finger pads fit the actual shin surface in tuck and pike. The hands travel around the outside of the shins as they close and release. Short shadows fade in as the fingers approach the cloth.
+- **Grip.** The palm, thumb and finger pads fit the actual shin surface in tuck and pike. The hands travel around the outside of the shins as they close and release. Short shadows fade in as the fingers approach the cloth. Each palm pulls a shallow fan of folds into the fabric beneath it. A pike loads the underside of the calf. A tuck presses the front of the shin. Both the fitted hands and the trouser panels use the same surface, including up to 4.4 mm of compression.
 
-The folds respond to joint angles. They have no free motion from air resistance or inertia. The physics engine still uses its own measuring rig. The comparison against [athlete-v1](https://github.com/monkhai/tramped/tree/athlete-v1) checks every 5 ms step of four demos, including the athlete's measured pose, flight, landings and bed motion.
+For the pike, the [arm solver](../../studies/physics/visuals/positions.js) measures the wrist against the calf in the saved pose. It then locates the elbow from the shoulder and wrist, keeping the upper arm and forearm at their original lengths. Scrubbing straight to a frame produces the same grip as playing the entire sequence.
+
+The folds respond to joint angles and hand contact. They have no free motion from air resistance or inertia. The physics engine still uses its own measuring rig. The comparison against [athlete-v1](https://github.com/monkhai/tramped/tree/athlete-v1) checks every 5 ms step of five routines, including the athlete's measured pose, flight, landings and bed motion.
 
 ## From painting to surface
 
@@ -59,6 +61,8 @@ npm ci --prefix ../tramped-athlete-v1
 node scripts/athlete/check-playback.mjs ../tramped-athlete-v1
 node scripts/athlete/material-film.mjs ../tramped-athlete-v1
 ```
+
+For the [triple pike](../renders/motion/pike.mp4), run `node scripts/render-motion.mjs pike`. It records a single keyboard sequence for both camera angles, with High Bounce and maximum stats. Hold Space for two setup bounces. Hold ← on the second descent. On the 200 Hz simulation clock, release ← and press D 0.12 seconds into bed contact. Release D 1.59 seconds into the third flight. At the default 0.73× playback speed that’s about 2.18 seconds after leaving the bed.
 
 The close-up film renders both versions with a shared camera path. The arm pull, pike-to-tuck transition and grip release are slowed for inspection. Use `--stills` to render sample frames only.
 
