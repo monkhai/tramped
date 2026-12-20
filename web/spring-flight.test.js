@@ -5,7 +5,7 @@ import {springDemo,tripleTuck,twistDemo,heightRun} from './spring-demo.js'
 import {standard} from './keys.js'
 import {Score} from './score.js'
 import {inputClock} from './input-clock.js'
-import {createTrampoline} from '../trampoline/model.js'
+import {createTrampoline} from '../studies/trampoline/model.js'
 
 const flight=(options={})=>new SpringFlight(options,()=>1)
 const near=(a,b,eps=1e-7)=>assert.ok(Math.abs(a-b)<eps,a+' vs '+b)

@@ -1,8 +1,8 @@
 // Connect Tramped to the project's numerical spring and rigid-body models.
 // The rest surface is 1.3 m above the physics origin. The renderer puts
 // the same surface at y=0 and receives displacements in metres.
-import {Bed} from '../decomp/sim/bed.js'
-import {Body,RigidWorld,ellipsoidBoxTop,qrot,qaxis,add} from '../decomp/sim/rigid.js'
+import {Bed} from '../studies/decomp/sim/bed.js'
+import {Body,RigidWorld,ellipsoidBoxTop,qrot,qaxis,add} from '../studies/decomp/sim/rigid.js'
 
 const gym=Object.freeze({
   sx:4.6,sz:2.4,numX:20,numZ:12,height:1.3,

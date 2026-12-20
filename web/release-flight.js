@@ -1,7 +1,7 @@
 // Tramped's release controls. See release-study.md for the input recordings,
 // fit limits and why the bed is modelled separately from the flip impulses.
 import {Flight, defaults, earlyRelease, signed} from './flight.js'
-import {fps} from '../../transition/motion.js'
+import {fps} from '../transition/motion.js'
 
 // The stats in the recorded straight-back exercise. These are fractions of
 // the athlete's training range, distinct from Hold assist's multipliers.

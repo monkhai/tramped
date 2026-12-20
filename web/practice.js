@@ -14,7 +14,7 @@ import {dropTrials,dropInput} from './drop-demo.js'
 import {releaseTwists,releaseShapes,releaseTwistSeconds,releaseShapeSeconds} from './release-routines.js'
 import {routine} from './routine.js'
 import {twistRun,runSeconds} from './twist-routine.js'
-import {session} from '../../transition/session.js'
+import {session} from '../transition/session.js'
 import {Score} from './score.js'
 import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
 

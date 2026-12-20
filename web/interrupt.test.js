@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, poses, tick} from './flight.js'
-import {fps, sample} from '../../transition/motion.js'
+import {fps, sample} from '../transition/motion.js'
 
 function beginFold(key, ticks) {
   const flight = new Flight({}, () => 1)

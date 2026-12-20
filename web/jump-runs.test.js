@@ -4,7 +4,7 @@ import test from 'node:test'
 import {ReleaseFlight,releaseTick} from './release-flight.js'
 import {simulate,study,traces} from './jump-runs.mjs'
 
-const recorded={skip:existsSync(new URL('../decomp/traces/',import.meta.url))?false:'Optional recording archive is absent'}
+const recorded={skip:existsSync(new URL('../studies/decomp/traces/',import.meta.url))?false:'Optional recording archive is absent'}
 test('the sample matches the rebound study and never links across a skipped contact',recorded,()=>{
   const clips=traces(),rows=clips.flatMap(c=>c.rows)
   assert.equal(clips.length,88)

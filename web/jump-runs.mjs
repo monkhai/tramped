@@ -1,11 +1,11 @@
-// Offline only. Run from the root with node studies/physics/jump-runs.mjs
+// Offline only. Run from the root with node web/jump-runs.mjs
 // Numeric gameplay samples are the only reference input to this experiment.
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {ReleaseFlight,releaseTick,releaseDefaults,bounceCycle} from './release-flight.js'
 
-const root=new URL('../decomp/traces/',import.meta.url)
+const root=new URL('../studies/decomp/traces/',import.meta.url)
 const files=()=>readdirSync(root).filter(n=>/^\d\d_\d\d\.json$/.test(n)).sort()
 const g=9.8,ms=1000
 const read=url=>JSON.parse(readFileSync(url,'utf8'))

@@ -2,7 +2,7 @@ import {ReleaseFlight, blendTime, boost, rank} from './release-flight.js'
 import {earlyRelease,poses} from './flight.js'
 
 // Pose timing is a separate Free Play controller. It shares the Release
-// trampoline, saved poses and landing rules. See ../decomp/docs/rotation-audit.md.
+// trampoline, saved poses and landing rules. See ../studies/decomp/docs/rotation-audit.md.
 // Measured in 12_04, 19_02 and 26_02. A free airborne impulse delivers
 // 99.86% of the requested angular change, followed by slow per-second drag.
 // Apply this once at the joint, never on the 0.8 or 0.2 speed reductions.

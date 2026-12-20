@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight,bedDeflection,poses,rebound,standing,tick} from './flight.js'
-import {createAthlete} from '../../pose/athlete.js'
-import {createBed} from '../trampoline/bed.js'
-import {TRAMPOLINE} from '../trampoline/model.js'
+import {createAthlete} from '../pose/athlete.js'
+import {createBed} from '../studies/trampoline/bed.js'
+import {TRAMPOLINE} from '../studies/trampoline/model.js'
 import {measure} from './anatomy.js'
 
 function until(game,done){

@@ -1,4 +1,4 @@
-import straight from '../../design/poses/straight.json' with {type:'json'}
+import straight from '../design/poses/straight.json' with {type:'json'}
 
 // Working puck for the practice athlete. Angles are flexion from neutral.
 // The thighs stay clear of the chest, with the arms drawn in for twisting.

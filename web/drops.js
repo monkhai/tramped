@@ -1,4 +1,4 @@
-import straight from '../../design/poses/straight.json' with {type:'json'}
+import straight from '../design/poses/straight.json' with {type:'json'}
 
 // Surface names describe what touches the bed. 'Front' means stomach.
 // The center of mass reaches a lower point on a horizontal landing than
