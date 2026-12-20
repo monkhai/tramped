@@ -1,0 +1,47 @@
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+:host{position:fixed;inset:0;z-index:1000;overflow:hidden;color:white;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+main{position:absolute;inset:0;margin:auto;width:min(100vw,216.41dvh);height:min(100dvh,46.2085vw);container-type:inline-size;}
+button,.read{position:absolute;background:linear-gradient(170deg,#233751ec,#0a192eea);border:.16cqw solid #ffffff73;color:white;box-shadow:0 .46cqw 1cqw #03112733,inset 0 .16cqw .2cqw #ffffff14;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;gap:.45cqw;border-radius:3cqw;font:inherit;font-size:1.77cqw;font-weight:650;letter-spacing:-.03em;padding:0}
+button{cursor:pointer;flex-direction:column;width:10.3cqw;height:10.3cqw;border-radius:50%}
+button.on{background:linear-gradient(155deg,#ffc071,#ff852b);color:#251805;border-color:#ffe0b5;box-shadow:0 0 0 .4cqw #ff91394d,0 .5cqw 1cqw #09142d42;transform:scale(.975)}
+svg{width:3.65cqw;height:3.65cqw;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#twist{left:7.4%;bottom:35%;width:15cqw;height:7.5cqw;flex-direction:row;border-radius:4cqw;gap:.9cqw}
+#left{left:5.3%;bottom:11%}#right{left:16.5%;bottom:11%}
+#tuck{right:5.3%;bottom:11%}#pike{right:8%;bottom:35%}#layout{right:16.5%;bottom:11%}
+.top{height:5.25cqw;top:4%;width:auto;padding:0 1.7cqw;flex-direction:row;gap:.9cqw;font-size:1.6cqw}
+#auto{left:5.5%}#auto i{display:block;background:#637084;width:3.7cqw;border-radius:2cqw;padding:.25cqw}
+#auto i:after{content:"";display:block;width:1.52cqw;height:1.52cqw;background:white;border-radius:50%}
+#auto[aria-pressed=true] i{background:#ff8b35}#auto[aria-pressed=true] i:after{margin-left:auto}
+#reset{right:5.5%;width:5.25cqw;padding:0}#reset svg{width:2.45cqw}
+.read{left:50%;transform:translateX(-50%);bottom:9%;padding:1.05cqw 2cqw;gap:1.14cqw;font-size:1.6cqw;white-space:nowrap}
+.read b{color:#ffb367;font-weight:700}.read span{border-left:1px solid #ffffff55;padding-left:1.14cqw}
+aside{display:none} @media(orientation:portrait){aside{display:block;text-align:center;margin:20vh 0;font-size:16px}}
+
+button,.read{border-radius:0.829cqw;font-size:1.244cqw;gap:0.237cqw;box-shadow:0 2px 6px #0d142733,inset 0 1px #ffffff20}
+button{width:5.213cqw;height:4.265cqw}
+button:before{content:'';position:absolute;inset:-0.699cqw;border-radius:inherit}
+button.on{box-shadow:0 1px 5px #271b1430}
+svg{width:2.047cqw;height:2.047cqw;stroke-width:2.65}
+#twist,#left,#right,#pike,#tuck,#layout{bottom:5.806cqw}
+#left,#twist{left:6.635cqw}#right{left:13.270cqw}
+#tuck{right:6.635cqw}#layout{right:13.270cqw}
+#twist,#pike{bottom:11.493cqw}
+#pike{right:9.953cqw}
+#twist{height:4.265cqw;width:11.848cqw;border-radius:0.829cqw;font-size:1.422cqw}
+.top{height:3.791cqw;font-size:1.422cqw}
+#reset{width:4.028cqw}#reset svg{width:2.133cqw}
+.read{font-size:1.422cqw;padding:0.711cqw 1.303cqw;bottom:7.7%}
+</style>
+<aside>Turn your phone sideways to try the controls</aside>
+<main>
+<button class="top" id="auto" aria-pressed="true">Auto bounce<i></i></button>
+<button class="top" id="reset" aria-label="Reset"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg></button>
+<button id="twist"><svg viewBox="0 0 32 32"><path d="M16 3v6m0 14v6M8 21c-3-1-5-2-5-5 0-7 26-7 26 0 0 3-6 5-14 5m4-4-4 4 4 4"/></svg>½ Twist</button>
+<button id="left"><svg viewBox="0 0 32 32"><path d="M5 5v9h9M5 14a11 11 0 1 1 3 10"/></svg>Left</button>
+<button id="right"><svg viewBox="0 0 32 32" style="transform:scaleX(-1)"><path d="M5 5v9h9M5 14a11 11 0 1 1 3 10"/></svg>Right</button>
+<button id="tuck"><svg viewBox="0 0 32 32"><circle cx="15" cy="6" r="2.5"/><path d="M10 10Q1 22 13 25l10-12-1 12h4M10 13l3 6 10-2"/></svg>Tuck</button>
+<button id="pike"><svg viewBox="0 0 32 32"><circle cx="20" cy="8" r="2.5"/><path d="M15 9Q4 9 4 22l25-2M12 11l1 6 7 1"/></svg>Pike</button>
+<button id="layout"><svg viewBox="0 0 32 32"><circle cx="16" cy="5" r="2.5"/><path d="M16 11v17h3M11 19v-7q5-4 10 0v7"/></svg>Straight</button>
+<div class="read"><b></b><span></span></div>
+</main>
