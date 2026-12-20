@@ -138,58 +138,197 @@ private func label(_ parent:UIView,_ frame:CGRect,_ text:String,_ size:CGFloat)-
     parent.addSubview(l)
     return l
 }
+private let muted=UIColor(red:0.66,green:0.74,blue:0.83,alpha:1)
+private let panel=UIColor(red:0.047,green:0.079,blue:0.128,alpha:1)
+
+private func poseSymbol(_ key:Int)->UIImage {
+    let format=UIGraphicsImageRendererFormat()
+    return UIGraphicsImageRenderer(size:CGSize(width:28,height:28),format:format).image{ctx in
+        let g=ctx.cgContext
+        g.setStrokeColor(UIColor.white.cgColor)
+        g.setFillColor(UIColor.white.cgColor)
+        g.setLineCap(.round); g.setLineJoin(.round); g.setLineWidth(2.3)
+        func head(_ x:CGFloat,_ y:CGFloat){g.fillEllipse(in:CGRect(x:x-2.7,y:y-2.7,width:5.4,height:5.4))}
+        func line(_ points:[CGPoint]){
+            g.beginPath();g.addLines(between:points);g.strokePath()
+        }
+        switch key {
+        case 3:
+            head(17,6)
+            line([CGPoint(x:13,y:9),CGPoint(x:5,y:20),CGPoint(x:23,y:20),CGPoint(x:26,y:19)])
+            line([CGPoint(x:13,y:10),CGPoint(x:21,y:17)])
+        case 4:
+            head(15,5)
+            g.move(to:CGPoint(x:11,y:9))
+            g.addQuadCurve(to:CGPoint(x:9,y:22),control:CGPoint(x:2,y:17))
+            g.addLine(to:CGPoint(x:19,y:12));g.addLine(to:CGPoint(x:19,y:22))
+            g.addLine(to:CGPoint(x:23,y:24));g.strokePath()
+            line([CGPoint(x:11,y:9),CGPoint(x:14,y:12),CGPoint(x:21,y:15)])
+        default:
+            head(14,4)
+            line([CGPoint(x:14,y:9),CGPoint(x:14,y:25)])
+            line([CGPoint(x:10,y:17),CGPoint(x:10,y:9),CGPoint(x:18,y:9),CGPoint(x:18,y:17)])
+        }
+    }.withRenderingMode(.alwaysTemplate)
+}
+
+private final class Pad:UIView {
+    private let title=UILabel()
+    private let icon=UIImageView()
+    private let track=UIView(),knob=UIView()
+    private let key:Int
+    private let idle=UIColor(red:0.122,green:0.18,blue:0.258,alpha:0.98)
+    private let rim=UIColor.white.withAlphaComponent(0.14).cgColor
+    private var lit=false
+    private var enabled=true
+    init(_ index:Int){
+        key=index
+        super.init(frame:.zero)
+        isUserInteractionEnabled=false
+        layer.cornerCurve = .continuous
+        layer.cornerRadius=index<6 ? 15:20
+        layer.borderWidth=0.8
+        layer.borderColor=rim
+        backgroundColor=index<6 ? idle:navy
+        title.textAlignment = .center
+        title.textColor = .white
+        title.font = .systemFont(ofSize:index==6 ? 14:index==2 || index==5 ? 16:14,weight:.semibold)
+        title.adjustsFontSizeToFitWidth=true
+        title.minimumScaleFactor=0.7
+        addSubview(title)
+        if index==6 {
+            track.layer.cornerRadius=9
+            track.backgroundColor=orange
+            knob.backgroundColor = .white
+            knob.layer.cornerRadius=7
+            track.addSubview(knob);addSubview(track)
+        }else{
+            let cfg=UIImage.SymbolConfiguration(pointSize:index==7 ? 18:20,weight:.semibold)
+            icon.image=(3...5).contains(index) ? poseSymbol(index):
+                UIImage(systemName:["arrow.counterclockwise","arrow.clockwise","arrow.triangle.2.circlepath","","","","","arrow.uturn.backward"][index],withConfiguration:cfg)
+            icon.contentMode = .scaleAspectFit
+            icon.tintColor = .white
+            addSubview(icon)
+        }
+    }
+    required init?(coder:NSCoder){fatalError()}
+    func configure(_ text:String){
+        title.text=key==7 ? nil:text
+        setNeedsLayout()
+    }
+    func press(_ down:Bool){
+        guard lit != down else{return}
+        lit=down
+        backgroundColor=down ? orange:key<6 ? idle:navy
+        title.textColor=down ? panel:.white
+        icon.tintColor=title.textColor
+        layer.borderColor=down ? orange.cgColor:rim
+    }
+    func setAuto(_ on:Bool){
+        guard enabled != on else{return}
+        enabled=on
+        track.backgroundColor=on ? orange:muted.withAlphaComponent(0.42)
+        knob.frame.origin.x=on ? 16:2
+    }
+    override func layoutSubviews(){
+        super.layoutSubviews()
+        let w=bounds.width,h=bounds.height
+        if key==6 {
+            title.frame=CGRect(x:6,y:0,width:w-50,height:h)
+            track.frame=CGRect(x:w-43,y:h/2-9,width:32,height:18)
+            knob.frame=CGRect(x:enabled ? 16:2,y:2,width:14,height:14)
+        }else if key==7 {
+            icon.frame=CGRect(x:w/2-10,y:h/2-10,width:20,height:20)
+        }else if key==2 || key==5 {
+            let tw=min(w-40,ceil(title.intrinsicContentSize.width)+2)
+            icon.frame=CGRect(x:(w-tw-32)/2,y:h/2-12,width:24,height:24)
+            title.frame=CGRect(x:(w-tw-32)/2+32,y:0,width:tw,height:h)
+        }else{
+            let size=min(h-24,key<2 ? 21:26)
+            icon.frame=CGRect(x:(w-size)/2,y:(h-20-size)/2,width:size,height:size)
+            title.frame=CGRect(x:2,y:(h+size-19)/2,width:w-4,height:19)
+        }
+    }
+}
+
 private final class Meter:UIView {
-    private let fill=UIView()
-    private let dot=UIView()
-    private var height:UILabel!,flip:UILabel!,twist:UILabel!,power:UILabel!
+    private var values=[UILabel](),captions=[UILabel](),separators=[UIView]()
+    private var tracks=[UIView](),fills=[UIView](),ends=[UILabel]()
+    private var power:UILabel!
     private let heights=(-130...600).map{String(format:"%.2f m",Double($0)/100)}
     private let degrees=(0...4320).map{"\($0)°"}
     private let percentages=(0...100).map{"\($0)%"}
     private var last=(-999,-1,-1,-999)
     init(){
-        super.init(frame:CGRect(x:0,y:0,width:234,height:56))
+        super.init(frame:.zero)
         isUserInteractionEnabled=false
-        backgroundColor=navy
-        layer.cornerRadius=10
-        height=label(self,CGRect(x:5,y:5,width:66,height:20),"",13)
-        height.textColor=orange
-        flip=label(self,CGRect(x:72,y:5,width:46,height:20),"",13)
-        _=label(self,CGRect(x:118,y:5,width:22,height:20),"flip",12)
-        twist=label(self,CGRect(x:145,y:5,width:46,height:20),"",13)
-        _=label(self,CGRect(x:191,y:5,width:33,height:20),"twist",12)
-        _=label(self,CGRect(x:8,y:28,width:16,height:20),"L",12)
-        _=label(self,CGRect(x:164,y:28,width:16,height:20),"R",12)
-        power=label(self,CGRect(x:181,y:28,width:46,height:20),"",13)
-        power.textColor=orange
-        let track=UIView(frame:CGRect(x:28,y:34,width:132,height:9))
-        track.backgroundColor=UIColor.white.withAlphaComponent(0.24)
-        track.layer.cornerRadius=3
-        track.clipsToBounds=true
-        addSubview(track)
-        fill.backgroundColor=orange
-        track.addSubview(fill)
-        dot.backgroundColor = .white
-        dot.frame=CGRect(x:65,y:0,width:2,height:9)
-        track.addSubview(dot)
+        layer.cornerRadius=11
+        for name in ["HEIGHT","FLIP","TWIST"]{
+            let caption=label(self,.zero,name,10)
+            caption.textColor=muted
+            captions.append(caption)
+            values.append(label(self,.zero,"",18))
+        }
+        values[0].textColor=orange
+        power=label(self,.zero,"0%",13)
+        for name in ["L","R"]{
+            let sep=UIView();sep.backgroundColor=UIColor.white.withAlphaComponent(0.14)
+            addSubview(sep);separators.append(sep)
+            let end=label(self,.zero,name,12)
+            ends.append(end)
+            let track=UIView(),fill=UIView()
+            track.backgroundColor=UIColor.white.withAlphaComponent(0.18)
+            track.layer.cornerRadius=3
+            track.clipsToBounds=true
+            fill.backgroundColor=orange
+            addSubview(track);track.addSubview(fill)
+            tracks.append(track);fills.append(fill)
+        }
     }
     required init?(coder:NSCoder){fatalError()}
+    override func layoutSubviews(){
+        super.layoutSubviews()
+        let w=bounds.width,h=bounds.height,compact=h<70
+        backgroundColor=compact ? navy:.clear
+        let col=w/3,mid=h-16
+        for i in 0..<3 {
+            let x=CGFloat(i)*col
+            captions[i].frame=CGRect(x:x,y:compact ? 3:9,width:col,height:12)
+            values[i].font = .monospacedDigitSystemFont(ofSize:compact ? 15:20,weight:.bold)
+            values[i].frame=CGRect(x:x,y:compact ? 15:21,width:col,height:compact ? 19:25)
+        }
+        power.frame=CGRect(x:w/2-25,y:mid-10,width:50,height:20)
+        for i in 0...1 {
+            separators[i].frame=CGRect(x:CGFloat(i+1)*col,y:compact ? 8:13,width:0.5,height:compact ? 21:29)
+            ends[i].frame=CGRect(x:i==0 ? 4:w-20,y:mid-10,width:16,height:20)
+            tracks[i].frame=CGRect(x:i==0 ? 23:w/2+24,y:mid-3,width:max(0,w/2-47),height:6)
+        }
+        gauge(last.3 == -999 ? 0:last.3)
+    }
+    private func gauge(_ c:Int){
+        power.text=percentages[abs(c)]
+        power.textColor=c==0 ? muted:orange
+        for i in 0...1 {
+            let side=i==0 ? c : -c
+            let w=tracks[i].bounds.width
+            let length=w*CGFloat(max(0,side))/100
+            fills[i].frame=CGRect(x:i==0 ? w-length:0,y:0,width:length,height:6)
+            ends[i].textColor=side>0 ? orange:muted
+        }
+    }
     func show(_ r:Reading){
         guard r.height.isFinite,r.flip.isFinite,r.twist.isFinite,r.charge.isFinite else{return}
         let h=Int(min(600,max(-130,(r.height*100).rounded())))
         let f=Int(min(4320,(abs(r.flip)*360).rounded()))
         let t=Int(min(4320,(abs(r.twist)*360).rounded()))
         let c=Int(min(100,max(-100,(r.charge*100).rounded())))
-        if h != last.0 {height.text=heights[h+130]}
-        if f != last.1 {flip.text=degrees[f]}
-        if t != last.2 {twist.text=degrees[t]}
-        if c != last.3 {
-            fill.frame=CGRect(x:66-Double(max(0,c))*0.66,y:0,width:Double(abs(c))*0.66,height:9)
-            power.text=percentages[abs(c)]
-        }
+        if h != last.0 {values[0].text=heights[h+130]}
+        if f != last.1 {values[1].text=degrees[f]}
+        if t != last.2 {values[2].text=degrees[t]}
+        if c != last.3 {gauge(c)}
         last=(h,f,t,c)
     }
 }
-
 private final class Simulation {
     let inputs=Inputs()
     var events:JSValue!
@@ -308,9 +447,8 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private var fingers=[UITouch?](repeating:nil,count:10)
     private var buttons=[Int](repeating:-1,count:10)
     private var rects=[CGRect](repeating:.zero,count:8)
-    private var caps=[UILabel]()
+    private var caps=[Pad]()
     private let meter=Meter()
-    private let dot=UIView()
     private let impact=UIImpactFeedbackGenerator(style:.medium)
     private var ready=false
     var zones=[String:[Double]](){ didSet{arrange()} }
@@ -322,10 +460,9 @@ final class ArenaView: ExpoView, MTKViewDelegate {
             guard let r=zones[key],r.count==4 else{continue}
             rects[i]=CGRect(x:r[0],y:r[1],width:r[2],height:r[3])
             caps[i].frame=rects[i].insetBy(dx:4,dy:4)
-            caps[i].text=titles[key]
+            caps[i].configure(titles[key] ?? "")
         }
         setNeedsLayout()
-        dot.frame=CGRect(x:10,y:caps[6].bounds.midY-4,width:8,height:8)
     }
     required init(appContext:AppContext? = nil) {
         let gpu=MTLCreateSystemDefaultDevice()!
@@ -342,17 +479,10 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         addSubview(screen)
         addSubview(meter)
         for i in 0..<8 {
-            let l=label(self,.zero,"",i==7 ? 26:16)
-            l.layer.cornerRadius=9
-            l.layer.borderColor=UIColor.white.withAlphaComponent(0.48).cgColor
-            l.layer.borderWidth=1
-            l.clipsToBounds=true
-            l.backgroundColor=navy
-            caps.append(l)
+            let cap=Pad(i)
+            addSubview(cap)
+            caps.append(cap)
         }
-        dot.layer.cornerRadius=4
-        dot.backgroundColor=orange
-        caps[6].addSubview(dot)
         impact.prepare()
         NotificationCenter.default.addObserver(self,selector:#selector(pauseGame),name:UIApplication.willResignActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(resumeGame),name:UIApplication.didBecomeActiveNotification,object:nil)
@@ -361,13 +491,13 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         super.layoutSubviews()
         let portrait=bounds.height>bounds.width
         let row=min(70,(bounds.height*0.09).rounded())
-        let panelTop=bounds.height-42-2*row-68
-        backgroundColor=portrait ? UIColor(red:0.045,green:0.088,blue:0.148,alpha:1):.clear
+        let panelTop=bounds.height-42-2*row-80
+        backgroundColor=portrait ? panel:.clear
         screen.frame=portrait ? CGRect(x:0,y:0,width:bounds.width,height:max(1,panelTop)):bounds
-        meter.center=CGPoint(x:bounds.midX,y:portrait ? panelTop+34:bounds.height*0.89-28)
+        meter.frame=portrait ? CGRect(x:12,y:panelTop,width:max(1,bounds.width-24),height:80):
+            CGRect(x:bounds.midX-112,y:bounds.height*0.89-60,width:224,height:60)
         let size=CGSize(width:max(1,screen.bounds.width*2),height:max(1,screen.bounds.height*2))
         if screen.drawableSize != size {screen.drawableSize=size}
-        for cap in caps {cap.adjustsFontSizeToFitWidth=true;cap.minimumScaleFactor=0.7}
     }
     func load(_ source:String){
         worker.async { [engine] in engine.load(source) }
@@ -376,7 +506,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     @objc private func pauseGame(){
         screen.isPaused=true
         for i in 0..<10 {fingers[i]=nil;buttons[i] = -1}
-        for l in caps {l.textColor = .white;l.backgroundColor=navy}
+        for cap in caps {cap.press(false)}
         engine.inputs.put(9,0)
     }
     @objc private func resumeGame(){
@@ -399,7 +529,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                     print(engine.error);fflush(stdout)
                 } else if let hud=hud {
                     self.meter.show(hud)
-                    self.dot.isHidden = !hud.auto
+                    self.caps[6].setAuto(hud.auto)
                     if !self.ready {self.ready=true;self.onStatus(["ready":true])}
                 }
             }
@@ -415,6 +545,8 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         var next = -1
         if !end {
             for i in 0..<8 where rects[i].contains(p){next=i;break}
+            // A few points of overlap keep a resting thumb from chattering across a seam.
+            if old>=0 && rects[old].insetBy(dx:-4,dy:-4).contains(p){return}
             if next<0 || (old>=0 && (old>=6 || next/3 != old/3)){return}
         }
         if old==next{return}
@@ -422,14 +554,12 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         fingers[slot]=end ? nil:touch
         buttons[slot] = -1
         if old>=0 && !buttons.contains(old){
-            caps[old].backgroundColor=navy
-            caps[old].textColor = .white
+            caps[old].press(false)
             if old<6 {engine.inputs.put(-old-1,t)}
         }
         if next>=0 {
             if !buttons.contains(next){
-                caps[next].backgroundColor=orange
-                caps[next].textColor=navy
+                caps[next].press(true)
                 engine.inputs.put(next+1,t)
                 impact.impactOccurred()
                 impact.prepare()
