@@ -253,7 +253,7 @@ function cushions(root,m){
     const active=g.matDent>0||!!g.fall&&g.fall.x>mat
     if(!active&&!dented)return
     dented=active
-    const x=(g.fall?.x??g.plant+(g.shift??0))-cx
+    const x=(g.fall?.x??g.matX)-cx
     const depression=g.fall?.028:g.matDent||0
     for(let i=0;i<pos.count;i++){
       const dx=pos.getX(i)-x,z=pos.getZ(i)

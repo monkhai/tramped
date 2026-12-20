@@ -1,5 +1,6 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
 import {spinRates} from './rotation.js'
+import {footProfile,brace,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
@@ -11,8 +12,6 @@ import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,rel
 const rad=Math.PI/180
 const bend={...standing,hip:20,knee:48,ankle:-23,lean:10,lumbar:6,neck:-12,shoulder:74,spread:8,elbow:9}
 const blockBend={...bend,hip:18,knee:29,ankle:0,lean:4,lumbar:2,neck:-5,shoulder:151,elbow:3}
-const stick={...standing,hip:47,knee:69,ankle:-21,lean:18,lumbar:5,neck:-18,shoulder:112,spread:22}
-const salute={...standing,shoulder:144,spread:29,ankle:0}
 const centerHeight=1.19764
 const planar=(x,hit)=>x>=0&&x<=end?Math.exp(-3*(x-hit)**2):0
 export const missTerrain=hit=>({
@@ -67,7 +66,11 @@ export class Pass extends SpringFlight{
     this.outcome=null
     this.releaseX=null
     this.reminder=null
-    this.stepDistance=this.shift=0
+    this.footfalls=this.matX=0
+    this.stance=null
+    this.prepared=0
+    this.profile=footProfile(this.inertia)
+    this.landing=null
     this.window=releaseWindow(this.inertia.sole(plantPose,0,0),this.gravity)
   }
   get bodyHeight(){
@@ -167,6 +170,10 @@ export class Pass extends SpringFlight{
     else if(this.activeShape!==this.nextShape)u=smooth(1-(blendTime-this.blendElapsed)/this.motionDuration)
     this.gain=this.gainFrom+(this.rates[form]-this.gainFrom)*u
   }
+  posture(dt){
+    super.posture(dt)
+    if(this.leg==='Dismount'&&this.v<0)brace(this,dt)
+  }
   rotationStep(dt){
     this.spin=this.momentum
     this.momentum=super.rotationStep(dt)
@@ -188,7 +195,20 @@ export class Pass extends SpringFlight{
       this.total+=dt
       this.t+=dt
       if(this.fall)this.fall.advance(dt)
-      else this.settle()
+      else if(this.t<=this.landing.duration+dt){
+        settleLanding(this,dt)
+        if(!this.outcome.ok&&this.t>=this.landing.compression){
+          // Both feet have loaded. A failed recovery now tips around them
+          // with the velocity left over after braking, even on a back step.
+          this.rotation=this.spin=-this.vx/this.landing.low
+          this.phase=this.status='miss'
+          this.stance=null
+          this.matDent=0
+          this.fall=new Fall(this,missTerrain(end))
+        }else if(this.t>=this.landing.duration){
+          this.spin=this.rotation=this.v=this.vx=0
+        }
+      }
       return
     }
     if(this.phase==='ready')return
@@ -345,26 +365,27 @@ export class Pass extends SpringFlight{
     this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*(this.airY-centerHeight-this.destination)))/this.gravity
   }
   finish(){
-    this.lastLanding=this.pendingLanding
+    const plan=this.landing=landingFor(this)
+    const landing=this.pendingLanding
     this.pendingLanding=null
     this.phase=this.status='landed'
     this.t=0
-    this.v=this.vx=0
-    const {tilt,x,spin,vx}=this.impact
-    const drift=.11*vx-.016*tilt-.024*spin
-    this.stepDistance=clamp((Math.abs(drift)-.28)*1.3,0,.48)*Math.sign(drift)
-    if(Math.abs(this.stepDistance)<.03)this.stepDistance=0
-    this.outcome={ok:true,zone:zone(x),message:Math.abs(this.stepDistance)>.03?'Step on landing':'Stuck it'}
-  }
-  settle(){
-    const u=smooth(this.t/.16),rise=smooth((this.t-.19)/.54)
-    this.angle=this.impact.angle-signed(this.impact.angle)*smooth(this.t/.39)
-    this.pose=blend(blend(this.touch,stick,u),salute,rise)
-    const foot=this.sole
-    this.shift=this.stepDistance*smooth((this.t-.1)/.38)
-    this.x=this.plant-foot.dx+this.shift
-    this.matDent=.038*Math.sin(u*Math.PI)
-    this.airY=matHeight+foot.height-this.matDent
+    this.rotation=this.spin=this.impact.spin
+    this.matX=plan.support
+    const off=!zone(plan.rest.base)
+    if(plan.lost||off){
+      const reason=off?'No room to step':'Lost balance'
+      this.lastLanding={...landing,ok:false,reason}
+      this.notice=reason
+      this.outcome={ok:false,message:reason,leg:this.leg,readyAt:plan.compression+.36}
+      return
+    }
+    this.lastLanding=landing
+    const count=plan.steps.length
+    const direction=plan.travel*plan.facing>0?'forward':'back'
+    const message=count?count+(count===1?' step ':' steps ')+direction:'Stuck it'
+    this.outcome={ok:true,zone:zone(this.plant),message,count,travel:plan.travel,
+      tilt:this.impact.tilt,spin:this.impact.spin,readyAt:plan.close+.1}
   }
   crash(reason){
     if(reason==='Open the pike before landing flat')reason='Feet first'

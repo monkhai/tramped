@@ -66,10 +66,10 @@ export function impact(previous,s){
     if(s.phase==='hurdle')return ['step',.58,.9]
     if(s.phase==='bed')return ['plant',s.leg==='Mount'||s.leg==='Entry'?.72:.84,1]
     if(s.flight&&previous.phase==='bed')return ['spring',.21,s.v>6?1.06:.95]
-    if(s.phase==='landed')return ['foam',.91,1]
+    if(s.phase==='landed')return ['foam',.45+.49*s.landingLoad,1.15-.15*s.landingLoad]
     if(s.phase==='miss')return ['fall',.7,.93]
   }
-  if(s.phase==='landed'&&s.stepDistance&&s.t>=.29&&previous.t<.29)return ['step',.28,.88]
+  if(s.phase==='landed'&&s.footfalls>previous.footfalls)return ['step',.28+.1*s.landingLoad,.92]
 }
 
 export function gymSound(){

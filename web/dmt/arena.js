@@ -130,9 +130,9 @@ export async function arena(canvas,window){
       }
       anchor+=legs.weight*body.center.x
     }
-    rig.root.position.copy(body.center).negate()
+    if(!g.stance)rig.root.position.copy(body.center).negate()
     person.rotation.set(0,yaw,angle,'ZYX')
-    person.position.set(anchor,y,0)
+    person.position.set(g.stance?.hipX??anchor,g.stance?.hipY??y,0)
     update(g)
     const contact=g.phase==='bed',sx=contact?g.plant:anchor
     const shadowY=floor(sx)-(contact?g.depth:0)
@@ -141,8 +141,11 @@ export async function arena(canvas,window){
     const lift=Math.max(0,y-shadowY-1)
     shadow.material.opacity=.48/(1+lift*1.8)
     shadow.scale.setScalar(.87+.54*lift)
-    light(g.phase==='ready'?1:anchor)
-    view(camera,g,mode,x,y)
+    // Keep the mat fixed in the frame so the direction and distance of
+    // a recovery step are visible against the original touchdown point.
+    const focusX=g.landingX??x
+    light(g.phase==='ready'?1:focusX)
+    view(camera,g,mode,focusX,y)
     renderer.render(scene,camera)
   }
 }

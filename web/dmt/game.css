@@ -75,6 +75,7 @@ body:is([data-view=live],[data-view=replay]) nav{display:none}
 #result{text-align:center;white-space:normal;min-width:min(405px,90vw);padding:18px 25px}
 small{display:block;text-transform:uppercase;color:var(--mint);font-size:11px;font-weight:800;letter-spacing:1.7px;margin-bottom:5px}
 #result[data-ok=false] small{color:var(--gold)}
+#recovery{color:var(--gold);font-size:14px;font-variant-numeric:tabular-nums;font-weight:660}
 #retry{font-size:13px}
 #result .row{margin-top:12px;justify-content:center}
 #result button,#transport button,#dismiss{background:#ffffff17}

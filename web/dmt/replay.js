@@ -47,7 +47,9 @@ export function frame(g,copy=true){
     t:g.t,total:g.total,airY:g.airY,pose:g.pose,yaw:g.yaw,angle:g.angle,
     fall:g.fall&&{x:live.x,y:live.y,pose:live.pose,angle:live.angle,yaw:live.yaw,
       depth:live.depth,terrain:live.terrain},
-    window:g.window,releaseX:g.releaseX,ring:g.ring,depth:g.depth,plant:g.plant,matDent:g.matDent,shift:g.shift,stepDistance:g.stepDistance,
+    window:g.window,releaseX:g.releaseX,ring:g.ring,depth:g.depth,plant:g.plant,matDent:g.matDent,matX:g.matX,
+    footfalls:g.footfalls,stance:g.stance,landingLoad:g.landing?.load,landingX:g.landing?.x,
+    arrival:g.landing?g.impact:null,stepTravel:g.landing?g.matX-g.landing.support:0,
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.charge,armed:g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
     halfOut:halfOutCue(g),turning:!!g.turns.length,
@@ -73,7 +75,7 @@ export function replay(options,meter,events,clips){
       }
     }else example(g)
     snapshots.push(frame(g))
-    if(g.ended&&g.t>=(g.fall?1.85:1.05))break
+    if(g.ended&&g.t>=(g.fall?1.85:g.landing.duration+.25))break
     g.step()
   }
   return snapshots

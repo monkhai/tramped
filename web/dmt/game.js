@@ -40,12 +40,30 @@ function describe(s){
     case 'Runway ended':case 'Hurdle too late':return 'Release Space earlier, inside the green stripe.'
     case 'Hurdle too early':return 'Keep running until you reach the green stripe.'
     case 'Twist unfinished':return 'Start the twist sooner or tap ↑ fewer times.'
+    case 'Lost balance':return 'Your feet touched down, but the landing carried you beyond reach.'
+    case 'No room to step':return 'Your next step would have gone beyond the edge of the mat.'
     case 'Feet first':return 'Open your shape before contact and land feet first.'
     case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
     case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
     case 'Release the shape before landing':return 'Let go of S, D or F before touchdown.'
     default:return s.reason||'Land with both feet on the bed.'
   }
+}
+function horizontal(x,label){return x<0?'← '+label:label+' →'}
+const distanceText=x=>horizontal(x,Math.round(Math.abs(x)*100)+' cm')
+function landingInfo(s,done){
+  if(done)return s.result.message
+  if(!s.arrival)return 'Contact'
+  if(s.footfalls)return 'Step '+s.footfalls+'  ·  '+distanceText(s.stepTravel)
+  if(!review)return 'Contact'
+  const {vx,v}=s.arrival
+  return horizontal(vx,Math.abs(vx).toFixed(1)+' m/s')+'  ·  '+Math.abs(v).toFixed(1)+' m/s ↓'
+}
+function recovery({travel,tilt,spin}){
+  const distance=distanceText(travel)
+  const angle=Math.round(Math.abs(tilt))
+  if(!angle||Math.abs(spin)<.01)return distance
+  return distance+'  ·  '+angle+'° '+(spin*tilt>0?'past':'short of')+' upright'
 }
 function cue(s){
   if(s.halfOut)return '↑ Half out · '+s.halfOut+'× '+s.shape
@@ -98,7 +116,7 @@ function live(s){
   $('air').classList.toggle('half',!!s.halfOut)
 }
 function display(s){
-  const done=s.ended&&s.t>.31
+  const done=s.ended&&s.t>(s.result.readyAt??.31)
   const view=review?'replay':s.ready?'ready':done?'result':'live'
   if(document.body.dataset.view!==view)document.body.dataset.view=view
   visible('load',false)
@@ -112,11 +130,13 @@ function display(s){
     $('result').dataset.ok=s.result.ok
     text('label',s.result.ok?'Zone '+s.result.zone+'  /  '+mode()+' pass':s.leg||'Run-up')
     text('verdict',s.result.message)
+    visible('recovery',!!s.result.count)
+    if(s.result.count)text('recovery',recovery(s.result))
     text('detail',describe(s))
     return
   }
   const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
-  const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.message:s.flight?
+  const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
     Math.round(s.roll)+'°  ·  '+count(s.twist)+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
   text('stage',part)
   text('metrics',info)

@@ -32,27 +32,8 @@ function leg(u,span,travel,speed){
   const angle=k=>key(frame-i,rows[Math.max(0,i-1)][k],rows[i][k],rows[i+1][k],rows[Math.min(i+2,rows.length-1)][k])
   return {hip:angle(0),knee:angle(1),ankle:angle(2),shoulder,elbow}
 }
-function recoveryStep(g){
-  // The leading foot catches the landing. The other foot follows after
-  // weight transfer. Solve both knees from the two planted ankle targets.
-  const d=g.stepDistance*Math.sign(Math.cos(g.yaw))
-  const pose=g.pose
-  const a=pose.hip*rad,b=(pose.hip-pose.knee)*rad
-  const footAngle=b-pose.ankle*rad
-  const standingX=upper*Math.sin(a)+lower*Math.sin(b)
-  const standingY=upper*Math.cos(a)+lower*Math.cos(b)
-  function reach(t){
-    const u=clamp(t)
-    const x=standingX+d*smooth(u)-g.shift*Math.sign(Math.cos(g.yaw))
-    const y=standingY-.095*Math.sin(Math.PI*u)
-    const k=Math.acos(clamp((x*x+y*y-upper*upper-lower*lower)/(2*upper*lower),-1,1))
-    const angle=Math.atan2(x,y)+Math.atan2(lower*Math.sin(k),upper+lower*Math.cos(k))
-    return {hip:angle*degree,knee:k*degree,ankle:(angle-k-footAngle)*degree,shoulder:pose.shoulder,elbow:pose.elbow}
-  }
-  return {weight:1,near:reach((g.t-.08)/.22),far:reach((g.t-.26)/.24)}
-}
 export function stride(g){
-  if(g.phase==='landed'&&g.stepDistance&&g.t<.51)return recoveryStep(g)
+  if(g.phase==='landed')return g.stance
   if(g.phase!=='run'&&g.phase!=='hurdle')return null
   const gather=g.phase==='hurdle'?smooth(g.t/.235):0
   if(gather>=1)return null
