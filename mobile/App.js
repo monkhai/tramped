@@ -10,8 +10,8 @@ function layout(w,h){
   const unit=Math.min(w/844,h/390),x=50*unit,y=h-105*unit,r=w-x-156*unit
   const zone=(x,y,w=78,h=64)=>[x,y,w*unit,h*unit]
   return {
-    ArrowLeft:zone(x,y),ArrowRight:zone(x+78*unit,y),ArrowUp:zone(x,y-64*unit,156),
-    KeyD:zone(r,y-64*unit),KeyS:zone(r+78*unit,y-64*unit),KeyF:zone(r,y,156),
+    KeyD:zone(x,y-64*unit),KeyS:zone(x+78*unit,y-64*unit),KeyF:zone(x,y,156),
+    ArrowLeft:zone(r,y),ArrowRight:zone(r+78*unit,y),ArrowUp:zone(r,y-64*unit,156),
     auto:zone(x,10,151,54),reset:zone(w-x-56*unit,10,56,54)
   }
 }

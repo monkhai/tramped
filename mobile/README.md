@@ -10,7 +10,7 @@ Start Metro with `npm start` on the same network as the phone. Layout and label 
 
 ## Controls
 
-Hold a direction and release to commit a flip. Slide from the left half of Straight up to Pike or from the right half up to Tuck. Slide down to open. One thumb can change shape independently while the other holds a direction. Each twist press requests a half turn.
+Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to commit a flip. Slide from the left half of Straight up to Pike or from the right half up to Tuck. Slide down to open. One thumb can change shape independently while the other holds a direction. Each twist press requests a half turn.
 
 ## Checks
 
