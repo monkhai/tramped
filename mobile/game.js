@@ -69,6 +69,7 @@ const canvas={width:844,height:390,renderer:{render(scene,cam){
 }}}
 const world=stage(canvas)
 const hud=new Float64Array(5)
+const portraitShot={span:9.5,focus:2.75,lift:1.5}
 globalThis.tick=(now,aspect)=>{
   for(let i=0;i<inputs[0];i++){
     const command=inputs[1+2*i]
@@ -77,7 +78,15 @@ globalThis.tick=(now,aspect)=>{
   inputs[0]=0
   canvas.width=aspect*390
   clock.at(now)
-  world.render(game)
+  if(aspect<1){
+    // Frame the full bed, leaving headroom for the two corner buttons.
+    const span=Math.max(8.8,6.18/aspect)
+    const rise=game.h-(span*.8-5)
+    const lift=rise>.55?rise:Math.max(0,rise+.55)**2/2.2
+    portraitShot.span=span
+    portraitShot.focus=span*.5-1.98+lift
+    world.render(game,0,1,portraitShot)
+  }else world.render(game)
   const p=game.releaseTiming&&game.hand?game.charge*game.hand:game.armed||game.charge*game.hand
   const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
   hud[0]=game.phase==='bed'?-game.depth:game.h

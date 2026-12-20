@@ -7,6 +7,15 @@ const Arena=requireNativeView('Arena')
 if(__DEV__)console.log('Tramped Metal • slide controls loaded')
 const labels={ArrowLeft:'↶  Left',ArrowRight:'Right  ↷',ArrowUp:'↻   ½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight',reset:'↺',auto:'Auto bounce'}
 function layout(w,h){
+  if(h>w){
+    const side=12,gap=14,col=(w-2*side-gap)/4,right=w-side-col*2
+    const row=Math.min(70,Math.round(h*.09)),bottom=h-42,top=bottom-2*row
+    return {
+      KeyD:[side,top,col,row],KeyS:[side+col,top,col,row],KeyF:[side,top+row,col*2,row],
+      ArrowUp:[right,top,col*2,row],ArrowLeft:[right,top+row,col,row],ArrowRight:[right+col,top+row,col,row],
+      auto:[side,54,151,54],reset:[w-side-56,54,56,54]
+    }
+  }
   const unit=Math.min(w/844,h/390),x=50*unit,y=h-105*unit,r=w-x-156*unit
   const zone=(x,y,w=78,h=64)=>[x,y,w*unit,h*unit]
   return {

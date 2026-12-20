@@ -269,6 +269,7 @@ private final class Simulation {
             bytes(info){p,n in if n==40 {self.stats.withUnsafeMutableBytes{ dest in dest.copyMemory(from:UnsafeRawBufferPointer(start:p,count:n)) }}}
         }
         frames += 1
+        if verify && frames==5 {print("Metal view",surface.texture.width,surface.texture.height)}
         if verify && (frames==1 || frames==5 || frames%60==0) {
             let message="Metal frame \(frames) at \(time), \(meshes.count) draws, \(stats)"
             cmd.addCompletedHandler { buffer in
@@ -323,6 +324,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
             caps[i].frame=rects[i].insetBy(dx:4,dy:4)
             caps[i].text=titles[key]
         }
+        setNeedsLayout()
         dot.frame=CGRect(x:10,y:caps[6].bounds.midY-4,width:8,height:8)
     }
     required init(appContext:AppContext? = nil) {
@@ -357,9 +359,15 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     override func layoutSubviews(){
         super.layoutSubviews()
-        screen.frame=bounds
-        meter.center=CGPoint(x:bounds.midX,y:bounds.height*0.89-28)
-        screen.drawableSize=CGSize(width:max(1,bounds.width*2),height:max(1,bounds.height*2))
+        let portrait=bounds.height>bounds.width
+        let row=min(70,(bounds.height*0.09).rounded())
+        let panelTop=bounds.height-42-2*row-68
+        backgroundColor=portrait ? UIColor(red:0.045,green:0.088,blue:0.148,alpha:1):.clear
+        screen.frame=portrait ? CGRect(x:0,y:0,width:bounds.width,height:max(1,panelTop)):bounds
+        meter.center=CGPoint(x:bounds.midX,y:portrait ? panelTop+34:bounds.height*0.89-28)
+        let size=CGSize(width:max(1,screen.bounds.width*2),height:max(1,screen.bounds.height*2))
+        if screen.drawableSize != size {screen.drawableSize=size}
+        for cap in caps {cap.adjustsFontSizeToFitWidth=true;cap.minimumScaleFactor=0.7}
     }
     func load(_ source:String){
         worker.async { [engine] in engine.load(source) }

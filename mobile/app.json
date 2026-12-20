@@ -1,1 +1,22 @@
-{"expo":{"name":"Tramped Metal","slug":"tramped-metal","version":"1.0.0","orientation":"landscape","ios":{"bundleIdentifier":"com.monkhai.tramped.metal","appleTeamId":"GLLM38Y5T6","supportsTablet":false,"infoPlist":{"UIStatusBarHidden":true,"NSLocalNetworkUsageDescription":"Load the development build from your Mac for Fast Refresh."}}}}
+{
+  "expo": {
+    "name": "Tramped Metal",
+    "slug": "tramped-metal",
+    "version": "1.0.0",
+    "orientation": "default",
+    "ios": {
+      "bundleIdentifier": "com.monkhai.tramped.metal",
+      "appleTeamId": "GLLM38Y5T6",
+      "supportsTablet": false,
+      "infoPlist": {
+        "UIStatusBarHidden": true,
+        "NSLocalNetworkUsageDescription": "Load the development build from your Mac for Fast Refresh.",
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      }
+    }
+  }
+}
