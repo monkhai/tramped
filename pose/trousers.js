@@ -186,7 +186,7 @@ export function addLeg(base,thigh,knee,ankle,s,helpers) {
       const ankleFold=(.0033*fold(.786+.016*u+.024*f,.010)
         +.0030*fold(.803-.013*u-.018*f,.009)
         +.0021*fold(.820+.009*u,.006))*smooth(-t,-.833,-.817)
-      const folds = seat*.46+gathered+kneeFold*.55+calfFold*.56+ankleFold*.81
+      const folds = helpers.finish?.tailored ? 0 : seat*.46+gathered+kneeFold*.55+calfFold*.56+ankleFold*.81
       const opening=smooth(t,.025,.132)
       const press = .54*(1-opening)/(1-.5*opening)
         + smooth(t,.055,.19)*(.13-.11*smooth(t,.44,.77))

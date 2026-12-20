@@ -6,7 +6,9 @@ const v=(x,y,z)=>new Vector3(x,y,z)
 // The simulation keeps the saved scoring poses. Only the visible rig
 // finishes the reach to the calf and brings the chin toward the knees.
 export function fittedPose(source,wrap=0){
-  const p={...source}
+  // The rig also accepts partial poses, including a neutral bind pose
+  // for material work. Keep every interpolation weight finite there.
+  const p={hip:0,knee:0,shoulder:0,elbow:0,...source}
   const tuck=ease(p.knee,76,144)*ease(p.hip,65,115)
   const pike=(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97)
   const high=ease(p.shoulder,93,179)
@@ -14,14 +16,22 @@ export function fittedPose(source,wrap=0){
     (1-ease(p.lumbar??0,1,16))*(1-ease(p.shoulder,-17,1)))
   const add=(key,d)=>{p[key]=(source[key]??0)+d}
   if(tuck||pike){
-    add('lean',3*pike)
-    add('hip',5.3*tuck+3.8*pike)
-    add('lumbar',2*tuck)
-    add('chest',-2*pike)
-    add('neck',10.3*tuck-10.8*pike)
-    add('shoulder',21*pike)
-    add('elbow',-.6*tuck+2.4*pike)
-    add('elbowSide',-4.3*tuck+4*pike)
+    const closed=ease(tuck,.73,1)*(1-wrap)
+    // Fitted across the eight paintings. As the knees close, roll the
+    // pelvis under, round the lower back and bring the chin toward the
+    // knees. Keep the upper arm relaxed so the wrists follow the shins.
+    add('lean',-12.3*tuck-5.7*closed+3*pike)
+    add('hip',16.6*tuck+2.45*closed+3.8*pike)
+    add('knee',3.8*tuck+7.5*closed)
+    add('lumbar',1.1*tuck+7.7*closed)
+    add('middle',-2.9*tuck+3.2*closed)
+    add('chest',-1.7*tuck-13.6*closed-2*pike)
+    add('neck',11.2*tuck+10.2*closed-11.6*pike)
+    add('shoulder',-9.5*tuck-9.5*closed+21*pike)
+    add('spread',.4*tuck-.38*closed)
+    add('shoulderTwist',-2.3*tuck+1.18*closed)
+    add('elbow',-6.8*tuck+.7*closed+2.4*pike)
+    add('elbowSide',-.36*tuck+4*pike)
     add('wrist',-10.3*tuck-7.9*pike)
     add('wristSide',-14.5*tuck-25*pike)
     add('wristTwist',26.8*pike)
@@ -29,6 +39,7 @@ export function fittedPose(source,wrap=0){
   // With arms overhead the palm normals face the chest's forward (+X)
   // direction. Rotate about each arm's long axis, in mirrored directions.
   if(high){
+    add('spread',-.84*high)
     add('shoulderTwist',-16*high)
     add('elbowTwist',-62*high)
     add('wristTwist',-12*high)
@@ -59,10 +70,10 @@ export function fittedPose(source,wrap=0){
 function wrapTarget(s){
   const right=s===1
   // The far clavicle protracts as the left arm reaches across the body.
-  const shoulder=right?v(0,.16,.188):v(.053,.136,-.166)
-  const upper=right?v(.083,-.29,-.017):v(.128,-.245,.121)
+  const shoulder=right?v(-.007,.142,.190):v(.041,.111,-.17)
+  const upper=right?v(.096,-.288,-.023):v(.132,-.248,.12)
   const elbow=upper.clone().normalize().multiplyScalar(.30).add(shoulder)
-  const target=right?v(.171,.12,.18):v(.191,.12,.078)
+  const target=right?v(.164,.10,.1564):v(.175,.103,.053)
   const lower=target.sub(elbow).normalize()
   const f=upper.normalize()
   const b=lower.clone().addScaledVector(f,-f.dot(lower)).normalize()
@@ -70,9 +81,9 @@ function wrapTarget(s){
   const y=f.negate()
   const arm=basis(b,y,v().crossVectors(b,y))
   const bend=new Quaternion().setFromAxisAngle(v(0,0,1),Math.acos(-y.dot(lower)))
-  const fingers=right?v(-.06,.98,-.025):v(-.10,.98,.11)
+  const fingers=right?v(-.118,.991,-.002):v(-.11,.992,.002)
   const up=fingers.normalize().negate()
-  const outward=v(.87*s,0,.5)
+  const outward=v(.98*s,0,.145)
   const x=v().crossVectors(up,outward).normalize()
   const hand=basis(x,up,v().crossVectors(x,up))
   const wrist=arm.clone().multiply(bend).invert().multiply(hand)

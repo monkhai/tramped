@@ -29,11 +29,6 @@
   <figure id="actual">
     <figcaption><span>3D model</span><output id="heading">0°</output></figcaption>
     <canvas id="model" aria-label="Drag to rotate the gymnast" tabindex="0"></canvas>
-    <div class="tools">
-      <button id="out" aria-label="Zoom out">−</button>
-      <button id="reset" aria-label="Reset viewing angle and magnification" title="Reset view"><svg><use href="#return"/></svg></button>
-      <button id="in" aria-label="Zoom in">+</button>
-    </div>
   </figure>
   <figure id="painted">
     <figcaption><span>Reference art</span><output id="nearest">0°</output></figcaption>
@@ -50,6 +45,11 @@
     <div class="track">
       <input type="range" id="bearing" aria-label="Camera angle in degrees" min="0" max="359" step="1" value="0">
       <div id="stops" aria-label="Painted angles"></div>
+    </div>
+    <div class="tools" role="group" aria-label="View controls">
+      <button id="out" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="reset" aria-label="Reset viewing angle and magnification" title="Reset view"><svg><use href="#return"/></svg></button>
+      <button id="in" aria-label="Zoom in" title="Zoom in">+</button>
     </div>
     <p id="note">Drag to turn · arrows step 1°<br>Art changes every 45°</p>
   </div>

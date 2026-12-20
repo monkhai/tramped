@@ -2,6 +2,7 @@ import {addBody} from './body.js'
 import {addLeg} from './trousers.js'
 import {stance} from './stance.js'
 import * as THREE from 'three'
+import {refreshNormals} from './normals.js'
 
 const rad = Math.PI / 180
 const tau = Math.PI * 2
@@ -131,6 +132,7 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
   const euler=new THREE.Euler(), basis=new THREE.Matrix4()
   const lateral=t=>centerZ ? centerZ(t) : 0
   const bend = () => {
+    if(shape?.beforeBend?.()===false)return
     rows.forEach(([t,,,,,fan],i) => {
       const z=lateral(t)
       center.set(0,axis*t,z)
@@ -168,7 +170,7 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
     })
     shape?.()
     coords.needsUpdate = true
-    g.computeVertexNormals()
+    refreshNormals(g)
     const n=g.getAttribute('normal')
     // The two ends of the UV strip occupy the same line.
     for(let i=0;i<count;i+=stride){
@@ -178,6 +180,7 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
       n.setXYZ(i,x/l,y/l,z/l)
       n.setXYZ(k,x/l,y/l,z/l)
     }
+    shape?.finishNormals?.(n)
     g.computeBoundingSphere()
   }
   bend()

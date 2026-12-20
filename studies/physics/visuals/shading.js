@@ -1,7 +1,9 @@
-import {Uint8BufferAttribute, Vector4, Vector2} from 'three'
+import {Float32BufferAttribute, MathUtils, Uint8BufferAttribute, Vector4, Vector2} from 'three'
 import profile from './shading.json' with {type:'json'}
 import {names,stillPose} from './stills.js'
 import {fittedPose} from './positions.js'
+import {surfaceMaterial} from './surface.js'
+import {studioLight} from './studio-light.js'
 
 // Each frozen pose carries its own light visibility and registered detail.
 // Interpolate the nearest studies from joint angles. This also works during
@@ -39,17 +41,45 @@ const apply=`
   vColor.rgb *= 1.59375 * (dot(shadeA,shapeA) + dot(shadeB,shapeB) + dot(shadeC,shapeC));
 `
 
-export function shadeAthlete(rig,data){
+// The skin under a raised arm stretches farther than the hem of the
+// singlet. Fit the armhole once to the actual overhead silhouette and
+// interpolate the distance to that edge as the arm goes up.
+function raisedHem(rig){
+  rig.applyPose(stillPose('takeoff'))
+  const g=rig.root.children.find(m=>m.geometry?.attributes.bindPoint).geometry
+  const p=g.attributes.position,raised=new Float32BufferAttribute(new Float32Array(p.count*4),4)
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=Math.abs(p.getZ(i))
+    const curve=.374+(x>0?7.75:9.95)*x*x-y
+    const strap=.138-.027*MathUtils.smoothstep(y,.385,.536)-z
+    const cut=.5*(curve+strap+Math.hypot(curve-strap,.043))
+    raised.setXYZW(i,x,y,z,cut)
+  }
+  g.setAttribute('raisedPoint',raised)
+}
+
+export function shadeAthlete(rig,data,texture,fiber){
   const {layout,order}=profile
   const plane=layout.reduce((x,y)=>x+y)
   const shapeA={value:new Vector4()},shapeB={value:new Vector4()},shapeC={value:new Vector2()}
   const mixes=new Float32Array(order.length)
+  const material=surfaceMaterial(texture,fiber)
+  raisedHem(rig)
+  // This exact inspection stance was used for both material guides.
+  // Capture it once. Three.js interpolates the frozen coordinates with
+  // the moving mesh when the forearms twist or the trousers stretch.
+  rig.applyPose({spread:9})
   if(order.length!==10||order.some(n=>!names[n])||data.length!==plane*order.length)
     throw Error('Rebuild athlete shading with npm run bake')
   let start=0,index=0
   rig.root.traverse(mesh=>{
     if(!mesh.isMesh)return
     const {geometry:g,material:m}=mesh
+    const attr=g.attributes
+    if(attr.study){
+      attr.study.copyArray(attr.position.array)
+      attr.studyNormal.copyArray(attr.normal.array)
+    }
     const n=g.attributes.position.count
     if(n!==layout[index++])throw Error('Mesh changed. Run npm run bake')
     for(const [id,k,size] of [['shadeA',0,4],['shadeB',4,4],['shadeC',8,2]]){
@@ -60,11 +90,14 @@ export function shadeAthlete(rig,data){
     start+=n
     const cache=m.customProgramCacheKey()
     const compile=m.onBeforeCompile
+    const details=material.prepare(mesh)
     m.customProgramCacheKey=()=>cache+'-fitted'
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer)
       Object.assign(shader.uniforms,{shapeA,shapeB,shapeC})
       shader.vertexShader=attributes+shader.vertexShader.replace('#include <color_vertex>',apply)
+      details?.(shader)
+      studioLight(mesh,shader)
     }
   })
   if(start!==plane)throw Error('Incomplete athlete shading')
@@ -73,6 +106,7 @@ export function shadeAthlete(rig,data){
     const p=pose(source,transformsOnly,wrap)
     if(!transformsOnly){
       weights(p,mixes)
+      material.update(mixes,p)
       shapeA.value.fromArray(mixes)
       shapeB.value.fromArray(mixes,4)
       shapeC.value.fromArray(mixes,8)

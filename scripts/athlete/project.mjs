@@ -32,12 +32,14 @@ export function shape(root){
   return {list,xyz,norm,indices,count,kind}
 }
 
-export function camera({xyz,norm,indices,count},resolution){
+export function camera({xyz,norm,indices,count,kind},resolution){
   const width=resolution
   const u=new Float32Array(count),v=u.slice(),z=u.slice(),face=u.slice()
   const depth=new Float32Array(width*width)
+  const surface=new Uint8Array(width*width)
   function raster(){
     depth.fill(-Infinity)
+    surface.fill(0)
     for(let j=0;j<indices.length;j+=3){
       const a=indices[j],b=indices[j+1],c=indices[j+2]
       const x=u[a],y=v[a],dx=u[b]-x,dy=v[b]-y,ex=u[c]-x,ey=v[c]-y
@@ -52,7 +54,10 @@ export function camera({xyz,norm,indices,count},resolution){
         for(let s=left;s<=right;s++,B+=bx,C+=cx){
           if(B<0||C<0||B+C>1)continue
           const h=r*width+s,d=da+db*B+dc*C
-          if(d>depth[h])depth[h]=d
+          if(d>depth[h]){
+            depth[h]=d
+            surface[h]=kind[B>.5?b:C>.5?c:a]
+          }
         }
       }
     }
@@ -79,7 +84,7 @@ export function camera({xyz,norm,indices,count},resolution){
     }
     raster()
     const gap=i=>depth[Math.round(v[i])*width+Math.round(u[i])]-z[i]
-    return {scale,width:(right-left)*scale,height:(bottom-top)*scale,u,v,face,gap}
+    return {scale,width:(right-left)*scale,height:(bottom-top)*scale,u,v,z,face,gap,depth,surface,stride:width}
   }
 }
 
@@ -90,12 +95,17 @@ export function ambient(model,samples=80){
   const view=camera(model,608)
   const amount=new Float32Array(count),total=amount.slice()
   for(let j=0;j<samples;j++){
-    const {face,gap,scale}=view(j*2.399963229728653,1-2*(j+.5)/samples)
+    const elevation=1-2*(j+.5)/samples
+    const {face,gap,scale}=view(j*2.399963229728653,elevation)
+    // Even when a fold is open toward the ground, it can be screened
+    // from the high windows. Keep a broad floor bounce in the integral.
+    const sky=1+.61*elevation
     for(let i=0;i<count;i++){
-      const cost=face[i]
-      if(cost<=0)continue
+      const cosine=face[i]
+      if(cosine<=0)continue
+      const cost=cosine*sky
       total[i]+=cost
-      const d=gap(i)-.0013-.69/(cost*scale)
+      const d=gap(i)-.0013-.69/(cosine*scale)
       if(d>0)amount[i]+=cost*Math.min(1,d/.007)/(1+.94*d*d)
     }
   }

@@ -3,6 +3,7 @@ import {writeFile} from 'node:fs/promises'
 import {Group,MathUtils} from 'three'
 import {shape,ambient} from './project.mjs'
 import {transfer} from './art.mjs'
+import {contact} from './contact.mjs'
 import {displayRig} from '../../studies/physics/visuals/rig.js'
 import {names,setStill} from '../../studies/physics/visuals/stills.js'
 
@@ -19,6 +20,7 @@ for(const name of order){
   const {count,list,kind}=model
   const maps=transfer(name,model)
   const ao=ambient(model,samples)
+  const local=contact(model)
   registration[name]=maps.registration
   const pattern=list.map(({m})=>m.geometry.attributes.position.count)
   if(layout&&pattern.join()!=layout.join())throw new Error('Mesh order changed')
@@ -27,12 +29,14 @@ for(const name of order){
   let sum=0,texture=0
   for(let i=0;i<count;i++){
     const tag=kind[i]
-    const strength=[.50,.81,.85,.63,.62][tag]
-    const gain=[1.02,1.08,1.04,1.03,1.02][tag]
-    const detail=maps.detail[i]*[0,1.56,2.05,1.6,0][tag]
-    const value=(1-strength*ao[i])*gain*(1+detail)
+    const strength=[.58,.935,.954,.71,.87][tag]
+    const gain=[1.055,1.08,1.015,1.015,.986][tag]
+    // Arm and leg detail is now carried by the unrolled surface atlas.
+    // Keep a low-frequency contribution for the hands and non-UV regions.
+    const detail=maps.detail[i]*[0,.32,0,1.12,0][tag]
+    const value=(1-strength*ao[i])*gain*(1+detail)*(1-local[i]*.61)
     sum+=ao[i];texture+=Math.abs(detail)
-    plane[i]=clamp(Math.round(value*160),38,254)
+    plane[i]=clamp(Math.round(value*160),22,254)
   }
   console.log(name.padEnd(9),'occlusion', (sum/count).toFixed(3),'detail',(texture/count).toFixed(4),
     'visible skin / trousers / socks (%)',maps.coverage.join(' '))

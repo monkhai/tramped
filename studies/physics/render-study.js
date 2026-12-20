@@ -13,6 +13,7 @@ const shots={
   angle:{live:0,w:1440,h:830,az:.55},
   follow:{live:1.2,w:1520,h:650,az:.49,zoom:1.92},
   gym:{pose:'tuck',angle:2.04,span:2.96,focus:1.04,lift:1.46,y:1.61,w:1672,h:941},
+  hero:{pose:'tuck',angle:2.06,span:2.65,focus:.866,lift:.44,y:1.34,distance:7.35,w:1728,h:972},
   turn:{live:5.4,w:1520,h:650},
   landingView:{seat:1338,w:1520,h:650},
   layout:{pose:'straight',span:2.27,dy:-.21,w:690,h:1210},
@@ -85,7 +86,9 @@ window.renderStudy={
         shot={distance:5.4,lift:5.69,span:1.32+.52*w*w*(3-2*w)}
       }else{
         az=.57
-        shot={distance:6,lift:1.47,span:name==='twist'?2.65:2.61}
+        // Widen the review camera as the legs straighten for touchdown.
+        const q=Math.max(0,Math.min(1,(tick-1168)/54))
+        shot={distance:6,lift:1.47,span:name==='twist'?2.65:1.56+1.05*q*q*(3-2*q)}
       }
     }
     const info=world.render(sample,az,close?2:1,shot)

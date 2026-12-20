@@ -1,6 +1,7 @@
 import * as T from 'three'
 import base from './assets/body.json' with {type:'json'}
 import {makeKit} from './leotard.js'
+import {refreshNormals} from './normals.js'
 
 const smooth=T.MathUtils.smoothstep
 const average=rows=>rows[0].map((_,k)=>rows.reduce((v,r)=>v+r[k],0)/rows.length)
@@ -201,7 +202,7 @@ export function addBody(root,baseNode,joints,sides,finish){
     if(lift)smoothCap(lift,joints.shoulder.rotation.z)
     shape?.()
     positions.needsUpdate=true
-    g.computeVertexNormals()
+    refreshNormals(g)
     g.computeBoundingSphere()
   }
   return {deform,dress}

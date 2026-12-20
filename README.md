@@ -30,9 +30,13 @@ npm run play
 
 ## Athlete study
 
+![The playable gymnast in the practice gym](design/renders/in-flight.png)
+
+[Watch the 20-second preview](design/renders/showcase.mp4) · [Compare the model with the paintings](design/renders/reference-match.mp4) · [Watch the same jumps before and after](design/renders/before-after.mp4) · [See all ten poses](design/renders/comparisons)
+
 Open the [standalone viewer](studies/physics/turntable.html) or [compare the seat drop locally](http://127.0.0.1:5280/turntable.html?pose=seat&angle=45). Drag to orbit and use the arrow keys to step a degree. Shift with an arrow moves 45°. Toggle Compare to see the model alone and drag vertically to tilt. When zoomed, drag up or down to inspect details.
 
-The [ten reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera.
+The [ten reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
 
 ## Develop
 
@@ -47,6 +51,10 @@ npm run build
 Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run physics` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
 
 Run `npm run bake` to refresh the athlete surface data after changing a study or mesh. Then run `npm run physics`. Offline exports also use playwright-core, its Chromium runtime, FFmpeg and ffprobe. Install the optional renderer with `npm install --no-save playwright-core` and `npx playwright-core install chromium`. Run `npm run turns` for all poses or `npm run turns -- seat` for one. Run `node scripts/render-motion.mjs` for the in-game sequences. The full PNG sequences stay in `design/renders/frames/` on the local machine.
+
+After exporting both sets of frames, run `node scripts/athlete/reel.mjs` to assemble the square preview. It alternates studio views with slow shots of the Free Play demos. Run `node scripts/athlete/compare-film.mjs` to render the side-by-side video directly from the rig and the original paintings. Each shot pauses for one second at the matching angle.
+
+The gym still above uses the same rig and a separate camera framed to match the concept painting. Export it with `node scripts/render-study.mjs design/renders/practice hero`.
 
 ## Restore the original High Bounce build
 

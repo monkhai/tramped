@@ -8,7 +8,7 @@ export async function turntable(canvas,exporting=false){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:exporting})
   const scene=new T.Scene(),rig=await performanceAthlete()
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,20)
-  scene.background=new T.Color(0xf8efe8)
+  scene.background=new T.Color(0xfcf3ea)
   const aim=lighting(scene,renderer,exporting)
   renderer.shadowMap.autoUpdate=false
   const pivot=new T.Group()

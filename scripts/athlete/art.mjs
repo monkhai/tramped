@@ -6,16 +6,19 @@ import {angles} from '../../studies/physics/visuals/stills.js'
 
 const {clamp,lerp}=MathUtils
 const tall=new Set(['standing','takeoff','straight','twist'])
-const zone=(r,g,b)=>{
+export const zone=(r,g,b)=>{
   // Warm paper, curls and changeable singlet dye never become skin.
-  if((r>226&&g>216&&b>202&&r-b>=9)||g<62||b<48)return 0
+  if(r>226&&g>216&&b>202&&r-b>=9)return 0
+  if(b>g*1.14&&b>r*1.38&&b>38)return 4
+  if(r>130&&g>52&&b<g*.43)return 5
+  if(g<62||b<48)return 0
   if(r-g>20&&r>106&&b>.49*g&&r-b>31&&g>r*.48)return 1
   if(r-b<7&&r>162&&b>178&&b-g>1)return 3
   if(Math.abs(r-g)<27&&Math.abs(g-b)<20&&r>83&&g<224)return 2
   return 0
 }
 
-function tile(image,column,row,columns,rows){
+export function tile(image,column,row,columns,rows){
   const {width:w,height:h,data}=image
   const left=Math.round(column*w/columns),top=Math.round(row*h/rows)
   const W=Math.round((column+1)*w/columns)-left,H=Math.round((row+1)*h/rows)-top
@@ -39,7 +42,7 @@ function tile(image,column,row,columns,rows){
   if(l<0||r<=l||b<=t)throw Error('Missing silhouette in '+column+', '+row)
   const rect=[l+left,t+top,r-l+1,b-t+1]
   const stride=W+1
-  const layers=[1,2,3].map(k=>{
+  const layers=[1,2,3,4,5].map(k=>{
     const sum=new Float32Array(stride*(H+1)),count=new Uint32Array(sum.length)
     for(let y=0;y<H;y++){
       let s=0,n=0
@@ -74,17 +77,24 @@ function tile(image,column,row,columns,rows){
     const micro=.55*(lum[i]-small)+(small-middle)
     return clamp((micro+.62*(middle-base))/Math.max(80,base),-.20,.20)
   }
-  return {detail,rect}
+  return {detail,rect,l,t,r,b,lum,type,layers,average,W,H}
+}
+
+// The two rear diagonals on the tuck sheet are painted in the opposite
+// order. Keep one mapping for the viewer, the contact bake and the UVs.
+export function viewTile(image,name,index){
+  const columns=tall.has(name)?8:4
+  const cell=name==='tuck'&&[5,7].includes(index)?12-index:index
+  return tile(image,cell%columns,Math.floor(cell/columns),columns,8/columns)
 }
 
 export function transfer(name,model){
-  const columns=tall.has(name)?8:4
   const image=PNG.sync.read(readFileSync(new URL('../../design/reference-turns/'+name+'.png',import.meta.url)))
   const rects=[],view=camera(model,768)
   const {count,kind}=model
   const values=new Float32Array(count),weights=values.slice()
   for(const [index,angle] of angles.entries()){
-    const tileData=tile(image,index%columns,Math.floor(index/columns),columns,8/columns)
+    const tileData=viewTile(image,name,index)
     const {width,height,u,v,face,gap,scale}=view(angle*Math.PI/180)
     rects.push(tileData.rect)
     for(let i=0;i<count;i++){

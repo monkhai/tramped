@@ -5,6 +5,9 @@ import {Vector4} from 'three'
 // Evaluate at bed vertices, so a full-screen close-up costs the same as a
 // small landing. Only the existing bed mesh receives the extra shading.
 export function contactLight({bed,heightAt},rig){
+  // The key light's small shadow camera travels with the athlete.
+  // Its cropped shadow would double this one and cut off mid-flight.
+  bed.receiveShadow=false
   const {hip,chest,neck,head}=rig.joints
   const links=[[hip,chest,.155,.164],[chest,neck,.164,.092],[neck,head,.09,.10]]
   for(const {knee,ankle,toe,shoulder,elbow,wrist,hand} of rig.sides){
@@ -30,18 +33,27 @@ export function contactLight({bed,heightAt},rig){
         float along=clamp(dot(position.xz-a.xy,line)/max(.00001,dot(line,line)),0.,1.);
         vec4 q=mix(a,b,along);
         vec2 delta=position.xz-q.xy;
-        float radius=q.w*1.62+.035+.105*q.z;
+        float radius=q.w*1.54+.034+.126*q.z;
         float distanceSq=dot(delta,delta);
         float spread=distanceSq/(radius*radius);
-        soft=max(soft,(.448+.74*q.w)*exp(-spread-.51*q.z));
+        // A broad overhead strip gives a short, denser core on medium
+        // jumps, fading back to diffuse skylight at full height.
+        float overhead=smoothstep(.25,.97,q.z)*(1.-smoothstep(1.72,3.84,q.z));
+        float falloff=mix(spread,spread*spread,overhead*.76);
+        soft=max(soft,(.51+.95*q.w+.142*overhead)*exp(-falloff-.32*q.z));
         float pad=q.w+.014+.13*q.z;
-        nearContact=max(nearContact,.52*exp(-.92*distanceSq/(pad*pad)-10.*q.z));
+        nearContact=max(nearContact,.57*exp(-.92*distanceSq/(pad*pad)-10.*q.z));
       }
       bodyLight=(1.-soft)*(1.-nearContact);
     `)
     shader.fragmentShader='varying float bodyLight;\n'+shader.fragmentShader
       .replace('#include <opaque_fragment>',`
-        outgoingLight*=mix(vec3(.85,.90,1.),vec3(1.),bodyLight)*bodyLight;
+        // Light transmitted between the open tapes loses contrast at
+        // grazing angles. Keep the actual openings visible from above.
+        float grazing=1.-abs(dot(normal,normalize(vViewPosition)));
+        diffuseColor.a+=diffuseColor.a*(1.-diffuseColor.a)*.64*grazing;
+        outgoingLight*=vec3(1.165,1.215,1.284);
+        outgoingLight*=mix(vec3(.76,.84,.99),vec3(1.),bodyLight)*bodyLight;
         #include <opaque_fragment>
       `)
   }

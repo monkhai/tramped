@@ -8,14 +8,18 @@ import {fitLeg} from './trousers.js'
 export function displayRig(){
   const state={}
   const rig=createAthlete({
-    sock:fitSock,leg:(...args)=>fitLeg(...args,state),arms:fitArms,
+    sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
     body:(m,j,s)=>fitUpper(m,j,s,state)
   })
   fitHead(rig.joints.neck)
+  const neckHeight=rig.joints.neck.position.y
   const pose=rig.applyPose
   rig.applyPose=(p,transformsOnly=false,wrap=0)=>{
     const next=fittedPose(p,wrap)
     Object.assign(state,next)
+    // Flexion brings the base of the skull closer to the shoulders as
+    // the neck curves. A single rigid pivot leaves a gap under the jaw.
+    rig.joints.neck.position.y=neckHeight-.025*next.grab
     pose(next,transformsOnly)
     return next
   }
