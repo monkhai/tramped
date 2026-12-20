@@ -14,6 +14,14 @@
     NSURL *page = [NSBundle.mainBundle URLForResource:@"phone" withExtension:@"html"];
     [web loadFileURL:page allowingReadAccessToURL:page];
 #if DEBUG
+    for (int second = 2; second <= 8; second++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, second * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            [web evaluateJavaScript:@"document.querySelector('#phone')?.shadowRoot?.querySelector('.read')?.innerText"
+                  completionHandler:^(id result, NSError *error) {
+                fprintf(stderr, "Tramped HUD %s\n", [[result ?: error description] UTF8String] ?: "waiting");
+            }];
+        });
+    }
     NSURL *preview = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"preview.html"];
     __block NSDate *last = [NSDate date];
     [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
@@ -29,14 +37,18 @@
 @end
 
 @interface App : UIResponder <UIApplicationDelegate>
-@property(strong, nonatomic) UIWindow *window;
 @end
 @implementation App
-- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+@end
+
+@interface GameScene : UIResponder <UIWindowSceneDelegate>
+@property(strong, nonatomic) UIWindow *window;
+@end
+@implementation GameScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.rootViewController = [Game new];
     [self.window makeKeyAndVisible];
-    return YES;
 }
 @end
 int main(int argc, char **argv) {
