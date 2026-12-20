@@ -58,3 +58,14 @@ let peak=0
 for(let i=0;i<110;i++)peak=Math.max(peak,frame()[0])
 assert.ok(peak>2.5,"auto bounce did not rebuild height")
 console.log('Only Restart resumes after a miss and auto bounce is active')
+// Changing magnification at the same simulation time affects only the camera.
+for(const aspect of [390/620,844/390]){
+  const wide=Array.from(ctx.tick(ms,aspect,1))
+  const xScale=ctx.viewProjection[0]
+  for(const zoom of [1.2,1.5,2,1]){
+    assert.deepEqual(Array.from(ctx.tick(ms,aspect,zoom)),wide)
+    assert.ok(Math.abs(ctx.viewProjection[0]/xScale-zoom)<1e-5)
+    assert.ok(ctx.viewProjection.every(Number.isFinite))
+  }
+}
+console.log('Portrait and landscape zoom preserve the simulation')

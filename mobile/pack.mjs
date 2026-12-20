@@ -41,6 +41,13 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   })
   b.onLoad({filter:/physics\/scene\.js$/},({path})=>{
     const contents=readFileSync(path,'utf8')
+      .replace('const focus=shot?.focus', 'let focus=shot?.focus')
+      .replace('const distance=11.6', `const follow=1-1/(canvas.magnification*canvas.magnification)
+    camera.zoom=canvas.magnification
+    focus+=(person.position.y-focus)*follow
+    const distance=11.6`)
+      .replace('if(zoom>1)camera.position.x+=x','camera.position.x+=x*follow')
+      .replace('camera.lookAt(zoom>1?x:0,focus,0)','camera.lookAt(x*follow,focus,0)')
       .replace('async function stage','function stage')
       .replace(/const renderer=new T.WebGLRenderer.*\n.*\n.*/, 'const renderer=canvas.renderer')
       .replace(/import card from .*/, '').replace(/  if\(!await loadDetail.*/,'')

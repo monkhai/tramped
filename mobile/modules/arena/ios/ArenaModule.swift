@@ -333,12 +333,12 @@ private final class Simulation {
             pipeline=try gpu.makeRenderPipelineState(descriptor:spec)
         }catch{self.error=error.localizedDescription}
     }
-    func frame(_ time:Double,_ surface:CAMetalDrawable,_ pass:MTLRenderPassDescriptor)->Reading? {
+    func frame(_ time:Double,_ surface:CAMetalDrawable,_ pass:MTLRenderPassDescriptor,_ magnification:Double)->Reading? {
         if !error.isEmpty {return nil}
         guard let ctx=context, let pipeline=pipeline, let cmd=queue.makeCommandBuffer() else{return nil}
         let aspect=Double(surface.texture.width)/Double(surface.texture.height)
         inputs.drain(events)
-        let info=tick.call(withArguments:[time,aspect])
+        let info=tick.call(withArguments:[time,aspect,magnification])
         if !error.isEmpty {return nil}
         if meshes.isEmpty {
             let objects=ctx.objectForKeyedSubscript("drawList")!
@@ -401,6 +401,52 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private var caps=[Pad]()
     private let meter=Meter()
     private let restart=UIButton(type:.system)
+    private let zoomPanel=UIView()
+    private let zoomButton=UIButton(type:.system)
+    private let zoomSlider=UISlider()
+    private let zoomKey="camera.magnification"
+    private var expanded=false
+    private func setupZoom(){
+        zoomPanel.backgroundColor=navy
+        zoomPanel.layer.cornerRadius=22
+        zoomSlider.minimumValue=1
+        zoomSlider.maximumValue=2
+        zoomSlider.minimumTrackTintColor=orange
+        zoomSlider.maximumTrackTintColor=muted.withAlphaComponent(0.5)
+        zoomSlider.accessibilityLabel="Camera zoom"
+        let saved=UserDefaults.standard.float(forKey:zoomKey)
+        zoomSlider.value=saved>=1 ? saved:1.2
+        zoomSlider.addTarget(self,action:#selector(changeZoom),for:.valueChanged)
+        zoomSlider.addTarget(self,action:#selector(saveZoom),for:[.touchUpInside,.touchUpOutside,.touchCancel])
+        zoomSlider.isHidden=true
+        zoomButton.setImage(UIImage(systemName:"magnifyingglass"),for:.normal)
+        zoomButton.tintColor = .white
+        zoomButton.titleLabel?.font = .monospacedDigitSystemFont(ofSize:14,weight:.semibold)
+        zoomButton.addTarget(self,action:#selector(toggleZoom),for:.touchUpInside)
+        changeZoom()
+        zoomPanel.addSubview(zoomSlider)
+        zoomPanel.addSubview(zoomButton)
+        addSubview(zoomPanel)
+    }
+    @objc private func toggleZoom(){
+        expanded.toggle()
+        zoomSlider.isHidden = !expanded
+        setNeedsLayout()
+    }
+    @objc private func changeZoom(){
+        let value=String(format:"%.2f×",zoomSlider.value)
+        zoomButton.setTitle(" "+value,for:.normal)
+        zoomButton.accessibilityLabel="Camera zoom, "+value
+        zoomSlider.accessibilityValue=value
+        if !zoomSlider.isTracking {saveZoom()}
+    }
+    @objc private func saveZoom(){
+        UserDefaults.standard.set(zoomSlider.value,forKey:zoomKey)
+    }
+    override func safeAreaInsetsDidChange(){
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
     private var missed=false
     private let impact=UIImpactFeedbackGenerator(style:.medium)
     private var ready=false
@@ -431,6 +477,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         screen.delegate=self
         addSubview(screen)
         addSubview(meter)
+        setupZoom()
         var style=UIButton.Configuration.filled()
         style.baseBackgroundColor=orange
         style.baseForegroundColor=panel
@@ -455,6 +502,10 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     override func layoutSubviews(){
         super.layoutSubviews()
         let portrait=bounds.height>bounds.width
+        let width=expanded ? min(300,max(96,bounds.width-32)):96
+        zoomPanel.frame=CGRect(x:bounds.width-safeAreaInsets.right-width-16,y:max(14,safeAreaInsets.top+8),width:width,height:44)
+        zoomButton.frame=CGRect(x:width-96,y:0,width:96,height:44)
+        zoomSlider.frame=CGRect(x:16,y:0,width:max(0,width-114),height:44)
         let row=min(70,(bounds.height*0.09).rounded())
         let panelTop=bounds.height-42-2*row-42
         backgroundColor=portrait ? panel:.clear
@@ -482,6 +533,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         clearTouches()
         for cap in caps {cap.isHidden=value}
         meter.isHidden=value
+        zoomPanel.isHidden=value
         restart.isEnabled=value
         restart.isHidden = !value
     }
@@ -503,8 +555,9 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         guard started,!busy,window != nil,let pass=view.currentRenderPassDescriptor,let drawable=view.currentDrawable else{return}
         busy=true
         let time=CACurrentMediaTime()*1000
+        let magnification=Double(zoomSlider.value)
         worker.async { [weak self, engine] in
-            let hud=engine.frame(time,drawable,pass)
+            let hud=engine.frame(time,drawable,pass,magnification)
             DispatchQueue.main.async {
                 self?.busy=false
                 guard let self=self else{return}

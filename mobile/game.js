@@ -61,7 +61,7 @@ function collect(m){
     width:map?.width??1,height:map?.height??1,mode:bed?2:mat.isMeshBasicMaterial?1:0})
 }
 const camera=new Float32Array(16)
-const canvas={width:844,height:390,renderer:{render(scene,cam){
+const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
   scene.updateMatrixWorld();cam.updateMatrixWorld()
   camera.set(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements)
   if(!meshes.length)scene.traverseVisible(collect)
@@ -70,7 +70,8 @@ const canvas={width:844,height:390,renderer:{render(scene,cam){
 const world=stage(canvas)
 const hud=new Float64Array(5)
 const portraitShot={span:9.5,focus:2.75,lift:1.5}
-globalThis.tick=(now,aspect)=>{
+globalThis.tick=(now,aspect,magnification=1)=>{
+  canvas.magnification=Math.max(1,Math.min(2,magnification))
   for(let i=0;i<inputs[0];i++){
     const command=inputs[1+2*i]
     control(codes[Math.abs(command)-1],command>0,inputs[2+2*i])
