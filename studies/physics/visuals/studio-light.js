@@ -62,11 +62,18 @@ const skinLight=`
   float glint=exp(-dot(d1*d1,vec3(54.,6.,30.)));
   float bar=exp(-dot(d2*d2,vec3(59.,7.,33.)));
   float softbox=pow(max(.0,dot(N,normalize(vec3(-.28,.41,.858)))),21.);
-  vec3 card=vec3(1.,.931,.887)*(.174*glint+.141*bar+.065*softbox)*occlusion;
+  // Hot, broken-up strip reflections track the moving deltoid and
+  // collarbone. Derivatives integrate them out at gameplay distance.
+  float dewy=smoothstep(.03,.43,occlusion)*(1.-smoothstep(.0005,.0047,sqrt(scale)));
+  float streak=pow(max(.0,dot(N,normalize(vec3(-.612,.57,.55)))),84.);
+  float crownLight=pow(max(.0,dot(N,normalize(vec3(.121,.66,.748)))),68.);
+  float trace=pow(max(.0,dot(N,normalize(vec3(.77,.389,.524)))),53.);
+  vec3 card=vec3(1.,.931,.887)*(.144*glint+.142*bar+.044*softbox)*occlusion;
+  card+=vec3(.99,.972,.91)*(.409*streak+.282*crownLight+.191*trace)*dewy*occlusion*SKIN_LUSTRE;
   float returnLight=smoothstep(.0,.84,facing);
-  vec3 skin=scatteredSkin*local+(.87+.12*returnLight)*highlight+card*SKIN_CARD;
+  vec3 skin=scatteredSkin*local+(.65+.16*returnLight)*highlight+card*SKIN_CARD;
   float highlightBand=pow(max(.0,dot(N,normalize(vec3(-.81,.53,.49)))),38.);
-  skin+=vec3(.204,.156,.12)*highlightBand*occlusion;
+  skin+=vec3(.143,.109,.088)*highlightBand*occlusion;
   outgoingLight=mix(outgoingLight,skin,skinWeight);
 `
 
@@ -76,7 +83,8 @@ const skinLight=`
 const warmth=`
   vec3 warmSkin(vec3 c){
     vec3 light=vec3(.374,.174,mix(-.018,.108,smoothstep(.061,.165,c.b)));
-    return c+c*max(vec3(0.),1.-c)*light;
+    float shadows=1.-smoothstep(.10,.73,c.g);
+    return c+c*max(vec3(0.),1.-c)*(light+vec3(.251,.247,.238)*shadows);
   }
 `
 function finishLight(mesh){
@@ -84,20 +92,21 @@ function finishLight(mesh){
     vec3 kit=outgoingLight;
     float darkDye=1.-smoothstep(.07,.18,dot(clothColor,vec3(.25,.65,.10)));
     float lit=smoothstep(.013,.043,dot(kit,vec3(.25,.65,.10)));
-    vec3 reflected=kit*vec3(1.11,.96,.858)+lit*(.009+kit*vec3(.17,.23,.37));
+    vec3 reflected=kit*vec3(1.11,.96,.858)+lit*(.009+kit*vec3(.127,.183,.286));
     kit=mix(kit,reflected,(1.-max(ink,binding))*darkDye);
+    kit+=kit*max(ink,binding)*max(vec3(0.),1.-kit)*vec3(.065,.09,.052);
     outgoingLight=mix(warmSkin(outgoingLight),kit,fabric);
   `
   if(mesh.name==='Featureless study head'||mesh.name==='Ear')return 'outgoingLight=warmSkin(outgoingLight);'
   if(mesh.material.name.startsWith('Rib'))return `
     vec3 sock=min(outgoingLight,vec3(1.08));
     float knit=1.-smoothstep(.36,.84,dot(sock,vec3(.2,.7,.1)));
-    outgoingLight=sock+sock*max(vec3(0.),1.-sock)*(vec3(.46,.402,.49)+.16*knit);
+    outgoingLight=sock+sock*max(vec3(0.),1.-sock)*(vec3(.498,.45,.535)+.225*knit);
   `
   if(mesh.material.name.startsWith('Silver'))return `
-    vec3 tint=vec3(1.068,1.003,.974);
+    vec3 tint=vec3(1.06,1.019,.993);
     float satin=smoothstep(.228,.55,outgoingLight.g);
-    outgoingLight*=tint*mix(.985,1.027,satin);
+    outgoingLight*=tint*mix(1.130,1.123,satin);
   `
   return ''
 }
@@ -110,6 +119,7 @@ export function studioLight(mesh,shader){
   const gloss=custom?'(1.-.76*fabric)':curls?'.58':fabric?'1.24':'.84'
   const head=mesh.name==='Featureless study head'||mesh.name==='Ear'
   const skin=(custom||head)?skinLight.replace('SKIN_MASK',custom?'1.-fabric':'1.')
+    .replace('SKIN_LUSTRE',custom?'(.21+1.29*deltoid+.55*bicep+1.04*clavicleLine+.65*neck+.46*knuckles+.5*extensor)':'0.28')
     .replace('SKIN_CARD',custom?'(.52+.48*limb)':'.27'):''
   const light=studio.replace('STUDIO_BASE',base).replace('STUDIO_GLOSS',gloss).replace('STUDIO_SKIN',skin)
   // Insert just after direct and indirect illumination. The individual

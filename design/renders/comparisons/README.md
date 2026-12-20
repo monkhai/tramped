@@ -1,8 +1,8 @@
 # Tramped athlete gallery
 
-Each plate shows the **earlier 3D model**, the **current playable model** and the **reference painting**, from left to right. The figures are scaled uniformly so you can compare the proportions. In every turn, one frame corresponds to one degree around the same rig.
+Each plate shows the [earlier 3D model](https://github.com/monkhai/tramped/tree/athlete-v1), the **current playable model** and the **reference painting**, from left to right. The figures are scaled uniformly so you can compare the proportions. In every turn, one frame corresponds to one degree around the same rig.
 
-[Watch the model turn into the painted angles](../reference-match.mp4) · [Compare the same three skills in Free Play](../before-after.mp4) · [See the gym](../in-flight.png)
+[Compare muscles and cloth up close](../material-study.mp4) · [Watch the model turn into the painted angles](../reference-match.mp4) · [Compare the same three skills in Free Play](../before-after.mp4) · [See the gym](../in-flight.png)
 
 ## Tuck
 
@@ -32,7 +32,7 @@ Look at the curve of the neck, the fingers around the shins and the cloth gather
 
 [Full turn](../turns/twist.mp4) · [Twist in Free Play](../motion/twist.mp4) · [Eight painted views](../../reference-turns/twist.png)
 
-Both fists finish at the gymnast's right shoulder. The camera sees that shoulder on the left in a front view.
+Watch the deltoid and the inner elbow as the arms draw in. Both fists finish at the gymnast's right shoulder. The camera sees that shoulder on the left in a front view.
 
 ![Diagonal view of the twist](twist-45.png)
 ![Front view of the twist](twist-90.png)
@@ -76,5 +76,7 @@ Both fists finish at the gymnast's right shoulder. The camera sees that shoulder
 ## Standing
 
 [Full turn](../turns/standing.mp4) · [Eight painted views](../../reference-turns/standing.png)
+
+Look at where the fabric gathers below the waistband and above the cuffs, then compare the stretch over the straight legs in pike.
 
 ![Standing athlete from the front](standing-90.png)

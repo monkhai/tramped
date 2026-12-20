@@ -10,7 +10,9 @@ import {measure} from './anatomy.js'
 import {displayRig} from './visuals/rig.js'
 import {seatSupport,seatView} from './visuals/seat.js'
 import {stillPose,setStill,angles,names,degrees} from './visuals/stills.js'
-import {shadeAthlete,weights} from './visuals/shading.js'
+import {makeClip,sample} from '../../transition/motion.js'
+import {shadeAthlete,weights,openLight} from './visuals/shading.js'
+import {cutPattern} from './visuals/drape.js'
 import {selectDetails} from './visuals/surface.js'
 import {resolution} from './visuals/charts.js'
 import {createTrampoline} from '../trampoline/model.js'
@@ -94,11 +96,130 @@ test('The two twist shapes finish at the right shoulder without crossed forearms
   }
 })
 
+test('The biceps shorten and rise on both arms, then relax without drift',()=>{
+  const r=displayRig(),v=new Vector3()
+  const m=r.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const {bindPoint:b,position:p}=m.geometry.attributes
+  function peaks(elbow){
+    r.applyPose({elbow,spread:9})
+    return r.sides.map(part=>{
+      // Isolate the muscle belly on the rest mesh. Measure in the arm's
+      // local coordinates so a shoulder turn cannot masquerade as flex.
+      const frame=part.shoulder.matrixWorld.clone().invert().multiply(m.matrixWorld)
+      let peak=-Infinity
+      const profile=[]
+      for(let i=0;i<b.count;i++){
+        if(b.getY(i)<.295||b.getY(i)>.363||part.s*b.getZ(i)<.082||b.getW(i)<.85)continue
+        v.fromBufferAttribute(p,i).applyMatrix4(frame)
+        peak=Math.max(peak,v.x)
+        profile.push([v.x,-v.y])
+      }
+      // The highest point can straddle two rings. Include its immediate
+      // neighbours when locating the centre of the contraction.
+      let total=0,center=0
+      for(const [x,d] of profile){
+        const w=Math.exp((x-peak)/.0017)
+        center+=w*d;total+=w
+      }
+      return {peak,along:center/total}
+    })
+  }
+  const straight=peaks(0),mid=peaks(45),flexed=peaks(90)
+  for(const [i,arm] of flexed.entries()){
+    const gain=arm.peak-straight[i].peak,shift=straight[i].along-arm.along
+    assert.ok(gain>.003&&gain<.014,'biceps protrusion '+gain)
+    assert.ok(arm.along<mid[i].along&&mid[i].along<straight[i].along)
+    assert.ok(shift>.027&&shift<.080,'shoulderward shift '+shift)
+  }
+  near(flexed[0].peak,flexed[1].peak,.002)
+  near(flexed[0].along,flexed[1].along,.002)
+  assert.deepEqual(peaks(0),straight)
+})
+
+test('Hip, knee and ankle select independent cloth folds and fully release on opening',()=>{
+  const r=displayRig()
+  const panels=r.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
+  assert.equal(panels.length,2)
+  const shapes=()=>panels.map(m=>m.geometry.attributes.position.array.slice())
+  const matches=copy=>panels.every((m,i)=>m.geometry.attributes.position.array.every((x,j)=>x===copy[i][j]))
+  function check(source,hip,knee){
+    r.applyPose(typeof source==='string'?stillPose(source):source,false,Number(source==='puck'))
+    for(const m of panels){
+      const {hipMix,kneeMix}=m.material.userData
+      for(const [weights,dominant] of [[hipMix,hip],[kneeMix,knee]]){
+        const a=weights.toArray()
+        assert.ok(a.every(x=>x>=0))
+        near(a.reduce((x,y)=>x+y),1)
+        assert.ok(a[dominant]>.9)
+      }
+    }
+  }
+  check({},0,0)
+  const relaxed=shapes()
+  check({ankle:73},1,1)
+  assert.ok(!matches(relaxed))
+  check('pike',3,1)
+  check('puck',2,2)
+  check('tuck',3,3)
+  check({},0,0)
+  assert.ok(matches(relaxed))
+})
+
+test('Each trouser panel wraps around the leg with four bounded, distinct relief patterns',()=>{
+  for(const side of [-1,1]){
+    const {map,offset}=cutPattern(side)
+    const {width,height,data}=map.image
+    assert.equal(data.length,width*height*4)
+    const samples=new Set()
+    for(let channel=0;channel<4;channel++){
+      const values=[]
+      for(let row=-8;row<=83;row++){
+        const d=row/100
+        near(offset(0,d,channel),offset(1,d,channel),1e-8)
+        for(let j=0;j<16;j++)values.push(offset(j/16,d,channel))
+      }
+      assert.ok(values.every(x=>Math.abs(x)<.008))
+      assert.ok(values.some(x=>Math.abs(x)>.001))
+      samples.add(values.join(','))
+    }
+    assert.equal(samples.size,4)
+  }
+})
+
+test('The leotard pulls taut overhead and keeps its cut when changing the print',async()=>{
+  const r=displayRig()
+  shadeAthlete(r,await readFile(new URL('visuals/shading.bin',import.meta.url)))
+  const m=r.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const {jersey,shirtTension:t}=m.material.userData
+  const {bindingDistance,raisedPoint}=m.geometry.attributes
+  assert.equal(bindingDistance.count,m.geometry.attributes.position.count)
+  assert.ok(bindingDistance.array.some(d=>d<0)&&bindingDistance.array.some(d=>d>0))
+  r.applyPose(stillPose('standing'))
+  near(t.y,1)
+  r.applyPose(stillPose('straight'))
+  const airborne=t.y
+  assert.ok(airborne>.1&&airborne<.3)
+  r.applyPose(stillPose('takeoff'))
+  assert.ok(t.y>0&&t.y<airborne)
+  r.dress({pattern:'classic',body:'#792234',accent:'#f1d5a1',binding:'#5a0827'})
+  r.applyPose(stillPose('tuck'))
+  near(t.x,1);near(t.y,1)
+  assert.equal(m.material.userData.jersey,jersey)
+  assert.equal(m.geometry.attributes.bindingDistance,bindingDistance)
+  assert.equal(m.geometry.attributes.raisedPoint,raisedPoint)
+})
+
 test('The packed normal update matches Three.js on every posed upper-body vertex',()=>{
   const r=displayRig()
   const mesh=r.root.children.find(m=>m.geometry?.attributes.bindPoint)
   for(const name of ['standing','tuck','pike','twist']){
     r.applyPose(stillPose(name))
+    const panels=r.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
+    for(const m of [mesh,...panels]){
+      const g=m.geometry,bounds=g.boundingSphere.clone()
+      g.computeBoundingSphere()
+      assert.ok(bounds.equals(g.boundingSphere),name+' '+m.material.name+' bounds differ')
+    }
     const copy=mesh.geometry.clone()
     copy.computeVertexNormals()
     const equal=Buffer.from(copy.attributes.normal.array.buffer)
@@ -270,12 +391,20 @@ test('Both hands touch the trousers without cutting through either held grip',()
     rig.applyPose(stillPose(pose))
     for(const [side,panel] of panels.entries()){
       const signedMM=surfaceDistance(panel)
-      let fingers=0,palm=0,minimum=Infinity
+      let fingers=0,palm=0,minimum=Infinity,thumb=Infinity
+      const sign=rig.sides[side].s
+      const index=pose==='tuck'?surfaceDistance(upper,i=>
+        bind.getZ(i)*sign>.096&&bind.getW(i)>.9&&bind.getY(i)<-.143&&bind.getX(i)<.034):null
+      let gap=Infinity
       for(let i=0;i<position.count;i++){
         const h=bind.getY(i)
         if(h>.215||bind.getW(i)<.9||bind.getZ(i)*rig.sides[side].s<.08)continue
         const d=signedMM(v.fromBufferAttribute(position,i).applyMatrix4(upper.matrixWorld))
         minimum=Math.min(d,minimum)
+        if(h<-.143&&bind.getX(i)>.035&&bind.getZ(i)*sign<.165){
+          thumb=Math.min(thumb,d)
+          if(index)gap=Math.min(gap,index(v))
+        }
         if(d<1.8){
           if(h<-.166)fingers++
           else if(h<-.038)palm++
@@ -284,6 +413,41 @@ test('Both hands touch the trousers without cutting through either held grip',()
       const label=pose+' hand '+side+' '
       assert.ok(minimum>=0&&minimum<=1.2,label+minimum+' mm clearance')
       assert.ok(fingers>30&&palm>60,label+'requires both fingers and palm')
+      assert.ok(thumb>0&&thumb<2,label+'thumb clearance '+thumb+' mm')
+      if(index)assert.ok(gap>0&&gap<2,label+'thumb to index '+gap+' mm')
+    }
+  }
+})
+
+test('Hands sweep around the shin when entering or leaving a tuck',()=>{
+  const rig=displayRig(),v=new Vector3()
+  const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const {position:p,bindPoint:b}=upper.geometry.attributes
+  const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
+  assert.equal(panels.length,2)
+  const moments={
+    'straight-tuck':[16,16.5,17,17.5,18,18.5],
+    'tuck-straight':[3,3.5,4,4.5,5,5.5],
+    'takeoff-tuck':[24,24.5,25]
+  }
+  for(const [id,frames] of Object.entries(moments)){
+    const clip=makeClip(id,poses)
+    for(const frame of frames){
+      const pose=rig.applyPose(sample(clip,frame))
+      const weight=weights(pose)[schema.order.indexOf('tuck')]
+      if(pose.grab<.5)near(openLight(weight,pose.grab),weight)
+      if(pose.grab>.94)assert.ok(openLight(weight,pose.grab)<.05)
+      for(const [i,panel] of panels.entries()){
+        const mm=surfaceDistance(panel)
+        let closest=Infinity
+        for(let k=0;k<b.count;k++){
+          if(b.getY(k)>-.035||b.getZ(k)*rig.sides[i].s<.08||b.getW(k)<.9)continue
+          const d=mm(v.fromBufferAttribute(p,k).applyMatrix4(upper.matrixWorld))
+          closest=Math.min(closest,d)
+        }
+        assert.ok(closest>=0,id+' frame '+frame+' hand '+i+' inside shin by '+(-closest)+' mm')
+        if(pose.grab>.94)assert.ok(closest<6,id+' missed the shin at '+frame)
+      }
     }
   }
 })
@@ -295,7 +459,18 @@ test('Every angle is unique and every painted view has valid registration and ma
   const r=displayRig()
   const data=await readFile(new URL('visuals/shading.bin',import.meta.url))
   assert.equal(schema.samples,112)
+  assert.deepEqual(schema.grips,['tuck','pike'])
   shadeAthlete(r,data)
+  const panels=r.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
+  for(const m of panels){
+    const light=m.geometry.attributes.shadeC
+    assert.equal(light.itemSize,4)
+    for(const channel of ['getZ','getW']){
+      let affected=0
+      for(let i=0;i<light.count;i++)if(light[channel](i)>.1)affected++
+      assert.ok(affected>500&&affected<light.count/3,'Expected a local shadow under the palm')
+    }
+  }
   r.applyPose({})
   const body=r.root.children.find(m=>m.geometry?.attributes.bindPoint)
   assert.equal(body.geometry.attributes.raisedPoint.count,body.geometry.attributes.position.count)

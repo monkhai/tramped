@@ -36,7 +36,11 @@ const standardOpening=`
   opening=min(opening,.352-h+abs(x)*2.4+.4*smoothstep(.37,.49,h));
   opening=min(opening,(.36-limb)*.18);
 `
-const paint=({opening=standardOpening,panels='',detail=armDetail}={})=>`
+const gathers=`
+  float waistFold=sin(183.*h+1.25*cos(40.*z)+.86*sin(x*71.))*.5+sin(h*271.+z*32.)*.27;
+  textile*=1.+.092*waistFold*exp(-pow(abs(h-.189)/.051,2.));
+`
+const paint=({opening=standardOpening,panels='',detail=armDetail,waist=gathers,trim='.0051',armFinish='smoothstep(.335,.388,h)'}={})=>`
   float x=rest.x, h=rest.y, z=rest.z, az=abs(z);
   float front=smoothstep(-.026,.023,x);
   float neckline=mix(.542,.492,front)+mix(.041,.068,front)*pow(abs(z+.006*front)/.088,2.28);
@@ -64,11 +68,12 @@ const paint=({opening=standardOpening,panels='',detail=armDetail}={})=>`
   
   float ink=edge(printDist,max(.00025,.57*fwidth(printDist)));
   vec3 textile=mix(clothColor,panelColor,ink);
-  float armFinish=smoothstep(.335,.388,h);
-  float binding=edge(cut-.0051,aa)*armFinish;
+  float armFinish=${armFinish};
+  float trimWidth=${trim};
+  float binding=edge(cut-trimWidth,aa)*armFinish;
   textile=mix(textile,bindingColor,binding);
   float cord=edge(abs(cut-.002)-.0014,aa)*armFinish;
-  float join=edge(abs(cut-.0049)-.00058,aa);
+  float join=edge(abs(cut-trimWidth+.0002)-.00058,aa);
   float hem=edge(abs(cut)-.00072,aa);
   float seam=edge(abs(printDist)-.00055,.57*fwidth(printDist)+.0001);
   float pitch=3150.;
@@ -76,8 +81,7 @@ const paint=({opening=standardOpening,panels='',detail=armDetail}={})=>`
   float weave=thread(v)*thread(u+.73*sin(v))+thread(1.9*u-v);
   textile*=1.+.13*weave+.15*cord-.37*join-.34*hem-.14*seam;
   textile*=1.-.16*edge(h-.137,.011);
-  float waistFold=sin(183.*h+1.25*cos(40.*z)+.86*sin(x*71.))*.5+sin(h*271.+z*32.)*.27;
-  textile*=1.+.092*waistFold*exp(-pow(abs(h-.189)/.051,2.));
+  ${waist}
   float chestLight=exp(-pow(abs(h-.42)/.112,2.))*smoothstep(.068,.126,x);
   textile*=1.+.063*chestLight;
   float grainCloth=noiseAt(floor(vec2(z+.31*x,h)*458.))-.5;

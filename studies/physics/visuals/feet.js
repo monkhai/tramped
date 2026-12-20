@@ -18,11 +18,11 @@ const point=[
   [ 10, 20,-67, 51,37,  0],[ 24, 32,-66, 52,36, 0],
   [ 41, 48,-54, 52,34,  1],[ 65, 68,-34, 51,35, 2],
   [ 85, 88,-22, 48,38,  3],[111,115,-14, 43,41, 4],
-  [128,132,-13, 41,43,  4],[147,151,-13, 38,44, 4],
-  [166,169,-12, 34,43,  3],[178,180,-10, 30,40, 0],
-  [190,193, -8, 26,35, -6],[198,202, -6, 22,28,-13],
-  [204,210, -3, 18,20,-20],[208,215,  2, 13,11,-24],
-  [209,217.046,7,7.3,.1,-24]
+  [128,132,-13, 41,42,  3],[147,151,-13, 38,42, 2],
+  [166,169,-12, 34,40, -2],[178,180,-10, 30,36,-5],
+  [190,193, -8, 26,31,-11],[198,202, -6, 22,25,-17],
+  [204,210, -3, 18,18,-22],[208,215,  2, 13,11,-25],
+  [209,217.046,7,7.3,.1,-25]
 ]
 
 // Hermite interpolation follows the measured inflections at the heel
@@ -74,10 +74,10 @@ export function fitSock(mesh,ankle,side,state){
     const crease=.58*Math.sin(d*374+u*3.1)+.42*Math.cos(d*576-u*2.4)
     const pad=d>.103?toeBox(z,d):0
     const nail=s(d,.124,.16)*(1-s(d,.20,.217))
-    const toes=.0037*nail*pad*top+.0015*bell(d-.149,.013)*top-.0013*bell(d-.171,.007)*top
+    const toes=.0023*nail*pad*top+.0015*bell(d-.149,.013)*top-.0013*bell(d-.171,.007)*top
     const archBand=.0015*bell(d-.048-.028*u,.006)-.0012*bell(d-.041-.028*u,.008)
     const x=lerp(front,rear,.5+.5*f)+arch+tendon-hollow+toes-.0009*gathered*crease*f+archBand*sole
-    const depth=d+.0028*(pad-.43)*nail*s(d,.144,.208)
+    const depth=d+.0018*(pad-.43)*nail*s(d,.144,.208)
     // Return the profile to the sock's bind axes, preserving all of the
     // rig's mirror, ankle roll and leg rotation when the parent moves.
     extended[i*3]=-sine*x+cosine*depth
@@ -89,9 +89,9 @@ export function fitSock(mesh,ankle,side,state){
     const outer=s(u,-.68,.77)
     const contactLine=.041+extended[i*3+2]*side
     const compressed=contactLine-.0118*(1-s(d,.157,.201))*(1-outer)-
-      .012*outer*s(d,.068,.17)+.006*s(d,.192,.217)
+      .012*outer*s(d,.068,.17)+.0038*s(d,.192,.217)
     squeeze[i]=side*(inner(compressed)-contactLine)
-    rise[i]=.0048*s(u,-.3,.72)*s(d,.113,.198)*s(contactLine,.012,.061)+.010*s(d,.177,.213)
+    rise[i]=.0048*s(u,-.3,.72)*s(d,.113,.198)*s(contactLine,.012,.061)+.0061*s(d,.177,.213)
     // When standing, lift only the top of the knit over the digits.
     // Preserve the loaded sole and the ankle used for contact.
     const restPad=toeBox(side*flat[i*3+2],t+.006)
@@ -101,7 +101,7 @@ export function fitSock(mesh,ankle,side,state){
     flat[i*3+2]=side*(inner(.041+side*flat[i*3+2])-.041)
     const contact=1-s(.041+z,0,.015)
     const shade=1-.26*contact-.2*bell(d+.019,.026)-.048*sole+
-      .032*gathered*crease+.18*pad*nail*top-.07*bell(d-.169,.007)*top
+      .032*gathered*crease+.122*pad*nail*top-.07*bell(d-.169,.007)*top
     color.setXYZ(i,knit.r*shade,knit.g*shade,knit.b*shade)
   }
   material.roughness=.79
@@ -111,10 +111,10 @@ export function fitSock(mesh,ankle,side,state){
     float phi=clothUV.x*6.2831853, x=clothUV.y;
     float course=92.*phi+1.35*sin(18.*x+2.*sin(phi));
     float toe=x-.169+.013*sin(phi)*legSign;
-    float knit=.043*rib(course)+.036*rib(2070.*x)*rib(course+.8);
+    float knit=.054*rib(course)+.031*rib(2070.*x)*rib(course+.8);
     float sole=smoothstep(.03,.82,cos(phi));
     diffuseColor.rgb*=1. + knit*(1.-.66*smoothstep(-.004,.005,toe))
-      -.083*seam(toe,.0008)-.10*sole+.049*seam(toe+.0016,.001)
+      -.108*seam(toe,.00093)-.10*sole+.066*seam(toe+.0018,.001)
       +(.033*rib(42.*phi+.7*sin(22.*x))+.017*rib(x*411.+sin(phi)*4.))*(1.-smoothstep(.066,.154,x))
       -.075*seam(x-.025-.023*cos(phi),.0014)*sole;
   `

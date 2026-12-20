@@ -1,5 +1,26 @@
 import {soften} from './project.mjs'
 
+// Bake a second visibility sample for the cloth without the gripping
+// hands. Keep every vertex in place so both passes use identical bounds
+// and pixel centres. Only the occluding triangles and contact samples
+// below the elbow change between the two passes.
+export function withoutHands(model){
+  const hidden=new Uint8Array(model.count)
+  for(const {m,start} of model.list){
+    const b=m.geometry.attributes.bindPoint
+    if(!b)continue
+    for(let i=0;i<b.count;i++)
+      if(b.getW(i)>.62&&b.getY(i)<.134)hidden[start+i]=1
+  }
+  const src=model.indices,indices=new Uint32Array(src.length)
+  let n=0
+  for(let i=0;i<src.length;i+=3){
+    if(hidden[src[i]]||hidden[src[i+1]]||hidden[src[i+2]])continue
+    indices[n++]=src[i];indices[n++]=src[i+1];indices[n++]=src[i+2]
+  }
+  return {...model,hidden,indices:indices.subarray(0,n)}
+}
+
 // Small separations where one body part rests against another disappear
 // in an overhead shadow map. Bake a second, short-range visibility term
 // using the actual opposing surfaces. A mesh can never shadow itself here.
@@ -17,6 +38,7 @@ export function contact(model){
     if(!trousers&&!head&&!b)continue
     for(let j=0;j<p.count;j++){
       const i=j+start,k=3*i
+      if(model.hidden?.[i])continue
       const arm=b&&b.getW(j)>.62
       const h=b?b.getY(j):0
       if(b&&!arm&&(h<.155||h>.535))continue

@@ -1,5 +1,7 @@
 import {MathUtils} from 'three'
 import {hands} from './hands.js'
+import {fitSinglet} from './singlet.js'
+import {armVolumes} from './muscles.js'
 import {skinSurface} from './skin.js'
 
 const {smoothstep:s}=MathUtils
@@ -12,8 +14,10 @@ function shoulderBlend(geometry){
   const edges=geometry.index.array,hood=new Map()
   for(let i=0;i<b.count;i++){
     const h=b.getY(i),z=Math.abs(b.getZ(i))
-    const influence=s(z,.092,.164)*s(h,.313,.418)*(1-s(h,.548,.608))
-    if(influence>.01)hood.set(i,{at:3*i,amount:.51*influence,n:new Set()})
+    const edge=s(z,.092,.164)*s(h,.313,.418)*(1-s(h,.548,.608))
+    const belly=bell(h-.324,.067)*s(b.getW(i),.36,.96)*s(b.getX(i),.007,.052)
+    const influence=Math.max(edge,.74*belly)
+    if(influence>.01)hood.set(i,{at:3*i,amount:.43*influence,n:new Set()})
   }
   for(let k=0;k<edges.length;k+=3)for(let j=0;j<3;j++){
     const slot=hood.get(edges[k+j])
@@ -47,7 +51,7 @@ export function fitUpper(mesh,joints,sides,state){
   const {bindPoint:b,color:c,position:p}=mesh.geometry.attributes
   const grip=hands(mesh,sides,state)
   const soften=shoulderBlend(mesh.geometry)
-  const muscle=[],forearm=[],raised=[]
+  const muscle=[],forearm=[],raised=[],elevation=[]
   for(let i=0;i<b.count;i++){
     const x=b.getX(i),h=b.getY(i),z=b.getZ(i),u=b.getW(i)
     const az=Math.abs(z),side=z<0?-1:1
@@ -65,6 +69,19 @@ export function fitUpper(mesh,joints,sides,state){
         const align=.007*bell(h-.269,.089)-.0106*bell(h-.137,.078)-.0034*bell(h-.206,.024)
         const taper=.174*bell(h-.206,.058)+.07*bell(h-.137,.062)-.041*bell(h-.31,.048)
         raised.push({i:3*i,key:side>0?0:1,shift:side*align*gain,taper:taper*gain})
+      }
+      if(h>.254&&h<.534){
+        // In full shoulder flexion the long head of the triceps
+        // stretches around the humerus. Fill the upper arm on both
+        // sides of the groove that leads into the elbow.
+        const weight=arm*s(h,.254,.30)*(1-s(h,.472,.534))
+        const outer=bell(h-.394,.089)*s(az,.153,.227)
+        const rim=bell(h-.373,.085)*s(.193-az,-.01,.04)
+        const inner=bell(h-.328,.066)*s(x,.001,.048)
+        const trail=bell(x+.004,.013)*bell(h-.383,.098)
+        const depth=weight*(.0061*inner-.0042*trail+.0028*outer)
+        const breadth=side*weight*(.0027*outer-.004*rim)
+        elevation.push({i:3*i,depth,breadth})
       }
       const cap=bell(h-.478,.083),outside=bell(x-.004,.074)
       const anterior=s(x,.005,.07),posterior=s(-x,.018,.075)
@@ -87,20 +104,20 @@ export function fitUpper(mesh,joints,sides,state){
       // across the entire arm when the elbow rises in a tight tuck.
       const frontHead=bell(h-.417-.247*x,.047)*anterior
       const brachialis=bell(h-.332,.053)*bell(x-.023,.022)
-      dx+=arm*(.0059*belly*anterior-.0052*posterior*bell(h-.363,.068)
-        -.018*tip+.0103*frontHead+.0031*anterior*braid-.0018*tendon*anterior+
+      dx+=arm*(.0064*belly*anterior-.0052*posterior*bell(h-.363,.068)
+        -.018*tip+.0059*frontHead+.0031*anterior*braid-.0018*tendon*anterior+
         .0083*cap*(anterior-.64*posterior)+.0068*posterior*bell(h-.405,.088))
-      dy+=.013*cap*lateral*s(h,.430,.548)
-      dz+=arm*(.0147*cap*lateral+.0068*belly*lateral-.0009*heads-.0031*cleft
+      dy+=.017*cap*lateral*s(h,.423,.539)
+      dz+=arm*(.0114*cap*lateral+.0066*belly*lateral+.0008*heads-.0031*cleft
         +.0049*braid*bundle-.001*tendon*lateral+.004*outside*cap*lateral
-        +(.0048*insertion+.0031*brachialis)*lateral)
-      tint+=arm*(.028*cap*outside-.027*heads-.105*cleft-.063*tendon*anterior
+        +(.0071*insertion+.0034*brachialis)*lateral)
+      tint+=arm*(.013*cap*outside+.017*heads-.105*cleft-.063*tendon*anterior
         +.045*braid*bundle+.028*belly*anterior-.041*posterior*braid*distal)
       const lift=arm*anterior*belly
       if(lift>.0001||cap*lateral>.0001){
         const key=side>0?0:1
         muscle.push({i:i*3,key,lift:lift*.011,
-          width:side*arm*lateral*(.0048*belly-.0005*cap),
+          width:side*arm*lateral*(.0031*belly-.0023*cap),
           round:arm*anterior*cap*.002})
       }
     }
@@ -126,6 +143,8 @@ export function fitUpper(mesh,joints,sides,state){
     b.setXYZ(i,x+dx,h+dy,z+side*dz)
     c.setXYZ(i,c.getX(i)*tint,c.getY(i)*tint,c.getZ(i)*tint)
   }
+  const jersey=fitSinglet(mesh,joints,state)
+  const contract=armVolumes(mesh.geometry,sides,state)
   const flex=[0,0]
   return ()=>{
     const a=p.array
@@ -145,9 +164,15 @@ export function fitUpper(mesh,joints,sides,state){
       a[i+1]+=(x*m[1]+z*m[9])*state.grab
       a[i+2]+=(x*m[2]+z*m[10])*state.grab
     }
+    contract()
+    jersey()
     soften()
     if(state.reach>0){
       const m=joints.chest.matrixWorld.elements
+      for(const {i,depth,breadth} of elevation){
+        const x=depth*state.reach,z=breadth*state.reach
+        a[i]+=x*m[0]+z*m[8];a[i+1]+=x*m[1]+z*m[9];a[i+2]+=x*m[2]+z*m[10]
+      }
       for(const {i,key,shift,taper} of raised){
         const e=sides[key].elbow.matrixWorld.elements
         const lateral=(a[i]-e[12])*m[8]+(a[i+1]-e[13])*m[9]+(a[i+2]-e[14])*m[10]

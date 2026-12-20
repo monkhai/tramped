@@ -110,7 +110,7 @@ function polishFace(m){
 }
 
 export function fitHead(neck){
-  attachFace(neck,refine,{spacing:.86,body:.86,volume:.68})
+  attachFace(neck,refine,{spacing:1.0,body:1.115,volume:.87})
   const hair=neck.children.find(m=>m.name==='Curls')
   hair.material.roughness=.61
   hair.material.bumpScale=.00033
@@ -139,9 +139,9 @@ export function fitHead(neck){
       float sheen=pow(max(0.,dot(normal,H)),3.5);
       float streak=exp(-parallel*parallel*10.)*smoothstep(.26,.89,normal.z);
       float cover=smoothstep(-.14,.7,dot(normal,root));
-      float gloss=(.107*sheen+.031*streak+.054*sheen*streak)*(.22+.78*key);
-      outgoingLight*=vec3(.8,.7,.649)*(.56+.51*key+.23*cover)*max(.28,1.+wave);
-      outgoingLight+=vec3(1.,.82,.67)*(.011*key*key*cover+gloss*max(.0,.89+1.21*wave));
+      float gloss=(.137*sheen+.041*streak+.092*sheen*streak)*(.22+.78*key);
+      outgoingLight*=vec3(.753,.637,.579)*(.49+.53*key+.247*cover)*max(.28,1.+wave);
+      outgoingLight+=vec3(1.,.82,.67)*(.009*key*key*cover+gloss*max(.0,.91+1.49*wave));
       #include <opaque_fragment>
     `)
   }

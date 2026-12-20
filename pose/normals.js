@@ -28,3 +28,30 @@ export function refreshNormals(geometry){
   }
   normal.needsUpdate=true
 }
+
+// The posed body and garments have no morph targets. Computing their
+// bounds straight from the packed positions avoids two temporary vector
+// updates per vertex. Match BufferGeometry.computeBoundingSphere exactly.
+export function refreshBounds(geometry){
+  const {position:p}=geometry.attributes
+  const sphere=geometry.boundingSphere
+  if(!sphere||p.isInterleavedBufferAttribute||p.itemSize!==3||p.normalized||
+      !p.count||geometry.morphAttributes.position){
+    geometry.computeBoundingSphere()
+    return
+  }
+  const xyz=p.array
+  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity
+  for(let i=0;i<xyz.length;i+=3){
+    x0=Math.min(x0,xyz[i]);x1=Math.max(x1,xyz[i])
+    y0=Math.min(y0,xyz[i+1]);y1=Math.max(y1,xyz[i+1])
+    z0=Math.min(z0,xyz[i+2]);z1=Math.max(z1,xyz[i+2])
+  }
+  const c=sphere.center.set((x0+x1)*.5,(y0+y1)*.5,(z0+z1)*.5)
+  let max=0
+  for(let i=0;i<xyz.length;i+=3){
+    const x=c.x-xyz[i],y=c.y-xyz[i+1],z=c.z-xyz[i+2]
+    max=Math.max(max,x*x+y*y+z*z)
+  }
+  sphere.radius=Math.sqrt(max)
+}

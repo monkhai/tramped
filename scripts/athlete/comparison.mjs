@@ -1,5 +1,5 @@
 // Make an honest same-scale comparison. Earlier frames can be generated
-// in a checkout of 0d6e9c9 with npm run turns, then passed as --before.
+// in a checkout of athlete-v1 with npm run turns, then passed as --before.
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 import {renderer} from './offscreen.mjs'

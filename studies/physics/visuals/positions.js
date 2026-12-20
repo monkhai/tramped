@@ -8,12 +8,17 @@ const v=(x,y,z)=>new Vector3(x,y,z)
 export function fittedPose(source,wrap=0){
   // The rig also accepts partial poses, including a neutral bind pose
   // for material work. Keep every interpolation weight finite there.
-  const p={hip:0,knee:0,shoulder:0,elbow:0,...source}
+  const p={hip:0,knee:0,ankle:0,lean:0,shoulder:0,elbow:0,...source}
   const tuck=ease(p.knee,76,144)*ease(p.hip,65,115)
   const pike=(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97)
   const high=ease(p.shoulder,93,179)
   const sit=p.seatTouch??(ease(p.hip,45,90)*(1-ease(p.knee,16,46))*
     (1-ease(p.lumbar??0,1,16))*(1-ease(p.shoulder,-17,1)))
+  // When the arms start beside the body, the fingers have to go
+  // around the outside of each shin. An overhead reach is already
+  // in front of the shin and needs no extra swing.
+  const low=(1-ease(p.shoulder,40,60))*(1-wrap)
+  const sweep=ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low
   const add=(key,d)=>{p[key]=(source[key]??0)+d}
   if(tuck||pike){
     const closed=ease(tuck,.73,1)*(1-wrap)
@@ -28,7 +33,7 @@ export function fittedPose(source,wrap=0){
     add('chest',-1.7*tuck-13.6*closed-2*pike)
     add('neck',11.2*tuck+10.2*closed-11.6*pike)
     add('shoulder',-9.5*tuck-9.5*closed+21*pike)
-    add('spread',.4*tuck-.38*closed)
+    add('spread',.4*tuck-.38*closed+4.8*sweep)
     add('shoulderTwist',-2.3*tuck+1.18*closed)
     add('elbow',-6.8*tuck+.7*closed+2.4*pike)
     add('elbowSide',-.36*tuck+4*pike)
@@ -39,7 +44,7 @@ export function fittedPose(source,wrap=0){
   // With arms overhead the palm normals face the chest's forward (+X)
   // direction. Rotate about each arm's long axis, in mirrored directions.
   if(high){
-    add('spread',-.84*high)
+    add('spread',-.36*high)
     add('shoulderTwist',-16*high)
     add('elbowTwist',-62*high)
     add('wristTwist',-12*high)
@@ -59,7 +64,8 @@ export function fittedPose(source,wrap=0){
   p.hold=Math.max(straight,wrap)
   p.reach=high
   p.sit=sit
-  p.grab=ease(tuck,.72,1)*(1-p.hold)
+  p.grab=ease(tuck,.72-.21*low,1)*(1-p.hold)
+  p.gripArc=low
   p.cradle=ease(pike,.62,1)*(1-p.hold)*(1-sit)
   return p
 }
@@ -81,7 +87,7 @@ function wrapTarget(s){
   const y=f.negate()
   const arm=basis(b,y,v().crossVectors(b,y))
   const bend=new Quaternion().setFromAxisAngle(v(0,0,1),Math.acos(-y.dot(lower)))
-  const fingers=right?v(-.118,.991,-.002):v(-.11,.992,.002)
+  const fingers=right?v(.168,.986,-.002):v(.18,.984,.002)
   const up=fingers.normalize().negate()
   const outward=v(.98*s,0,.145)
   const x=v().crossVectors(up,outward).normalize()
@@ -92,6 +98,28 @@ function wrapTarget(s){
 const targets=[wrapTarget(1),wrapTarget(-1)]
 export function fitArms(sides,p){
   const {hold,sit}=p
+  if(p.reach){
+    // Elevate the shoulder girdle as the arms approach the ears.
+    // Each clavicle swings on its own arc, preserving its length.
+    const angle=.063*p.reach,c=Math.cos(angle),a=Math.sin(angle)
+    for(const {s,shoulder:{position:q}} of sides){
+      const y=q.y*c+q.z*s*a
+      q.z=q.z*c-q.y*s*a
+      q.y=y
+    }
+  }
+  if(p.grab){
+    // In a closed tuck the shoulder blade travels around the rib cage.
+    // Let the upper arm settle beside the thigh while the forearm stays
+    // aimed at the same grip on the shin.
+    for(const {shoulder,elbow,s} of sides){
+      shoulder.position.x+=.020*p.grab
+      shoulder.position.y-=.011*p.grab
+      shoulder.rotation.z-=.043*p.grab
+      shoulder.rotation.y-=.032*s*p.grab
+      elbow.rotation.z+=.105*p.grab
+    }
+  }
   if(sit)seatArms(sides,p)
   if(!hold)return
   sides.forEach(({shoulder,elbow,wrist},i)=>{

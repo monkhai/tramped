@@ -1,21 +1,27 @@
-import {Euler,MathUtils} from 'three'
+import {Euler,MathUtils,Float32BufferAttribute,Vector4} from 'three'
+import {cutPattern} from './drape.js'
 const {smoothstep:s,lerp}=MathUtils
 const bell=(v,w)=>Math.exp(-v*v/(w*w))
-const fold=(v,w)=>.57*bell(v-1.26*w,1.24*w)-bell(v,w)
 const turn=Math.PI*2
+// The height coefficients travel with the material into the shader.
+// Interpolate them along the thigh so folds can run across both joints.
+function weights(out,pointed,closed,tight){
+  out.set((1-pointed)*(1-closed),pointed*(1-closed),closed*(1-tight),closed*tight)
+}
+
 const softInside=z=>z>.021?z:.0006+.0033*Math.log1p(Math.exp((z-.0006)/.0033))
 
 // Cast a ray from the shin axis through the folded garment. Store just
 // the local hand targets at rig creation. No runtime raycast or body
 // collision is added to the simulation. Each leg has its own actual folds.
-function gripSurface(rows,stride,fixedX,fixedZ,neutral,change,cos,sin,side,folded){
+function gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded){
   const rings=[]
   for(let r=0;r<rows.length;r++){
     const d=rows[r][0]-.445
     if(d<.05||d>.35)continue
     const axis=.057-.016*s(d,0,.43),x=[],z=[]
     for(let j=0;j<stride;j++){
-      const i=r*stride+j,fold=neutral[i]+change[i]*folded
+      const i=r*stride+j,fold=folded?heights.getW(i):heights.getY(i)
       x.push(fixedX[i]+fold*cos[j]+.021)
       z.push(softInside(side*(fixedZ[i]+fold*sin[j]))-axis)
     }
@@ -64,111 +70,48 @@ const threads=`
     -.196*jointFold.x*exp(-pow(abs(h)/.103,2.));
   float welt=front-.011-.025*sin(9.*h)-route;
   float stitches=.84+.16*rib(h*1910.);
-  float along=seam(welt-.016,.019)*.112-.185*seam(welt+.016,.016)
+  float along=seam(welt-.016,.021)*.239-.291*seam(welt+.016,.016)
     -.112*seam(welt-.049,.009)*stitches;
   along*=1.-.84*jointFold.x*(1.-smoothstep(.034,.179,h));
   along*=1.-.76*jointFold.y*(1.-smoothstep(.012,.063,abs(h-.445)));
   float hem=seam(h+.121,.00074)+seam(h+.103,.00075)+seam(h-.843,.00063)+seam(h-.856,.001);
   float edge=seam(h+.096,.00116)+seam(h-.838,.00136);
   float press=lateral-.108-.029*cos(6.4*h)-.40*(1.-smoothstep(.026,.158,h));
-  float crease=(.159*seam(press-.023,.019)-.139*seam(press+.004,.022))
+  float crease=(.182*seam(press-.023,.019)-.194*seam(press+.004,.015)
+     -.089*seam(press-.051,.009)*stitches)
     *max(smoothstep(-.1,.45,front),smoothstep(.101,.197,h));
   float crotch=seam(fit.z,.00105)*smoothstep(-.103,-.098,h)*(1.-smoothstep(.05,.142,h));
   float shade=1.+sewn*(along*smoothstep(.32,.84,lateral)+crease)
     -.48*hem*stitches-.35*edge-.148*crotch+.18*seam(h+.094,.0014)
     +.184*seam(h-.836,.0015)+.132*seam(h+.123,.001);
-  shade+=.085*rib(phi*151.+2.*cos(25.*h))*(band+cuff);
+  shade+=.086*rib(phi*151.+2.*cos(25.*h))*(band+.47*cuff);
+  shade+=.083*rib(2108.*h)*band+.093*seam(h+.111,.0054)*band;
+  shade-=.165*seam(h+.096,.00103)*stitches+.138*seam(h-.838,.00087);
   float yarn=phi*89.+h*1264.;
-  shade+=.032*rib(yarn)+.027*rib(phi*113.-h*2040.)+.017*rib(2180.*h)*rib(phi*22.);
+  shade+=.029*rib(yarn)+.027*rib(phi*113.-h*2040.)+.017*rib(2180.*h)*rib(phi*22.);
   vec2 mesh=floor(vec2(cos(phi)*49.+sin(phi)*55.,h*735.+phi*6.));
   float fuzz=fract(52.982*fract(dot(mesh,vec2(.06711,.005837))))-.5;
   shade+=.082*fuzz*(1.-smoothstep(.001,.004,fwidth(h)));
   diffuseColor.rgb*=shade;
 `
 
-// Two fitted patterns, measured from the waistband. Tension changes with
-// the joint. A tucked gymnast stretches the seat and front of the knee,
-// gathering the surplus at the hip crease and the back of the knee.
-function sculpt(d,t,u,f,side,folded){
-  const face=Math.max(f,0),back=Math.max(-f,0)
-  const flank=s(u,.13,.83),inside=s(-u,.26,.77)
-  const panel=bell(u-.40,.68)*face
-  const skew=side*.005
-  let relief=0
-  if(d<.31){
-    const pleat=s(d,-.099,-.088)*(1-s(d,.021,.115))
-    const gather=.0010*bell(d+.088,.014)*Math.sin(35*u+f*23-51*d+.69*side)
-    const pulls=(.0051*fold(u-.575-1.94*(d+.063)+.58*d*d,.059)
-      +.0041*fold(u-.410+1.68*(d+.071),.061)
-      +.0027*fold(u-.201+1.81*(d+.059),.073)
-      +.0030*fold(u-.772+1.02*(d+.080),.053))*face
-    relief+=gather+pulls*pleat
-    // Tension from the fork to the outer thigh. Keep the uninterrupted
-    // satin on the front of the quadriceps between the fold families.
-    const fork=(.0062*fold(d-.095+.129*u-.025*u*u+skew,.009)
-       +.0035*fold(d-.124+.083*u+.023*u*u,.009)
-       +.0026*fold(d-.158+.080*u-skew,.012))*bell(u-.05,.54)*face*bell(d-.09,.09)
-    if(folded){
-      // Several short creases leave the same pinch at the outside hip.
-      // Their different slopes let them open across the side panel,
-      // then vanish where the cloth is taut over the seat.
-      const fan=(.0049*fold(t-.072-.098*f-.024*f*f+skew,.0067)
-        +.0041*fold(t-.091-.060*f+.019*f*f,.0061)
-        +.0059*fold(t-.112-.021*f+.014*f*f-skew,.0064)
-        +.0037*fold(t-.133+.021*f-.009*f*f,.0076)
-        +.0021*fold(t-.166+.066*f,.011))*flank*bell(f+.13,.461)*bell(t-.108,.086)
-      const wrap=.0016*fold(t+.009+.087*f,.014)*flank*bell(t-.026,.063)
-      relief+=.30*fork+fan*(1-s(f,.175,.434))+wrap+.0022*fold(t-.158+.076*u,.015)*panel
-    }else{
-      relief+=.42*fork+.0037*fold(d-.044+.078*u-.036*u*u,.013)*back
-        +.0019*fold(d-.038+.048*f,.008)*flank+.0017*fold(d-.109-.076*f,.011)*flank
-    }
-  }
-  if(d>.219&&d<.671){
-    if(folded){
-      // Fan out from the back of the knee. The front remains taut.
-      const pinch=bell(f+.11,.57)*(.96*flank+.43*inside)
-      relief+=pinch*(.0045*fold(t-.382-.071*f+.05*f*f,.0068)
-        +.0059*fold(t-.404-.023*f,.0064)
-        +.0042*fold(t-.454-.055*f-.031*f*f,.007)
-        +.0047*fold(t-.492-.085*f,.0081)
-        +.0028*fold(t-.518-.165*f,.009))
-      relief+=back*(.003*fold(t-.426+.038*u,.009)+.004*fold(t-.464+.025*u,.008))
-    }else{
-      const bias=.036*u*u+.063*u
-      relief+=face*bell(u-.36,.57)*(.0036*fold(d-.439-bias+skew,.011)
-        +.0017*fold(d-.487-.057*u+.019*u*u,.011))
-      relief+=face*bell(u+.65,.41)*(.0029*fold(d-.431+.084*u+skew,.009)
-        +.0019*fold(d-.461+.061*u-.024*u*u,.012))
-      relief+=flank*bell(d-.455,.096)*(.0042*fold(d-.419+.059*f+.022*f*f,.008)
-        +.0023*fold(d-.451+.075*f+skew,.011)+.0029*fold(d-.478-.032*f-.013*f*f,.008))
-      relief+=back*(.0048*fold(d-.416-.058*u,.009)+.0036*fold(d-.459+.033*u,.010))
-    }
-  }
-  if(d>.481&&d<.839){
-    const lower=.0022*fold(d-.649-.122*u-.034*u*u,.012)*face*bell(u+.42,.49)
-      +.0026*fold(d-.702-.071*u+.017*f,.014)*bell(u+.03,.62)*face
-      +.0033*fold(d-.697+.078*f+.05*f*f+skew,.009)*flank
-      +.0021*fold(d-.638+.076*f-.01*f*f,.009)*flank
-      +.0023*fold(d-.638+.087*u+skew,.013)*back
-    const cuff=(.0031*fold(d-.760+.052*f-.011*u+skew+.034*f*f,.009)*(.18+.74*flank)
-      +.0044*fold(d-.786-.043*f+.025*u,.008)*bell(u+.07,.62)*face
-      +.0042*fold(d-.812+.016*f-.002*u,.0067)
-      +.0039*fold(d-.789+.035*f-.011*u+.014*f*f,.007)*flank)
-    relief+=(lower*(folded?.23:.71)+.83*cuff)*(1-s(d,.819,.838))
-  }
-  return Math.max(-.0085,Math.min(.0055,relief))
-}
-
 export function fitLeg(thigh,knee,ankle,side,state){
   return (g,rows,stride,material,px,pz)=>{
     material.userData.threads=threads
-    material.roughness=.66
+    const {map,offset}=cutPattern(side)
+    material.userData.drape=map
+    material.roughness=.61
     material.bumpScale=.00013
     const {uv,color,position}=g.attributes
     const n=uv.count
+    const cut=new Float32BufferAttribute(new Float32Array(3*n),3)
+    const heights=new Float32BufferAttribute(new Float32Array(4*n),4)
+    const hipMix=new Vector4(),kneeMix=new Vector4(),rowMix=new Vector4()
+    Object.assign(material.userData,{hipMix,kneeMix})
+    g.setAttribute('cutHeight',heights)
+    g.setAttribute('cutPoint',cut)
     const seat=new Float32Array(n),bend=new Float32Array(n),pressure=new Float32Array(n)
-    const fixedX=px.slice(),fixedZ=pz.slice(),neutral=seat.slice(),change=seat.slice()
+    const fixedX=px.slice(),fixedZ=pz.slice()
     const sin=new Float32Array(stride),cos=new Float32Array(stride)
     for(let j=0;j<stride;j++){
       cos[j]=Math.cos(turn*j/(stride-1));sin[j]=Math.sin(turn*j/(stride-1))
@@ -187,18 +130,41 @@ export function fitLeg(thigh,knee,ankle,side,state){
         const cuff=s(d,.705,.849)*(1-s(d,.856,.899))
         const seam=.00083*bell(f,.064)*flank*s(d,-.096,-.081)*(1-s(d,.818,.838))
         const waist=s(d,-.106,-.073)*(1-s(d,.055,.204))
-        const tuck=.0035*waist*flank
+        const tuck=.0031*waist*flank
+        // The hip hinge needs several coincident rings to open when
+        // folded. Round the base profile across those rings or an
+        // artificial horizontal crease catches light across the seat.
+        const rear=px[r*stride+(stride-1)/2]
+        const curve=.129-2.85*(d-.005)**2
+        const smoothSeat=back*(rear+curve)*s(d,-.096,-.058)*(1-s(d,.072,.142))
+        const z0=side*pz[i],cover=s(d,-.097,-.06)*(1-s(d,.088,.165))*back
+        const glute=cover*(.015*bell(z0-.063,.049)*bell(d-.022,.074)
+          -.007*bell(z0,.026)*bell(d-.014,.062)-.0038*bell(d-.115,.031))
+        // Subtle relief in the satin over the quadriceps, kneecap
+        // and calf. Let the fabric hang away from the ankle ribbon.
+        const quad=front*(.0057*bell(d-.185,.116)*bell(u-.21,.43)
+          +.0069*bell(d-.356,.062)*bell(u+.44,.34))
+        const calf=back*bell(d-.582,.071)*(.0038+.0043*bell(u+.31,.39))
+        const outerThigh=.0056*bell(d-.193,.106)*flank-.0026*bell(d-.364,.051)*flank
+        const lower=.0083*bell(d-.746,.070)*s(d,.577,.713)*(1-s(d,.775,.838))
+        const contour=seam+quad+calf+outerThigh+lower*(.31+.69*flank)
         // Pull the hidden cap inside the knit where it exits the cuff.
         const inset=1-.18*s(d,.858,.865)
-        fixedX[i]=(lerp(px[i],px[i]*.77-.008,cuff)+seam*f)*inset
-        fixedZ[i]=side*axis+(pz[i]-side*axis)*(1-.02*cuff)*inset+seam*sin[j]+tuck*side
-        neutral[i]=sculpt(d,d,u,f,side,false)
-        const t=d+seat[i]+bend[i]
+        fixedX[i]=(lerp(px[i],px[i]*.77-.008,cuff)+contour*f-smoothSeat-glute)*inset
+        fixedZ[i]=side*axis+(pz[i]-side*axis)*(1-.02*cuff)*inset+contour*sin[j]+tuck*side
+        const t=d+seat[i]+bend[i],a=j/(stride-1)
+        // Give the silhouette the broad component of the folds. Preserve
+        // the full-resolution map for the normals and the shadowed troughs.
+        const slack=.76-.28*s(d,.56,.68)*(1-s(d,.732,.824))+.13*bell(d-.768,.082)
+        cut.setXYZ(i,d,t,s(d,.175,.315))
+        heights.setXYZW(i,offset(a,d,0)*slack,offset(a,d,1)*slack,offset(a,t,2)*slack,offset(a,t,3)*slack)
         // In a deep tuck the back of the thigh compresses into the
         // calf. Keep the folded, inner fan underneath the shin surface.
         const pinch=.014*bell(t-.402,.049)*s(-f,.0,.36)*s(u,.27,.79)
-        change[i]=sculpt(d,t,u,f,side,true)-neutral[i]-pinch
-        pressure[i]=.014*bell(t-.402,.046)*s(-f,.0,.53)*(1-s(t,.41,.446))*(1-.52*s(u,.27,.79))
+        // The tucked forearm compresses the lateral thigh in the
+        // deepest knee bend. The shin grip itself stays on its chart.
+        const armPress=.0074*bell(d-.177,.068)*bell(f-.16,.74)*flank
+        pressure[i]=pinch+armPress+.014*bell(t-.402,.046)*s(-f,.0,.53)*(1-s(t,.41,.446))*(1-.52*s(u,.27,.79))
         const z=side*pz[i],inside=s(d,.055,.18)
         const ao=1-.39*inside*(1-s(z,-.004,.014))-.026*bell(d+.088,.006)
         color.setXYZ(i,color.getX(i)*1.135*ao,color.getY(i)*1.171*ao,color.getZ(i)*1.204*ao)
@@ -206,20 +172,28 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     const base=color.array.slice()
     state.shins??={}
-    const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,neutral,change,cos,sin,side,folded)
+    const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded)
     state.shins[side]={round:profile(1),straight:profile(0)}
-    const start=rows.findIndex(([d])=>d>.399)*stride*3
-    const end=rows.findIndex(([d])=>d>.518)*stride*3
-    const scratch=new Float32Array(end-start),step=stride*3
-    let lastHip=-1,lastKnee=-1,lastPressure=-1
-    function finish(){
-      if(lastKnee>0){
-        const p=position.array,f=.30*lastKnee
-        for(let pass=0;pass<18;pass++){
-          for(let i=start;i<end;i++)scratch[i-start]=p[i]+f*(p[i-step]+p[i+step]-2*p[i])
+    const step=stride*3
+    // Fair the junctions between the rotating and stationary rings.
+    // The leg centreline and the length of each segment stay untouched.
+    const smoothHinge=(low,high,passes)=>{
+      const start=rows.findIndex(([d])=>d>low)*step,end=rows.findIndex(([d])=>d>high)*step
+      const scratch=new Float32Array(end-start),p=position.array
+      return amount=>{
+        if(!amount)return
+        for(let pass=0;pass<passes;pass++){
+          for(let i=start;i<end;i++)scratch[i-start]=p[i]+amount*(p[i-step]+p[i+step]-2*p[i])
           p.set(scratch,start)
         }
       }
+    }
+    const pelvis=smoothHinge(-.068,.076,14)
+    const cap=smoothHinge(.399,.518,18)
+    let lastHip=-1,lastKnee=-1,lastPoint=-1
+    function finish(){
+      pelvis(.315*lastHip)
+      cap(.30*s(lastKnee,.18,2.38))
       if(state.sit>.84){
         const a=-state.lean*Math.PI/180,x=Math.sin(a),y=Math.cos(a)
         const p=position.array,pressing=s(state.sit,.84,1)
@@ -237,28 +211,35 @@ export function fitLeg(thigh,knee,ankle,side,state){
       // This mesh is in pelvis space. Moving the whole gymnast or changing
       // the arms does not affect it. Seat contact also depends on the lean.
       const sit=state.sit??0,lean=sit>.84?state.lean:0
-      if(sit===previousSit&&lean===previousLean&&hipRotation.equals(thigh.rotation)&&
+      const pointed=s(-ankle.rotation.z,.18,1.12)
+      if(pointed===lastPoint&&sit===previousSit&&lean===previousLean&&hipRotation.equals(thigh.rotation)&&
           kneeRotation.equals(knee.rotation))return false
       hipRotation.copy(thigh.rotation)
       kneeRotation.copy(knee.rotation)
       previousSit=sit;previousLean=lean
-      const hip=s(thigh.rotation.z,.12,1.78),kneeFlex=s(-knee.rotation.z,.18,2.38)
-      const tight=s(-knee.rotation.z,2.13,2.61)
-      if(hip===lastHip&&kneeFlex===lastKnee&&tight===lastPressure)return
+      const a=thigh.rotation.z,b=-knee.rotation.z
+      const hip=s(a,.12,1.78),kneeFlex=s(b,.18,2.38)
+      const tight=s(b,2.13,2.61)
+      if(hip===lastHip&&b===lastKnee&&pointed===lastPoint)return
+      weights(hipMix,pointed,s(a,.12,1.32),s(a,1.36,1.78))
+      weights(kneeMix,pointed,s(b,.18,1.55),s(b,1.6,2.59))
+      const relief=heights.array
       for(let r=0;r<rows.length;r++){
-        const d=rows[r][0],mix=d<.244?hip:kneeFlex,inside=s(d,.082,.194)
+        const d=rows[r][0],inside=s(d,.082,.194)
+        const {x,y,z:half,w:full}=rowMix.lerpVectors(hipMix,kneeMix,cut.getZ(r*stride))
         for(let j=0;j<stride;j++){
-          const i=r*stride+j,w=neutral[i]+change[i]*mix-pressure[i]*tight
+          const i=r*stride+j,k=i*4
+          const w=relief[k]*x+relief[k+1]*y+relief[k+2]*half+relief[k+3]*full-pressure[i]*tight
           const z=side*(fixedZ[i]+w*sin[j])
           px[i]=fixedX[i]+w*cos[j]
           pz[i]=side*lerp(z,softInside(z),inside)
           uv.array[2*i+1]=d+seat[i]*hip+bend[i]*kneeFlex
-          const tone=1+Math.min(0,w)*63+Math.max(0,w)*26
+          const tone=1+Math.min(0,w)*18+Math.max(0,w)*9
           color.setXYZ(i,base[3*i]*tone,base[3*i+1]*tone,base[3*i+2]*tone)
         }
       }
       uv.needsUpdate=color.needsUpdate=true
-      lastHip=hip;lastKnee=kneeFlex;lastPressure=tight
+      lastHip=hip;lastKnee=b;lastPoint=pointed
     }
     // The inseam is closed above the fork. Both trouser halves should
     // share a tangent here even though they have distinct UV charts.

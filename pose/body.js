@@ -1,7 +1,7 @@
 import * as T from 'three'
 import base from './assets/body.json' with {type:'json'}
 import {makeKit} from './leotard.js'
-import {refreshNormals} from './normals.js'
+import {refreshNormals,refreshBounds} from './normals.js'
 
 const smooth=T.MathUtils.smoothstep
 const average=rows=>rows[0].map((_,k)=>rows.reduce((v,r)=>v+r[k],0)/rows.length)
@@ -147,7 +147,7 @@ export function addBody(root,baseNode,joints,sides,finish){
     links.sort((a,b)=>b[1]-a[1])
     // Subtle compression in the fitted fabric just above the waistband.
     const az=Math.abs(z)
-    const ripples=.0015*Math.sin(246*y+Math.cos(x*44)+z*35)*Math.cos(z*24)*
+    const ripples=finish?.tailored?0:.0015*Math.sin(246*y+Math.cos(x*44)+z*35)*Math.cos(z*24)*
       Math.exp(-(((y-.176)/.042)**2))*(1-u)
     const shade=1-.24*(1-smooth(az,.137,.198))*u-.16*Math.max(0,1-Math.abs(y-.13)*48)*(1-u)
       -.16*smooth(y,.56,.638)+ripples*30
@@ -165,7 +165,6 @@ export function addBody(root,baseNode,joints,sides,finish){
   mesh.castShadow=mesh.receiveShadow=true
   mesh.name='HM08 • fitted torso, leotard, arms and hands'
   root.add(mesh)
-  const d=new Float64Array(8)
   const shape=finish?.body?.(mesh,joints,sides)
   const curl=[0,0]
   sides.forEach((side,i)=>{side.wrist.userData.curl=amount=>{curl[i]=amount}})
@@ -179,16 +178,19 @@ export function addBody(root,baseNode,joints,sides,finish){
       const {links,finger,shoulder}=weights[i]
       const active=lift>0&&shoulder
       const first=active?chest:links[0][0]
-      d.fill(0)
-      for(const [q,w] of links){
+      // Keep the eight dual-quaternion components in registers as
+      // the blend advances. The accumulation order is unchanged.
+      let a=0,b=0,c=0,s=0,e=0,f=0,h=0,g=0
+      for(let l=0;l<links.length;l++){
+        const q=links[l][0],w=links[l][1]
         // Keep the upper arm's continuous sign, and match the elbow to
         // the arm. All spine links follow the chest.
         const ref=active&&q===shoulder.elbow?shoulder.arm.t:first
         const dot=ref[0]*q[0]+ref[1]*q[1]+ref[2]*q[2]+ref[3]*q[3]
         const factor=dot<0&&!(active&&q===shoulder.arm.t)?-w:w
-        for(let j=0;j<8;j++)d[j]+=q[j]*factor
+        a+=q[0]*factor;b+=q[1]*factor;c+=q[2]*factor;s+=q[3]*factor
+        e+=q[4]*factor;f+=q[5]*factor;h+=q[6]*factor;g+=q[7]*factor
       }
-      const a=d[0],b=d[1],c=d[2],s=d[3],e=d[4],f=d[5],h=d[6],g=d[7]
       const k=2/(a*a+b*b+c*c+s*s)
       const x=rest.getX(i), y=rest.getY(i), z=rest.getZ(i)
       const grip=finger*curl[z>0?0:1]
@@ -203,7 +205,7 @@ export function addBody(root,baseNode,joints,sides,finish){
     shape?.()
     positions.needsUpdate=true
     refreshNormals(g)
-    g.computeBoundingSphere()
+    refreshBounds(g)
   }
   return {deform,dress}
 }

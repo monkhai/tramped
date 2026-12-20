@@ -74,7 +74,7 @@ function fist(x,t,z,thumb){
   const bone=Math.cos((x-4)*.331/(1-.33*s(115-t,0,100)))
   const back=s(z,167,196)
   const pad=(z-curve(axis,t)-curve(knuckle,x)*.46)*(1.03+.07*ridge)
-    +back*((1.64*cap+2.3)*ridge+(.92*bone+.62)*tendon)
+    +back*((2*cap+3.2)*ridge+(.92*bone+.62)*tendon)
   const hand=s(t,44,start+6)
   const f=lerp(x,x*1.134+1.2*s(t,80,184),hand)
   // The small finger curls against the outer pad. The index has less
@@ -82,7 +82,7 @@ function fist(x,t,z,thumb){
   const short=1-s(x,-27,-21),index=s(x,14,19)
   const finish=s(t,183,222)
   const lift=finish*index
-  const u=lerp(t,d+Math.sin(a)*pad+.54*cap*ridge*back,hand)+14.6*lift
+  const u=lerp(t,d+Math.sin(a)*pad+2.04*cap*ridge*back,hand)+14.6*lift
   const w=lerp(z,depth+Math.cos(a)*pad*1.13,hand)
     -5.35*finish-7.7*lift-8.6*short*s(t,139,170)
   // Oppose the thumb across the second and third fingers. Swing the
@@ -112,20 +112,20 @@ function grip(x,t,z,thumb,surface){
   const ridge=bell(t-139,16)*s(z,169,194)
   const knuckle=bell(t-174+16*pinky,8)*s(z,156,181)
   const wrap=s(t,62,139)*(1-s(t,153,225))
-  const thickness=Math.max(.85,(z-pad)*1.21+(5.4+4.2*Math.cos(.329*(x-5)))*ridge-.86)
-    +5.3*bell(t-64,20)+thumb*bell(t-144,17)*12.6+knuckle*4.0
-    +3.4*wrap*s(z,156,184)
+  const thickness=Math.max(.85,(z-pad)*1.28+(7+5.6*Math.cos(.329*(x-5)))*ridge-.91)
+    +5.3*bell(t-64,20)+thumb*bell(t-115,14)*4.6+knuckle*4.8
+    +5.5*wrap*s(z,156,184)
   const curl=s(t,124,208)
-  const arc=4.1*bell(t-145,29)-2.4*bell(t-210,17)
+  const arc=4.1*bell(t-144,24)-1.45*bell(t-190,19)+1.36*bell(t-224,17)
   // The pads broaden under pressure and the gaps between neighbouring
   // fingers narrow. Taper at the tips so the four contours stay distinct.
   const pads=1.99*Math.sin((x-5)*.318)*s(t,126,167)*(1-s(finger,216,237))
-  const along=157.4-(1.34-.305*curl)*x+.03*(t-130)-pinky*4.5*s(t,76,150)+arc-pads
+  const along=159.5-(1.41-.238*curl)*x+.013*(t-130)-pinky*3.25*s(t,76,150)+arc-pads
   // The tip of the thumb folds down toward the index finger. Keep the
   // web high enough for the two pads to remain separate in profile.
-  const opposed=122-.19*(t-57)-1.74*(x-curve(thumbX,t))-20.1*bell(t-121,26)+1.1*s(t,133,160)
+  const opposed=121.8-.167*(t-57)-1.71*(x-curve(thumbX,t))-20.1*bell(t-121,26)+7.4*s(t,126,154)
   const d=.001*(15.1+lerp(along,opposed,thumb))
-  const angle=lerp(96-(finger-16)*.625-10.1*wrap,74-(t-55)*.672-6.3*s(t,93,145),thumb)
+  const angle=lerp(96-(finger-16)*.625-10.1*wrap,74-(t-55)*.702-6.6*s(t,93,145),thumb)
   const [front,lateral]=surface(d,rad*angle,thickness*.001)
   return [d,front,lateral]
 }
@@ -143,11 +143,11 @@ export function hands(mesh,sides,state){
     const sign=plus?1:-1
     const [u,y,f]=grip(x,t,z,opposed[i],state.shins[sign].round)
     verts[plus?0:1].push({
-      i,strength:s(t,6,85),close:s(t,13,63),support:s(t,-2,55),t,
+      i,strength:s(t,6,85),close:s(t,13,63),support:s(t,-2,55),sweep:s(t,34,179),t,
       x:.001*a,y:.001*(25-d),z:.001*sign*(w-188),
       straight:.001*sign*(188-curve(axis,t))*s(t,63,199),
       u,f:f*sign,b:y,sign,opposed:opposed[i],
-      pocket:Math.max(0,z-lerp(curve(palm,t),curve(thumbPad,t),opposed[i]))*.00098,
+      pocket:Math.max(0,z-lerp(curve(palm,t),curve(thumbPad,t),opposed[i]))*.00106,
       pad:Math.max(0,z-lerp(curve(palm,t),curve(thumbPad,t),thumb))*.00083
     })
   }
@@ -186,6 +186,7 @@ export function hands(mesh,sides,state){
   return ()=>{
     const {hold=0,grab=0,cradle=0,reach=0,sit=0}=state
     if(!(hold||grab||cradle||reach||sit))return
+    const arc=state.gripArc*4*(1-grab)
     for(let j=0;j<2;j++){
       const {wrist,knee}=sides[j],m=wrist.matrixWorld.elements,k=knee.matrixWorld.elements
       for(const v of verts[j]){
@@ -194,7 +195,12 @@ export function hands(mesh,sides,state){
           const d=v.straight*reach
           p.setXYZ(i,p.getX(i)+m[8]*d,p.getY(i)+m[9]*d,p.getZ(i)+m[10]*d)
         }
-        if(grab)onLeg(v,k,grab*v.strength,v.u,v.b,v.f)
+        if(grab){
+          // Bow the approach in front of the shin. A straight segment
+          // between the two palms would pass through the fabric.
+          const bow=arc*v.sweep
+          onLeg(v,k,grab*v.strength,v.u,v.b+.042*bow,v.f+v.sign*.019*bow)
+        }
         if(cradle)underCalf(v,k,cradle*v.strength)
         if(sit>.75)p.setY(i,lerp(p.getY(i),-.109+v.pad,s(sit,.75,1)*v.support))
         if(hold){

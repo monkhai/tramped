@@ -2,11 +2,11 @@ import {build} from 'esbuild'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 
-export async function renderer(module,draw){
+export async function renderer(module,draw,{alias}={}){
   const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
   const bundle=await build({
     entryPoints:[fileURLToPath(new URL('../../studies/physics/'+module,import.meta.url))],
-    bundle:true,write:false,minify:true,loader:{'.png':'dataurl','.obj':'text','.bin':'binary'},format:'iife'
+    bundle:true,alias,write:false,minify:true,loader:{'.png':'dataurl','.obj':'text','.bin':'binary'},format:'iife'
   })
   const device=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']})
   try {

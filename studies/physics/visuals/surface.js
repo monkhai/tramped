@@ -1,7 +1,7 @@
 import {Float32BufferAttribute,Vector2,Vector3,MathUtils} from 'three'
 import {chart} from './charts.js'
 import {raiseSkin,reliefNormals} from './skin.js'
-import {pleats,raiseCloth} from './folds.js'
+import {pleats,raiseCloth,cutVertex,cutValue} from './folds.js'
 import {details} from './fiber.js'
 
 const atlas=`
@@ -31,7 +31,7 @@ const arm=`
   // A broad, warm return from the floor softens blue-grey shadow edges.
   vec3 bounce=vec3(.070,.052,.046)*diffuseColor.rgb;
   vec3 surface=mix(outgoingLight,outgoingLight*vec3(.94,.945,.97)+bounce,1.-fabric);
-  surface*=exp(clamp(paintDetail,-.14,.14)*mix(.64,.96,fabric));
+  surface*=exp(clamp(paintDetail,-.17,.15)*mix(1.34,1.035,fabric));
   // A soft highlight roll-off retains skin colour on the top of a
   // raised shoulder. No global tone mapper is applied to the gym.
   float shoulderLight=max(0.,surface.r-.77);
@@ -39,23 +39,27 @@ const arm=`
   outgoingLight=surface*(1.-excess*(1.-fabric));
 `
 const leg=`
-  float relief=yarnRelief;
-  float textileLight=sourceGrain;
-  // Let the fitted bend replace the folds in the neutral photograph.
   float distanceFromKnee=abs(clothUV.y-.445);
   float activeKnee=jointFold.y*(1.-smoothstep(.127,.296,distanceFromKnee));
   float activeHip=jointFold.x*(1.-smoothstep(.07,.226,clothUV.y));
   float sharpness=1.-max(activeKnee,activeHip);
-  float calf=smoothstep(.56,.69,clothUV.y)*(1.-smoothstep(.823,.857,clothUV.y));
-  // On the outer leg the sewn folds already carry their own relief.
-  // Do not superpose two unrelated sets of creases from adjacent views.
-  float tailored=1.-smoothstep(.01,.19,clothUV.y);
-  float detailScale=mix(.31,.50,sharpness)*(1.-.66*calf);
-  float coverage=(1.-.76*jointFold.y*calf)*sharpness;
-  float crease=clamp(gather.x,-.53,.44)*drawDistance;
-  float threadShadow=exp(clamp(detailScale*relief+(1.2-.82*calf-.60*tailored)*textileLight*coverage+crease,-.66,.48));
+  float band=1.-smoothstep(-.102,-.089,clothUV.y);
+  float field=creaseHeight*mix(1.,.83,activeHip);
+  float pressed=clamp(79.*min(0.,field)+37.*max(0.,field),-.5,.18);
+  float filamentDetail=sourceGrain*(.39+.96*band)*sharpness;
+  float grain=yarnRelief*(.74+.275*thigh+.46*(1.-sharpness))+filamentDetail;
+  vec3 warp=dFdx(vViewPosition)*dFdy(clothUV.x)-dFdy(vViewPosition)*dFdx(clothUV.x);
+  warp-=normal*dot(normal,warp);
+  warp*=inversesqrt(max(dot(warp,warp),1.e-25));
+  float nl=satin(normal,warp,normalize(vec3(-.712,.479,.62)+geometryViewDir));
+  float nr=satin(normal,warp,normalize(vec3(.89,.37,.283)+geometryViewDir));
+  float lobe=.115*nl+.068*nr;
   float edgeSheen=1.-clamp(dot(geometryViewDir,normal),0.,1.);
-  outgoingLight=outgoingLight*threadShadow+diffuseColor.rgb*.095*edgeSheen*edgeSheen;
+  float visibility=clamp(vColor.r/.55,0.,1.);
+  outgoingLight*=.901-.156*edgeSheen;
+  outgoingLight+=vec3(.998,.987,1.)*lobe*visibility;
+  outgoingLight*=exp(clamp(grain+pressed,-.66,.48));
+  outgoingLight+=diffuseColor.rgb*.16*edgeSheen*edgeSheen;
 `
 
 export function selectDetails(weights,studies){
@@ -87,7 +91,9 @@ export function surfaceMaterial(texture,fiber){
   const update=(weights,pose)=>{
     uniforms.overheadReach.value=pose.reach??0
     uniforms.elbowBend.value=MathUtils.smoothstep(pose.elbow,23,99)
-    fold.set(MathUtils.smoothstep(pose.hip,24,105),MathUtils.smoothstep(pose.knee,18,104))
+    const radians=Math.PI/180
+    fold.set(MathUtils.smoothstep((pose.hip+(pose.lean??0))*radians,.12,1.78),
+      MathUtils.smoothstep(pose.knee*radians,.18,2.38))
     selectDetails(weights,studies)
   }
   const prepare=m=>{
@@ -110,14 +116,19 @@ export function surfaceMaterial(texture,fiber){
     return shader=>{
       Object.assign(shader.uniforms,uniforms)
       if(skin){
-        shader.vertexShader='attribute vec4 raisedPoint; varying vec4 raised;\n'+shader.vertexShader
-          .replace('#include <begin_vertex>','#include <begin_vertex>\nraised=raisedPoint;')
-        shader.fragmentShader='varying vec4 raised;\n'+shader.fragmentShader
+        shader.uniforms.jersey={value:m.material.userData.jersey}
+        shader.uniforms.shirtTension={value:m.material.userData.shirtTension}
+        shader.vertexShader='attribute vec4 raisedPoint; attribute float bindingDistance; varying vec4 raised; varying float hemDistance;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>','#include <begin_vertex>\nraised=raisedPoint;hemDistance=bindingDistance;')
+        shader.fragmentShader='varying vec4 raised;varying float hemDistance;\n'+shader.fragmentShader
           .replace('#include <normal_fragment_maps>',raiseSkin)
       }
       if(!skin){
-        shader.vertexShader='attribute vec2 sewnUV;varying vec2 trouserUV;\n'+shader.vertexShader
-          .replace('#include <begin_vertex>','#include <begin_vertex>\ntrouserUV=sewnUV;')
+        shader.uniforms.drape={value:m.material.userData.drape}
+        shader.uniforms.hipMix={value:m.material.userData.hipMix}
+        shader.uniforms.kneeMix={value:m.material.userData.kneeMix}
+        shader.vertexShader=cutVertex+'attribute vec2 sewnUV;varying vec2 trouserUV;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>','#include <begin_vertex>\ntrouserUV=sewnUV;'+cutValue)
         shader.fragmentShader='varying vec2 trouserUV;\n'+reliefNormals+pleats+shader.fragmentShader
           .replace('#include <normal_fragment_maps>',raiseCloth)
       }

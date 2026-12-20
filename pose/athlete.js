@@ -2,7 +2,7 @@ import {addBody} from './body.js'
 import {addLeg} from './trousers.js'
 import {stance} from './stance.js'
 import * as THREE from 'three'
-import {refreshNormals} from './normals.js'
+import {refreshNormals,refreshBounds} from './normals.js'
 
 const rad = Math.PI / 180
 const tau = Math.PI * 2
@@ -181,7 +181,7 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
       n.setXYZ(k,x/l,y/l,z/l)
     }
     shape?.finishNormals?.(n)
-    g.computeBoundingSphere()
+    refreshBounds(g)
   }
   bend()
   return bend
