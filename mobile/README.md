@@ -1,6 +1,6 @@
 # Tramped Metal
 
-This iPhone target runs separately from Tramped Touch. Expo supplies the shell, control layout and Fast Refresh. An Expo native view handles multitouch, haptics and Metal. The original SpringFlight and input clock run inside JavaScriptCore on a serial worker. No WebView is involved.
+Expo supplies the shell, control layout and Fast Refresh. An Expo native view handles multitouch, haptics and Metal. The original SpringFlight and input clock run inside JavaScriptCore on a serial worker. No WebView is involved.
 
 ## Run
 
