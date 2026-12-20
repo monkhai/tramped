@@ -9,7 +9,7 @@ Download the repository, open [the standalone game](studies/physics/index.html) 
 To start the same mode directly on a local server, run the following command from the repository root.
 
 ```sh
-python3 -m http.server 5280 --bind 127.0.0.1 --directory studies/physics
+npm run play
 ```
 
 [Open High Bounce with max stats](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max)
@@ -26,6 +26,14 @@ python3 -m http.server 5280 --bind 127.0.0.1 --directory studies/physics
 
 **Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
 
+**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max&demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
+
+## Athlete study
+
+Open the [standalone viewer](studies/physics/turntable.html) or [compare the seat drop locally](http://127.0.0.1:5280/turntable.html?pose=seat&angle=45). Drag to orbit and use the arrow keys to step a degree. Shift with an arrow moves 45°. Toggle Compare to see the model alone and drag vertically to tilt. When zoomed, drag up or down to inspect details.
+
+The [ten reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera.
+
 ## Develop
 
 Use Node 22.18 or newer. The project uses Three.js and esbuild. The [asset notes](pose/assets/SOURCES.md) credit the MakeHuman base mesh and describe the fitting process.
@@ -37,6 +45,8 @@ npm run build
 ```
 
 Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run physics` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
+
+Run `npm run bake` to refresh the athlete surface data after changing a study or mesh. Then run `npm run physics`. Offline exports also use playwright-core, its Chromium runtime, FFmpeg and ffprobe. Install the optional renderer with `npm install --no-save playwright-core` and `npx playwright-core install chromium`. Run `npm run turns` for all poses or `npm run turns -- seat` for one. Run `node scripts/render-motion.mjs` for the in-game sequences. The full PNG sequences stay in `design/renders/frames/` on the local machine.
 
 ## Restore the original High Bounce build
 

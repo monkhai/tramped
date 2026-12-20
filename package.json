@@ -5,6 +5,9 @@
   "scripts": {
     "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node studies/physics/build.mjs",
     "physics": "node studies/physics/build.mjs",
+    "play": "node studies/physics/serve.mjs",
+    "bake": "node scripts/athlete/bake.mjs",
+    "turns": "node scripts/render-turns.mjs",
     "compare": "node scripts/compare-render.mjs",
     "studio": "node pose/build.mjs && node pose/server.mjs",
     "transitions": "node transition/build.mjs && node transition/server.mjs",

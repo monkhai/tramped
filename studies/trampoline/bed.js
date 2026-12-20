@@ -23,7 +23,7 @@ function webbing(){
     const indent=(1-smoothstep(over,.30,.435))*(on?0:1)
     const roll=smoothstep(cross,.20,.315)
     const h=(on?.81-.33*valley:.34+.10*smoothstep(over,.26,.5))-.19*roll+.032*fiber
-    const tone=clamp(.94-(on?.086*valley:.225*indent+.037)-.125*roll+.033*fiber+.022*grain,0,1)
+    const tone=clamp(.91-(on?.125*valley:.275*indent+.044)-.176*roll+.055*fiber+.031*grain,0,1)
     cloth[k]=255*tone;cloth[k+1]=252*tone;cloth[k+2]=249*tone;cloth[k+3]=255*coverage
     relief[k]=relief[k+1]=relief[k+2]=clamp(255*h,0,255);relief[k+3]=255
   }
@@ -45,7 +45,7 @@ function webbing(){
 
 function createFabric(){
   const m=new T.MeshStandardMaterial({
-    ...webbing(),bumpScale:.0016,roughness:.86,transparent:true,
+    ...webbing(),bumpScale:.0011,roughness:.90,transparent:true,
     side:T.DoubleSide,forceSinglePass:true
   })
   m.name='Cotton tape · woven landing bed'
@@ -68,7 +68,11 @@ function createFabric(){
         float warp=cos(970.*(local.x+local.y));
         vec3 raw=mix(diffuseColor.rgb,vec3(.883,.847,.81)*(.99+.021*warp-.15*hem),selvage);
         diffuseColor.rgb=raw*mix(vec3(1.),vec3(.029,.074,.285),blue);
-        diffuseColor.rgb*=.91+.09*smoothstep(0.,.09,margin);
+        // Occlusion under the doubled hems and the ends of the springs.
+        float eyelet=cos((delta.x>delta.y?bedRest.y:bedRest.x)*59.);
+        float tapeEnd=exp(-max(0.,margin)*52.)*pow(.5-.5*eyelet,3.);
+        diffuseColor.rgb*=.63+.37*smoothstep(0.,.12,margin)-.18*tapeEnd;
+        diffuseColor.rgb*=vec3(.765,.777,.804);
         // A pair of wider reinforcement tapes support the centre mark.
         // Their edges still follow the ribbing underneath the printed ink.
         float band=1.-smoothstep(.013,.016,min(local.x,local.y));

@@ -46,8 +46,9 @@ export function blankHead(){
   return g
 }
 
-export function attachFace(neck){
+export function attachFace(neck,finish){
   const g=blankHead()
+  finish?.(g)
   const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.81}))
   mesh.castShadow=mesh.receiveShadow=true
   mesh.name='Featureless study head'

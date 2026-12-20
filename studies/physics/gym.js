@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // World origin is the unloaded bed. All room dimensions are in metres.
-const ground=-1.15, back=-5.4, roomWidth=24, length=18, height=12
+const ground=-1.15, back=-8.4, roomWidth=24, length=21, height=12
 const firstWindow=3.08, windowWidth=2.72, sill=2.04, windowHeight=5.08
 const windowCentres=[firstWindow+windowWidth/2,8.42]
 const {smoothstep}=T.MathUtils

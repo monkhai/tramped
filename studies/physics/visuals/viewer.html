@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#142437">
+<title>Tramped · Athlete study</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="return" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+  <symbol id="panes" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/></symbol>
+</svg>
+<header>
+  <a class="brand" href="index.html?start=1&amp;feel=spring&amp;bed=return&amp;stats=max" title="Return to Free Play">
+    <svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg>TRAMPED</a>
+  <h1>Athlete study</h1>
+  <button id="compare" aria-pressed="true"><svg><use href="#panes"/></svg>Compare</button>
+  <button id="save" aria-label="Save model view as PNG" title="Save model view as PNG"><svg><use href="#export"/></svg></button>
+</header>
+<nav aria-label="Body positions" id="poses"></nav>
+<main id="views">
+  <figure id="actual">
+    <figcaption><span>3D model</span><output id="heading">0°</output></figcaption>
+    <canvas id="model" aria-label="Drag to rotate the gymnast" tabindex="0"></canvas>
+    <div class="tools">
+      <button id="out" aria-label="Zoom out">−</button>
+      <button id="reset" aria-label="Reset viewing angle and magnification" title="Reset view"><svg><use href="#return"/></svg></button>
+      <button id="in" aria-label="Zoom in">+</button>
+    </div>
+  </figure>
+  <figure id="painted">
+    <figcaption><span>Reference art</span><output id="nearest">0°</output></figcaption>
+    <canvas id="painting" aria-label="Nearest painted view of the same pose"></canvas>
+  </figure>
+  <div id="loading" role="status">Loading athlete…</div>
+</main>
+<footer>
+  <div class="controls">
+    <button id="rotate" aria-label="Play turn" title="Play or pause (Space)"><svg><use href="#play"/></svg></button>
+    <button id="less" aria-label="Back one degree" title="Back one degree (←)"><svg><use href="#prev"/></svg></button>
+    <output id="angle">000°</output>
+    <button id="more" aria-label="Forward one degree" title="Forward one degree (→)"><svg><use href="#next"/></svg></button>
+    <div class="track">
+      <input type="range" id="bearing" aria-label="Camera angle in degrees" min="0" max="359" step="1" value="0">
+      <div id="stops" aria-label="Painted angles"></div>
+    </div>
+    <p id="note">Drag to turn · arrows step 1°<br>Art changes every 45°</p>
+  </div>
+</footer>
+<script>/* BUNDLE */</script>
+<!-- Three.js
+/* LICENSE */
+-->
+</body>
+</html>

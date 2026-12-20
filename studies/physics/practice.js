@@ -7,7 +7,7 @@ import {FastFlight} from './fast-flight.js'
 import {TimedFlight} from './timed-flight.js'
 import {timedTwists} from './timed-demo.js'
 import {SpringFlight,springDefaults,maxStats} from './spring-flight.js'
-import {springDemo,tripleTuck,twistDemo,heightRun,strongHeightRun,strongTripleTuck} from './spring-demo.js'
+import {springDemo,tripleTuck,twistDemo,heightRun,strongHeightRun,strongTripleTuck,seatDrop} from './spring-demo.js'
 import {fastDemo,doublePikeDemo,triplePikeDemo} from './fast-demo.js'
 import {releaseInput} from './release-demo.js'
 import {dropTrials,dropInput} from './drop-demo.js'
@@ -43,7 +43,7 @@ let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
-const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92]]
+const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('physics'),$('keys')]
 const demos={
@@ -104,6 +104,7 @@ function startDemo(which){
   if(spring&&controls==='release'){
     example=springExample
     if(which==='fullTwist')example=twistDemo(player.game.settings)
+    if(which==='seat')example=seatDrop
     if(which==='tripleTuck')example=progressive?strongTripleTuck:{...tripleTuck,settings:{...tripleTuck.settings,recover}}
   }
   change(createRun(0,example))
@@ -140,6 +141,7 @@ $('camera').onclick=camera
 $('demo').onclick=()=>run.example?change(player):startDemo('twists')
 $('showTwists').onclick=()=>startDemo('twists')
 $('showFullTwist').onclick=()=>startDemo('fullTwist')
+$('showSeat').onclick=()=>startDemo('seat')
 $('showTripleTuck').onclick=()=>startDemo('tripleTuck')
 $('showDouble').onclick=()=>startDemo('double')
 $('showTriple').onclick=()=>startDemo('triple')
@@ -182,6 +184,7 @@ function reflectSettings(){
   $('showDrops').hidden=!release||spring
   $('showShapes').hidden=spring&&release
   $('showFullTwist').hidden=!(spring&&release)
+  $('showSeat').hidden=!(progressive&&release)
   $('showTripleTuck').hidden=!(recover&&release)
   $('liftHelp').hidden=!(unload&&!recover&&release)
   $('returnHelp').hidden=!(recover&&!progressive&&release)
@@ -531,6 +534,7 @@ async function init(){
     requestAnimationFrame(frame)
   }
   ready=true
+  if(progressive&&controls==='release'&&params.get('demo')==='seat')startDemo('seat')
   frame(performance.now())
 }
 init().catch(error=>{

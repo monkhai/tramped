@@ -90,6 +90,28 @@ export const strongTripleTuck={
   ...tripleTuck,seconds:6.76,settings:strongHeightRun.settings
 }
 
+// A normal High Bounce run with no flips. Hold pike into the bed, then
+// release it as the seat takes the load. Skip only the two setup jumps.
+export const seatDrop={
+  label:'Seat drop',seconds:8.69,speed:springDefaults.speed,
+  settings:strongHeightRun.settings,
+  input(g){
+    if(g.phase==='ready')g.press('Space')
+    if(g.count===3&&g.phase==='air'&&g.t>.2&&!g.keys.has('KeyD'))g.press('KeyD')
+    if(g.phase==='bed'&&g.support==='seat')g.release('KeyD')
+  },
+  warmUp(g){
+    while(g.total<4.83-1e-9){this.input(g);g.step()}
+  },
+  hint(g,map){
+    if(g.count<3)return ''
+    if(g.count===3&&g.phase==='air')return 'Hold '+label(map.KeyD)+' through the landing'
+    if(g.phase==='bed'&&g.support==='seat')return 'Palms down · fingers forward'
+    if(g.count===4&&g.phase==='air')return 'Release '+label(map.KeyD)+' to return to feet'
+    return ''
+  }
+}
+
 // Keep the player's current settings for a direct twist-speed comparison.
 export function twistDemo(settings){
   return {

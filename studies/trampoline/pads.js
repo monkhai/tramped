@@ -24,7 +24,7 @@ function vinyl(){
   grain.magFilter=T.LinearFilter
   grain.generateMipmaps=true
   grain.needsUpdate=true
-  const mat=new T.MeshStandardMaterial({color:0xca2820,roughness:.53,bumpMap:grain,bumpScale:.00105})
+  const mat=new T.MeshStandardMaterial({color:0xbd221e,roughness:.45,bumpMap:grain,bumpScale:.00145})
   mat.name='Vermilion vinyl · twin needle seams'
   mat.customProgramCacheKey=()=> 'tramped-vinyl'
   mat.onBeforeCompile=shader=>{
@@ -50,16 +50,22 @@ function vinyl(){
         float upper=smoothstep(.038,.06,casing.z);
         float groove=stroke(d,.0035)+.65*stroke(d-.008,.001);
         float piping=stroke(lip,.0016)*upper;
-        float thread=stroke(d-.0125,.00061)*dash(cutUV.y)+stroke(lip-.0045,.00056)*dash(cutUV.x)*upper;
+        float thread=stroke(d-.0125,.00085)*dash(cutUV.y)+stroke(lip-.0045,.00074)*dash(cutUV.x)*upper;
+        thread+=stroke(d-.0195,.00063)*dash(cutUV.y);
         float wear=fract(52.982*fract(dot(floor(cutUV*863.),vec2(.06711,.005837))))-.5;
         float creasePhase=61.*cutUV.x+1.8*sin(21.*cutUV.y)+.6*cos(47.*cutUV.x);
         float wrinkles=(.51*sin(creasePhase)+.28*sin(1.87*creasePhase)+.21*cos(3.15*creasePhase));
         float fabricDust=sin(cutUV.x*39.+1.4*sin(51.*cutUV.y))*.021
                          +sin(cutUV.x*20.+cutUV.y*19.)*.017
                          +wear*.174*(1.-smoothstep(.001,.006,length(fwidth(cutUV))))
-                         +wrinkles*(.025+.075*exp(-14.*d));
+                         +wrinkles*(.054+.111*exp(-14.*d));
+        float pull=exp(-max(0.,lip)*42.)*upper;
+        float stretch=sin(123.*cutUV.x+sin(25.*cutUV.y)+.63*sin(86.*cutUV.x));
+        float cushion=1.-.24*(1.-smoothstep(-.028,.054,casing.z));
+        cushion+=pull*(.089*stretch-.054)+.028*sin(cutUV.x*12.+.07*sin(cutUV.y*52.));
+        diffuseColor.rgb*=cushion;
         float emboss=.21*stroke(d-.006,.0026)+.19*stroke(lip+.0026,.0016)*upper;
-        diffuseColor.rgb*=1.-.46*groove-.29*piping+emboss+fabricDust;
+        diffuseColor.rgb*=1.-.64*groove-.37*piping+emboss+fabricDust;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.38,.29),min(1.,thread)*.84);
       `)
       .replace('#include <opaque_fragment>',`
@@ -67,8 +73,10 @@ function vinyl(){
         float polish=stroke(abs(casing.y)-.133,.0025)*smoothstep(.044,.066,casing.z);
         vec3 reflected=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
         float windowGlint=exp(-pow(abs(reflected.y-.58)*5.8,2.));
-        outgoingLight+=vec3(.145,.046,.031)*grazing*grazing+polish*vec3(.122,.046,.038)
-          +vec3(.028,.016,.015)*windowGlint;
+        float roll=exp(-pow(abs(casing.y-.104)*43.,2.))*smoothstep(.048,.061,casing.z);
+        float pane=.53+.47*cos(13.*cutUV.x+.35*sin(56.*cutUV.y));
+        outgoingLight+=vec3(.134,.041,.032)*grazing*grazing+polish*vec3(.177,.086,.052)
+          +vec3(.044,.019,.015)*windowGlint+vec3(.135,.073,.061)*roll*pane;
         #include <opaque_fragment>
       `)
   }
@@ -115,10 +123,13 @@ export function createPads(){
         const top=T.MathUtils.smoothstep(v,.033,.052)
         const wrinkled=(Math.sin(u*204+phase+.23*Math.sin(t*55))+.53*Math.sin(u*391+phase*7+t*27))
         const crease=.0031*falloff(dist,.0031)-.00087*falloff(dist-.005,.003)
-        const gather=.00077*wrinkled*falloff(dist,.047)
+        const gather=.00104*wrinkled*falloff(dist,.047)+
+          .00053*Math.sin(78*t+9*u+phase)*falloff(Math.abs(u)-.092,.06)
         const width=u*(1-(crease+.0013*falloff(v,.029)+.0005)/half)
         const crown=.0023*(1-(u/half)**2)
-        const y=.012+v+(crown+gather-.0005*(1+Math.sin(t*37+u*4)))*top-Math.sign(v)*crease
+        const high=.012+v+(crown+gather-.0005*(1+Math.sin(t*37+u*4)))*top-Math.sign(v)*crease
+        // The fixed pad top limits the height of the gathered fabric.
+        const y=high>.065?.067-.00037*Math.log1p(Math.exp((.067-high)/.00037)):high
         xyz.push(x+nx*width,y,z+nz*width)
         uv.push(phase+t,around)
         sew.push(dist,u,y)
