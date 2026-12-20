@@ -1,9 +1,6 @@
 import * as T from 'three'
-import {createGym} from '../gym.js'
-import {createAthlete} from '../../pose/athlete.js'
-import {attachFace} from '../../pose/face.js'
-import {loadDetail} from '../../pose/textile.js'
-import card from '../../design/concepts/character-card.png'
+import {createGym,bayWidth} from '../gym.js'
+import {performanceAthlete,lighting} from '../visuals/athlete.js'
 import {measure} from '../anatomy.js'
 import {apparatus} from './apparatus.js'
 import {materials,decal,V} from './materials.js'
@@ -16,26 +13,10 @@ function venue(scene){
   const gym=createGym({lane:true})
   gym.position.y=1.15
   scene.add(gym)
-  for(const x of [-24,24]){
+  for(const x of [-bayWidth,bayWidth]){
     const extension=gym.clone()
     extension.position.x=x
     scene.add(extension)
-  }
-}
-function lighting(scene){
-  const sun=new T.DirectionalLight(0xfff6e8,1.65)
-  sun.castShadow=true
-  sun.shadow.mapSize.set(1536,1536)
-  Object.assign(sun.shadow.camera,{left:-5.3,right:5.3,top:5.1,bottom:-5.1,near:.5,far:22})
-  sun.shadow.camera.updateProjectionMatrix()
-  Object.assign(sun.shadow,{normalBias:.005,bias:-.00018,intensity:.56,radius:2})
-  const rim=new T.DirectionalLight(0xfff6e8,1)
-  rim.position.set(-4,5,-4)
-  scene.add(sun,sun.target,rim,new T.HemisphereLight(0xfffcf4,0xffe9d8,1.91))
-  return x=>{
-    const center=Math.round(x/2)*2
-    sun.position.set(center+3,9,3.4)
-    sun.target.position.set(center,0,0)
   }
 }
 function view(camera,g,mode,x,y){
@@ -79,19 +60,15 @@ function view(camera,g,mode,x,y){
 
 export async function arena(canvas,window){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
-  const fabric=loadDetail(card,()=>{})
+  const athlete=performanceAthlete()
   venue(scene)
-  const light=lighting(scene)
+  const light=lighting(scene,renderer,false),bedAim=new V(1.4,.5,0)
   const m=materials(),update=apparatus(scene,m,window)
-  const person=new T.Group(),rig=createAthlete()
-  attachFace(rig.joints.neck)
+  const person=new T.Group(),rig=await athlete
   person.add(rig.root)
   scene.add(person)
-  if(!await fabric)throw Error('Athlete fabric could not load')
   const shadow=decal(scene,m.shadow,1.17,.42,0,0,0)
   function resize(){
     camera.aspect=innerWidth/innerHeight
@@ -99,7 +76,7 @@ export async function arena(canvas,window){
     renderer.setSize(innerWidth,innerHeight,false)
   }
   resize()
-  let prevW=innerWidth,prevH=innerHeight
+  let prevW=innerWidth,prevH=innerHeight,lastPose,lastLegs,lastWrap,body
   return (g,mode=0)=>{
     if(innerWidth!==prevW||innerHeight!==prevH){
       resize()
@@ -113,8 +90,16 @@ export async function arena(canvas,window){
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
-    rig.applyPose(pose,false,.72*(motion.puckWeight??0),legs)
-    const body=measure(rig)
+    const wrap=motion.puckWeight??0
+    // A held shape only changes the world pivot. Strides and recovery
+    // override the paired legs, even when the base pose is unchanged.
+    if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
+      rig.applyPose(pose,false,wrap,legs)
+      body=measure(rig)
+      lastPose=pose
+      lastLegs=legs
+      lastWrap=wrap
+    }
     let y=motion.y??g.airY
     let anchor=x
     if(legs&&g.phase!=='landed'){
@@ -144,7 +129,7 @@ export async function arena(canvas,window){
     // Keep the mat fixed in the frame so the direction and distance of
     // a recovery step are visible against the original touchdown point.
     const focusX=g.landingX??x
-    light(g.phase==='ready'?1:focusX)
+    light(g.phase==='ready'?bedAim:person.position)
     view(camera,g,mode,focusX,y)
     renderer.render(scene,camera)
   }

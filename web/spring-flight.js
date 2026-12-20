@@ -17,6 +17,7 @@ const closed=s=>s==='straight'||s==='twist'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
 const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
+export {seat as seatPose}
 const seatBend={...seat,hip:101,knee:12,lean:11,elbow:28}
 const mixPose=(a,b,k)=>Object.fromEntries(Object.keys(a).map(key=>[key,a[key]+(b[key]-a[key])*k]))
 const impactPose=side=>side==='seat'?seat:drops[side]?.touch??poses.straight

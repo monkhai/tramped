@@ -60,6 +60,12 @@ The approach, bed response, spin, friction, reaction times and step limits are g
 
 The 20 m runway, 2.85 × 0.92 m bed measured along the webbing, 45 to 70 cm rise and 6 × 3 m landing area follow the [FIG Apparatus Norms, TRA 2, pp. 95–99](https://www.gymfed.cz/data/prilohy/001/271/P%C5%99%C3%ADloha%C4%8D.1FIGApparatusNorms2022.pdf#page=95). Pass types and mat markings follow the [2025–2028 Trampoline Code of Points](https://www.gymbc.org/media/1wbnaeax/fig-tra-cop-2025-2028.pdf#page=39). The original procedural model uses the [Eurotramp Ultimate DMT 6×6](https://www.eurotramp.com/en/products/ultimate-dmt-6x6) as a visual reference.
 
+## Rendering
+
+The playable gymnast, materials and hall lighting use the runtime files from `visual-upgrade` at `73b82d9`, adapted to the `web/` layout. The fitted mesh is display-only. The unmodified measuring rig supplies inertia and collision geometry. The running and landing controllers retain independent knees, ankles and arms. During recovery, the rendered socks use the exact sole profile that the landing solver measured.
+
+A held pose shares its deformed mesh across frames. Changing one arm leaves the trouser buffers alone. The renderer reuses packed normals, limits the drawing buffer to three million pixels, and stops drawing once the landing settles. The offline build embeds only the gameplay maps and shading data. The reference gallery and videos stay out of the bundle.
+
 ## Checks
 
 Run `node --test web/dmt/*.test.js` for the DMT checks or `npm test` for the whole project. The tests compare shared timing with Free Play, exercise half-outs and linked twists, vary display rates, cover early and late hurdles, check the front floor guard, verify both replay routes, and measure foot contact, balance and recovery through each landing. Rebuild with `npm run dmt` after editing source or saved clips.

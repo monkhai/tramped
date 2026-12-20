@@ -2,6 +2,7 @@ import {addBody} from './body.js'
 import {addLeg} from './trousers.js'
 import {stance} from './stance.js'
 import * as THREE from 'three'
+import {refreshNormals} from './normals.js'
 
 const rad = Math.PI / 180
 const tau = Math.PI * 2
@@ -78,7 +79,7 @@ function surface(parent, geometry, material = shade) {
 // A row is [distance along bone, depth radius, width radius, front offset, side offset].
 // Cross-sections at a hinge fan out over the outside of the bend. They keep the
 // same radius as the limb folds, so a bent knee doesn't pinch into a thin line.
-function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=shade, sectionZ, shift, centerZ, sculpt, rise, spacing} = {}) {
+function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=shade, sectionZ, shift, centerZ, sculpt, rise, spacing, finish} = {}) {
   if(spacing) rows=refine(rows,spacing)
   const axis = down ? -1 : 1
   const bends = hinges.map(([pivot,joint,transition])=>{
@@ -122,6 +123,7 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
   g.setAttribute('uv',uv)
   g.setIndex(indices)
   surface(parent,g,material)
+  const shape=finish?.(g,rows,stride,material,profileX,profileZ)
   // The ring center follows the full bone transform. Its cross-section
   // interpolates across the joint. Keeping these separate preserves limb
   // lengths even at sharp bends, and permits twist at the same time.
@@ -130,6 +132,7 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
   const euler=new THREE.Euler(), basis=new THREE.Matrix4()
   const lateral=t=>centerZ ? centerZ(t) : 0
   const bend = () => {
+    if(shape?.beforeBend?.()===false)return
     rows.forEach(([t,,,,,fan],i) => {
       const z=lateral(t)
       center.set(0,axis*t,z)
@@ -165,8 +168,9 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
           center.y+m[1]*x+m[5]*dy+m[9]*lateral,center.z+m[2]*x+m[6]*dy+m[10]*lateral)
       }
     })
+    shape?.()
     coords.needsUpdate = true
-    g.computeVertexNormals()
+    refreshNormals(g)
     const n=g.getAttribute('normal')
     // The two ends of the UV strip occupy the same line.
     for(let i=0;i<count;i+=stride){
@@ -176,13 +180,16 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
       n.setXYZ(i,x/l,y/l,z/l)
       n.setXYZ(k,x/l,y/l,z/l)
     }
+    shape?.finishNormals?.(n)
     g.computeBoundingSphere()
   }
   bend()
   return bend
 }
 
-export function createAthlete() {
+// Optional render-only finishers act on the mesh before normals are
+// calculated. A measuring rig can use exactly the original surfaces.
+export function createAthlete(finish) {
   const root = new THREE.Group()
   root.name = 'Gymnast'
   const hip=node(root), base=node(hip)
@@ -203,12 +210,12 @@ export function createAthlete() {
     const wrist=node(elbow,0,-.255)
     const hand=node(wrist,0,-.179)
     if(s===1) Object.assign(joints,{shoulder,elbow,wrist,hand,knee,ankle,toe})
-    bend.push(addLeg(base,thigh,knee,ankle,s,{loft,fan,bump,smooth,node,cloth}))
+    bend.push(addLeg(base,thigh,knee,ankle,s,{loft,fan,bump,smooth,node,cloth,finish}))
     return {s,thigh,knee,ankle,shoulder,elbow,wrist,hand,toe}
   })
   for(const [name,joint] of Object.entries(joints))joint.name=name
 
-  const {deform,dress}=addBody(root,base,joints,sides)
+  const {deform,dress}=addBody(root,base,joints,sides,finish)
   bend.push(deform)
 
   function applyPose(p={}, transformsOnly=false, minimumCurl=0, stride=null) {
@@ -244,6 +251,7 @@ export function createAthlete() {
       }
       wrist.rotation.set(-s*a('wristSide'),-s*a('wristTwist'),a('wrist'),'ZXY')
     }
+    finish?.arms?.(sides,p)
     root.updateMatrixWorld(true)
     if(!transformsOnly){
       for(const {knee,ankle,wrist,hand} of sides){

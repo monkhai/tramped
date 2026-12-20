@@ -91,14 +91,15 @@ function fabric(cloth, s, foot=false) {
     const study=foot?'varying float localDepth;\n':'attribute vec3 study,studyNormal; varying vec3 fit,fitNormal;\n'
     shader.vertexShader = study+'varying vec2 clothUV;\n'+shader.vertexShader
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nclothUV = uv;'+(foot?'localDepth=position.x;':'fit=study;fitNormal=studyNormal;'))
+    const threads=m.userData.threads??(foot?ribbing:pleats)
     shader.fragmentShader = (foot?study:sampleCard)+'uniform float legSign;\n'+textile+shader.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\n{'+(foot?ribbing:pleats)+'}')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n{'+threads+'}')
   }
-  m.customProgramCacheKey = ()=>foot?'sock-knit':'trouser-seams'
+  m.customProgramCacheKey = ()=>m.userData.threads??(foot?'sock-knit':'trouser-seams')
   return m
 }
 
-function socks(ankle,s,{loft,node,bump,cloth,smooth}) {
+function socks(ankle,s,{loft,node,bump,cloth,smooth,finish}) {
   // The sole is nearly flat at the heel and ball. Its inside edge scoops
   // up at the arch, then broadens around the big toe before tapering off.
   const foot = node(ankle)
@@ -135,6 +136,7 @@ function socks(ankle,s,{loft,node,bump,cloth,smooth}) {
   }
   geometry.computeVertexNormals()
   geometry.computeBoundingSphere()
+  return finish?.sock?.(foot.children[0],ankle,s)
 }
 
 export function addLeg(base,thigh,knee,ankle,s,helpers) {
@@ -142,6 +144,7 @@ export function addLeg(base,thigh,knee,ankle,s,helpers) {
   const axis = t=>.078-.021*smooth(t,.12,.445)-.016*smooth(t,.445,.875)
   const bend = loft(base,legProfile(fan),t=>t<-.096?elastic:t>.858?white:t>.838?0xc6beba:silver,{
     down:true, steps:72, spacing:.004, material:fabric(cloth,s),
+    finish:helpers.finish?.leg?.(thigh,knee,ankle,s),
     hinges:[[0,thigh,.028],[.445,knee,.028]],
     centerZ:t=>s*axis(t),
     rise(t,f){
@@ -183,7 +186,7 @@ export function addLeg(base,thigh,knee,ankle,s,helpers) {
       const ankleFold=(.0033*fold(.786+.016*u+.024*f,.010)
         +.0030*fold(.803-.013*u-.018*f,.009)
         +.0021*fold(.820+.009*u,.006))*smooth(-t,-.833,-.817)
-      const folds = seat*.46+gathered+kneeFold*.55+calfFold*.56+ankleFold*.81
+      const folds = helpers.finish?.tailored ? 0 : seat*.46+gathered+kneeFold*.55+calfFold*.56+ankleFold*.81
       const opening=smooth(t,.025,.132)
       const press = .54*(1-opening)/(1-.5*opening)
         + smooth(t,.055,.19)*(.13-.11*smooth(t,.44,.77))
@@ -198,6 +201,6 @@ export function addLeg(base,thigh,knee,ankle,s,helpers) {
       return [shape+folds+.0007*crease+ease, 1-shadow+10*folds+.02*crease]
     }
   })
-  socks(ankle,s,helpers)
-  return bend
+  const point=socks(ankle,s,helpers)
+  return point?()=>{bend();point()}:bend
 }

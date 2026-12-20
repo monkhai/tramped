@@ -25,7 +25,7 @@ function cut(p) {
 // Sample the real triangles instead of fitting a second ellipsoid. Use a
 // smaller spacing for short hairs. The front row gets priority so there are
 // always some curls framing the forehead.
-function scalp(geometry, random) {
+function scalp(geometry, random, spacing) {
   const {position,normal} = geometry.attributes
   const index = geometry.index.array
   const candidates=[]
@@ -50,7 +50,7 @@ function scalp(geometry, random) {
   candidates.sort((a,b)=>a.order-b.order)
   for(const next of candidates) {
     const blocked = roots.some(({p,size})=>
-      next.p.distanceToSquared(p)<(.005+.0042*(size+next.size))**2)
+      next.p.distanceToSquared(p)<(spacing*(.005+.0042*(size+next.size)))**2)
     if(!blocked)roots.push(next)
   }
   return roots
@@ -83,24 +83,24 @@ function fibers(random) {
 
 // Each lock grows out from the root, arcs across the head, then gathers
 // toward its own center. The bend axis and flattening vary from lock to lock.
-function curl({p,n,size}, random, {xyz,normals,rgb,uv,indices}) {
+function curl({p,n,size}, random, {xyz,normals,rgb,uv,indices},body,volume) {
   const angle=2*PI*random()
   const a=vec().set(cos(angle),.42+random()*.38,sin(angle))
   const across=vec().crossVectors(a,n).normalize()
   const along=vec().crossVectors(n,across)
   const sign=random()<.5?-1:1
-  const radius=(.008+.005*random())*size
-  const width=radius*(.55+random()*.23)
-  const lift=radius*(.55+random()*.39)
+  const radius=(.008+.005*random())*size*(1+(body-1)*smoothstep(p.y,.16,.231))
+  const width=radius*(.55+random()*.23+.34*volume)
+  const lift=radius*(.55+random()*.39+.26*volume)
   const pitch=.4+.67*random()
-  const arc=sign*PI*(1.51+random()*.94)
+  const arc=sign*PI*(1.51+random()*.94-.76*volume)
   const steps = size>.69?17:12, sides=size>.69?8:6
   const tint = new T.Color(0x493229).multiplyScalar(.72+random()*.52)
   const offset=random()
   const centers=[]
   for(let i=0;i<=steps;i++) {
     const t=i/steps, theta=arc*t
-    const r=radius*(1.32-.94*t)*(.94+.11*sin(3*theta+angle))
+    const r=radius*(1.32-.94*t)*(.94+.11*sin(3*theta+angle))*(1-.31*volume)
     const depth=lift*(1.23*sin(PI*t*.85)-.23)+.3*r*sin(theta+.56)
     centers.push(p.clone().addScaledVector(along,r*cos(theta))
       .addScaledVector(across,r*sin(theta)*pitch).addScaledVector(n,depth))
@@ -111,7 +111,7 @@ function curl({p,n,size}, random, {xyz,normals,rgb,uv,indices}) {
     tangent.subVectors(centers[Math.min(steps,i+1)],centers[Math.max(i-1,0)]).normalize()
     side.crossVectors(tangent,n).normalize()
     up.crossVectors(side,tangent)
-    const w=width*(.045+.955*smoothstep(t,0,.24))*(1-.97*smoothstep(t,.61,1))
+    const w=width*(.045+.955*smoothstep(t,0,.24))*(1-.97*smoothstep(t,.61+.08*volume,1))
     const value=.48+.52*sin(t*PI)
     for(let j=0;j<=sides;j++) {
       const k=xyz.length/3, theta=j*2*PI/sides
@@ -128,15 +128,15 @@ function curl({p,n,size}, random, {xyz,normals,rgb,uv,indices}) {
   }
 }
 
-export function addHair(neck,geometry) {
+export function addHair(neck,geometry,{spacing=1,body=1,volume=0}={}) {
   let seed=1729
   function random() {
     seed=(Math.imul(1664525,seed)+1013904223)>>>0
     return seed/4294967296
   }
   const buffers={xyz:[],normals:[],rgb:[],uv:[],indices:[]}
-  const roots=scalp(geometry,random)
-  for(const root of roots)curl(root,random,buffers)
+  const roots=scalp(geometry,random,spacing)
+  for(const root of roots)curl(root,random,buffers,body,volume)
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(buffers.xyz,3))
   g.setAttribute('normal',new T.Float32BufferAttribute(buffers.normals,3))

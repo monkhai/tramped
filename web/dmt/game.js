@@ -296,7 +296,8 @@ function loop(now){
     if(was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]
   }else{
-    if(!dirty&&(game.phase==='ready'||game.ended&&(game.fall?.settled||game.t>2.6)))return
+    const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
+    if(!dirty&&(game.phase==='ready'||settled))return
     clock.at(now)
     s=frame(game,false)
   }

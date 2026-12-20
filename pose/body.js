@@ -1,6 +1,7 @@
 import * as T from 'three'
 import base from './assets/body.json' with {type:'json'}
 import {makeKit} from './leotard.js'
+import {refreshNormals} from './normals.js'
 
 const smooth=T.MathUtils.smoothstep
 const average=rows=>rows[0].map((_,k)=>rows.reduce((v,r)=>v+r[k],0)/rows.length)
@@ -116,7 +117,7 @@ function shoulderSurface(geometry,weights){
   }
 }
 
-export function addBody(root,baseNode,joints,sides){
+export function addBody(root,baseNode,joints,sides,finish){
   const {refined,indices}=subdivide(base)
   const {mat,dress}=makeKit()
   mat.userData.studySurface=true
@@ -165,6 +166,7 @@ export function addBody(root,baseNode,joints,sides){
   mesh.name='HM08 • fitted torso, leotard, arms and hands'
   root.add(mesh)
   const d=new Float64Array(8)
+  const shape=finish?.body?.(mesh,joints,sides)
   const curl=[0,0]
   sides.forEach((side,i)=>{side.wrist.userData.curl=amount=>{curl[i]=amount}})
   function deform(){
@@ -198,8 +200,9 @@ export function addBody(root,baseNode,joints,sides){
         pz+k*(s*(v+h)+a*(t+f)-b*(r+e)-g*c))
     }
     if(lift)smoothCap(lift,joints.shoulder.rotation.z)
+    shape?.()
     positions.needsUpdate=true
-    g.computeVertexNormals()
+    refreshNormals(g)
     g.computeBoundingSphere()
   }
   return {deform,dress}

@@ -1,0 +1,128 @@
+import {MathUtils,Vector3,Matrix4,Quaternion} from 'three'
+
+const {smoothstep:ease}=MathUtils
+const v=(x,y,z)=>new Vector3(x,y,z)
+
+// The simulation keeps the saved scoring poses. Only the visible rig
+// finishes the reach to the calf and brings the chin toward the knees.
+export function fittedPose(source,wrap=0){
+  // The rig also accepts partial poses, including a neutral bind pose
+  // for material work. Keep every interpolation weight finite there.
+  const p={hip:0,knee:0,shoulder:0,elbow:0,...source}
+  const tuck=ease(p.knee,76,144)*ease(p.hip,65,115)
+  const pike=(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97)
+  const high=ease(p.shoulder,93,179)
+  const sit=p.seatTouch??(ease(p.hip,45,90)*(1-ease(p.knee,16,46))*
+    (1-ease(p.lumbar??0,1,16))*(1-ease(p.shoulder,-17,1)))
+  const add=(key,d)=>{p[key]=(source[key]??0)+d}
+  if(tuck||pike){
+    const closed=ease(tuck,.73,1)*(1-wrap)
+    // Fitted across the eight paintings. As the knees close, roll the
+    // pelvis under, round the lower back and bring the chin toward the
+    // knees. Keep the upper arm relaxed so the wrists follow the shins.
+    add('lean',-12.3*tuck-5.7*closed+3*pike)
+    add('hip',16.6*tuck+2.45*closed+3.8*pike)
+    add('knee',3.8*tuck+7.5*closed)
+    add('lumbar',1.1*tuck+7.7*closed)
+    add('middle',-2.9*tuck+3.2*closed)
+    add('chest',-1.7*tuck-13.6*closed-2*pike)
+    add('neck',11.2*tuck+10.2*closed-11.6*pike)
+    add('shoulder',-9.5*tuck-9.5*closed+21*pike)
+    add('spread',.4*tuck-.38*closed)
+    add('shoulderTwist',-2.3*tuck+1.18*closed)
+    add('elbow',-6.8*tuck+.7*closed+2.4*pike)
+    add('elbowSide',-.36*tuck+4*pike)
+    add('wrist',-10.3*tuck-7.9*pike)
+    add('wristSide',-14.5*tuck-25*pike)
+    add('wristTwist',26.8*pike)
+  }
+  // With arms overhead the palm normals face the chest's forward (+X)
+  // direction. Rotate about each arm's long axis, in mirrored directions.
+  if(high){
+    add('spread',-.84*high)
+    add('shoulderTwist',-16*high)
+    add('elbowTwist',-62*high)
+    add('wristTwist',-12*high)
+  }
+  if(sit){
+    add('lean',-23*sit)
+    add('lumbar',16*sit)
+    add('middle',6*sit)
+    add('chest',2*sit)
+    add('neck',-5*sit)
+    add('hip',((p.bedSlope??0)-4.7)*sit)
+    add('knee',-3.2*sit)
+  }
+  // Straight twisting uses a smooth elbow pull. Puck carries an explicit
+  // entry/exit weight. Neither depends on the athlete's current facing.
+  const straight=ease(p.elbow,24,146)*(1-ease(p.hip,4,55))*(1-ease(p.shoulder,20,70))
+  p.hold=Math.max(straight,wrap)
+  p.reach=high
+  p.sit=sit
+  p.grab=ease(tuck,.72,1)*(1-p.hold)
+  p.cradle=ease(pike,.62,1)*(1-p.hold)*(1-sit)
+  return p
+}
+
+// Solve two arm triangles once in chest space. +Z is the athlete's
+// right. Elbows stay on their own sides. Both fists finish near the
+// same shoulder, independent of the camera or which way the feet land.
+function wrapTarget(s){
+  const right=s===1
+  // The far clavicle protracts as the left arm reaches across the body.
+  const shoulder=right?v(-.007,.142,.190):v(.041,.111,-.17)
+  const upper=right?v(.096,-.288,-.023):v(.132,-.248,.12)
+  const elbow=upper.clone().normalize().multiplyScalar(.30).add(shoulder)
+  const target=right?v(.164,.10,.1564):v(.175,.103,.053)
+  const lower=target.sub(elbow).normalize()
+  const f=upper.normalize()
+  const b=lower.clone().addScaledVector(f,-f.dot(lower)).normalize()
+  const basis=(x,y,z)=>new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,z))
+  const y=f.negate()
+  const arm=basis(b,y,v().crossVectors(b,y))
+  const bend=new Quaternion().setFromAxisAngle(v(0,0,1),Math.acos(-y.dot(lower)))
+  const fingers=right?v(-.118,.991,-.002):v(-.11,.992,.002)
+  const up=fingers.normalize().negate()
+  const outward=v(.98*s,0,.145)
+  const x=v().crossVectors(up,outward).normalize()
+  const hand=basis(x,up,v().crossVectors(x,up))
+  const wrist=arm.clone().multiply(bend).invert().multiply(hand)
+  return {arm,bend,wrist,origin:shoulder}
+}
+const targets=[wrapTarget(1),wrapTarget(-1)]
+export function fitArms(sides,p){
+  const {hold,sit}=p
+  if(sit)seatArms(sides,p)
+  if(!hold)return
+  sides.forEach(({shoulder,elbow,wrist},i)=>{
+    const {arm,bend,wrist:hand,origin}=targets[i]
+    shoulder.position.lerp(origin,hold)
+    shoulder.quaternion.slerp(arm,hold)
+    elbow.quaternion.slerp(bend,hold)
+    wrist.quaternion.slerp(hand,hold)
+  })
+}
+
+const radians=Math.PI/180
+const forward=[1,-1].map(s=>new Quaternion().setFromRotationMatrix(
+  new Matrix4().makeBasis(v(0,0,-s),v(-1,0,0),v(0,s,0))))
+const zAxis=v(0,0,1),xAxis=v(1,0,0),yAxis=v(0,1,0)
+function seatArms(sides,p){
+  const tilt=(p.lean+p.lumbar+p.middle+p.chest)*radians
+  const load=ease(p.elbow,12,28)
+  const q=new Quaternion()
+  sides.forEach(({shoulder,elbow,wrist,s},i)=>{
+    // Depress the shoulder and turn the forearm so the heel of each
+    // hand supports the seat, fingers in +X and thumb facing the hips.
+    const reach=new Quaternion().setFromAxisAngle(zAxis,tilt-(9+8*load)*radians)
+      .multiply(q.setFromAxisAngle(xAxis,-s*.052))
+    const bend=new Quaternion().setFromAxisAngle(zAxis,(15+14*load)*radians)
+      .multiply(q.setFromAxisAngle(yAxis,s*1.41))
+    const palm=new Quaternion().setFromAxisAngle(zAxis,-tilt)
+      .multiply(reach).multiply(bend).invert().multiply(forward[i])
+    shoulder.position.y-=.052*p.sit
+    shoulder.quaternion.slerp(reach,p.sit)
+    elbow.quaternion.slerp(bend,p.sit)
+    wrist.quaternion.slerp(palm,p.sit)
+  })
+}
