@@ -1,0 +1,43 @@
+import vm from 'node:vm'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+const src=JSON.parse(fs.readFileSync('game.generated.js','utf8').slice(15))
+const ctx=vm.createContext({performance:{now:Date.now}})
+vm.runInContext(src,ctx)
+let ms=0
+function frame(...commands){
+  ctx.inputs[0]=commands.length
+  for(let i=0;i<commands.length;i++){
+    ctx.inputs[i*2+1]=commands[i]
+    ctx.inputs[i*2+2]=ms
+  }
+  const state=ctx.tick(ms,844/390)
+  assert.ok(state.every(Number.isFinite))
+  assert.equal(ctx.inputs[0],0)
+  ms+=20
+  return state
+}
+const first=frame()
+assert.equal(ctx.drawList.length,19)
+for(const o of ctx.drawList){
+  assert.equal(o.pos.length,o.norm.length)
+  assert.equal(o.rgb.length,o.pos.length)
+  assert.ok(o.pos.every(Number.isFinite))
+}
+frame(1,6)
+for(let i=0;i<10;i++)frame()
+const charge=first[1]
+assert.ok(charge>0)
+assert.equal(frame(-6,4),first)
+assert.ok(first[1]>=charge)
+frame(-4,6)
+frame(-6,5)
+frame(-5,6)
+frame(-6,-1)
+frame(8)
+frame(2)
+for(let i=0;i<10;i++)frame()
+assert.ok(first[1]<0)
+frame(-2,3)
+frame(-3)
+console.log('19 meshes, stable HUD storage, directional holds, shape swaps, reset and twist passed')

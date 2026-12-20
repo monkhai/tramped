@@ -1,0 +1,12 @@
+  let d=meshes.packed
+  if(!d){
+    const n=meshes[0].geometry.attributes.position.array.length
+    d=meshes.packed=new Float64Array(34+2*n)
+    for(let i=0;i<2;i++)d.set(meshes[i].geometry.attributes.position.array,34+i*n)
+    meshes.support={minY:0,footX:0}
+  }
+  d.set(meshes[0].matrixWorld.elements,0)
+  d.set(meshes[1].matrixWorld.elements,16)
+  globalThis.arenaSupport(d)
+  meshes.support.minY=d[32];meshes.support.footX=d[33]
+  return meshes.support

@@ -1,0 +1,24 @@
+  // 32 slots cover the replay window at up to 120 Hz with room for late inputs.
+  let cursor=0
+  const slots=Array.from({length:32},()=>({
+    state:{},keys:new Set(),turns:[],curve:{},releases:[],turnPool:[],
+  }))
+  function remember(game,now){
+    const f=slots[cursor++%slots.length]
+    f.time=previous;f.end=now;f.game=game;f.releases.length=0
+    const state=f.state
+    for(const key in game)if(Object.hasOwn(game,key))state[key]=game[key]
+    f.keys.clear()
+    for(const key of game.keys)f.keys.add(key)
+    state.keys=f.keys
+    f.turns.length=game.turns.length
+    for(let i=0;i<game.turns.length;i++){
+      const dst=f.turnPool[i]??={}
+      for(const k in dst)if(!(k in game.turns[i]))delete dst[k]
+      f.turns[i]=Object.assign(dst,game.turns[i])
+    }
+    state.turns=f.turns
+    state.curve=game.curve&&Object.assign(f.curve,game.curve)
+    f.restore=game.dynamics?.checkpoint()
+    return f
+  }
