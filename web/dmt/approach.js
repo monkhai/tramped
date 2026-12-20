@@ -4,7 +4,7 @@ import {start,trackHeight,fromBed,bed,penaltyStart,endBand,clamp,smooth} from '.
 export const runSpeed=7.45,acceleration=5.65
 export const hurdleSpeed=4.10,hurdleCarry=.91
 export const launchHeight=1.02+trackHeight
-export const plantPose={...standing,hip:12,knee:15,ankle:12,shoulder:140,spread:8,lean:1}
+export const plantPose={...standing,hip:11,knee:14,ankle:15,shoulder:112,spread:8,lean:-3,neck:3}
 export function blend(a,b,u){
   const p={}
   for(const k in a)p[k]=a[k]+(b[k]-a[k])*u
@@ -22,9 +22,9 @@ export function releaseWindow(sole,gravity){
   return {early:at(endBand+.045),late:at(penaltyStart-.045)}
 }
 export const drive={...standing,lean:16,lumbar:4,neck:-13,hip:30,knee:45,shoulder:10,elbow:88}
-export const reach={...poses.takeoff,hip:21,knee:24,ankle:28,lean:4,shoulder:172,spread:5}
+export const reach={...poses.takeoff,hip:22,knee:32,ankle:38,lean:6,neck:-5,shoulder:67,elbow:27,spread:9}
 export function hurdlePose(t){
-  return t<.29?blend(drive,reach,smooth(t/.29)):blend(reach,plantPose,smooth((t-.29)/.21))
+  return t<.29?blend(drive,reach,smooth(t/.29)):blend(reach,plantPose,smooth((t-.29)/.30))
 }
 export function runPhase(x){
   const d=clamp(x-start,0,runSpeed*runSpeed/(2*acceleration))

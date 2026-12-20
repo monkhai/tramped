@@ -14,7 +14,7 @@ const current=(id,on)=>$(id).setAttribute('aria-pressed',String(on))
 const meter=bodyMeter(),sound=gymSound(),clips=session(poses,__CLIPS__).clips
 const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyM','KeyP','KeyV','Escape','Slash'])
-const badges=[...document.querySelectorAll('#air kbd')]
+const badges=[...document.querySelectorAll('#live kbd')]
 let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
@@ -48,12 +48,14 @@ function describe(s){
   }
 }
 function cue(s){
+  if(s.halfOut)return '↑ Half out · '+s.halfOut+'× '+s.shape
+  if(s.turning&&s.shape)return 'Release '+shapeKey[s.shape]+' to stay open'
   if(s.open&&s.shape)return 'Release '+shapeKey[s.shape]+' to open'
   if(s.reminder&&!s.hand&&!s.flipped&&!s.armed)return s.reminder
   if(s.stage==='hurdle')return s.spotter?'Straight entry · keep your arms up':s.hand?'Keep charging until bed contact':'Hold ← or → to charge'
   if(s.armed)return 'Flip queued · hold S, D or F'
   if(s.hand&&s.canRelease)return 'Release '+(s.hand>0?'←':'→')+' to flip'
-  if(s.hand)return 'Charging '+Math.round(s.charge*100)+'% · release on contact'
+  if(s.hand)return 'Hold the arrow until bed contact'
   if(s.notice)return s.notice
   if(s.stage==='compression'||s.stage==='rebound'){
     if(s.leg==='Entry')return 'Straight entry'
@@ -71,6 +73,14 @@ function cue(s){
 function live(s){
   visible('runup',s.run)
   visible('air',!s.run)
+  const direction=s.armed||s.charge*s.hand
+  const locked=s.spotter&&(s.run||s.stage==='hurdle'||s.leg==='Entry'&&!s.flight)
+  const state=locked?'locked':s.canRelease||s.armed?'ready':'loading'
+  if($('flip').dataset.state!==state)$('flip').dataset.state=state
+  text('chargeValue',locked?'Entry':s.armed?'Set':Math.round(Math.abs(direction)*100)+'%')
+  $('fill').style.width=Math.abs(direction)*50+'%'
+  $('fill').style.left=(50-Math.max(direction,0)*50)+'%'
+  for(const b of badges)b.classList.toggle('active',s.keys.has(b.dataset.key))
   if(s.run){
     const now=s.x>=s.window.early&&s.x<=s.window.late
     text('runCue',now?'Release Space now':s.x>s.window.late?'Release Space':'Release Space in the green')
@@ -83,13 +93,9 @@ function live(s){
     $('runner').style.left=position(s.x)+'%'
     return
   }
-  const direction=s.armed||s.charge*s.hand
-  $('fill').style.width=Math.abs(direction)*50+'%'
-  $('fill').style.left=(50-Math.max(direction,0)*50)+'%'
-  $('fill').style.background=s.canRelease?'var(--mint)':'var(--gold)'
-  for(const b of badges)b.classList.toggle('active',s.keys.has(b.dataset.key))
   text('advice',cue(s))
-  $('advice').classList.toggle('urgent',!!s.open||!!(s.hand&&s.canRelease))
+  $('advice').classList.toggle('urgent',!!s.halfOut||!!s.open||!!(s.hand&&s.canRelease))
+  $('air').classList.toggle('half',!!s.halfOut)
 }
 function display(s){
   const done=s.ended&&s.t>.31

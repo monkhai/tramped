@@ -16,13 +16,23 @@ python3 -m http.server 5297 --bind 127.0.0.1 --directory web/dmt
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
 3. Hold **Space** again before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
 
-Choose **Spotter** to start with a straight flight from the slope. Charge your first flip as you descend onto the flat section. Perform the skill above the flat bed, land on it again and dismount. The **Watch pass** button demonstrates each route with a double front pike and a double front tuck with a half twist out. Both examples send ordinary key presses to the game.
+Choose **Spotter** to start with a straight flight from the slope. Charge your first flip as you descend onto the flat section. Perform the skill above the flat bed, land on it again and dismount. **Watch pass** demonstrates a tucked triple half-out from the incline in Mount mode and a piked double half-out above the flat bed in Spotter mode. Both examples send ordinary key presses to the game.
+
+## Half-outs from the incline
+
+The left gauge shows the hurdle window. The right gauge shows how much flip charge you have and which way it will turn. You can charge during the run. Keep holding the arrow through the hurdle until the flip gauge turns green.
+
+1. In **Mount**, release a fully charged **→** on the incline. For a piked double, hold **D**. For a tucked triple, hold **S**. You can hold the shape before releasing the arrow.
+2. Tap **↑** when the green **2× pike** or **3× tuck** prompt appears. For a triple, keep holding through the earlier double prompt. Release the shape while the half twist is in progress to stay open.
+3. Hold **Space** before the flat bed. Charge another arrow on the way down if you want to flip off the end.
+
+The prompt uses your current angular speed and remaining flight time. It gives you about 170 ms to react. You can ignore it and choose your own opening.
 
 | Key | Action |
 | --- | --- |
 | Space | Hold to run, release to hurdle. Hold again before a flat contact to drive the rebound. Hold after a result to start a new run. |
 | ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. An early release during the hurdle gives no rotation. |
-| S, D, F | Tuck, pike and layout. A held layout gives a different impulse from a neutral straight body. Release the shape to open. |
+| S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |
 | M, R | Change pass type or reset. |
@@ -32,12 +42,14 @@ Choose **Spotter** to start with a straight flight from the slope. Charge your f
 
 ## Physics and limits
 
-The gymnast uses the 200 Hz Free Play controller at max stats, including its time scale, charge on arrow release, opening, flip and twist impulses, poses, air drag and gravity. The slope converts approach velocity into bed load. The same spring solver runs on a shorter, narrower mesh with open ends, diagonal corner ties and three substeps per tick. A passive bounce returns less energy than a powered one. The location of the feet, lean, spin and incoming velocity influence the next flight. The controller never steers toward a target angle or a landing zone.
+Double Mini shares Free Play’s 200 Hz input clock, max stats, arrow impulse, pose timing, twist timing, drag and gravity. It has its own somersault model. A charged arrow sets angular momentum once per flight. Relative inertia comes from the rig in each held shape, sampled without yaw. The flip speed blends between those rates as you change shape. Adding a half twist extends the turn without stacking somersault impulses. Opening slows the flip.
 
-The approach acceleration, blocking and energy return are game tuning. They have not been calibrated against a particular physical trampoline. Travel stays on the centre line. The result describes a practice landing, including a possible recovery step. It allows straight jumps and omits competition scoring.
+The incline redirects part of the run into vertical bed load. The arms sweep up through compression and the toes follow the sheet past its resting height. The same spring solver runs on a shorter, narrower mesh with open ends, diagonal corner ties and three substeps per tick. A passive bounce returns less energy than a powered one. The location of the feet, lean, spin and incoming velocity influence the next flight. The controller never steers toward a target angle or a landing zone.
+
+The approach, blocking, energy return and rotation rates are game tuning. They have not been calibrated against a particular physical trampoline. Travel stays on the centre line. The result describes a practice landing, including a possible recovery step. It allows straight jumps and omits competition scoring.
 
 The 20 m runway, 2.85 × 0.92 m bed measured along the webbing, 45 to 70 cm rise and 6 × 3 m landing area follow the [FIG Apparatus Norms, TRA 2, pp. 95–99](https://www.gymfed.cz/data/prilohy/001/271/P%C5%99%C3%ADloha%C4%8D.1FIGApparatusNorms2022.pdf#page=95). Pass types and mat markings follow the [2025–2028 Trampoline Code of Points](https://www.gymbc.org/media/1wbnaeax/fig-tra-cop-2025-2028.pdf#page=39). The original procedural model uses the [Eurotramp Ultimate DMT 6×6](https://www.eurotramp.com/en/products/ultimate-dmt-6x6) as a visual reference.
 
 ## Checks
 
-Run `node --test web/dmt/pass.test.js` for the DMT checks or `npm test` for the whole project. The tests compare live Free Play and Double Mini rotation under the same inputs, vary display rates, cover early and late hurdles, check the front floor guard and verify both replay routes. Rebuild with `npm run dmt` after editing source or saved clips.
+Run `node --test web/dmt/pass.test.js` for the DMT checks or `npm test` for the whole project. The tests compare shared timing with Free Play, exercise half-outs and linked twists, vary display rates, cover early and late hurdles, check the front floor guard and verify both replay routes. Rebuild with `npm run dmt` after editing source or saved clips.

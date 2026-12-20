@@ -120,7 +120,7 @@ export class MiniBed extends SpringBed {
 export function block(vx,vy){
   const normal=vy*Math.cos(incline)-vx*Math.sin(incline)
   const tangent=vx*Math.cos(incline)+vy*Math.sin(incline)
-  return -Math.sqrt(normal*normal+.36*tangent*tangent)
+  return -Math.sqrt(normal*normal+.80*tangent*tangent)
 }
 
 // Residual travel, foot sweep and lean survive each impact. Spotting blocks
@@ -130,7 +130,7 @@ export function transfer(leg,foot,vx,tilt,spin,normalSpeed,strictness){
   const offset=along(foot)-(mount?mountCenter:flatCenter)
   const residual=mount?0:vx*(leg==='Spotter'?.45:.12)
   const correction=landingVelocity(tilt,offset,strictness,'feet',residual,spin)
-  const travel=mount?vx*.165:leg==='Spotter'?vx*.25:vx*.32+normalSpeed*.214
+  const travel=mount?vx*.15:leg==='Spotter'?vx*.25:vx*.32+normalSpeed*.214
   const horizontal=travel+correction
   const available=normalSpeed**2+(mount?0:.55*vx*vx)
   return {vx:horizontal,v:Math.sqrt(Math.max(0,available-horizontal**2))}

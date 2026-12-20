@@ -46,21 +46,31 @@ p{margin-top:7px;color:var(--muted)}
 #progress{display:flex;gap:18px;align-items:center;color:#fff;background:var(--glass);padding:11px 18px;border-radius:12px;font-size:14px;font-weight:620}
 #progress b{color:var(--gold);font-variant-numeric:tabular-nums}
 body:is([data-view=live],[data-view=replay]) nav{display:none}
-#live,#transport,#result{background:var(--glass);box-shadow:0 12px 30px #040c1a30;border:1px solid #ffffff24;border-radius:16px;padding:15px 20px}
-#runup{width:min(450px,76vw)}
+#live>div,#transport,#result{background:var(--glass);box-shadow:0 12px 30px #040c1a30;border:1px solid #ffffff24;border-radius:16px;padding:15px 20px}
+#live{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;width:min(690px,95vw);pointer-events:none}
+#live>div{min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+#live .line{gap:6px}
+#air .keys{justify-content:center}
+#flip strong{font-weight:660}
+#flip[data-state=locked]{color:var(--muted)}
+#flip[data-state=locked] .keys{opacity:.55}
+#chargeValue{font-weight:700;font-variant-numeric:tabular-nums;color:var(--gold)}
+#flip[data-state=ready] #chargeValue{color:var(--mint)}
+#flip[data-state=locked] #chargeValue{color:var(--muted);font-size:13px}
 #runCue,#advice{font-size:16px;font-weight:660;letter-spacing:-.18px}
 #distance{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px}
 .track,.bar{position:relative;background:#ffffff30;border-radius:12px;height:7px}
-.track{margin:14px 0 5px}
+.track{margin:7px 3px 11px}
 .track i,.bar i{position:absolute;border-radius:5px;height:100%;background:var(--mint)}
 .track b{position:absolute;width:5px;height:19px;transform:translate(-50%,-6px);box-shadow:0 1px 4px #102b4b85;background:white;border-radius:4px}
-#air .line{gap:19px}
 .keys{gap:5px}
-#air kbd.active,#description kbd.active{background:var(--gold);color:var(--ink)}
-.bar{width:clamp(60px,11vw,130px);margin:0 3px}
+#air.half [data-key=ArrowUp]{background:var(--mint);color:var(--ink)}
+.keys kbd.active{background:var(--gold);color:var(--ink)}
+.bar{flex:1;margin:0 3px}
 .bar:after{position:absolute;content:"";height:13px;width:2px;top:-3px;left:50%;background:#f6f7f6}
 #fill{background:var(--gold)}
-#advice{text-align:center;margin:0 auto 11px;color:#f3f6fc}
+#flip[data-state=ready] #fill{background:var(--mint)}
+#advice{text-align:center;color:#f3f6fc;white-space:normal;text-wrap:balance}
 #air #advice.urgent,#runCue.urgent{color:var(--mint)}
 #result{text-align:center;white-space:normal;min-width:min(405px,90vw);padding:18px 25px}
 small{display:block;text-transform:uppercase;color:var(--mint);font-size:11px;font-weight:800;letter-spacing:1.7px;margin-bottom:5px}
@@ -91,13 +101,21 @@ dd{margin:0;font-size:14px}
  .brand span,#view{display:none}#camera{width:42px}#progress{font-size:12px;padding:8px 12px;gap:8px}
  .mode button{padding:0 10px}nav{gap:6px}#watch{font-size:13px;padding:0 10px}
  #description .keys{display:none}#transport .row{gap:4px}
- #live{padding:10px 12px}.bar{width:clamp(32px,10vw,72px)}
+ #live{gap:8px;font-size:14px}#live>div{padding:11px 13px;gap:8px}
+ #advice,#runCue{font-size:14px}#runCue{white-space:normal}
+}
+@media(max-width:550px){
+ #live{grid-template-columns:1fr;width:min(360px,94vw)}
+ #live>div{padding:10px 14px;gap:5px}
+ #live #flip{flex-direction:row;align-items:center;gap:15px}
+ #flip .line{flex:1}#flip .keys{flex:1.3}
+ #flip[data-state=locked] #chargeValue{font-size:11px}
 }
 @media(max-width:470px){.intro-row{align-items:start;flex-direction:column}header{flex-wrap:wrap}
  #transport #replayCamera{min-width:51px;padding:0 5px;font-size:12px}
- #progress{position:absolute;top:48px}#air .line{gap:10px}.keys{gap:3px}kbd{min-width:23px;padding:3px 5px}
+ #progress{position:absolute;top:48px}.keys{gap:3px}kbd{min-width:23px;padding:3px 5px}
  #advice{white-space:normal;font-size:14px}}
-@media(max-height:520px){header{top:10px}section,#intro{bottom:9px}#live,#result,#transport{padding:8px 13px}#result .row{margin-top:7px}#intro p{margin-top:1px}}
+@media(max-height:520px){header{top:10px}section,#intro{bottom:9px}#live>div,#result,#transport{padding:7px 12px;gap:5px}#result .row{margin-top:7px}#intro p{margin-top:1px}}
 
 /* Keep the athlete, target and run-up visible after the landing. */
 @media (min-width:930px){

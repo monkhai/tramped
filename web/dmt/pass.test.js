@@ -82,7 +82,7 @@ test('hurdle, flat bed and landing use distinct contacts with no horizontal targ
     near(g.contacts[1].x,g.steps[0].x)
     assert.equal(g.outcome.zone,'A')
     assert.ok(g.contacts.every(c=>c.duration>=.12&&c.duration<.23&&c.depth>.22&&c.depth<.46))
-    assert.ok(g.steps[0].peak>1.75&&g.steps[0].peak<2.5)
+    assert.ok(g.steps[0].peak>2.6&&g.steps[0].peak<2.95)
   }
   assert.ok(b.contacts[0].x-a.contacts[0].x>.5)
   assert.ok(b.contacts[1].x-a.contacts[1].x>.25)
@@ -98,15 +98,36 @@ test('the actual spring graph drives both stroke and release and remains above t
   while(g.phase==='bed'&&n++<70){
     g.step()
     if(g.phase!=='bed')break
-    near(g.airY-g.sole.height,bed(g.plant)-g.depth)
+    const sheet=displacement(g.surface,along(g.plant),0)
+    const bottom=g.airY-g.sole.height
+    if(g.touching)near(bottom,bed(g.plant)+sheet)
+    else assert.ok(bottom>=bed(g.plant)+sheet-1e-6)
     near(g.x+g.sole.dx,g.plant)
-    near(g.depth,Math.max(0,-displacement(g.surface,along(g.plant),0)))
+    near(g.depth,Math.max(0,-sheet))
     max=Math.max(max,g.depth)
     assert.ok(g.airY-g.sole.height>.1)
   }
   assert.equal(g.phase,'air')
   near(g.contacts[0].depth,max)
   assert.ok(max>.25&&max<.4)
+})
+test('the first punch lifts both arms, braces the knees and moves through separation without pausing',()=>{
+  const g=bedContact(hurdle())
+  assert.ok(g.pose.shoulder>95&&g.pose.shoulder<125)
+  const up=[]
+  let highestBend=0
+  until(g,s=>s.phase==='air',s=>{
+    highestBend=Math.max(highestBend,s.pose.knee)
+    if(s.stage==='rebound'&&s.depth<.05)up.push(s.airY)
+    assert.ok(s.pose.shoulder>=s.touch.shoulder)
+  })
+  assert.ok(highestBend>=25&&highestBend<35)
+  assert.ok(up.length>=4)
+  up.push(g.airY)
+  for(let i=1;i<up.length;i++)assert.ok(up[i]>up[i-1]+.005)
+  near(g.pose.knee,0)
+  near(g.pose.shoulder,180)
+  assert.ok(g.duration>1.4&&g.duration<1.52)
 })
 test('Space adds energy only while loading the flat bed and cannot reverse a rebound',()=>{
   const coast=complete(hurdle()),strong=complete(power(hurdle()))
@@ -138,7 +159,8 @@ test('holding through takeoff costs no charge, releasing too early never spins a
   near(g.angle,0)
   g.release('ArrowRight')
   g.step()
-  assert.ok(g.spin< -5)
+  assert.ok(g.momentum< -5)
+  near(g.spin,g.momentum*g.rates.neutral,.00001)
   const early=hurdle()
   early.press('ArrowLeft')
   for(let i=0;i<100;i++)early.step()
@@ -147,7 +169,153 @@ test('holding through takeoff costs no charge, releasing too early never spins a
   assert.match(frame(early).reminder,/Early/)
   near(early.spin,0)
 })
-test('Free Play and DMT have identical charge, shape, release, twist, spin and in-flight gravity ticks',()=>{
+test('run position and directional charge advance independently through the hurdle',()=>{
+  for(const key of ['ArrowLeft','ArrowRight']){
+    const g=make()
+    g.press('Space')
+    until(g,s=>s.x>=-6.1)
+    g.press(key)
+    until(g,s=>s.x>=-3.85)
+    const run=frame(g)
+    assert.ok(run.run&&run.charge>.5&&run.charge<.7)
+    assert.equal(run.hand,key==='ArrowLeft'?1:-1)
+    assert.equal(run.canRelease,false)
+    g.release('Space')
+    near(frame(g).charge,run.charge)
+    bedContact(g)
+    near(frame(g).charge,1)
+    assert.ok(frame(g).canRelease)
+    g.release(key)
+    near(frame(g).armed,run.hand)
+    assert.equal(frame(g).canRelease,false)
+    complete(g)
+    near(g.steps[0].flip,1,.03)
+    assert.equal(g.steps[0].direction,key==='ArrowLeft'?'back':'front')
+  }
+  const entry=frame(bedContact(hurdle(-3.85,{spotter:true})))
+  assert.equal(entry.canRelease,false)
+})
+
+function mount(key,{x=-3.85,arrow='ArrowRight',late=0}={}){
+  const g=hurdle(x)
+  g.press(arrow)
+  bedContact(g)
+  g.press(key)
+  if(late)until(g,s=>s.phase==='air'&&s.t>=late)
+  g.release(arrow)
+  return until(g,s=>s.phase==='air'&&s.t>=.25)
+}
+test('one arrow impulse survives folding before release, with the same rate in either direction',()=>{
+  for(const key of ['KeyF','KeyD','KeyS']){
+    const early=mount(key),late=mount(key,{late:.14}),other=mount(key,{arrow:'ArrowLeft'})
+    near(early.spin,late.spin,.002)
+    near(early.spin,-other.spin,.0001)
+    assert.ok(Math.abs(early.angle)>Math.abs(late.angle))
+    const peak=Math.abs(early.spin)
+    early.release(key)
+    until(early,g=>g.t>=.40)
+    assert.ok(Math.abs(early.spin)<peak/4)
+    early.press(key)
+    until(early,g=>g.t>=.55)
+    near(Math.abs(early.spin),peak,.002)
+  }
+})
+test('releasing a shape before starting a flip cannot spend its momentum',()=>{
+  const g=hurdle()
+  g.press('ArrowRight')
+  bedContact(g)
+  g.press('KeyD')
+  until(g,s=>s.phase==='air'&&s.t>=.13)
+  g.release('KeyD')
+  until(g,s=>s.t>=.25)
+  near(g.spin,0)
+  g.release('ArrowRight')
+  g.step()
+  near(g.spin,g.momentum*g.rates.neutral,.00001)
+  assert.ok(g.spin< -4)
+})
+test('returning to twist partway through opening follows the visible preparation',()=>{
+  const g=mount('KeyS')
+  g.press('ArrowUp')
+  g.release('ArrowUp')
+  g.release('KeyS')
+  until(g,s=>!s.turns.length)
+  const full=Math.abs(g.spin)
+  for(let i=0;i<14;i++)g.step()
+  const open=Math.abs(g.spin)
+  assert.ok(open<full*.6)
+  g.press('KeyS')
+  g.press('ArrowUp')
+  g.step()
+  assert.ok(Number.isFinite(g.spin))
+  assert.ok(g.preparing)
+  assert.ok(Math.abs(g.spin)<full*.8)
+  until(g,s=>s.twisting)
+  near(Math.abs(g.spin),full,.005)
+})
+test('tighter shapes outrotate a twisting layout and extra half twists cannot pump the flip',()=>{
+  const speeds={}
+  for(const key of ['KeyF','KeyD','KeyS']){
+    const g=mount(key)
+    speeds[key]=Math.abs(g.spin)
+    const momentum=g.momentum
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    until(g,s=>s.t>=.38)
+    const first=Math.abs(g.spin)
+    speeds[key+'Wrap']=first
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    until(g,s=>s.t>=.545)
+    near(Math.abs(g.spin),first,.002)
+    near(g.momentum,momentum,.002)
+    assert.ok(g.twist>.5&&g.twist<1)
+  }
+  assert.ok(speeds.KeyS>speeds.KeyD&&speeds.KeyD>speeds.KeySWrap)
+  assert.ok(speeds.KeySWrap>speeds.KeyFWrap&&speeds.KeyFWrap>speeds.KeyF)
+  near(speeds.KeyFWrap,speeds.KeyDWrap)
+  assert.ok(speeds.KeyS>1.5*speeds.KeyFWrap)
+})
+test('half-out cues track the mount and allow a double pike or triple tuck onto the flat bed',()=>{
+  for(const [key,shape,goal] of [['KeyD','pike',2],['KeyS','tuck',3]]){
+    for(const [x,late,response,release] of [[-4.40,0,.105,.04],[-3.85,.13,.125,.17],[-3.2,0,.145,.21]]){
+      const g=mount(key,{x,late})
+      until(g,s=>frame(s).halfOut===goal||s.ended)
+      assert.ok(!g.ended)
+      const at=g.t+response
+      until(g,s=>s.t>=at-1e-8)
+      g.press('ArrowUp')
+      g.release('ArrowUp')
+      until(g,s=>s.t>=at+release-1e-8)
+      g.release(key)
+      until(g,s=>s.ended||s.steps.length)
+      assert.ok(!g.ended,g.notice)
+      const result=g.steps[0]
+      assert.equal(result.shape,shape)
+      near(result.flip,goal,.06)
+      near(result.twist,.5)
+      assert.ok(returnArea(result.x))
+      assert.equal(result.direction,'front')
+      assert.equal(result.to,'feet')
+    }
+  }
+})
+test('two and a half twists still fit into a double layout with ordinary key taps',()=>{
+  const g=mount('KeyF')
+  until(g,s=>s.ended||s.steps.length,s=>{
+    const ms=Math.round(s.t*1000)
+    if(ms>=520&&ms<=980&&(ms-520)%115===0){
+      s.press('ArrowUp')
+      s.release('ArrowUp')
+    }
+    if(ms===555)s.release('KeyF')
+  })
+  assert.ok(!g.ended,g.notice)
+  near(g.steps[0].flip,2,.01)
+  near(g.steps[0].twist,2.5)
+  assert.equal(g.steps[0].shape,'straight')
+})
+test('Free Play and DMT share the release impulse, pose clock, twist and in-flight gravity',()=>{
   const reference=new SpringFlight({...maxStats,unload:true,progressive:true,recover:true},meter)
   const d=hurdle()
   reference.press('Space')
@@ -163,6 +331,7 @@ test('Free Play and DMT have identical charge, shape, release, twist, spin and i
   assert.equal(d.stepSize,.005)
   near(d.timeScale,reference.timeScale)
   assert.ok(d.takeoffSpeed<reference.takeoffSpeed)
+  near(d.momentum,reference.spin,1e-6)
   const dv=reference.v-d.v
   for(let i=1;i<=177;i++){
     for(const g of [reference,d]){
@@ -177,14 +346,14 @@ test('Free Play and DMT have identical charge, shape, release, twist, spin and i
     assert.equal(d.activeShape,reference.activeShape)
     assert.equal(d.action,reference.action)
     near(d.yaw,reference.yaw)
-    near(d.spin,reference.spin,1e-6)
-    near(d.angle-d.startAngle,reference.angle-reference.startAngle,1e-6)
+    near(d.spin,d.momentum*d.gain,1e-6)
+    near(d.twist,reference.twist,1e-6)
     near(d.pose.hip,reference.pose.hip)
     near(d.v,reference.v-dv*(1-.0001*releaseTick)**i,.000003)
   }
   assert.equal(d.twist,1)
 })
-test('ordinary input sequences land a double pike and a half-out double tuck on both routes',()=>{
+test('both demo routes land a tucked triple and a piked double, each with a half twist out',()=>{
   for(const spotter of [false,true]){
     const g=sample(spotter)
     assert.ok(g.outcome.ok,g.notice)
@@ -194,14 +363,20 @@ test('ordinary input sequences land a double pike and a half-out double tuck on 
       assert.ok(Math.abs(g.steps[1].x-g.steps[0].x)<.2)
     }
     const [a,b]=g.steps.slice(-2)
-    near(a.flip,2,.02)
-    near(b.flip,2,.02)
-    near(b.twist,.5)
-    assert.equal(a.shape,'pike')
-    assert.equal(b.shape,'tuck')
-    assert.equal(b.twistShape,'puck')
+    assert.equal(a.direction,'front')
+    assert.equal(b.direction,'back')
+    const [triple,double]=spotter?[b,a]:[a,b]
+    near(triple.flip,3,.02)
+    near(double.flip,2,.02)
+    near(triple.twist,.5)
+    near(double.twist,.5)
+    assert.equal(triple.shape,'tuck')
+    assert.equal(double.shape,'pike')
+    assert.equal(triple.twistShape,'puck')
+    assert.equal(double.twistShape,'straight')
     assert.equal(g.outcome.zone,'A')
-    assert.ok(g.steps.every(s=>s.peak<3))
+    assert.equal(g.outcome.message,'Stuck it')
+    assert.ok(g.steps.every(s=>s.peak<3.5))
   }
 })
 test('open timing changes the real landing angle, and holding tuck through contact misses',()=>{
@@ -216,7 +391,7 @@ test('open timing changes the real landing angle, and holding tuck through conta
     })
     return g
   }
-  const a=attempt(890),b=attempt(930)
+  const a=attempt(680),b=attempt(720)
   assert.ok(a.steps[0].tilt>0&&b.steps[0].tilt<0)
   assert.ok(a.plant>b.plant+.20)
   const closed=attempt(-1)

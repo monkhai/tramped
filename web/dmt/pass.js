@@ -1,5 +1,6 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
-import {releaseTick} from '../release-flight.js'
+import {spinRates} from './rotation.js'
+import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
@@ -9,7 +10,7 @@ import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,rel
 
 const rad=Math.PI/180
 const bend={...standing,hip:20,knee:48,ankle:-23,lean:10,lumbar:6,neck:-12,shoulder:74,spread:8,elbow:9}
-const blockBend={...bend,hip:30,ankle:-11,shoulder:115}
+const blockBend={...bend,hip:18,knee:29,ankle:0,lean:4,lumbar:2,neck:-5,shoulder:151,elbow:3}
 const stick={...standing,hip:47,knee:69,ankle:-21,lean:18,lumbar:5,neck:-18,shoulder:112,spread:22}
 const salute={...standing,shoulder:144,spread:29,ankle:0}
 const centerHeight=1.19764
@@ -130,8 +131,58 @@ export class Pass extends SpringFlight{
     this.pose=drive
     this.t=0
   }
-  // Airborne control, twist preparation, angular impulses, charge timing,
-  // reference poses and input event handling are inherited from Free Play.
+  resetShapes(){
+    super.resetShapes()
+    this.rates=spinRates(this.inertia)
+    this.momentum=0
+    this.spinForm='neutral'
+    this.gainFrom=this.gain=this.rates.neutral
+  }
+  launchRotation(){
+    super.launchRotation()
+    this.momentum=this.spin
+  }
+  // Use Free Play's pose clock without adding a fresh angular impulse on
+  // each fold. The current shape also applies to an arrow released late.
+  finishShape(){
+    this.activeShape=this.nextShape
+    this.blendElapsed=0
+  }
+  updateShape(dt){
+    super.updateShape(dt)
+    let form=this.nextShape
+    // An empty shape tap before the arrow release cannot brake a flip
+    // that hasn't started. Neutral still gives the basic single.
+    if(form==='open'&&(!this.flipped||this.spinForm==='neutral'))form='neutral'
+    const turn=this.turns[0]
+    if(form==='twist'&&turn?.shape==='puck')form='puck'
+    if(form!==this.spinForm){
+      this.gainFrom=this.gain
+      this.spinForm=form
+    }
+    // A fresh tap can interrupt the recovery from a previous turn before
+    // the shape name changes. Track the visible arm/hip preparation too.
+    let u=1
+    if(this.preparing)u=smooth(1+(this.t-turn.start)/turn.delay)
+    else if(this.activeShape!==this.nextShape)u=smooth(1-(blendTime-this.blendElapsed)/this.motionDuration)
+    this.gain=this.gainFrom+(this.rates[form]-this.gainFrom)*u
+  }
+  rotationStep(dt){
+    this.spin=this.momentum
+    this.momentum=super.rotationStep(dt)
+    return this.momentum*this.gain
+  }
+  get openNow(){
+    if(this.phase!=='air'||!this.spin||!this.heldShape||this.turns.length)return false
+    // Project a short human response and the mean rate of the symmetric
+    // opening blend. This is a cue only. It never alters angular velocity.
+    const remaining=Math.max(0,this.duration-this.t)
+    const speed=Math.abs(this.spin),slow=Math.abs(this.momentum)*this.rates.open
+    const turn=2*Math.PI,progress=this.openingProgress
+    const goal=Math.max(1,Math.floor((progress+speed*remaining+10*rad)/turn))
+    const fast=Math.min(remaining,.105+blendTime*.5)
+    return remaining<.15||progress+speed*fast+slow*(remaining-fast)>=goal*turn
+  }
   step(dt=releaseTick){
     if(this.ended){
       this.total+=dt
@@ -223,7 +274,7 @@ export class Pass extends SpringFlight{
   // based on the live sheet depth, available after the load step below.
   bedPose(){}
   contactPose(){
-    const u=clamp(this.depth/.34)
+    const u=clamp(this.maxDepth/(this.count?.34:.36))
     if(this.status==='compression'){
       this.pose=blend(this.touch,this.count?bend:blockBend,smooth(u))
     }else{
@@ -237,7 +288,8 @@ export class Pass extends SpringFlight{
     if(this.phase==='bed'){
       this.touching=this.dynamics.load(dt,this.status==='rebound')
       this.v=this.dynamics.athlete.vel[1]
-      this.depth=Math.max(0,-displacement(this.surface,along(this.plant),0))
+      const sheet=displacement(this.surface,along(this.plant),0)
+      this.depth=Math.max(0,-sheet)
       this.maxDepth=Math.max(this.depth,this.maxDepth||0)
       this.contactLow=Math.min(this.contactLow,this.bodyHeight)
       this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)
@@ -245,7 +297,10 @@ export class Pass extends SpringFlight{
       this.contactPose()
       const sole=this.sole
       this.x=this.plant-sole.dx
-      this.airY=bed(this.plant)-this.depth+sole.height
+      // The sheet overshoots its rest height. Keep moving with it, then
+      // follow the unloaded athlete while the contact filter confirms lift.
+      const rise=this.status==='rebound'&&!this.touching?Math.max(sheet,this.bodyHeight-contactPlane):sheet
+      this.airY=bed(this.plant)+rise+sole.height
       if(this.t>.40)return this.crash('Rebound stalled')
       return
     }
