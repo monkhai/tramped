@@ -13,12 +13,12 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
  banner:{js:'globalThis.AbortController ??= class { signal={aborted:false}; abort(){this.signal.aborted=true} };'},
  define:{__CLIPS__:JSON.stringify(saved)},
  plugins:[{name:'metal',setup(b){
-  b.onLoad({filter:/physics\/input-clock\.js$/},({path})=>({
+  b.onLoad({filter:/web\/input-clock\.js$/},({path})=>({
     contents:readFileSync(path,'utf8')
       .replace('  const recent = []',readFileSync('hold-history.txt','utf8')+'  const recent = []')
       .replace(/recent\.push\(\{time:previous,[^\n]+\n[^\n]+/, 'recent.push(remember(game,now))')
   }))
-  b.onLoad({filter:/physics\/anatomy\.js$/},({path})=>({
+  b.onLoad({filter:/web\/anatomy\.js$/},({path})=>({
     contents:readFileSync(path,'utf8').replace('  let minY = Infinity',"  if(globalThis.arenaSupport){\n"+readFileSync('support.txt','utf8')+"  }\n  let minY = Infinity")
   }))
   b.onLoad({filter:/pose\/athlete\.js$/},({path})=>({
@@ -39,7 +39,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
     if(path.endsWith('body.js'))contents=contents.replace('  function deform(){',readFileSync('skin.txt','utf8')+'  function fallback(){').replace('return {deform,dress}', 'return {deform:globalThis.arenaSkin?deform:fallback,dress}')
     return {contents}
   })
-  b.onLoad({filter:/physics\/scene\.js$/},({path})=>{
+  b.onLoad({filter:/web\/scene\.js$/},({path})=>{
     const contents=readFileSync(path,'utf8')
       .replace('const focus=shot?.focus', 'let focus=shot?.focus')
       .replace('const distance=11.6', `const follow=1-1/(canvas.magnification*canvas.magnification)

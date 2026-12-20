@@ -1,10 +1,10 @@
 import response from './response.json' with {type:'json'}
-import straight from '../../design/poses/straight.json' with {type:'json'}
-import pike from '../../design/poses/pike.json' with {type:'json'}
-import tuck from '../../design/poses/tuck.json' with {type:'json'}
-import {makeClip,fps,takeoffPose,ids} from '../../transition/motion.js'
+import straight from '../design/poses/straight.json' with {type:'json'}
+import pike from '../design/poses/pike.json' with {type:'json'}
+import tuck from '../design/poses/tuck.json' with {type:'json'}
+import {makeClip,fps,takeoffPose,ids} from '../transition/motion.js'
 import {startShape,advanceShape} from './shape-motion.js'
-import {createAthlete} from '../../pose/athlete.js'
+import {createAthlete} from '../pose/athlete.js'
 import {measure} from './anatomy.js'
 import {puck} from './puck.js'
 import {Fall} from './fall.js'

@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
-import {createAthlete} from '../../pose/athlete.js'
-import {takeoffPose} from '../../transition/motion.js'
+import {createAthlete} from '../pose/athlete.js'
+import {takeoffPose} from '../transition/motion.js'
 
 // Approximate game weights. The trunk and head carry 57%, each arm 5%,
 // and each leg 16.5%. Columns are joint pair, mass fraction, distance of

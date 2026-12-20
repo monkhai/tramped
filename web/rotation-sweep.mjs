@@ -1,17 +1,17 @@
 // Offline diagnostic, using the same ReleaseFlight controller and authored
-// clips as Free Play. Run from the root with node studies/physics/rotation-sweep.mjs
+// clips as Free Play. Run from the root with node web/rotation-sweep.mjs
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {ids} from '../../transition/motion.js'
-import {session} from '../../transition/session.js'
+import {ids} from '../transition/motion.js'
+import {session} from '../transition/session.js'
 import {poses} from './flight.js'
 import {ReleaseFlight,releaseTick} from './release-flight.js'
 import {approachDrop} from './drops.js'
 
 const saved={}
 for(const id of ids){
-  try{saved[id]=JSON.parse(readFileSync(new URL('../../design/transitions/'+id+'.json',import.meta.url)))}
+  try{saved[id]=JSON.parse(readFileSync(new URL('../design/transitions/'+id+'.json',import.meta.url)))}
   catch(error){if(error.code!=='ENOENT')throw error}
 }
 const clips=session(poses,saved).clips

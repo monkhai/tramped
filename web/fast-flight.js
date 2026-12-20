@@ -1,6 +1,6 @@
 import {ReleaseFlight,releaseDefaults} from './release-flight.js'
 import {advanceShape} from './shape-motion.js'
-import {fps} from '../../transition/motion.js'
+import {fps} from '../transition/motion.js'
 
 // The trial shares the Release bounce, stats, clock and input timings.
 // There is one launch spin. The current pose changes its effective inertia.

@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
-import {createAthlete} from '../../pose/athlete.js'
-import {initial} from '../../pose/poses.js'
-import {ids, makeClip, sample, takeoffPose} from '../../transition/motion.js'
+import {createAthlete} from '../pose/athlete.js'
+import {initial} from '../pose/poses.js'
+import {ids, makeClip, sample, takeoffPose} from '../transition/motion.js'
 import {measure, makeInertiaTable} from './anatomy.js'
 
 const rig = createAthlete()

@@ -1,4 +1,4 @@
-import {SpringFlight,springDefaults,maxStats} from '../studies/physics/spring-flight.js'
+import {SpringFlight,springDefaults,maxStats} from '../web/spring-flight.js'
 import {nativeAdvance} from './native-bed.js'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'

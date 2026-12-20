@@ -4,12 +4,12 @@ A 3D trampoline practice game in the browser. Build height, set a rotation, chan
 
 ## Play High Bounce
 
-Download the repository, open [the standalone game](studies/physics/index.html) in a WebGL 2 browser, then choose **Menu → Physics → Try High bounce with max stats**. The bundled HTML includes the game assets and works offline.
+Download the repository, open [the standalone game](web/index.html) in a WebGL 2 browser, then choose **Menu → Physics → Try High bounce with max stats**. The bundled HTML includes the game assets and works offline.
 
 To start the same mode directly on a local server, run the following command from the repository root.
 
 ```sh
-python3 -m http.server 5280 --bind 127.0.0.1 --directory studies/physics
+python3 -m http.server 5280 --bind 127.0.0.1 --directory web
 ```
 
 [Open High Bounce with max stats](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max)
@@ -36,7 +36,9 @@ npm test
 npm run build
 ```
 
-Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run physics` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
+The browser game lives in `web/`. Its entry point is `practice.js`, and `build.mjs` bundles the game and assets into `index.html`.
+
+Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run web` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
 
 ## Restore the original High Bounce build
 

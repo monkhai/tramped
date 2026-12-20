@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 process.chdir(new URL('.',import.meta.url).pathname)
 const read=file=>fs.readFileSync(file,'utf8')
-const page=read('../studies/physics/index.html')
+const page=read('../web/index.html')
 const controls=read('controls.html')
 const ui=`<style>
 html,body,body>main,#stage,canvas{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;touch-action:none}

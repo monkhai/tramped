@@ -1,11 +1,11 @@
 import {useNativeBed} from './native-bed.js'
 if(globalThis.arenaStep)useNativeBed()
-import {stage} from '../studies/physics/scene'
-import {bodyMeter,poses} from '../studies/physics/flight'
-import {SpringFlight,springDefaults,maxStats} from '../studies/physics/spring-flight'
+import {stage} from '../web/scene'
+import {bodyMeter,poses} from '../web/flight'
+import {SpringFlight,springDefaults,maxStats} from '../web/spring-flight'
 import {session} from '../transition/session'
-import {Score} from '../studies/physics/score'
-import {advanceSession,inputClock} from '../studies/physics/input-clock'
+import {Score} from '../web/score'
+import {advanceSession,inputClock} from '../web/input-clock'
 import {Matrix4} from 'three'
 
 const game=new SpringFlight({...springDefaults,...maxStats,unload:true,recover:true,progressive:true},bodyMeter(),session(poses,__CLIPS__).clips)

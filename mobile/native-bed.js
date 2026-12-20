@@ -1,4 +1,4 @@
-import {SpringBed} from '../studies/physics/spring-bed.js'
+import {SpringBed} from '../web/spring-bed.js'
 
 // Preserve the game graph and fixed tick. Transfer its constants only once.
 function prepare(b){

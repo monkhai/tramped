@@ -1,4 +1,4 @@
-import {fps,sample} from '../../transition/motion.js'
+import {fps,sample} from '../transition/motion.js'
 
 const clamp = n => Math.min(1,Math.max(0,n))
 const ease = n => n*n*(3-2*n)

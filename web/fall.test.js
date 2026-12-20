@@ -6,7 +6,7 @@ import {fallInput,fallTrials} from './fall-demo.js'
 import {Fall} from './fall.js'
 import {advanceSession} from './input-clock.js'
 import {Score} from './score.js'
-import {createAthlete} from '../../pose/athlete.js'
+import {createAthlete} from '../pose/athlete.js'
 import {measure} from './anatomy.js'
 
 const close=(a,b,eps=1e-8)=>assert.ok(Math.abs(a-b)<eps,`${a} should be within ${eps} of ${b}`)
