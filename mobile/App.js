@@ -5,7 +5,7 @@ import source from './game.generated'
 
 const Arena=requireNativeView('Arena')
 if(__DEV__)console.log('Tramped Metal • slide controls loaded')
-const labels={ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight',reset:'↺',auto:'Auto bounce'}
+const labels={ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight'}
 function layout(w,h){
   if(h>w){
     const side=12,gap=14,col=(w-2*side-gap)/4,right=w-side-col*2
@@ -13,7 +13,6 @@ function layout(w,h){
     return {
       KeyD:[side,top,col,row],KeyS:[side+col,top,col,row],KeyF:[side,top+row,col*2,row],
       ArrowUp:[right,top,col*2,row],ArrowLeft:[right,top+row,col,row],ArrowRight:[right+col,top+row,col,row],
-      auto:[side,54,151,48],reset:[w-side-48,54,48,48]
     }
   }
   const unit=Math.min(w/844,h/390),x=50*unit,y=h-105*unit,r=w-x-156*unit
@@ -21,7 +20,6 @@ function layout(w,h){
   return {
     KeyD:zone(x,y-64*unit),KeyS:zone(x+78*unit,y-64*unit),KeyF:zone(x,y,156),
     ArrowLeft:zone(r,y),ArrowRight:zone(r+78*unit,y),ArrowUp:zone(r,y-64*unit,156),
-    auto:zone(x,10,151,54),reset:zone(w-x-56*unit,10,56,54)
   }
 }
 export default function App(){

@@ -41,3 +41,20 @@ assert.ok(first[1]<0)
 frame(-2,3)
 frame(-3)
 console.log('19 meshes, stable HUD storage, directional holds, shape swaps, reset and twist passed')
+// Charge during descent and release a partial rotation to miss the landing.
+for(let i=0;i<330&&!first[4];i++){
+  if(i%60===0)frame(1)
+  else if(i%60===17)frame(-1)
+  else frame()
+}
+assert.equal(first[4],1,'expected missed landing')
+for(let key=1;key<=6;key++){
+  assert.equal(frame(key)[4],1)
+  assert.equal(frame(-key)[4],1)
+}
+assert.equal(frame(8)[4],0)
+assert.equal(first[1],0)
+let peak=0
+for(let i=0;i<110;i++)peak=Math.max(peak,frame()[0])
+assert.ok(peak>2.5,"auto bounce did not rebuild height")
+console.log('Only Restart resumes after a miss and auto bounce is active')

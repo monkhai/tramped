@@ -11,24 +11,24 @@ import {Matrix4} from 'three'
 const game=new SpringFlight({...springDefaults,...maxStats,unload:true,recover:true,progressive:true},bodyMeter(),session(poses,__CLIPS__).clips)
 const run={game,board:new Score({minutes:0,storage:null}),started:true,elapsed:0}
 const clock=inputClock(dt=>advanceSession(run,dt),()=>game)
-let auto=true
 game.press('Space')
-const codes=['ArrowLeft','ArrowRight','ArrowUp','KeyD','KeyS','KeyF','auto','reset','pause','resume']
+const codes=['ArrowLeft','ArrowRight','ArrowUp','KeyD','KeyS','KeyF',null,'reset','pause','resume']
 const inputs=globalThis.inputs=new Float64Array(1+128*2)
 function control(code,on,time){
   if(code==='pause'){game.clearKeys();clock.reset();return}
-  if(code==='resume'){clock.reset();if(auto)game.press('Space');return}
+  if(code==='resume'){clock.reset();game.press('Space');return}
+  if(!code)return
+  if(code==='reset'){
+    if(on&&game.phase==='miss'){
+      game.reset();run.board.recenter();clock.reset()
+      game.press('Space')
+    }
+    return
+  }
+  if(game.phase==='miss')return
   if(!on){clock.release(game,code,time);return}
   clock.at(time,true)
-  if(code==='reset'||game.phase==='miss'){
-    game.reset();run.board.recenter();clock.reset()
-    if(auto)game.press('Space')
-    if(code==='reset')return
-  }
-  if(code==='auto'){
-    auto=!auto
-    if(auto)game.press('Space');else game.release('Space')
-  }else game.press(code)
+  if(game.phase!=='miss')game.press(code)
 }
 
 const meshes=[],vp=new Matrix4(),unit=new Float32Array(new Matrix4().elements)
@@ -79,7 +79,7 @@ globalThis.tick=(now,aspect)=>{
   canvas.width=aspect*390
   clock.at(now)
   if(aspect<1){
-    // Frame the full bed, leaving headroom for the two corner buttons.
+    // Frame the full bed, leaving headroom at the apex.
     const span=Math.max(8.8,6.18/aspect)
     const rise=game.h-(span*.8-5)
     const lift=rise>.55?rise:Math.max(0,rise+.55)**2/2.2
@@ -91,7 +91,7 @@ globalThis.tick=(now,aspect)=>{
   const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
   hud[0]=game.phase==='bed'?-game.depth:game.h
   hud[1]=p;hud[2]=result?.flip??(game.angle-game.startAngle)/(2*Math.PI)
-  hud[3]=result?.twist??game.twist;hud[4]=Number(auto)
+  hud[3]=result?.twist??game.twist;hud[4]=Number(game.phase==='miss')
   return hud
 }
 globalThis.drawList=meshes
