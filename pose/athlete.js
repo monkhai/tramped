@@ -211,7 +211,7 @@ export function createAthlete() {
   const {deform,dress}=addBody(root,base,joints,sides)
   bend.push(deform)
 
-  function applyPose(p={}, transformsOnly=false, minimumCurl=0) {
+  function applyPose(p={}, transformsOnly=false, minimumCurl=0, stride=null) {
     const a=k=>(p[k]??0)*rad
     // Keep pelvis tilt distinct from hip flexion. Positive back angles
     // round the torso forward and negative angles arch it backward.
@@ -234,6 +234,12 @@ export function createAthlete() {
       shoulder.position.set(0,high,s*wide)
       shoulder.rotation.set(-s*a('spread'),-s*a('shoulderTwist'),a('shoulder'),'ZXY')
       elbow.rotation.set(-s*a('elbowSide'),-s*a('elbowTwist'),a('elbow'),'ZXY')
+      if(stride){
+        const swing=s*stride.swing*stride.weight
+        thigh.rotation.z+=swing*.82
+        knee.rotation.z-=Math.max(0,s*stride.recover)*1.32*stride.weight
+        shoulder.rotation.z-=swing*.95
+      }
       wrist.rotation.set(-s*a('wristSide'),-s*a('wristTwist'),a('wrist'),'ZXY')
     }
     root.updateMatrixWorld(true)

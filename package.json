@@ -4,12 +4,13 @@
   "type": "module",
   "scripts": {
     "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs",
+    "dmt": "node web/dmt/build.mjs",
     "web": "node web/build.mjs",
     "physics": "node web/build.mjs",
     "compare": "node scripts/compare-render.mjs",
     "studio": "node pose/build.mjs && node pose/server.mjs",
     "transitions": "node transition/build.mjs && node transition/server.mjs",
-    "test": "node --test pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs web/*.test.js"
+    "test": "node --test pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs web/*.test.js web/dmt/*.test.js"
   },
   "dependencies": {
     "three": "0.180.0"
