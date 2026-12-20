@@ -19,7 +19,7 @@ export const loadFit=Object.freeze({
 const mass=70
 // Round only at the solver boundary. Native math libraries differ in
 // their last bits and repeated contacts can amplify tiny tilt differences.
-function stable(v){
+export function stable(v){
   for(let i=0;i<v.length;i++)v[i]=Math.round(v[i]*1e7)/1e7
 }
 const inertia=([x,y,z])=>[y*y+z*z,x*x+z*z,x*x+y*y].map(v=>v*mass/12)
@@ -43,7 +43,9 @@ export class SpringBed {
     // takeoffs. Keep the measured spring strengths and athlete stats fixed.
     this.world=new RigidWorld({contactFriction:.01,contactRestitution:.15,
       contactMargin:.007,contactSoftness:.07,...options})
-    this.grid=new Bed(gym,options)
+    // An apparatus can change the physical span, mesh density and tension.
+    // Keep the solver reference plane and collision thickness identical.
+    this.grid=new Bed(options.fabric?{...gym,...options.fabric}:gym,options)
     if(options.progressive){
       // Extra tension only in deep compression. At high impact speeds
       // an opening tuck can otherwise drive the bed through the floor.
@@ -73,9 +75,9 @@ export class SpringBed {
     const values={pos:b.pos.slice(),vel:b.vel.slice(),q:b.q.slice(),omega:b.omega.slice(),inertia:b.inertia.slice()}
     const form=this.form.slice(),options=this.options
     return ()=>{
-      const next=new SpringBed(options)
+      const next=new this.constructor(options)
       next.grid.restore(nodes)
-      Object.assign(next.athlete,values,{vel:values.vel.slice(),omega:values.omega.slice()})
+      Object.assign(next.athlete,values,{pos:values.pos.slice(),vel:values.vel.slice(),omega:values.omega.slice()})
       next.form=form.slice()
       next.readSurface()
       return next
@@ -120,8 +122,10 @@ export class SpringBed {
     const [sin,cos]=[2*q[0]*q[3],1-2*q[3]*q[3]]
     const reach=Math.hypot(r[0]*sin,r[1]*cos)
     const x=c[0]+(r[1]**2-r[0]**2)*sin*cos/reach
-    const col=Math.max(0,Math.min(9,x/this.grid.dx+4.5)),i=Math.min(8,Math.floor(col))
-    const mid=k=>(this.surface.heights[20+k]+this.surface.heights[30+k])*.5
+    const {columns,rows,heights}=this.surface
+    const col=Math.max(0,Math.min(columns-1,x/this.grid.dx+(columns-1)/2))
+    const i=Math.min(columns-2,Math.floor(col)),midRow=Math.floor(rows/2)*columns
+    const mid=k=>(heights[midRow-columns+k]+heights[midRow+k])*.5
     const floor=matTop+mid(i)+(col-i)*(mid(i+1)-mid(i))
     return {x,low:c[1]-reach,clearance:c[1]-reach-floor}
   }
@@ -143,9 +147,10 @@ export class SpringBed {
     if(this.options.unload&&feetRebound&&b.vel[1]>0){
       // Compare total normal impulse this step with the impulse of
       // gravity. SpringFlight still requires four consecutive samples.
-      const load=this.world.contacts.reduce((sum,c)=>sum+c.lambdaN,0)
+      // A sheet can also hit its frame. Count only the athlete’s load.
+      const load=this.world.contacts.reduce((sum,c)=>sum+(c.a===b?c.lambdaN:0),0)
       return load>=b.mass*9.8*dt
     }
-    return this.world.contacts.length>0
+    return this.world.contacts.some(c=>c.a===b)
   }
 }

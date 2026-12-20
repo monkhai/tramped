@@ -106,13 +106,14 @@ function padContact(c,radius,contacts){
 }
 
 export class Fall{
-  constructor(game){
+  constructor(game,terrain=null){
+    this.terrain=terrain
     const a=game.angle,p=game.pose
     const sign=this.sign=Math.cos(game.yaw)<0?-1:1
     this.initial=p
     this.startYaw=game.yaw
     this.gravity=game.gravity
-    this.bedX=clamp(game.x,-half+.22,half-.22)
+    this.bedX=terrain?terrain.hit:clamp(game.x,-half+.22,half-.22)
     this.t=this.buffer=this.quiet=0
     this.settled=false
     const q=this.q=vector(),v=this.v=vector()
@@ -159,10 +160,22 @@ export class Fall{
         force[j]-=m*(p.jx[j]*p.ax+p.jy[j]*(p.ay+this.gravity))
         for(let k=0;k<=j;k++)mass[j][k]+=m*(p.jx[j]*p.jx[k]+p.jy[j]*p.jy[k])
       }
-      if(p.y>Math.abs(len)+.45)continue
+      if(p.y>Math.abs(len)+.45+(this.terrain?.top??0))continue
       for(const [dx,dy,radius] of points){
         const c=offset(body.pivots[i],i,dx,dy,q,v)
         const x=c.x,dist=Math.abs(x),hit=this.sign*this.bedX
+        if(this.terrain){
+          const worldX=this.sign*x,ground=this.terrain
+          const amount=ground.profile(worldX)
+          const gap=c.y-radius-ground.height(worldX)-q[bed]*amount
+          if(gap>.1)continue
+          const slope=this.sign*(ground.slope(worldX)+q[bed]*(ground.profile(worldX+.001)-ground.profile(worldX-.001))/.002)
+          const normal=c.jy
+          normal[bed]=-amount
+          add(normal,c.jx,-slope)
+          contacts.push({normal,tangent:c.jx,gap})
+          continue
+        }
         padContact(c,radius,contacts)
         const onBed=dist<half
         const scale=onBed?profile(x,hit):0
@@ -178,7 +191,7 @@ export class Fall{
     }
     // The sheet is a light damped spring. Each normal impulse acts on it
     // and the athlete together. Implicit damping keeps the wrists stable.
-    const stiffness=98,damping=q[bed]>0?9:2.6
+    const stiffness=this.terrain?.stiffness??98,damping=q[bed]>0?9:2.6
     mass[bed][bed]=.17+dt*(damping+dt*stiffness)
     force[bed]=-stiffness*q[bed]-(damping+dt*stiffness)*v[bed]
     const stops=[]
@@ -229,7 +242,7 @@ export class Fall{
       v[i]=clamp(v[i]*drag,-32,32)
       q[i]+=dt*v[i]
     }
-    q[bed]=clamp(q[bed],-1.04,.13)
+    q[bed]=clamp(q[bed],this.terrain?.low??-1.04,.13)
     this.body=skeleton(q,v)
     const slow=v.every((w,i)=>Math.abs(w)<(i<hips||i===bed?.08:.24))
     this.quiet=slow?this.quiet+dt:0

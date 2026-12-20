@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs",
+    "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs && node web/dmt/build.mjs",
     "dmt": "node web/dmt/build.mjs",
     "web": "node web/build.mjs",
     "physics": "node web/build.mjs",

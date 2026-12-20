@@ -1,139 +1,148 @@
 import * as T from 'three'
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {createGym} from '../gym.js'
 import {createAthlete} from '../../pose/athlete.js'
 import {attachFace} from '../../pose/face.js'
 import {loadDetail} from '../../pose/textile.js'
 import card from '../../design/concepts/character-card.png'
 import {measure} from '../anatomy.js'
-import {poses,standing} from '../flight.js'
-import {start,lip,joint,end,bed,clamp} from './pass.js'
+import {apparatus} from './apparatus.js'
+import {materials,decal,V} from './materials.js'
+import {stride} from './stride.js'
+import {launchHeight} from './approach.js'
+import {smooth,trackHeight,floor,mat} from './course.js'
 
-export async function arena(canvas){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.65))
+const lerp=T.MathUtils.lerp
+function venue(scene){
+  const gym=createGym({lane:true})
+  gym.position.y=1.15
+  scene.add(gym)
+  for(const x of [-24,24]){
+    const extension=gym.clone()
+    extension.position.x=x
+    scene.add(extension)
+  }
+}
+function lighting(scene){
+  const sun=new T.DirectionalLight(0xfff6e8,1.65)
+  sun.castShadow=true
+  sun.shadow.mapSize.set(1536,1536)
+  Object.assign(sun.shadow.camera,{left:-5.3,right:5.3,top:5.1,bottom:-5.1,near:.5,far:22})
+  sun.shadow.camera.updateProjectionMatrix()
+  Object.assign(sun.shadow,{normalBias:.005,bias:-.00018,intensity:.56,radius:2})
+  const rim=new T.DirectionalLight(0xfff6e8,1)
+  rim.position.set(-4,5,-4)
+  scene.add(sun,sun.target,rim,new T.HemisphereLight(0xfffcf4,0xffe9d8,1.91))
+  return x=>{
+    const center=Math.round(x/2)*2
+    sun.position.set(center+3,9,3.4)
+    sun.target.position.set(center,0,0)
+  }
+}
+function view(camera,g,mode,x,y){
+  const ratio=camera.aspect,side=mode===1,high=mode===2
+  if(g.phase==='ready'){
+    const f=Math.max(1,1.61/ratio)
+    const aim=new V(1.68,.6,0)
+    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-4.18,2.04,5.02)
+    camera.position.copy(aim).addScaledVector(eye,f)
+    camera.fov=side?31:30
+    camera.lookAt(aim)
+  }else{
+    const run=smooth((-x-2.2)/9)
+    const finish=smooth((x-2.6)/2.6)
+    const attention=smooth((x+6)/7)
+    // Track the lane, settle on the bed, and follow the exit. An ankle
+    // rolling from heel to toe should not pull the whole room sideways.
+    const bedAim=1.48+.19*(x-1.25)
+    const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
+    const aim=lerp(x+1.44,next,smooth((x+4.6)/4.9))
+    const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
+    const follow=smooth((y-2.0)/2.8)
+    const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow
+    const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
+    const distance=10.4
+    const span=Math.max(wide,7.25/ratio)
+    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
+    if(high){
+      // See past the near pad at full compression and keep the foot patch
+      // and landing zones in view while scrubbing a pass.
+      const target=1.03+follow*.75
+      camera.position.set(aim-1.34,target+7.98,6.62)
+      camera.lookAt(aim,target,0)
+    }else{
+      camera.position.set(aim+distance*Math.sin(azimuth),focus+(side?.85:1.68)+finish*.86,distance*Math.cos(azimuth))
+      camera.lookAt(aim,focus,0)
+    }
+  }
+  camera.updateProjectionMatrix()
+}
+
+export async function arena(canvas,window){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,50)
-  const gym=createGym()
-  gym.position.y=1.15
-  const sun=new T.DirectionalLight(0xfff5e7,1.65)
-  sun.position.set(2,10,3)
-  sun.castShadow=true
-  sun.shadow.mapSize.set(2048,1024)
-  Object.assign(sun.shadow.camera,{left:-10,right:10,top:7,bottom:-7,near:.5,far:26})
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias=.006
-  sun.shadow.intensity=.55
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
+  const fabric=loadDetail(card,()=>{})
+  venue(scene)
+  const light=lighting(scene)
+  const m=materials(),update=apparatus(scene,m,window)
   const person=new T.Group(),rig=createAthlete()
   attachFace(rig.joints.neck)
   person.add(rig.root)
-  scene.add(gym,sun,new T.HemisphereLight(0xfffbf7,0xffe6d7,2.35),person)
-  await loadDetail(card,()=>{})
-  const blue=0x235aa4,red=0xeb483b,navy=0x1a3766,mint=0x33d7ab,white=0xfff6e3
-  function mesh(geo,color){
-    const obj=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.76}))
-    obj.receiveShadow=true
-    scene.add(obj)
-    return obj
-  }
-  function box(x,y,z,w,h,d,c,r=0){
-    const obj=mesh(r?new RoundedBoxGeometry(w,h,d,2,r):new T.BoxGeometry(w,h,d),c)
-    obj.position.set(x,y,z)
-    return obj
-  }
-  function rail(a,b,z,h,d,c,r=.01){
-    const [x,y]=a,[u,v]=b
-    const obj=box((x+u)/2,(y+v)/2,z,Math.hypot(u-x,v-y),h,d,c,r)
-    obj.rotation.z=Math.atan2(v-y,u-x)
-  }
-  box(-6.5,.012,0,8,.024,1.42,blue)
-  box(-3.70,.027,0,2.0,.005,1.4,mint)
-  for(const z of [-.64,.64])box(-6.5,.032,z,8,.005,.026,white)
-  for(let i=0;i<12;i++)box(-8.6+i*.5,.034,0,.026,.004,.24,white)
-  // Two layers of foam and a color-blocked landing target.
-  box(4.38,.095,0,6,.19,3.3,navy,.045)
-  box(4.38,.24,0,6,.14,3.3,blue,.043)
-  box(4.38,.312,0,3.9,.006,2.6,white)
-  box(4.38,.316,0,3.82,.006,2.52,red)
-  box(4.38,.32,0,1.44,.006,1.34,0xffbc42)
-  for(const z of [-.87,.87]){
-    for(const [a,b] of [[lip,joint],[joint,end]]){
-      rail([a,bed(a)-.06],[b,bed(b)-.06],z,.13,.29,red,.033)
-      rail([a,bed(a)-.158],[b,bed(b)-.158],z,.062,.084,0x9ba6af)
-      for(const x of [a+.13,b-.13]){
-        const f=x+Math.sign((a+b)/2-x)*.31
-        rail([x,bed(x)-.16],[f,.04],z,.048,.055,0x8996a1)
-        box(f,.029,z,.26,.058,.11,navy,.015)
-      }
-    }
-    for(let i=0;i<48;i++){
-      const x=lip+.04+i*.078
-      box(x,bed(x)-.026,z*.8,.028,.032,.18,0xbfc4c4)
-    }
-  }
-  for(const x of [lip,end])box(x,bed(x)-.044,0,.13,.123,1.55,red,.026)
-  const fabric=mesh(new T.PlaneGeometry(end-lip,1.26,96,18),white)
-  fabric.material.side=T.DoubleSide
-  const pos=fabric.geometry.attributes.position
-  const colors=[]
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i)+(lip+end)/2,z=pos.getY(i)
-    pos.setXYZ(i,x,bed(x),z)
-    const stripe=Math.abs(x-joint)<.104||Math.abs(x-lip)<.18||Math.abs(x-end)<.18
-    const mark=Math.abs(z)<.025||Math.abs(z)>.54
-    colors.push(...new T.Color(stripe?red:mark?navy:white).toArray())
-  }
-  fabric.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  fabric.material.vertexColors=true
+  scene.add(person)
+  if(!await fabric)throw Error('Athlete fabric could not load')
+  const shadow=decal(scene,m.shadow,1.17,.42,0,0,0)
   function resize(){
     camera.aspect=innerWidth/innerHeight
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,Math.sqrt(3000000/(innerWidth*innerHeight))))
     renderer.setSize(innerWidth,innerHeight,false)
-    camera.updateProjectionMatrix()
   }
   resize()
-  addEventListener('resize',resize)
-  const pose={...standing}
-  let cx=-5.55,cy=1.74
-  return (g,dt)=>{
-    const {x,y,t,phase}=g
-    const running=phase==='run',fail=phase==='result'&&!g.ok
-    const cycle=(x-start)*2.92
-    const w=running?Math.min(1,t*4):phase==='hurdle'?Math.max(0,1-t*3):0
-    const stride={swing:Math.sin(cycle),recover:-Math.cos(cycle),weight:w}
-    const squash=phase==='bed'?g.depth/.32:phase==='result'&&g.ok?.4+.6*Math.exp(-t*6):0
-    let target=standing
-    if(running)target={...standing,hip:23,knee:31,lean:11,elbow:77,shoulder:-12,ankle:17}
-    if(phase==='hurdle')target={...poses.takeoff,hip:18,knee:20}
-    if(phase==='flight')target=poses[g.shape]
-    if(phase==='bed'||phase==='result')target={...standing,hip:37*squash,knee:62*squash,shoulder:phase==='bed'?155-76*squash:68}
-    if(fail)target={...standing,knee:34,hip:20,elbow:30,shoulder:44}
-    for(const key in pose)pose[key]+=((target[key]??0)-pose[key])*(phase==='ready'?1:1-Math.exp(-dt*21))
+  let prevW=innerWidth,prevH=innerHeight
+  return (g,mode=0)=>{
+    if(innerWidth!==prevW||innerHeight!==prevH){
+      resize()
+      prevW=innerWidth
+      prevH=innerHeight
+    }
+    const motion=g.fall??g
+    const {x,pose,yaw,angle}=motion
+    const legs=stride(g)
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
-    rig.applyPose(pose,false,g.yaw<g.twist?.8:0,stride)
+    rig.applyPose(pose,false,.72*(motion.puckWeight??0),legs)
     const body=measure(rig)
-    rig.root.position.copy(body.center).negate()
-    const fall=fail?clamp(t*3,0,1):0
-    const angle=g.angle+(Math.round((g.angle+90)/180)*180-90-g.angle)*fall
-    person.rotation.set(0,g.yaw*Math.PI/180,angle*Math.PI/180,'ZYX')
-    const air=phase==='flight'?clamp((y-(g.leg==='Dismount'?.31:.82))*2,0,1):0
-    const height=T.MathUtils.lerp(body.center.y-body.minY,1,air)
-    person.position.set(x,y+.024+height*(1-fall)+fall*.185,0)
-    for(let i=0;i<pos.count;i++){
-      const u=pos.getX(i),z=pos.getZ(i)
-      pos.setY(i,bed(u)-g.depth*Math.exp(-((u-x)**2)*3)*(1-(z/.63)**2))
+    let y=motion.y??g.airY
+    let anchor=x
+    if(legs&&g.phase!=='landed'){
+      if(g.phase==='run'){
+        const planted=body.center.y-body.minY+trackHeight
+        y=lerp(planted,Math.max(planted,trackHeight+legs.hipHeight+body.center.y),legs.weight)
+      }else{
+        // Starting the hurdle on a heel strike or between strides must
+        // not teleport the hips to the neutral launch pose.
+        const lift=g.airY-launchHeight
+        const planted=Math.max(body.center.y-body.minY,legs.hipHeight+body.center.y)+trackHeight
+        y=lerp(y,planted+lift,legs.weight)
+      }
+      anchor+=legs.weight*body.center.x
     }
-    pos.needsUpdate=true
-    fabric.geometry.computeVertexNormals()
-    const follow=phase==='ready'?1:1-Math.exp(-dt*6)
-    cx+=(clamp(x+1.35,-5.55,4.15)-cx)*follow
-    cy+=(1.74+clamp((y-.3)*.83,0,2.55)-cy)*follow
-    camera.position.set(cx,cy+2.05,Math.max(10.8,12/camera.aspect))
-    camera.lookAt(cx,cy,0)
+    rig.root.position.copy(body.center).negate()
+    person.rotation.set(0,yaw,angle,'ZYX')
+    person.position.set(anchor,y,0)
+    update(g)
+    const contact=g.phase==='bed',sx=contact?g.plant:anchor
+    const shadowY=floor(sx)-(contact?g.depth:0)
+    shadow.position.set(sx,shadowY+.008,0)
+    shadow.visible=g.phase!=='ready'&&(sx<0||sx>=mat)
+    const lift=Math.max(0,y-shadowY-1)
+    shadow.material.opacity=.48/(1+lift*1.8)
+    shadow.scale.setScalar(.87+.54*lift)
+    light(g.phase==='ready'?1:anchor)
+    view(camera,g,mode,x,y)
     renderer.render(scene,camera)
   }
 }

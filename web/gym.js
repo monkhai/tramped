@@ -31,7 +31,7 @@ function finish(w,h,paintRow){
   return new T.MeshBasicMaterial({map})
 }
 
-function maple(){
+function maple(lane){
   const n=2048
   const across=Array.from({length:n},(_,i)=>{
     const x=(i/n-.5)*roomWidth,a=Math.abs(x)
@@ -64,7 +64,7 @@ function maple(){
       if(i>=boards[index+1]?.start)index++
       const {start,tone}=boards[index]
       const {a,foot:fx,footSoft:sx,window,shade:sw,mats:mx,stands:bx}=across[i]
-      const occlusion=edge*(1-.23*sw*shade-.59*fx*foot-.17*sx*footSoft-.16*fx*(b<1.32))
+      const occlusion=edge*(lane?1:1-.23*sw*shade-.59*fx*foot-.17*sx*footSoft-.16*fx*(b<1.32))
                         *(1-.61*mats*mx-.36*stands*bx)
       grain=grain*.92+(random()-.5)*3
       const t=strip+grain+tone+(i===start?-17:0)+(random()-.5)*6
@@ -131,7 +131,7 @@ function glass(){
   })
 }
 
-export function createGym(){
+export function createGym({lane=false}={}){
   const gym=new T.Group()
   gym.name='Training gym'
   const mesh=(name,geo,mat)=>{
@@ -142,7 +142,7 @@ export function createGym(){
   }
   const court=new T.PlaneGeometry(roomWidth,length).rotateX(-Math.PI/2)
     .translate(0,ground,back+length/2)
-  mesh('Maple court',court,maple())
+  mesh('Maple court',court,maple(lane))
   mesh('Wall',new T.PlaneGeometry(roomWidth,height)
     .translate(0,ground+height/2,back),masonry())
 
@@ -178,10 +178,11 @@ export function createGym(){
   const door=4.23
   box(0,ground+.092,.047,roomWidth,.184,.094,0x726457)
   box(0,ground+.64,.062,roomWidth,1.084,.124,0x42556b)
-  for(let i=-15;i<15;i++){
-    const x=.76*(i+.5)+.29
+  for(let i=lane?-16:-15;i<(lane?16:15);i++){
+    const x=lane?.75*(i+.5):.76*(i+.5)+.29
     if(x<3.36||x>5.1)box(x,ground+.65,.091,.758,1.127,.172,0x607da0,.02)
   }
+  if(lane)box(3.166,ground+.65,.091,.324,1.127,.172,0x607da0,.018)
   box(door,ground+1.105,.098,1.8,2.21,.196,0x7e756c,.014)
   box(door,ground+1.06,.18,1.68,2.12,.05,0x443f37)
   box(door,ground+.012,.22,1.73,.024,.127,0xbfb098)
@@ -220,7 +221,7 @@ export function createGym(){
     box(0,8.67,z,roomWidth,.064,.379,0xe3d1be)
   }
   box(0,10,9,roomWidth,.2,length,0xe3d5c3)
-  for(const s of [-1,1])box(s*12,4.47,9,.17,11.27,length,0xdfcdb7)
+  if(!lane)for(const s of [-1,1])box(s*12,4.47,9,.17,11.27,length,0xdfcdb7)
   mesh('Seats, mats, doors and joinery',mergeGeometries(parts),new T.MeshBasicMaterial({vertexColors:true}))
   return gym
 }

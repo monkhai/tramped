@@ -89,10 +89,13 @@ export class SpringFlight extends TimedFlight {
   constructor(settings={},meter,clips){
     super({...springDefaults,...settings},meter,clips)
   }
+  createDynamics(){
+    return new SpringBed(this.settings.progressive?{...loadFit,progressive:true}:
+      this.settings.unload?loadFit:undefined)
+  }
   reset(){
     super.reset()
-    this.dynamics=new SpringBed(this.settings.progressive?{...loadFit,progressive:true}:
-      this.settings.unload?loadFit:undefined)
+    this.dynamics=this.createDynamics()
     this.status='ready'
     this.candidate=null
     this.observations=0

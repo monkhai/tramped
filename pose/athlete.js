@@ -235,10 +235,12 @@ export function createAthlete() {
       shoulder.rotation.set(-s*a('spread'),-s*a('shoulderTwist'),a('shoulder'),'ZXY')
       elbow.rotation.set(-s*a('elbowSide'),-s*a('elbowTwist'),a('elbow'),'ZXY')
       if(stride){
-        const swing=s*stride.swing*stride.weight
-        thigh.rotation.z+=swing*.82
-        knee.rotation.z-=Math.max(0,s*stride.recover)*1.32*stride.weight
-        shoulder.rotation.z-=swing*.95
+        // Independent sagittal joint angles during a running stride.
+        const limb=s>0?stride.near:stride.far
+        for(const [joint,angle] of [[thigh,limb.hip+(p.lean??0)],[knee,-limb.knee],[ankle,-limb.ankle],
+            [shoulder,limb.shoulder],[elbow,limb.elbow]]){
+          joint.rotation.z+=(angle*rad-joint.rotation.z)*stride.weight
+        }
       }
       wrist.rotation.set(-s*a('wristSide'),-s*a('wristTwist'),a('wrist'),'ZXY')
     }

@@ -1,137 +1,324 @@
-// Coordinates are metres above the runway. Angles in degrees, rightward flips negative.
-export const step=1/120
-export const start=-8.6, lip=-2.5, joint=-.65, end=1.25, mat=1.38
-export const bed=x=>.82+.22*Math.min(0,x-joint)
-export const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
-const nearest=(n,unit)=>Math.round(n/unit)*unit
-export function hurdleX(x,speed){
-  // Solve the descending intersection with the inclined bed.
-  const v=speed*.8,b=3.65-.22*v
-  const disc=b*b-19.62*(.82+.22*(x-joint))
-  return disc<0?Infinity:x+v*(b+Math.sqrt(disc))/9.81
-}
-export class Pass{
-  constructor(spotter=false){
-    Object.assign(this,{spotter,phase:'ready',x:start,y:0,v:0,t:0,angle:0,yaw:0,twist:0,
-      depth:0,shape:'straight',direction:0,completed:[],open:false,quality:1})
-  }
-  change(phase){this.phase=phase;this.t=0}
-  run(){if(this.phase==='ready')this.change('run')}
-  release(){
-    if(this.phase!=='run')return
-    this.target=hurdleX(this.x,this.v)
-    this.v*=.8
-    this.vy=3.65
-    this.change('hurdle')
-  }
-  tapTwist(){
-    if(this.phase==='flight'&&this.twist-this.yaw<360)this.twist+=180
-  }
-  finish(message,ok=false){
-    this.ok=ok
-    this.message=message
-    this.change('result')
-  }
-  contact(next){
-    this.next=next
-    this.y=bed(this.x)
-    this.angle=nearest(this.angle,360)
-    this.yaw=nearest(this.yaw,180)
-    this.twist=this.yaw
-    this.shape='straight'
-    this.change('bed')
-  }
-  launch(){
-    this.leg=this.next
-    const mount=this.leg==='Mount', dismount=this.leg==='Dismount'
-    this.vy=(dismount?7.6:6.45)*(.85+.15*this.quality)
-    const dx=dismount?4.35:mount?.28-this.x:0
-    // Aim the rebound toward the next zone. A tilted touchdown carries through.
-    const dy=dismount?.31-this.y:.82-this.y
-    const duration=(this.vy+Math.sqrt(this.vy**2-19.62*dy))/9.81
-    this.v=dx/duration+(this.drift||0)
-    this.baseYaw=this.yaw
-    this.angle=0
-    this.direction=0
-    this.goal=0
-    this.open=false
-    this.change('flight')
-  }
-  land(){
-    const dismount=this.leg==='Dismount'
-    const lean=this.angle-nearest(this.angle,360)
-    const turns=Math.abs(nearest(this.angle,360)/360)
-    const halves=Math.round((this.yaw-this.baseYaw)/180)
-    const error=Math.abs(this.yaw-nearest(this.yaw,180))
-    if(dismount&&(this.x<mat||this.x>7.38))return this.finish('Missed the mat')
-    if(!dismount&&(this.x<joint+.11||this.x>end-.12))return this.finish('Missed the flat bed')
-    if(Math.abs(lean)>32)return this.finish('Off axis · '+Math.round(Math.abs(lean))+'° from upright')
-    if(error>32)return this.finish('Twist unfinished')
-    if(this.shape==='pike'||this.shape==='tuck'||this.shape==='puck')return this.finish('Open earlier')
-    this.completed.push({leg:this.leg,turns,halves})
-    this.drift=-lean*.019
-    this.quality*=1-Math.abs(lean)*.009
-    if(dismount){
-      this.y=.31
-      this.angle=nearest(this.angle,360)
-      this.yaw=nearest(this.yaw,180)
-      const center=Math.abs(this.x-4.38)<.72
-      this.finish(!center?'Landed outside center':Math.abs(lean)>13?'Small step':'Stuck it',true)
-    }else this.contact(this.spotter&&this.leg==='Mount'?'Spotter':'Dismount')
-  }
-  tick(k){
-    const dt=step
-    this.t+=dt
-    switch(this.phase){
-      case 'run':
-        this.v=Math.min(4.8,this.v+5.6*dt)
-        this.x+=this.v*dt
-        if(this.x>=lip-.2)this.finish('Release Space earlier')
-        break
-      case 'hurdle':
-        this.x+=this.v*dt
-        this.y+=dt*(this.vy-4.905*dt)
-        this.vy-=9.81*dt
-        if(this.vy<0&&this.y<=bed(this.x)){
-          if(this.target<lip+.09||this.x<lip+.08){
-            if(this.y<=0){this.y=0;this.finish('Hold Space longer')}
-          }else if(this.target>joint-.11||this.x>joint-.1)this.finish('Release Space earlier')
-          else{
-            this.quality=1-Math.abs(this.x+1.66)*.23
-            this.contact('Mount')
-          }
+import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
+import {releaseTick} from '../release-flight.js'
+import {standing,poses,signed,bodyMeter} from '../flight.js'
+import {standingPlane} from '../spring-bed.js'
+import {Fall} from '../fall.js'
+import {MiniBed,block,transfer,contactPlane,displacement,ringTime} from './rebound.js'
+import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,mountArea,returnArea,zone,clamp,smooth} from './course.js'
+import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
+
+const rad=Math.PI/180
+const bend={...standing,hip:20,knee:48,ankle:-23,lean:10,lumbar:6,neck:-12,shoulder:74,spread:8,elbow:9}
+const blockBend={...bend,hip:30,ankle:-11,shoulder:115}
+const stick={...standing,hip:47,knee:69,ankle:-21,lean:18,lumbar:5,neck:-18,shoulder:112,spread:22}
+const salute={...standing,shoulder:144,spread:29,ankle:0}
+const centerHeight=1.19764
+const planar=(x,hit)=>x>=0&&x<=end?Math.exp(-3*(x-hit)**2):0
+export const missTerrain=hit=>({
+  hit,top:flatHeight,height:floor,low:-.39,stiffness:380,
+  profile:x=>Math.min(planar(x,hit),(bed(x)-barHeight)/.39),
+  slope:x=>x>0&&x<corner?.25/corner:0
+})
+// Probe the posed skeleton over the piecewise floor. A fingertip, knee
+// or head can be on a different part of the course from the socks.
+const bodyPoints=[['hip',.116],['lumbar',.105],['middle',.117],['chest',.132],['head',.113]]
+const armLegPoints=[['elbow',.042],['wrist',.030],['hand',.055],['knee',.058]]
+function support(g){
+  return g.inertia.sole(g.pose,g.yaw,g.angle,(rig,center,sole)=>{
+    let hit={...sole,feet:true}
+    let top=floor(g.x+hit.dx)+hit.height
+    const test=(joints,points)=>{
+      for(const [name,radius] of points){
+        const m=joints[name].matrixWorld.elements
+        const dx=m[12]-center.x,height=center.y-m[13]+radius
+        const contact=floor(g.x+dx)+height
+        if(contact>top){
+          hit={dx,height,feet:false}
+          top=contact
         }
-        break
-      case 'bed':{
-        const u=Math.min(1,this.t/.19)
-        this.depth=.32*Math.sin(Math.PI*u)
-        this.y=bed(this.x)-this.depth
-        if(u===1)this.launch()
-        break
-      }
-      case 'flight':{
-        this.x+=this.v*dt
-        this.y+=dt*(this.vy-4.905*dt)
-        this.vy-=9.81*dt
-        const entry=this.spotter&&this.leg==='Mount'
-        const dir=entry?0:Number(k.ArrowLeft||false)-Number(k.ArrowRight||false)
-        if(!this.direction&&dir&&this.t<.45)this.direction=dir
-        if(entry)this.twist=this.yaw
-        const twisting=this.yaw<this.twist
-        this.yaw=Math.min(this.twist,this.yaw+dt*540)
-        // Holding a direction links flips. Releasing commits to a whole turn.
-        const progress=Math.abs(this.angle)
-        if(dir===this.direction&&dir&&progress>=this.goal-40)this.goal+=360
-        const remaining=this.goal-progress
-        const opening=this.vy<0&&this.y<(this.leg==='Dismount'?.31:.82)+.76
-        this.open=opening||remaining<60&&!dir
-        this.shape=entry||this.open||k.KeyF?'straight':k.KeyS?(twisting?'puck':'tuck'):k.KeyD&&!twisting?'pike':'straight'
-        const speed={straight:343,tuck:650,pike:555,puck:515}[this.shape]
-        this.angle+=this.direction*Math.min(remaining,dt*speed)
-        const floor=this.leg==='Dismount'?.31:.82
-        if(this.vy<0&&this.y<=floor){this.y=floor;this.land()}
-        break
       }
     }
+    test(rig.joints,bodyPoints)
+    for(const side of rig.sides)test(side,armLegPoints)
+    return hit
+  })
+}
+export class Pass extends SpringFlight{
+  constructor(options={},meter=bodyMeter(),clips){
+    super({...maxStats,unload:true,...options,auto:false,recover:false,progressive:false},meter,clips)
+  }
+  createDynamics(){return new MiniBed()}
+  reset(){
+    super.reset()
+    this.x=start
+    this.airY=launchHeight
+    this.h=this.peak=this.depth=this.v=this.vx=0
+    this.pose=this.basePose=standing
+    this.leg=''
+    this.nextLeg=''
+    this.inputs=[]
+    this.recording=true
+    this.steps=[]
+    this.contacts=[]
+    this.plant=this.ring=this.matDent=this.maxDepth=0
+    this.fromBottom=null
+    this.impact=null
+    this.outcome=null
+    this.releaseX=null
+    this.reminder=null
+    this.stepDistance=this.shift=0
+    this.window=releaseWindow(this.inertia.sole(plantPose,0,0),this.gravity)
+  }
+  get bodyHeight(){
+    return this.phase==='air'?standingPlane+this.airY-this.destination-centerHeight:super.bodyHeight
+  }
+  get destination(){return this.leg==='Dismount'?matHeight:flatHeight}
+  get ended(){return this.phase==='miss'||this.phase==='landed'}
+  get entry(){return !!this.settings.spotter&&!this.count}
+  get stage(){return this.phase==='hurdle'||this.phase==='run'?this.phase:super.stage}
+  contact(){
+    if(this.phase!=='ready')return
+    this.phase='run'
+    this.t=0
+    this.status='run'
+  }
+  // Immutable input history lets the shared input clock rewind a late
+  // keyup without mutating the history attached to the previous frame.
+  record(event){
+    if(this.recording&&!this.ended)
+      this.inputs=[...this.inputs,{at:Math.round(this.total/releaseTick),...event}]
+  }
+  clearKeys(){
+    // Losing focus cancels a charge. Releasing an arrow would start a flip.
+    if(this.keys.size)this.record({cancel:true})
+    super.clearKeys()
+  }
+  press(key){
+    if(this.ended&&key!=='KeyR')return
+    if(this.entry||this.leg==='Entry'&&this.phase==='air'){
+      // Charge the spotter while the straight entry is descending.
+      if(key==='ArrowUp'||!this.count&&key.startsWith('Arrow'))return
+    }
+    if(!this.keys.has(key))this.record({key,down:true})
+    super.press(key)
+  }
+  get heldShape(){
+    if(this.leg==='Entry'&&this.phase==='air')return undefined
+    return super.heldShape
+  }
+  commitFlip(request){
+    if(this.leg==='Entry'&&this.phase==='air')return
+    if(request&&!this.flipped&&!this.queuedFlip){
+      const early=this.phase==='run'||this.phase==='hurdle'
+      if(early||this.stage==='fall'){
+        const message=early?'Early release · wait for bed contact':'Release on the bed or on the rise'
+        this.reminder={message,until:this.total+.86}
+      }
+    }
+    super.commitFlip(request)
+  }
+  release(key){
+    if(!this.keys.has(key))return
+    this.record({key,down:false})
+    super.release(key)
+    if(key!=='Space'||this.phase!=='run')return
+    this.releaseX=this.x
+    this.phase=this.status='hurdle'
+    this.vx*=hurdleCarry
+    this.v=hurdleSpeed
+    this.airY=launchHeight
+    this.pose=drive
+    this.t=0
+  }
+  // Airborne control, twist preparation, angular impulses, charge timing,
+  // reference poses and input event handling are inherited from Free Play.
+  step(dt=releaseTick){
+    if(this.ended){
+      this.total+=dt
+      this.t+=dt
+      if(this.fall)this.fall.advance(dt)
+      else this.settle()
+      return
+    }
+    if(this.phase==='ready')return
+    if(this.phase==='run'||this.phase==='hurdle'){
+      this.total+=dt
+      this.t+=dt
+      if(this.hand)this.advanceCharge(dt)
+      if(this.phase==='run'){
+        this.vx=Math.min(runSpeed,this.vx+acceleration*dt)
+        this.x+=this.vx*dt
+        this.pose=blend(standing,drive,smooth(this.t/.28))
+        if(this.x>=-.28)this.crash('Runway ended')
+      }else{
+        this.pose=hurdlePose(this.t)
+        this.v-=this.gravity*dt
+        this.x+=this.vx*dt
+        this.airY+=this.v*dt
+        if(this.v<0||this.x>=0)this.intersect()
+      }
+      return
+    }
+    super.step(dt)
+  }
+  intersect(){
+    if(this.airY>flatHeight+1.35)return
+    const foot=support(this)
+    const x=this.x+foot.dx
+    const floorY=floor(x)
+    this.clearance=this.airY-foot.height-floorY
+    if(this.clearance>0)return
+    const hit=region(x)
+    if(this.phase==='hurdle'){
+      // A foot below the leading edge cannot be lifted onto the webbing.
+      if(this.v>=0||!mountArea(x)||this.clearance<-.065){
+        return this.crash(this.releaseX<this.window.early?'Hurdle too early':'Hurdle too late')
+      }
+    }else if(this.leg==='Dismount'){
+      if(hit!=='mat')return this.crash(hit==='beyond'?'Beyond the mat':'Short of the mat')
+    }else if(!returnArea(x)){
+      return this.crash('Missed the flat bed')
+    }
+    if(!foot.feet)return this.crash('Rotation unfinished')
+    this.plant=x
+    this.jointAngle=this.angle
+    this.incomingVX=this.vx
+    this.incomingSpin=this.spin
+    this.impact={x,y:floorY,v:this.v,vx:this.vx,spin:this.spin,tilt:signed(this.angle)/rad,
+      time:this.total,offset:foot.dx,pose:this.pose,angle:this.angle,yaw:this.yaw}
+    // Hand the instant of contact to the same feet, shape and twist check.
+    const initial=this.phase==='hurdle'
+    this.phase='air'
+    this.status='compression'
+    this.candidate=null
+    this.airY=floorY+foot.height
+    super.touchdown()
+    if(this.phase==='miss')return
+    if(this.support!=='feet')return this.crash('Feet first')
+    if(!initial){
+      this.steps=[...this.steps,{...this.pendingLanding,leg:this.leg,x,tilt:this.impact.tilt}]
+      if(this.leg==='Dismount')return this.finish()
+    }
+    this.nextLeg=initial?(this.entry?'Entry':'Mount'):this.leg==='Entry'?'Spotter':'Dismount'
+    this.v=initial?block(this.incomingVX,this.v):this.v
+    this.entrySpeed=this.v
+    this.impactEnergy=.5*this.v**2
+    this.dynamics.plant(x,this.v)
+    this.touching=true
+    this.ring=0
+    this.contactLow=this.contactHeight=contactPlane
+    this.vx=0
+    this.touch=this.pose
+    this.depth=0
+    // The first push belongs to the run. Space powers subsequent contacts
+    // exactly as in the main game. Without it the bed returns stored energy.
+    if(initial)this.power()
+  }
+  power(){
+    // The athlete presses down to load the mesh. Once the net is already
+    // rising a new press must not brake or reverse that rebound.
+    if(this.v<0)super.power()
+  }
+  // The parent calls bedPose before integration. On DMT compression is
+  // based on the live sheet depth, available after the load step below.
+  bedPose(){}
+  contactPose(){
+    const u=clamp(this.depth/.34)
+    if(this.status==='compression'){
+      this.pose=blend(this.touch,this.count?bend:blockBend,smooth(u))
+    }else{
+      this.fromBottom??=this.pose
+      const progress=1-this.depth/Math.max(.01,this.maxDepth)
+      this.pose=blend(this.fromBottom,poses.takeoff,smooth(progress))
+    }
+    this.basePose=this.pose
+  }
+  integrate(dt){
+    if(this.phase==='bed'){
+      this.touching=this.dynamics.load(dt,this.status==='rebound')
+      this.v=this.dynamics.athlete.vel[1]
+      this.depth=Math.max(0,-displacement(this.surface,along(this.plant),0))
+      this.maxDepth=Math.max(this.depth,this.maxDepth||0)
+      this.contactLow=Math.min(this.contactLow,this.bodyHeight)
+      this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)
+      this.jointAngle=this.angle
+      this.contactPose()
+      const sole=this.sole
+      this.x=this.plant-sole.dx
+      this.airY=bed(this.plant)-this.depth+sole.height
+      if(this.t>.40)return this.crash('Rebound stalled')
+      return
+    }
+    if(this.phase!=='air')return
+    if(this.ring>0){
+      this.dynamics.relax(dt,this.ring)
+      this.ring=Math.max(0,this.ring-dt)
+    }
+    const a=this.dynamics.fly(dt,this.x,this.airY,this.vx,this.v,this.spin)
+    this.x=a.pos[0]
+    this.airY=a.pos[1]
+    this.v=a.vel[1]
+    this.vx=a.vel[0]
+    this.rotation=this.spin=a.omega[2]
+    this.angle+=this.rotation*dt
+    this.h=Math.max(0,this.airY-centerHeight-this.takeoffY)
+    this.peak=Math.max(this.peak,this.h)
+    this.clearance=this.airY-centerHeight-this.destination
+    if(this.v<0)this.intersect()
+  }
+  travelSpeed(){return this.exit.vx}
+  takeoff(){
+    const {x,tilt,vx,spin}=this.impact
+    const y=this.bodyHeight-contactPlane
+    // Use High Bounce energy accounting, including the tuck opening bonus.
+    // The compact bed dissipates more work and gives a shorter stroke.
+    const launch=highBounceLaunch(this.v,y,this.impactEnergy/this.gravity,
+      this.pushWork,this.tuckExtension,this.gravity)
+    const retained=launch*(this.count?.929:.943)
+    this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness)
+    this.v=this.exit.v
+    this.leg=this.nextLeg
+    this.takeoffY=bed(x)
+    this.contacts=[...this.contacts,{...this.impact,leg:this.leg,depth:this.maxDepth,
+      duration:this.t,launch:this.v,travel:this.exit.vx,power:this.powered}]
+    this.maxDepth=0
+    this.fromBottom=null
+    this.ring=ringTime
+    this.depth=0
+    this.touching=false
+    super.takeoff()
+    this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*(this.airY-centerHeight-this.destination)))/this.gravity
+  }
+  finish(){
+    this.lastLanding=this.pendingLanding
+    this.pendingLanding=null
+    this.phase=this.status='landed'
+    this.t=0
+    this.v=this.vx=0
+    const {tilt,x,spin,vx}=this.impact
+    const drift=.11*vx-.016*tilt-.024*spin
+    this.stepDistance=clamp((Math.abs(drift)-.28)*1.3,0,.48)*Math.sign(drift)
+    if(Math.abs(this.stepDistance)<.03)this.stepDistance=0
+    this.outcome={ok:true,zone:zone(x),message:Math.abs(this.stepDistance)>.03?'Step on landing':'Stuck it'}
+  }
+  settle(){
+    const u=smooth(this.t/.16),rise=smooth((this.t-.19)/.54)
+    this.angle=this.impact.angle-signed(this.impact.angle)*smooth(this.t/.39)
+    this.pose=blend(blend(this.touch,stick,u),salute,rise)
+    const foot=this.sole
+    this.shift=this.stepDistance*smooth((this.t-.1)/.38)
+    this.x=this.plant-foot.dx+this.shift
+    this.matDent=.038*Math.sin(u*Math.PI)
+    this.airY=matHeight+foot.height-this.matDent
+  }
+  crash(reason){
+    if(reason==='Open the pike before landing flat')reason='Feet first'
+    this.lastLanding=this.result('feet',reason)
+    this.outcome={ok:false,message:reason,leg:this.leg,angle:(this.angle-this.startAngle)/rad}
+    this.phase=this.status='miss'
+    this.notice=reason
+    this.t=0
+    this.fall=new Fall(this,missTerrain(clamp(this.x,0,end)))
+    this.turns=[]
   }
 }

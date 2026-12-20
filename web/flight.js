@@ -92,11 +92,12 @@ export function bodyMeter(){
   meter.axial=pose=>read(pose,0,pi/2)/axial
   // Find the low point of the rotated socks. Rotating the un-tilted
   // support point would keep using the toes as the foot rolls.
-  meter.sole=(pose,yaw,angle)=>{
+  meter.sole=(pose,yaw,angle,probe)=>{
     rig.root.rotation.set(0,yaw,angle,'ZYX')
     rig.applyPose(pose,true)
     const {footX,minY,center}=measure(rig)
-    return {dx:footX-center.x,height:center.y-minY}
+    const sole={dx:footX-center.x,height:center.y-minY}
+    return probe?probe(rig,center,sole):sole
   }
   return meter
 }

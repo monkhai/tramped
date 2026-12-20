@@ -1,0 +1,116 @@
+*{box-sizing:border-box}
+:root{--ink:#101f36;--paper:#f6f7f6;--muted:#c6d1e1;--gold:#ffbc51;--mint:#6dedc4;--glass:#101f36ee;--gutter:clamp(14px,2.5vw,44px)}
+body{margin:0;overflow:hidden;background:var(--ink);color:var(--paper);font:500 15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+canvas{display:block;width:100vw;height:100vh}
+body:before,body:after{content:"";position:absolute;inset:0;pointer-events:none}
+body:before{background:linear-gradient(180deg,#0f1e34a3,transparent min(18vh,130px))}
+body:after{background:linear-gradient(0deg,#050f2399,transparent min(25vh,165px))}
+body[data-view=ready]:after{background:linear-gradient(0deg,#091831e6,transparent 34%)}
+header,section,#load{position:absolute;z-index:1}
+header,.line,.row,.keys,nav,.mode,button,.brand,.intro-row{display:flex;align-items:center}
+header,.line,.intro-row{justify-content:space-between}
+header{inset:var(--gutter) var(--gutter) auto;gap:10px}
+button,input{font:inherit;cursor:pointer}
+button{justify-content:center;gap:9px;border:0;border-radius:11px;background:var(--glass);color:inherit;font-weight:630;padding:0 15px;height:42px;transition:background .16s,color .16s}
+button:hover{background:#2e4563}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button:active{transform:scale(.97)}
+button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round}
+.brand{font-size:clamp(18px,2.1vw,31px);font-weight:950;letter-spacing:-1.5px;font-style:italic;text-shadow:0 2px 10px #0a15294d}
+.brand i{display:block;width:7px;height:.86em;transform:skewX(-21deg);background:var(--gold);box-shadow:10px 0 var(--gold);margin:0 20px 0 3px}
+.brand span{font-size:15px;letter-spacing:.1px;font-weight:640;font-style:normal;border-left:1px solid #ffffff82;padding-left:14px;margin-left:15px}
+nav,.row{gap:9px}
+nav>button{width:42px;padding:0}
+#sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
+#sound[aria-pressed=true]{color:var(--gold)}
+#camera{width:99px;gap:7px;font-size:14px}
+.mode{height:42px;padding:4px;border-radius:12px;background:var(--glass)}
+.mode button{background:transparent;color:#d9e0ec;height:34px;padding:0 17px;font-size:14px;border-radius:8px}
+.mode button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+.mode button:hover{color:var(--gold)}
+.mode button[aria-pressed=true]:hover{color:#34536d}
+section,#load{left:50%;transform:translateX(-50%);bottom:var(--gutter);max-width:calc(100vw - 2 * var(--gutter));white-space:nowrap}
+#load{bottom:48%}
+#intro{left:var(--gutter);right:var(--gutter);transform:none;bottom:calc(var(--gutter) + .5vh)}
+.intro-row{align-items:flex-end;gap:18px}
+h1,h2,p,dl{margin:0}
+h1{font-size:clamp(24px,3.15vw,46px);letter-spacing:-1.2px;font-weight:740}
+h2{font-size:26px;letter-spacing:-.8px;line-height:1.18}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:29px;padding:4px 7px;background:#ffffff15;border:1px solid #ffffff36;box-shadow:0 2px #040b1829;border-radius:7px;font:650 14px/1.35 -apple-system,system-ui}
+h1 kbd{font-size:.63em;letter-spacing:.2px;vertical-align:.12em;color:var(--ink);background:var(--gold);border:0;border-radius:.35em;padding:.21em .66em;box-shadow:0 .13em #c8802e}
+p{margin-top:7px;color:var(--muted)}
+#intro p{color:#f2f5fa;font-size:clamp(14px,1.35vw,20px);text-shadow:0 2px 8px #03122791}
+#watch{height:46px;background:#f7f9fd;color:var(--ink);padding:0 20px}
+#watch:hover{background:var(--gold)}
+#progress{display:flex;gap:18px;align-items:center;color:#fff;background:var(--glass);padding:11px 18px;border-radius:12px;font-size:14px;font-weight:620}
+#progress b{color:var(--gold);font-variant-numeric:tabular-nums}
+body:is([data-view=live],[data-view=replay]) nav{display:none}
+#live,#transport,#result{background:var(--glass);box-shadow:0 12px 30px #040c1a30;border:1px solid #ffffff24;border-radius:16px;padding:15px 20px}
+#runup{width:min(450px,76vw)}
+#runCue,#advice{font-size:16px;font-weight:660;letter-spacing:-.18px}
+#distance{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px}
+.track,.bar{position:relative;background:#ffffff30;border-radius:12px;height:7px}
+.track{margin:14px 0 5px}
+.track i,.bar i{position:absolute;border-radius:5px;height:100%;background:var(--mint)}
+.track b{position:absolute;width:5px;height:19px;transform:translate(-50%,-6px);box-shadow:0 1px 4px #102b4b85;background:white;border-radius:4px}
+#air .line{gap:19px}
+.keys{gap:5px}
+#air kbd.active,#description kbd.active{background:var(--gold);color:var(--ink)}
+.bar{width:clamp(60px,11vw,130px);margin:0 3px}
+.bar:after{position:absolute;content:"";height:13px;width:2px;top:-3px;left:50%;background:#f6f7f6}
+#fill{background:var(--gold)}
+#advice{text-align:center;margin:0 auto 11px;color:#f3f6fc}
+#air #advice.urgent,#runCue.urgent{color:var(--mint)}
+#result{text-align:center;white-space:normal;min-width:min(405px,90vw);padding:18px 25px}
+small{display:block;text-transform:uppercase;color:var(--mint);font-size:11px;font-weight:800;letter-spacing:1.7px;margin-bottom:5px}
+#result[data-ok=false] small{color:var(--gold)}
+#retry{font-size:13px}
+#result .row{margin-top:12px;justify-content:center}
+#result button,#transport button,#dismiss{background:#ffffff17}
+#result button:hover,#transport button:hover,#dismiss:hover{background:#ffffff38}
+#result #again{background:var(--gold);color:var(--ink)}
+#again kbd{background:#fff5;border-color:#121c3325}
+#result kbd{font-size:12px;padding:3px 6px}
+#transport{width:min(675px,94vw);padding:12px 16px}
+#description{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;margin-bottom:10px}
+#description .keys{margin-left:auto}
+#description kbd{font-size:12px;min-width:24px;padding:2px 5px}
+#seek{width:100%;min-width:0;accent-color:var(--gold)}
+#transport button{height:32px;min-width:32px;font-size:14px;padding:0 10px;border-radius:8px}
+#transport #previous,#transport #next{font-size:20px}
+#transport #replayCamera{min-width:68px}
+#transport #speed{min-width:55px;color:var(--gold)}
+dialog{color:white;border:none;background:#102038;border-radius:20px;padding:24px 28px;width:min(500px,94vw);box-shadow:0 18px 68px #0c152460}
+dialog::backdrop{background:#05132788;backdrop-filter:blur(5px)}
+dialog .legend{color:#cad6eb;margin:12px 0 20px}
+dl{display:grid;grid-template-columns:max-content auto;gap:15px 20px;align-items:start}
+dd{margin:0;font-size:14px}
+#dismiss{padding:0;width:34px;height:34px;font-size:22px}
+@media(max-width:710px){
+ .brand span,#view{display:none}#camera{width:42px}#progress{font-size:12px;padding:8px 12px;gap:8px}
+ .mode button{padding:0 10px}nav{gap:6px}#watch{font-size:13px;padding:0 10px}
+ #description .keys{display:none}#transport .row{gap:4px}
+ #live{padding:10px 12px}.bar{width:clamp(32px,10vw,72px)}
+}
+@media(max-width:470px){.intro-row{align-items:start;flex-direction:column}header{flex-wrap:wrap}
+ #transport #replayCamera{min-width:51px;padding:0 5px;font-size:12px}
+ #progress{position:absolute;top:48px}#air .line{gap:10px}.keys{gap:3px}kbd{min-width:23px;padding:3px 5px}
+ #advice{white-space:normal;font-size:14px}}
+@media(max-height:520px){header{top:10px}section,#intro{bottom:9px}#live,#result,#transport{padding:8px 13px}#result .row{margin-top:7px}#intro p{margin-top:1px}}
+
+/* Keep the athlete, target and run-up visible after the landing. */
+@media (min-width:930px){
+ #result{left:auto;right:var(--gutter);transform:none;top:calc(var(--gutter) + 64px);bottom:auto;min-width:0;width:min(36vw,400px);padding:20px 17px}
+ #result button{padding:0 12px}
+}
+@media (max-width:929px){
+ #result{bottom:auto;top:calc(var(--gutter) + 55px);padding:11px 16px}
+ #result .row{margin-top:9px}
+}
+@media(max-width:929px) and (max-height:600px){
+ #result{left:var(--gutter);width:32vw;min-width:0;transform:none;font-size:13px}
+ #result .row{flex-wrap:wrap;gap:5px}
+ #result button{height:30px;padding:3px 8px;font-size:12px}
+ #result h2{font-size:20px}
+}
