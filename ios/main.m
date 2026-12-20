@@ -1,6 +1,18 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
+@interface TouchFeedback : NSObject <WKScriptMessageHandler>
+@property(nonatomic,strong) UIImpactFeedbackGenerator *impact;
+@end
+@implementation TouchFeedback
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (!message.frameInfo.isMainFrame || ![message.body isEqual:@"press"]) return;
+    if (!self.impact) self.impact = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [self.impact impactOccurred];
+    [self.impact prepare];
+}
+@end
+
 @interface Game : UIViewController
 @end
 @implementation Game
@@ -8,6 +20,7 @@
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (void)loadView {
     WKWebView *web = [[WKWebView alloc] initWithFrame:CGRectZero];
+    [web.configuration.userContentController addScriptMessageHandler:[TouchFeedback new] name:@"feedback"];
     web.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     web.scrollView.scrollEnabled = NO;
     self.view = web;
