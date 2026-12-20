@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101f36">
+<title>Power Tumbling · Tramped</title>
+<style>/* STYLE */</style>
+<body data-view="load">
+<canvas aria-label="Gymnast on a sprung tumbling track"></canvas>
+<header>
+  <div class="brand"><i></i>TRAMPED <span>Power Tumbling</span></div>
+  <nav>
+    <div class="modes" role="group" aria-label="Connection controls">
+      <button id="hold" aria-pressed="true" title="Hold to repeat a skill (M)">Hold</button>
+      <button id="tap" aria-pressed="false" title="Tap once per skill (M)">Tap</button>
+    </div>
+    <button id="camera" title="Change camera (C)" aria-label="Change camera">
+      <svg viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4q1 0 1 1V19q0 1-1 1H3q-1 0-1-1V7.5q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span id="view">Follow</span>
+    </button>
+    <button id="sound" title="Toggle sound (A)" aria-label="Sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>
+    </button>
+    <button id="help" title="Controls (H)" aria-label="Controls">
+      <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.5M9.5 9h.5M14 9h.5M18.5 9h.5M5 12.3h.5M9.5 12.3h.5M14 12.3h.5M18.5 12.3h.5M8.5 16h7"/></svg>
+    </button>
+    <button id="reset" hidden title="Reset pass (R)" aria-label="Reset pass">
+      <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .4 6"/></svg>
+    </button>
+  </nav>
+</header>
+<div id="load">Setting up the track…</div>
+<section id="intro" hidden>
+  <div class="eyebrow">Practice pass <i></i> 8 skills</div>
+  <h1>Hold <button class="key" data-key="Space" title="Hold to start your run">Space</button> to run</h1>
+  <p>Release in the green for a round-off.<br><span id="modeHint">Hold an arrow to repeat a skill.</span></p>
+  <div class="intro-actions">
+    <strong id="direction">Hold</strong><span><kbd>←</kbd> Flic</span><span><kbd>→</kbd> Whip</span>
+    <button id="watch" title="Watch the example (V)"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch pass</button>
+  </div>
+</section>
+<section id="live" hidden>
+  <div id="progress">
+    <div id="badge"><strong id="current"></strong><small id="counter"></small></div>
+    <ol id="slots" aria-label="Pass sequence"></ol>
+  </div>
+  <div id="panel">
+    <div class="cue"><strong id="advice"></strong><span id="reading"></span></div>
+    <div class="meter"><i id="zone"></i><b id="needle"></b><em id="hit" hidden></em></div>
+    <div id="keys" class="keys">
+      <button data-key="ArrowLeft"><kbd>←</kbd>Flic</button>
+      <button data-key="ArrowRight"><kbd>→</kbd>Whip</button>
+      <button data-key="Space"><kbd>Space</kbd><span id="spaceLabel">Snap</span></button>
+      <button data-key="KeyS"><kbd>S</kbd>Tuck</button>
+      <button data-key="KeyD"><kbd>D</kbd>Pike</button>
+      <button data-key="KeyF"><kbd>F</kbd>Layout</button>
+      <button data-key="ArrowUp"><kbd>↑</kbd>½ twist</button>
+    </div>
+  </div>
+</section>
+<section id="result" hidden aria-live="polite">
+  <div class="eyebrow" id="label"></div>
+  <h2 id="verdict"></h2>
+  <p id="details"></p>
+  <div class="actions">
+    <button id="again"><kbd>R</kbd> Reset</button>
+    <button id="review"><kbd>P</kbd> Replay</button>
+  </div>
+  <button id="compare" hidden><kbd>T</kbd><span id="compareLabel"></span></button>
+</section>
+<section id="transport" hidden>
+  <button id="play" title="Play or pause with Space">Pause</button>
+  <input id="timeline" type="range" aria-label="Replay frame" min="0" value="0" step="1">
+  <span id="time"></span>
+  <button id="speed" title="Change replay speed">1×</button>
+  <button id="exit" title="Return to practice (Esc)">Done</button>
+</section>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="caption"><h2 id="guideTitle">How to connect</h2><button id="close" aria-label="Close controls">×</button></div>
+  <p>Build a pass of eight skills. Take off from the track and finish on the wider mat.</p>
+  <dl>
+    <dt><kbd>Space</kbd></dt><dd>Hold to run. Release in the green band to hurdle into a round-off.</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Choose a flic with hand support or a low, airborne whip before the next touchdown.</dd>
+    <dt>Hold</dt><dd>Hold an arrow to repeat. Tap Space as the feet come down for extra drive.</dd>
+    <dt>Tap</dt><dd>Press once per skill. Time the press in the green for extra drive.</dd>
+    <dt><kbd>F</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Tap F for a high layout. Hold S for tuck or D for pike and release to open. Choose an arrow on the way down to keep going.</dd>
+    <dt><kbd>↑</kbd></dt><dd>Tap once per half twist during a high salto. Complete a full twist to connect to another backward skill.</dd>
+    <dt>Finish</dt><dd>On the eighth skill, either arrow gives you a layout. Hold S or D instead to try a double.</dd>
+  </dl>
+  <div class="shortcuts">R reset · M mode · C camera · A sound · V example · P replay<br>T tries the other mode with the same run-up after a pass.</div>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* GAME */</script>
+</body>
+</html>
