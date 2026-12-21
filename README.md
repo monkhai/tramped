@@ -1,6 +1,15 @@
 # Tramped
 
-A 3D trampoline practice game in the browser. Build height, set a rotation, change shape in the air and link your next skill on landing. The game has one gym, one gymnast and continuous free play.
+Four gymnastics practice games share an athlete, a gym and a set of body shapes. The three browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
+
+| Game | First thing to try | Start here |
+| --- | --- | --- |
+| [Trampoline · Web](#play-high-bounce) | Hold Space to build height, then link a flip into the next bounce. | Open `web/index.html` |
+| [Double Mini · DMT](web/dmt/README.md) | Time the hurdle, then dismount from the flat bed. | `npm run dmt` → `web/dmt/index.html` |
+| [Power Tumbling](web/tumbling/README.md) | Compare Hold and Tap over an eight-skill pass. | `npm run tumbling` → `web/tumbling/index.html` |
+| [Trampoline · iOS](mobile/README.md) | Change shape with the left thumb and set rotation with the right. | [Build TrampedMetal](#trampoline-for-iphone) |
+
+For the three web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/), [Double Mini](http://127.0.0.1:5280/dmt/) or [Power Tumbling](http://127.0.0.1:5280/tumbling/). Each built game also opens offline.
 
 ## Play High Bounce
 
@@ -36,6 +45,10 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 
 Run `npm run tumbling` after installing dependencies, then open `web/tumbling/index.html` in a WebGL 2 browser. Connect eight skills on the sprung track. Press **T** after a pass to try the other control mode from the same hurdle. [Power Tumbling practice](web/tumbling/README.md) explains the controls, snapdown timing and replay.
 
+## Trampoline for iPhone
+
+Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
+
 ## Athlete study
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)
@@ -56,7 +69,7 @@ npm test
 npm run build
 ```
 
-The browser game lives in `web/`. Its entry point is `practice.js`, and `build.mjs` bundles the game and assets into `index.html`.
+Free Play starts in `web/practice.js`. Double Mini and Power Tumbling start in `web/dmt/game.js` and `web/tumbling/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate all three pages after cloning.
 
 Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run web` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
 

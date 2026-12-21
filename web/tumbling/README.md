@@ -5,10 +5,10 @@ With Node 22.18 or newer, run these commands from the repository root.
 ```sh
 npm ci
 npm run tumbling
-python3 -m http.server 5301 --bind 127.0.0.1 --directory web/tumbling
+npm run play
 ```
 
-[Open the practice track](http://127.0.0.1:5301/) or open the generated `web/tumbling/index.html` directly in a WebGL 2 browser. The file contains the game, the gymnast, gym materials and sound generator.
+[Open the practice track](http://127.0.0.1:5280/tumbling/) or open the generated `web/tumbling/index.html` directly in a WebGL 2 browser. The file contains the game, the gymnast, gym materials and sound generator.
 
 ## Compare the controls
 

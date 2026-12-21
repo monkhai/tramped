@@ -5,10 +5,10 @@ Build from the repository root with Node 22.18 or later.
 ```sh
 npm ci
 npm run dmt
-python3 -m http.server 5297 --bind 127.0.0.1 --directory web/dmt
+npm run play
 ```
 
-[Play locally](http://127.0.0.1:5297/). The generated `web/dmt/index.html` also opens offline in a WebGL 2 browser. It includes the gymnast, gym, original apparatus and sounds. The build reads the same poses and saved Transition Studio clips as Free Play.
+[Play Double Mini](http://127.0.0.1:5280/dmt/). The generated `web/dmt/index.html` also opens offline in a WebGL 2 browser. It includes the gymnast, gym, original apparatus and sounds. The build reads the same poses and saved Transition Studio clips as Free Play.
 
 ## First pass
 
