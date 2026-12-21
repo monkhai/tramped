@@ -63,7 +63,7 @@ function transform(joint) {
 
 // Relax just the armpit and deltoid, across the actual surface edges. The
 // fixed border keeps the torso and lower arm attached without blurring them.
-function shoulderSurface(geometry,weights){
+function shoulderSurface(geometry,weights,bind){
   const {position:positions,bindPoint:rest}=geometry.attributes
   const indices=geometry.index.array
   const region=new Map()
@@ -82,6 +82,7 @@ function shoulderSurface(geometry,weights){
     i:3*i,strength,ring:[...ring].map(k=>3*k),
     side:weights[i].shoulder,cap:smooth(rest.getW(i),.13,.7)
   }))
+  if(bind)bind.cap=relax
   const next=new Float32Array(positions.array.length)
   return function smoothCap(lift,angle){
     // The upper edge of the socket pinches early in the reach, before
@@ -118,6 +119,7 @@ function shoulderSurface(geometry,weights){
 }
 
 export function addBody(root,baseNode,joints,sides,finish){
+  if(finish?.contactsOnly)return {deform:()=>{},dress:null}
   const {refined,indices}=subdivide(base)
   const {mat,dress}=makeKit()
   mat.userData.studySurface=true
@@ -160,7 +162,9 @@ export function addBody(root,baseNode,joints,sides,finish){
   g.setAttribute('position',positions)
   g.setAttribute('bindPoint',rest)
   g.setAttribute('color',color)
-  const smoothCap=shoulderSurface(g,weights)
+  const bind=finish?.binding
+  if(bind)Object.assign(bind,{rest,weights,transforms})
+  const smoothCap=shoulderSurface(g,weights,bind)
   const mesh=new T.Mesh(g,mat)
   mesh.castShadow=mesh.receiveShadow=true
   mesh.name='HM08 • fitted torso, leotard, arms and hands'
@@ -168,12 +172,7 @@ export function addBody(root,baseNode,joints,sides,finish){
   const shape=finish?.body?.(mesh,joints,sides)
   const curl=[0,0]
   sides.forEach((side,i)=>{side.wrist.userData.curl=amount=>{curl[i]=amount}})
-  function deform(){
-    for(const frame of transforms)frame.update()
-    const lift=smooth(joints.shoulder.rotation.z,65*Math.PI/180,175*Math.PI/180)
-    if(lift)for(const side of shoulders){
-      side.arm.update(armRotation.fromArray(chest).multiply(side.joint.quaternion))
-    }
+  function deformVertices(lift){
     for(let i=0;i<weights.length;i++){
       const {links,finger,shoulder}=weights[i]
       const active=lift>0&&shoulder
@@ -203,6 +202,17 @@ export function addBody(root,baseNode,joints,sides,finish){
     }
     if(lift)smoothCap(lift,joints.shoulder.rotation.z)
     shape?.()
+  }
+  function deform(){
+    for(const frame of transforms)frame.update()
+    const angle=joints.shoulder.rotation.z
+    const lift=smooth(angle,65*Math.PI/180,175*Math.PI/180)
+    if(lift)for(const side of shoulders){
+      side.arm.update(armRotation.fromArray(chest).multiply(side.joint.quaternion))
+    }
+    if(bind?.draw){
+      if(!bind.draw(positions.array,lift,angle,curl))return
+    }else deformVertices(lift)
     positions.needsUpdate=true
     refreshNormals(g)
     refreshBounds(g)

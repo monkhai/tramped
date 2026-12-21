@@ -1,4 +1,5 @@
 import {RigidWorld} from '../../studies/decomp/sim/rigid.js'
+import {bedSolver} from '../../engine/bed.js'
 import {loadFit,SpringBed,matTop,stable} from '../spring-bed.js'
 import {landingVelocity} from '../spring-flight.js'
 import {mountHeight,barHeight,bedLength,bedWidth,along,clamp,mountCenter,flatCenter,incline} from './course.js'
@@ -45,20 +46,19 @@ function openEnds(grid){
 }
 
 export class MiniBed extends SpringBed {
-  constructor(options=settings){
+  constructor(options=settings,kernel){
     super(options)
     openEnds(this.grid)
-    this.rest=this.grid.snapshot()
     // A very short hurdle can load the free edge directly above the
     // padded floor tube. Include the pad as a static contact in the same
     // solver. Allow 31 mm for the thickness and compliance of the patch.
     const leading=this.grid.nodes.filter(node=>node.i===0)
-    const stop=this.grid.T.height-mountHeight+barHeight+.031
+    const stop=this.grid.T.height-mountHeight+barHeight+.031,margin=.009
     this.world.contactGenerators.push(()=>{
       const hits=[]
       for(const a of leading){
         const pen=stop-a.pos[1]
-        if(pen>-.009)hits.push({a,b:null,point:a.pos,normal:[0,1,0],pen})
+        if(pen>-margin)hits.push({a,b:null,point:a.pos,normal:[0,1,0],pen})
       }
       return hits
     })
@@ -66,6 +66,8 @@ export class MiniBed extends SpringBed {
     // gravity, drag, quantization and position integration as SpringBed.
     this.free=new RigidWorld()
     this.free.addBody(this.athlete)
+    if(new.target===MiniBed&&options===settings)this.solver=bedSolver(this,kernel,{height:stop,margin})
+    if(!this.solver)this.rest=this.grid.snapshot()
   }
   fly(dt,x,y,vx,v,spin){
     const a=this.athlete
@@ -108,7 +110,8 @@ export class MiniBed extends SpringBed {
     // Sleep the unloaded mesh once its visible vibration has decayed.
     // Never freeze a moving node and reuse its velocity on the next jump.
     if(remaining<=dt+1e-8){
-      this.grid.restore(this.rest)
+      if(this.solver)this.solver.restoreNodes()
+      else this.grid.restore(this.rest)
       this.readSurface()
     }
   }

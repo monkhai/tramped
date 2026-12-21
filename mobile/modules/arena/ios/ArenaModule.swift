@@ -8,6 +8,8 @@ private func stepBed(_ data: UnsafeMutableRawPointer,_ count: Int32)
 
 @_silgen_name("arenaSupport")
 private func support(_ p:UnsafeMutableRawPointer,_ n:Int32)
+@_silgen_name("arenaMass")
+private func massProperties(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaSkin")
 private func skin(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaNormals")
@@ -449,6 +451,8 @@ private final class Simulation {
         let feet: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in support(p,Int32(n/8)) } }
         context.setObject(deform,forKeyedSubscript:"arenaSkin" as NSString)
         context.setObject(feet,forKeyedSubscript:"arenaSupport" as NSString)
+        let mass: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in massProperties(p,Int32(n/8)) } }
+        context.setObject(mass,forKeyedSubscript:"arenaMass" as NSString)
         let soften: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in smoothShoulders(p,Int32(n/4)) } }
         context.setObject(soften,forKeyedSubscript:"arenaSmooth" as NSString)
         guard let source=game["source"] else{error="Missing game code";return}

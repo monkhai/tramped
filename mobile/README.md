@@ -1,6 +1,6 @@
 # Tramped Metal
 
-Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker.
+Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. There is no WebAssembly runtime in the app.
 
 ## Run
 
@@ -43,4 +43,4 @@ Launch a signed Release build with `--verify-game --bench-render`. This test run
 
 The GPU duration in the live log is command latency. Commands can overlap. Use the measured wall-clock fps for uncapped throughput and the separate `Screen` readings for visible frames. After the benchmark the app reloads normal gameplay. Relaunch without arguments to turn off logging.
 
-The touch queue holds 128 events and the replay pool holds 32 checkpoints. The native spring solver reuses storage and Restart restores the original dynamic values. Pose transitions, late input replay, the OS and Metal may still allocate.
+The touch queue holds 128 events. The solver reserves 32 checkpoints for delayed releases. The clock keeps every frame in its 100 ms replay window, allocating more storage if needed. Only expired frames can be reused. Restart restores the original dynamic values. Pose transitions, late input replay, the OS and Metal may still allocate.

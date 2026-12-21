@@ -1,30 +1,31 @@
 import {SpringFlight,springDefaults,maxStats} from '../web/spring-flight.js'
-import {nativeAdvance} from './native-bed.js'
+import {SpringBed} from '../web/spring-bed.js'
+import {encodeBed,encodeStep} from '../engine/bed.js'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 const opts={...springDefaults,...maxStats,unload:true,recover:true,progressive:true}
-const game=new SpringFlight(opts)
-let input=[],out=[]
-globalThis.arenaStep=d=>input.push(Buffer.from(new Uint8Array(d.buffer)))
+const input=[],out=[]
+class ReferenceBed extends SpringBed {
+  advance(...args){
+    const data=encodeBed(this)
+    encodeStep(data,this,...args)
+    input.push(Buffer.from(data.buffer))
+    const touch=super.advance(...args)
+    out.push(this.world.bodies.flatMap(n=>[...n.pos,...n.vel,...n.omega,...n.q]))
+    return touch
+  }
+}
+class RecordedFlight extends SpringFlight {
+  createDynamics(options){return new ReferenceBed(options)}
+}
+const game=new RecordedFlight(opts)
 game.press('Space')
 for(let i=0;i<1550;i++){
-  const b=game.dynamics,original=b.advance
-  b.advance=function(...args){
-    const a=this.athlete
-    const shadow=Object.create(this)
-    shadow.athlete=structuredClone({pos:a.pos,q:a.q,vel:a.vel,omega:a.omega,inertia:a.inertia,mass:a.mass})
-    shadow.surface={heights:new Float64Array(60)}
-    nativeAdvance.apply(shadow,args)
-    const result=original.apply(this,args)
-    out.push(this.world.bodies.flatMap(n=>[...n.pos,...n.vel,...n.omega,...n.q]))
-    return result
-  }
   if(i===630)game.press('ArrowLeft')
   if(i===710){game.release('ArrowLeft');game.press('KeyD')}
   if(i===745){game.release('KeyD');game.press('KeyF')}
   if(i===820)game.press('ArrowUp')
   game.step()
-  b.advance=original
   if(game.phase==='miss'){game.reset();game.press('Space')}
 }
 const result=spawnSync(process.argv[2],[String(input[0].length/8)],{input:Buffer.concat(input),maxBuffer:30000000})

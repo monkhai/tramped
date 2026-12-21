@@ -3,6 +3,7 @@
 // the same surface at y=0 and receives displacements in metres.
 import {Bed} from '../studies/decomp/sim/bed.js'
 import {Body,RigidWorld,ellipsoidBoxTop,qrot,qaxis,add} from '../studies/decomp/sim/rigid.js'
+import {bedSolver} from '../engine/bed.js'
 
 const gym=Object.freeze({
   sx:4.6,sz:2.4,numX:20,numZ:12,height:1.3,
@@ -37,7 +38,7 @@ const forms={
 export const tuckPlane=matTop+forms.tuck[1]-forms.tuck[4]
 
 export class SpringBed {
-  constructor(options={}){
+  constructor(options={},kernel){
     this.options=options
     // Contact parameters fitted jointly to the 50% and 100% recorded
     // takeoffs. Keep the measured spring strengths and athlete stats fixed.
@@ -67,15 +68,18 @@ export class SpringBed {
     Object.assign(this.athlete.lock,{linZ:true,angX:true,angY:true})
     this.world.contactGenerators.push(()=>this.contacts())
     this.surface={columns:this.grid.nX,rows:this.grid.nZ,heights:new Float64Array(this.grid.nodes.length)}
+    // Subclasses can change the spring graph before opting in.
+    this.solver=new.target===SpringBed?bedSolver(this,kernel):null
   }
   // Capture only the mutable values for the input clock. Rebuild the
   // spring graph lazily if a delayed keyup actually needs to be replayed.
-  checkpoint(){
+  checkpoint(storage){
+    if(this.solver)return this.solver.checkpoint(storage)
     const nodes=this.grid.snapshot(),b=this.athlete
     const values={pos:b.pos.slice(),vel:b.vel.slice(),q:b.q.slice(),omega:b.omega.slice(),inertia:b.inertia.slice()}
     const form=this.form.slice(),options=this.options
     return ()=>{
-      const next=new this.constructor(options)
+      const next=new this.constructor(options,null)
       next.grid.restore(nodes)
       Object.assign(next.athlete,values,{pos:values.pos.slice(),vel:values.vel.slice(),omega:values.omega.slice()})
       next.form=form.slice()
@@ -132,10 +136,14 @@ export class SpringBed {
   advance(dt,angle,rate,locked,feetRebound=false){
     const b=this.athlete
     this.separating=this.options.unload&&!locked&&b.vel[1]>0
-    b.q=qaxis([0,0,1],angle)
     b.lock.angZ=locked
-    b.omega[2]=locked?0:rate
     this.grid.beginPhysicsStep()
+    if(this.solver){
+      this.world.timeStep=dt
+      return this.solver.advance(dt,angle,rate,locked,feetRebound)
+    }
+    b.q=qaxis([0,0,1],angle)
+    b.omega[2]=locked?0:rate
     this.world.update(dt)
     for(const body of this.world.bodies){
       stable(body.pos)

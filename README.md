@@ -71,6 +71,8 @@ npm run build
 
 Free Play starts in `web/practice.js`. Double Mini and Power Tumbling start in `web/dmt/game.js` and `web/tumbling/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate all three pages after cloning.
 
+All four games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
+
 Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run web` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
 
 Run `npm run bake` to refresh the athlete surface data after changing a study or mesh. Then run `npm run web`. Offline exports also use playwright-core, its Chromium runtime, FFmpeg and ffprobe. Install the optional renderer with `npm install --no-save playwright-core` and `npx playwright-core install chromium`. Run `npm run turns` for all poses or `npm run turns -- seat` for one. Run `node scripts/render-motion.mjs` for the in-game sequences. The full PNG sequences stay in `design/renders/frames/` on the local machine.

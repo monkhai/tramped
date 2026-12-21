@@ -130,7 +130,7 @@ function grip(x,t,z,thumb,surface){
   return [d,front,lateral]
 }
 
-export function hands(mesh,sides,state){
+export function hands(mesh,sides,state,bind){
   const {bindPoint:b,position:p}=mesh.geometry.attributes
   const verts=[[],[]]
   const opposed=thumbWeights(mesh.geometry)
@@ -151,6 +151,7 @@ export function hands(mesh,sides,state){
       pad:Math.max(0,z-lerp(curve(palm,t),curve(thumbPad,t),thumb))*.00083
     })
   }
+  if(bind)bind.hands=verts
   function onLeg(v,k,weight,d,f,z){
     const x=k[12]-k[4]*d+k[0]*f,y=k[13]-k[5]*d+k[1]*f
     const i=3*v.i,a=p.array
@@ -176,12 +177,14 @@ export function hands(mesh,sides,state){
   state.plantHands=(heightAt,weight)=>{
     if(!weight||!state.sit)return
     const m=mesh.matrixWorld.elements
-    for(const side of verts)for(const {i,support,pad} of side){
-      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-      const ax=m[0]*x+m[4]*y+m[8]*z+m[12],az=m[2]*x+m[6]*y+m[10]*z+m[14]
-      const ay=m[1]*x+m[5]*y+m[9]*z+m[13]
-      const dy=(heightAt(ax,az)+.001+pad-ay)*weight*support
-      p.setXYZ(i,x+m[1]*dy,y+m[5]*dy,z+m[9]*dy)
+    if(!bind?.plant?.(p.array,m,heightAt,weight)){
+      for(const side of verts)for(const {i,support,pad} of side){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+        const ax=m[0]*x+m[4]*y+m[8]*z+m[12],az=m[2]*x+m[6]*y+m[10]*z+m[14]
+        const ay=m[1]*x+m[5]*y+m[9]*z+m[13]
+        const dy=(heightAt(ax,az)+.001+pad-ay)*weight*support
+        p.setXYZ(i,x+m[1]*dy,y+m[5]*dy,z+m[9]*dy)
+      }
     }
     p.needsUpdate=true
     refreshNormals(mesh.geometry)

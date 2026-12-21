@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.16)
+project(TrampedMath LANGUAGES CXX)
+
+add_library(tramped_math STATIC engine.cpp)
+target_include_directories(tramped_math PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(tramped_math PRIVATE cxx_std_17)
+if(MSVC)
+  target_compile_options(tramped_math PRIVATE /fp:strict)
+else()
+  target_compile_options(tramped_math PRIVATE -fno-fast-math -ffp-contract=off)
+endif()

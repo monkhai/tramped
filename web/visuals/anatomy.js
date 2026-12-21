@@ -9,7 +9,7 @@ const bell=(x,w)=>Math.exp(-x*x/(w*w))
 
 // The deltoid slides over the raised humerus. Relax only the attachment
 // rings after skinning so they bridge the moving shoulder and fixed collar.
-function shoulderBlend(geometry){
+function shoulderBlend(geometry,bind){
   const {bindPoint:b,position:p}=geometry.attributes
   const edges=geometry.index.array,hood=new Map()
   for(let i=0;i<b.count;i++){
@@ -24,6 +24,7 @@ function shoulderBlend(geometry){
     if(slot)slot.n.add(3*edges[k+(j+1)%3])
   }
   const rings=Array.from(hood.values(),r=>({...r,n:Array.from(r.n)}))
+  if(bind)bind.rings=rings
   const temp=new Float32Array(rings.length*3)
   return ()=>{
     const a=p.array
@@ -46,11 +47,11 @@ function shoulderBlend(geometry){
 // Soft tissue follows the skinned HM08 surface. Fixed grooves and
 // insertions are specified in its rest coordinates. Contraction moves
 // along the rotated upper arm, independent of the viewing direction.
-export function fitUpper(mesh,joints,sides,state){
+export function fitUpper(mesh,joints,sides,state,bind){
   mesh.material.userData.surface=skinSurface
   const {bindPoint:b,color:c,position:p}=mesh.geometry.attributes
-  const grip=hands(mesh,sides,state)
-  const soften=shoulderBlend(mesh.geometry)
+  const grip=hands(mesh,sides,state,bind)
+  const soften=shoulderBlend(mesh.geometry,bind)
   const muscle=[],forearm=[],raised=[],elevation=[]
   for(let i=0;i<b.count;i++){
     const x=b.getX(i),h=b.getY(i),z=b.getZ(i),u=b.getW(i)
@@ -143,8 +144,9 @@ export function fitUpper(mesh,joints,sides,state){
     b.setXYZ(i,x+dx,h+dy,z+side*dz)
     c.setXYZ(i,c.getX(i)*tint,c.getY(i)*tint,c.getZ(i)*tint)
   }
-  const jersey=fitSinglet(mesh,joints,state)
-  const contract=armVolumes(mesh.geometry,sides,state)
+  const jersey=fitSinglet(mesh,joints,state,bind)
+  const contract=armVolumes(mesh.geometry,sides,state,bind)
+  if(bind)Object.assign(bind,{muscle,forearm,raised,elevation})
   const flex=[0,0]
   return ()=>{
     const a=p.array

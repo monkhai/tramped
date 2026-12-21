@@ -5,12 +5,42 @@ import {fitSock} from './feet.js'
 import {fittedPose,fitArms} from './positions.js'
 import {fitUpper} from './anatomy.js'
 import {fitLeg} from './trousers.js'
+import {math} from '../../engine/runtime.js'
+import {bodyPackets,torsoInputs} from '../../engine/packets.js'
+import {bedGrid} from '../../engine/surface.js'
+
+function bindTorso(bind,rig,state){
+  const {skin,body}=bodyPackets(bind)
+  const n=bind.weights.length
+  const job=math.bindMesh(body,3*n+140,skin)
+  job.data[2]=body.length
+  const inputs=torsoInputs(job.weights,job.data,bind.transforms,rig.joints,rig.sides,state)
+  const points=job.floats(0,n*3)
+  bind.draw=(xyz,lift,angle,curl)=>{
+    if(!inputs.prepare(lift,angle,curl))return false
+    job.run()
+    xyz.set(points)
+    inputs.save()
+    bind.setTension()
+    return true
+  }
+  bind.plant=(xyz,matrix,heightAt,weight)=>{
+    const grid=bedGrid(heightAt)
+    if(!grid)return false
+    inputs.plant(grid,matrix,weight)
+    points.set(xyz)
+    job.runMesh()
+    xyz.set(points)
+    return true
+  }
+}
 
 export function displayRig(){
   const state={}
+  const binding=math?.bindMesh?{}:null
   const rig=createAthlete({
     sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
-    body:(m,j,s)=>fitUpper(m,j,s,state)
+    binding,body:(m,j,s)=>fitUpper(m,j,s,state,binding)
   })
   fitHead(rig.joints.neck)
   const neckHeight=rig.joints.neck.position.y
@@ -31,6 +61,7 @@ export function displayRig(){
   // Establish the pike contact in the saved pose, independently of
   // which frame happens to play first after a load or a scrub.
   rig.applyPose(pike)
+  if(binding)bindTorso(binding,rig,state)
   rig.applyPose({})
   return rig
 }

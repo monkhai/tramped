@@ -1,6 +1,5 @@
 import {surface,lighting} from './surface.js'
-import {startBed,useNativeBed} from './native-bed.js'
-if(globalThis.arenaStep)useNativeBed()
+import {useEngine} from '../engine/runtime.js'
 import {stage} from '../web/scene'
 import {bodyMeter,poses} from '../web/flight'
 import {SpringFlight,springDefaults,maxStats} from '../web/spring-flight'
@@ -10,9 +9,19 @@ import {advanceSession,inputClock} from '../web/input-clock'
 import {Matrix4} from 'three'
 
 // On restart reuse the native buffers. The comparison build runs the web bed.
+if(globalThis.arenaStep)useEngine({
+  step:__PACKED__?globalThis.arenaStep:null,
+  bindSupport(length){
+    const data=new Float64Array(length)
+    return {data,run:()=>globalThis.arenaSupport(data)}
+  },
+  mass:__PACKED__?globalThis.arenaMass:null,
+  mesh:__PACKED__?globalThis.arenaMesh:null,
+  bindSoles:true
+},{historySlots:32})
 class MobileFlight extends SpringFlight {
   createDynamics(options){
-    return __PACKED__?startBed(this.dynamics,options):super.createDynamics(options)
+    return this.dynamics?.solver?.restart(options)??super.createDynamics(options)
   }
 }
 const game=new MobileFlight({...springDefaults,...maxStats,unload:true,recover:true,progressive:true},bodyMeter(),session(poses,__CLIPS__).clips)

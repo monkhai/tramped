@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {createAthlete} from '../pose/athlete.js'
 import {takeoffPose} from '../transition/motion.js'
+import {math} from '../engine/runtime.js'
 
 // Approximate game weights. The trunk and head carry 57%, each arm 5%,
 // and each leg 16.5%. Columns are joint pair, mass fraction, distance of
@@ -21,6 +22,36 @@ const limbs = [
   ['ankle', 'toe', .014, .40, .042]
 ]
 
+// Cache the anatomy and the matrix references, never a sampled pose. Only
+// the three translation components of each endpoint change on a new tick.
+const segments=new WeakMap()
+function massProperties(rig){
+  let entry=segments.get(rig)
+  if(!entry){
+    const packet=new Float64Array(7+9*(trunk.length+rig.sides.length*limbs.length))
+    const endpoints=[]
+    function append(joints,parts){
+      for(const [start,end,mass,f,radius] of parts){
+        packet.set([mass,f,radius],7+9*endpoints.length)
+        endpoints.push([joints[start],joints[end]])
+      }
+    }
+    append(rig.joints,trunk)
+    for(const side of rig.sides)append(side,limbs)
+    segments.set(rig,entry={packet,endpoints})
+  }
+  const {packet:d,endpoints}=entry
+  const hip=rig.joints.hip.matrixWorld.elements
+  d[0]=hip[12];d[1]=hip[13];d[2]=hip[14]
+  for(let i=0,k=10;i<endpoints.length;i++,k+=9){
+    const a=endpoints[i][0].matrixWorld.elements,b=endpoints[i][1].matrixWorld.elements
+    d[k]=a[12];d[k+1]=a[13];d[k+2]=a[14]
+    d[k+3]=b[12];d[k+4]=b[13];d[k+5]=b[14]
+  }
+  math.mass(d)
+  return d
+}
+
 // The socks are rigid children of the ankles. Their geometry includes the
 // heel, arch and toe past the toe joint, even in a transforms-only pose.
 const feet = new WeakMap()
@@ -31,9 +62,37 @@ export function sockSupport(rig) {
       if (m.isMesh && m.material.name === 'Rib knit socks') meshes.push(m)
     })
     if (meshes.length !== 2) throw new Error('Expected two sock meshes on the athlete rig')
-    feet.set(rig, meshes)
+    feet.set(rig, {meshes})
   }
-  const meshes = feet.get(rig)
+  const entry=feet.get(rig),{meshes}=entry
+  const n=meshes[0].geometry.attributes.position.array.length
+  if(math?.bindSupport&&n===meshes[1].geometry.attributes.position.array.length){
+    if(entry.backend!==math||entry.count!==n){
+      // Six bounds per group of 32 vertices, per foot. Distant groups
+      // can be rejected without approximating the heel or toe contact.
+      entry.job=math.bindSupport(36+2*n+12*Math.ceil(n/96))
+      entry.count=n
+      entry.backend=math
+      entry.job.data[34]=n
+      entry.versions=[-1,-1]
+      entry.attributes=[]
+    }
+    const {data:d,run}=entry.job
+    for(let i=0;i<2;i++){
+      const p=meshes[i].geometry.attributes.position
+      d.set(meshes[i].matrixWorld.elements,16*i)
+      // Metal keeps the contact profile from the bind pose. The web
+      // display mesh changes when the toes roll and when a stride plants.
+      if(!entry.attributes[i]||(!math.bindSoles&&(entry.attributes[i]!==p||entry.versions[i]!==p.version))){
+        d.set(p.array,36+i*n)
+        d[35]=1
+        entry.attributes[i]=p
+        entry.versions[i]=p.version
+      }
+    }
+    run()
+    return {minY:d[32],footX:d[33]}
+  }
   let minY = Infinity
   for (const mesh of meshes) {
     const a = mesh.geometry.attributes.position.array, m = mesh.matrixWorld.elements
@@ -61,7 +120,13 @@ export function sockSupport(rig) {
 
 // Call after rig.applyPose. All positions are world metres. The moment per
 // kg is about the world Z axis through the athlete's current center of mass.
-export function measure(rig) {
+export function measure(rig,part) {
+  if(math?.mass){
+    const d=massProperties(rig)
+    if(part==='inertia')return d[6]
+    const center=new Vector3(d[3],d[4],d[5])
+    return part==='center'?{center}:{center,inertia:d[6],...sockSupport(rig)}
+  }
   const origin = new Vector3().setFromMatrixPosition(rig.joints.hip.matrixWorld)
   const center = new Vector3()
   let moment = 0
@@ -86,14 +151,16 @@ export function measure(rig) {
   add(rig.joints, trunk)
   for (const side of rig.sides) add(side, limbs)
   const inertia = moment - center.x**2 - center.y**2
+  if(part==='inertia')return inertia
+  if(part==='center')return {center:center.add(origin)}
   return {center: center.add(origin), inertia, ...sockSupport(rig)}
 }
 
 export function makeInertiaTable(poses) {
-  const rig = createAthlete()
+  const rig = createAthlete({contactsOnly:true})
   function inertia(pose) {
     rig.applyPose(pose, true)
-    return measure(rig).inertia
+    return measure(rig,'inertia')
   }
   const base = inertia(poses.straight)
   return {

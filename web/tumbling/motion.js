@@ -1,5 +1,4 @@
 import {standing,poses} from '../flight.js'
-import {measure} from '../anatomy.js'
 import {stillPose} from '../visuals/stills.js'
 import {blend,drive} from '../dmt/approach.js'
 import {stride} from '../dmt/stride.js'
@@ -25,12 +24,6 @@ export const running=t=>blend(standing,drive,smooth(t/.24))
 // independent, including its fitted grip, fabric and pointed toes.
 export function geometry(meter,pose,yaw,angle,legs=null){
   return meter.sole(pose,yaw,angle,(rig,center,sole)=>{
-    if(legs){
-      rig.applyPose(pose,true,0,legs)
-      const b=measure(rig)
-      center=b.center
-      sole={dx:b.footX-center.x,height:center.y-b.minY}
-    }
     const {ankle,head}=rig.joints
     const a=ankle.matrixWorld.elements
     const wrists=rig.sides.map(s=>s.wrist.matrixWorld.elements)
@@ -41,7 +34,7 @@ export function geometry(meter,pose,yaw,angle,legs=null){
     const skull=center.y+.114-head.matrixWorld.elements[13]
     const low=Math.max(sole.height,skull,palm,finger)
     return {...sole,low,skull,palm,finger,handX,ankle:a[12]-center.x,cx:center.x,cy:center.y}
-  })
+  },legs)
 }
 export function gait(hip,knee,ankle,shoulder=167,elbow=2){return {hip,knee,ankle,shoulder,elbow}}
 export const split={weight:1,near:gait(39,38,5),far:gait(-25,18,54)}

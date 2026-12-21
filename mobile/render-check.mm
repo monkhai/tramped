@@ -7,11 +7,7 @@
 #include <cmath>
 #include <vector>
 
-extern "C" void arenaMesh(double*,int);
-extern "C" void arenaStep(double*,int);
-extern "C" void arenaSupport(double*,int);
-extern "C" void arenaSkin(double*,int);
-extern "C" void arenaSmooth(float*,int);
+#include "../engine/tramped.h"
 
 static void require(bool ok,const char* message){
   if(!ok){fprintf(stderr,"%s\n",message);exit(1);}
@@ -36,6 +32,7 @@ static JSContext* context(NSString* source,NSData* data){
   };};
   vm[@"arenaStep"]=call(arenaStep);
   vm[@"arenaSupport"]=call(arenaSupport);
+  vm[@"arenaMass"]=call(arenaMass);
   vm[@"arenaSkin"]=call(arenaSkin);
   vm[@"arenaSmooth"]=^(JSValue* v){size_t n;auto d=(float*)bytes(v,n);arenaSmooth(d,int(n/4));};
   vm[@"arenaMesh"]=call(arenaMesh);

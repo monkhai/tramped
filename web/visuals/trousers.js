@@ -1,5 +1,7 @@
 import {Euler,MathUtils,Float32BufferAttribute,Vector4} from 'three'
 import {cutPattern} from './drape.js'
+import {math} from '../../engine/runtime.js'
+import {legPacket,updateLeg} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
 const bell=(v,w)=>Math.exp(-v*v/(w*w))
 const turn=Math.PI*2
@@ -96,7 +98,7 @@ const threads=`
 `
 
 export function fitLeg(thigh,knee,ankle,side,state){
-  return (g,rows,stride,material,px,pz)=>{
+  return (g,rows,stride,material,px,pz,hinges)=>{
     material.userData.threads=threads
     const {map,offset,pikePull,tuckPull}=cutPattern(side)
     material.userData.drape=map
@@ -210,6 +212,22 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     const hipRotation=new Euler(),kneeRotation=new Euler()
     let previousLean,previousSit,lastTuck,lastPike
+    if(math?.bindMesh&&hinges){
+      const input=legPacket({side,heights:heights.array,fixedX,fixedZ,tucked,piked,
+        pressure,seat,bend,cut:cut.array,sin,cos},hinges)
+      const job=math.bindMesh(input,7*n)
+      const xyz=job.floats(0,3*n),tex=job.floats(3*n,2*n),rgb=job.floats(11*n,3*n)
+      job.floats(8*n,3*n).set(base)
+      job.data[22]=1
+      finish.bend=()=>{
+        updateLeg(job.data,thigh,knee,ankle,state,true)
+        job.run()
+        position.array.set(xyz)
+        uv.array.set(tex)
+        color.array.set(rgb)
+        uv.needsUpdate=color.needsUpdate=true
+      }
+    }
     finish.beforeBend=()=>{
       // Seat contact depends on lean. The two shin grips contribute only
       // in the last part of a closure, as the fingers meet the cloth.
@@ -228,6 +246,8 @@ export function fitLeg(thigh,knee,ankle,side,state){
       if(samePull&&hip===lastHip&&b===lastKnee&&pointed===lastPoint)return
       weights(hipMix,pointed,s(a,.12,1.32),s(a,1.36,1.78))
       weights(kneeMix,pointed,s(b,.18,1.55),s(b,1.6,2.59))
+      lastHip=hip;lastKnee=b;lastPoint=pointed;lastTuck=tuck;lastPike=pike
+      if(finish.bend)return
       const relief=heights.array
       for(let r=0;r<rows.length;r++){
         const d=rows[r][0],inside=s(d,.082,.194)
@@ -245,7 +265,6 @@ export function fitLeg(thigh,knee,ankle,side,state){
         }
       }
       uv.needsUpdate=color.needsUpdate=true
-      lastHip=hip;lastKnee=b;lastPoint=pointed;lastTuck=tuck;lastPike=pike
     }
     // The inseam is closed above the fork. Both trouser halves should
     // share a tangent here even though they have distinct UV charts.

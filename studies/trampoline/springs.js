@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {bindSuspension} from '../../engine/surface.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const up=new T.Vector3(0,1,0),tau=2*Math.PI
@@ -107,7 +108,9 @@ export function createSuspension(detail){
   coils.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const delta=new T.Vector3(),a=new T.Vector3(),vertical=new T.Vector3(),lateral=new T.Vector3()
   const m=new T.Matrix4()
+  const nativeStretch=bindSuspension(anchors,coils)
   function stretch(heightAt){
+    if(nativeStretch?.(heightAt))return
     for(let i=0;i<anchors.length;i++){
       const [x,z,u,v]=anchors[i]
       a.set(x,heightAt(x,z),z)

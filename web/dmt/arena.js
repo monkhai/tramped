@@ -95,7 +95,7 @@ export async function arena(canvas,window){
     // override the paired legs, even when the base pose is unchanged.
     if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
       rig.applyPose(pose,false,wrap,legs)
-      body=measure(rig)
+      body=measure(rig,legs&&g.phase!=='landed'?undefined:'center')
       lastPose=pose
       lastLegs=legs
       lastWrap=wrap

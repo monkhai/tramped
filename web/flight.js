@@ -81,23 +81,23 @@ export const signed=a=>Math.atan2(Math.sin(a),Math.cos(a))
 // Project the current shape onto the screen's flip axis, including yaw.
 // Rotating the long axis onto Z gives a second measure for the twist.
 export function bodyMeter(){
-  const rig=createAthlete()
+  const rig=createAthlete({contactsOnly:true})
   const read=(p,yaw=0,tilt=0)=>{
     rig.root.rotation.set(tilt,yaw,0,'XYZ')
     rig.applyPose(p,true)
-    return measure(rig).inertia
+    return measure(rig,'inertia')
   }
   const base=read(straight),axial=read(poses.takeoff,0,pi/2)
   const meter=(pose,yaw)=>read(pose,yaw)/base
   meter.axial=pose=>read(pose,0,pi/2)/axial
   // Find the low point of the rotated socks. Rotating the un-tilted
   // support point would keep using the toes as the foot rolls.
-  meter.sole=(pose,yaw,angle,probe)=>{
+  meter.sole=(pose,yaw,angle,probe,legs=null)=>{
     rig.root.rotation.set(0,yaw,angle,'ZYX')
-    rig.applyPose(pose,true)
-    const {footX,minY,center}=measure(rig)
+    rig.applyPose(pose,true,0,legs)
+    const {footX,minY,center,inertia}=measure(rig)
     const sole={dx:footX-center.x,height:center.y-minY}
-    return probe?probe(rig,center,sole):sole
+    return probe?probe(rig,center,sole,inertia):sole
   }
   return meter
 }

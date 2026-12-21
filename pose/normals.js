@@ -1,3 +1,5 @@
+import {math} from '../engine/runtime.js'
+
 // The animated body uses indexed triangles and three tightly packed floats
 // per position/normal. Accumulate the same area-weighted face cross products
 // directly in the existing buffers. Keep the original summation order so
@@ -11,6 +13,10 @@ export function refreshNormals(geometry){
     return
   }
   const indices=geometry.index.array,p=position.array,n=normal.array
+  if(math?.normals?.(p,n,indices)){
+    normal.needsUpdate=true
+    return
+  }
   n.fill(0)
   for(let i=0;i<indices.length;i+=3){
     const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2]
@@ -41,6 +47,7 @@ export function refreshBounds(geometry){
     return
   }
   const xyz=p.array
+  if(math?.bounds?.(xyz,sphere))return
   let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity
   for(let i=0;i<xyz.length;i+=3){
     x0=Math.min(x0,xyz[i]);x1=Math.max(x1,xyz[i])

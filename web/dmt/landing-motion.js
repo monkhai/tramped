@@ -53,10 +53,9 @@ export function landingFor(g){
   const facing=Math.cos(g.yaw)>0?1:-1
   const pitch=p.hip-p.knee-p.ankle+facing*hit.tilt
   const roll=g.profile(pitch)
-  return g.inertia.sole(p,g.yaw,hit.angle,(rig,center,sole)=>{
+  return g.inertia.sole(p,g.yaw,hit.angle,(rig,center,sole,inertia)=>{
     const hip=rig.joints.hip.matrixWorld.elements,ankle=rig.joints.ankle.matrixWorld.elements
     const support=g.x+ankle[12]-center.x+facing*(soleCenter-roll.dx)
-    const {inertia}=measure(rig)
     const plan=planLanding({x:g.x,support,height:sole.height,vx:hit.vx,v:hit.v,spin:hit.spin,
       inertia,facing},g.gravity)
     plan.pitch=pitch
@@ -163,7 +162,7 @@ export function settleLanding(g,dt){
       const near=solve(0,pose.shoulder-sway),far=solve(1,pose.shoulder+sway)
       const stance={weight:1,hipX,hipY,near,far}
       rig.applyPose(pose,true,0,stance)
-      const {center}=measure(rig)
+      const {center}=measure(rig,'center')
       const delta=state.x-hipX-center.x
       if(i===3||Math.abs(delta)<.0001)return {stance,y:hipY+center.y}
       hipX+=delta

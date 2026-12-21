@@ -47,7 +47,7 @@ function cutJersey(){
   return {field,map}
 }
 
-export function fitSinglet(mesh,joints,state){
+export function fitSinglet(mesh,joints,state,bind){
   knit??=cutJersey()
   mesh.material.userData.jersey=knit.map
   const tension=mesh.material.userData.shirtTension=new Vector2(0,1)
@@ -84,12 +84,17 @@ export function fitSinglet(mesh,joints,state){
     const node=h<.22?joints.lumbar:h<.33?joints.middle:joints.chest
     profile.push({j:3*i,node,x:Math.cos(angle)*lift,z:Math.sin(angle)*lift,back})
   }
-  return ()=>{
+  function setTension(){
     const {grab=0,cradle=0,hold=0,reach=0,ankle=0,hip=0}=state
     const arc=Math.max(grab,cradle)
     const stretch=s(ankle,12,70)*(1-s(hip,2,71))
     const release=(1-.81*stretch)*(1-.51*reach-.46*hold)
     tension.set(arc,release)
+  }
+  if(bind)Object.assign(bind,{jersey:profile,setTension})
+  return ()=>{
+    setTension()
+    const {x:arc,y:release}=tension
     const a=p.array
     for(const {j,node,x,z,back} of profile){
       const w=release*(1+arc*(.32-1.21*back))

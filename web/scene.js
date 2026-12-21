@@ -89,7 +89,7 @@ export async function stage(canvas,exporting=false){
     // seat contact needs fresh vertices before following the moving bed.
     if(pose!==lastPose||wrap!==lastWrap||fitted?.sit){
       fitted=rig.applyPose(pose,false,wrap)
-      body=measure(rig)
+      body=measure(rig,'center')
       lastPose=pose;lastWrap=wrap
     }
     rig.root.position.copy(body.center).negate()

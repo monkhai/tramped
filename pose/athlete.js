@@ -123,16 +123,15 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
   g.setAttribute('uv',uv)
   g.setIndex(indices)
   surface(parent,g,material)
-  const shape=finish?.(g,rows,stride,material,profileX,profileZ)
+  const lateral=t=>centerZ ? centerZ(t) : 0
+  const shape=finish?.(g,rows,stride,material,profileX,profileZ,{rows,stride,bends,rise,cos,lateral})
   // The ring center follows the full bone transform. Its cross-section
   // interpolates across the joint. Keeping these separate preserves limb
   // lengths even at sharp bends, and permits twist at the same time.
   const center=new THREE.Vector3(), pivotPoint=new THREE.Vector3()
   const orientation=new THREE.Quaternion(), relative=new THREE.Quaternion(), pivotRotation=new THREE.Quaternion()
   const euler=new THREE.Euler(), basis=new THREE.Matrix4()
-  const lateral=t=>centerZ ? centerZ(t) : 0
-  const bend = () => {
-    if(shape?.beforeBend?.()===false)return
+  const bendRows=()=>{
     rows.forEach(([t,,,,,fan],i) => {
       const z=lateral(t)
       center.set(0,axis*t,z)
@@ -169,6 +168,11 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
       }
     })
     shape?.()
+  }
+  const bend = () => {
+    if(shape?.beforeBend?.()===false)return
+    if(shape?.bend)shape.bend()
+    else bendRows()
     coords.needsUpdate = true
     refreshNormals(g)
     const n=g.getAttribute('normal')
@@ -253,7 +257,7 @@ export function createAthlete(finish) {
     }
     finish?.arms?.(sides,p)
     root.updateMatrixWorld(true)
-    if(!transformsOnly){
+    if(!transformsOnly&&!finish?.contactsOnly){
       for(const {knee,ankle,wrist,hand} of sides){
         const point=new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld)
         const shin=new THREE.Line3(new THREE.Vector3().setFromMatrixPosition(knee.matrixWorld),
@@ -266,13 +270,15 @@ export function createAthlete(finish) {
   }
   // Record the garment and skin coordinates once with the arms at rest.
   // They follow the same vertices through bends and twists in the editor.
-  applyPose(stance)
-  root.traverse(mesh=>{
-    if(!mesh.isMesh || !mesh.material.userData.studySurface)return
-    const g=mesh.geometry
-    g.setAttribute('study',g.attributes.position.clone().applyMatrix4(mesh.matrixWorld))
-    g.setAttribute('studyNormal',g.attributes.normal.clone().transformDirection(mesh.matrixWorld))
-  })
+  if(!finish?.contactsOnly){
+    applyPose(stance)
+    root.traverse(mesh=>{
+      if(!mesh.isMesh || !mesh.material.userData.studySurface)return
+      const g=mesh.geometry
+      g.setAttribute('study',g.attributes.position.clone().applyMatrix4(mesh.matrixWorld))
+      g.setAttribute('studyNormal',g.attributes.normal.clone().transformDirection(mesh.matrixWorld))
+    })
+  }
   applyPose()
   return {root,joints,applyPose,sides,dress}
 }

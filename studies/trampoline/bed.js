@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {bindBed} from '../../engine/surface.js'
 
 const {clamp,smoothstep}=T.MathUtils
 
@@ -147,6 +148,7 @@ export function createBed(dimensions){
     if(!depth)return 0
     return -depth*bedProfile(x,z,hitX,hitZ,hx,hz)
   }
+  const update=bindBed(heightAt,position,normal,hx,hz,nx,nz)
   function setSurface({columns,rows,heights}){
     if(columns!==10||rows!==6||heights.length!==columns*rows||!heights.every(Number.isFinite))
       throw new TypeError('Expected 10 × 6 finite spring heights in metres')
@@ -159,6 +161,11 @@ export function createBed(dimensions){
       grid.data[k]=y
     }
     if(!changed)return false
+    if(update){
+      update(grid)
+      geometry.boundingBox=geometry.boundingSphere=null
+      return true
+    }
     for(let k=0;k<position.count;k++)
       position.setY(k,heightAt(position.getX(k),position.getZ(k)))
     // Gradients on the fine render mesh include both halves of a ripple.
@@ -183,6 +190,11 @@ export function createBed(dimensions){
     if(!grid&&depth===d&&hitX===x&&hitZ===z)return false
     grid=null
     depth=d;hitX=x;hitZ=z
+    if(update){
+      update(null,d,x,z)
+      geometry.boundingBox=geometry.boundingSphere=null
+      return true
+    }
     for(let i=0;i<=nx;i++)span(hx*(2*i/nx-1),hitX,hx,xs,2*i)
     for(let j=0;j<=nz;j++)span(hz*(2*j/nz-1),hitZ,hz,zs,2*j)
     let k=0

@@ -1,6 +1,7 @@
 // Build-time only. Record the actual rig, cloth cuts and bind data from the
 // approved web scene. The phone reuses these immutable inputs across poses.
 import {writeFileSync,readFileSync,existsSync} from 'node:fs'
+import {legPacket,bodyPackets,footPacket} from '../engine/packets.js'
 import {createHash} from 'node:crypto'
 
 export function captureEdits(path,art){
@@ -23,79 +24,6 @@ export function captureEdits(path,art){
   }
   for(const [file,edits] of Object.entries(records))if(path.endsWith('/'+file))return edits
   return []
-}
-
-function legPacket(data,h){
-  const {rows,stride,bends,rise,cos,lateral}=h
-  const {side,heights,fixedX,fixedZ,tucked,piked,pressure,seat,bend,cut}=data
-  // Header, hinge/axis data per ring, static vertex coefficients. Scratch
-  // positions, UVs and the Jacobi output follow the immutable part at runtime.
-  const count=stride*rows.length
-  const d=new Float64Array(32+rows.length*8+stride*2+11*count)
-  d.set([2,count,rows.length,stride,side,...[-.068,.076,.399,.518].map(y=>rows.findIndex(([t])=>t>y)),lateral(0),lateral(.445)])
-  let k=32
-  const smooth=(x,a,b)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
-  for(let r=0;r<rows.length;r++){
-    const [t,,,,,fan]=rows[r]
-    d.set([t,fan??-1,lateral(t),bends[0][2][r],bends[1][2][r],cut[3*r*stride+2],smooth(t,.082,.194),0],k)
-    k+=8
-  }
-  for(let j=0;j<stride;j++){d[k++]=data.cos[j];d[k++]=data.sin[j]}
-  for(let i=0;i<count;i++){
-    d.set([fixedX[i],fixedZ[i],seat[i],bend[i],pressure[i],tucked[i],piked[i],
-      ...heights.subarray(4*i,4*i+4)],k)
-    k+=11
-  }
-  // The rise term is independent of pose. Its cosine uses full precision.
-  const elevations=new Float64Array(count)
-  for(let i=0;i<count;i++)elevations[i]=rise(rows[Math.floor(i/stride)][0],cos[i%stride])
-  const together=new Float64Array(d.length+count)
-  together.set(d);together.set(elevations,d.length)
-  return together
-}
-
-function bodyPackets(b){
-  const n=b.weights.length
-  // Store only actual bone influences. Most points follow a single
-  // joint. Keep rest coordinates and all blend weights in double precision.
-  const skin=new Float64Array(96+b.weights.reduce((count,{links})=>count+6+links.length*2,0))
-  skin[91]=n
-  let cursor=96
-  for(let i=0;i<n;i++){
-    const {links,finger,shoulder}=b.weights[i]
-    skin.set([b.rest.getX(i),b.rest.getY(i),b.rest.getZ(i),finger,shoulder?(b.rest.getZ(i)>0?6:9):0,links.length],cursor)
-    cursor+=6
-    if(!links.length||links.length>7)throw Error('Unexpected skin weights')
-    for(const [bone,w] of links){
-      const joint=b.transforms.findIndex(t=>t.t===bone)
-      if(joint<0||joint>10||!w)throw Error('Invalid skin influence')
-      skin[cursor++]=joint;skin[cursor++]=w
-    }
-  }
-  // All secondary offsets use the current joint matrices, never cached frames.
-  const d=new Array(256).fill(0)
-  d[0]=4;d[1]=n
-  const group=(a,f)=>{d.push(a.length);for(const v of a)d.push(...f(v))}
-  group(b.cap,v=>[v.i,v.strength,v.side?.s??0,v.cap,v.ring.length,...v.ring])
-  group(b.muscle,v=>[v.i,v.key,v.lift-v.round,v.width])
-  group(b.forearm,v=>[v.i,v.key,v.x,v.z])
-  for(const arm of b.arms)group(arm,v=>[v.i,v.relax,v.width,v.cap,v.weight,v.stretch,v.contraction,
-    v.f,v.u,v.lateral,v.inward,v.shorten,v.blend])
-  group(b.jersey,v=>[v.j,['lumbar','middle','chest'].indexOf(v.node.name),v.x,v.z,v.back])
-  group(b.rings,v=>[v.at,v.amount,v.n.length,...v.n])
-  group(b.elevation,v=>[v.i,v.depth,v.breadth])
-  group(b.raised,v=>[v.i,v.key,v.shift,v.taper])
-  for(const hand of b.hands)group(hand,v=>[3*v.i,v.x,v.y,v.z,v.straight,v.sweep,v.strength,
-    v.u,v.b,v.f,v.sign,v.calf.x,v.calf.y,v.calf.z,v.pad,v.support,v.close])
-  return {skin,body:Float64Array.from(d)}
-}
-
-function footPacket(f){
-  const n=f.rise.length
-  const d=new Float64Array(8+8*n)
-  d.set([3,n])
-  d.set(f.flat,8);d.set(f.extended,8+3*n);d.set(f.rise,8+6*n);d.set(f.squeeze,8+7*n)
-  return d
 }
 
 function attached(m,bones){

@@ -1,13 +1,12 @@
 #pragma once
 // Render meshes only. All packet storage (including the smoothing planes)
 // belongs to the game worker and is reused across poses.
-#include <cstring>
 #ifdef __APPLE__
 #include <dispatch/dispatch.h>
 #endif
 namespace display {
 inline double smooth(double x,double a,double b){
-  const double t=std::clamp((x-a)/(b-a),0.,1.);
+  const double t=clamp((x-a)/(b-a),0.,1.);
   return t*t*(3.-2.*t);
 }
 inline double mix(double a,double b,double t){return (1.-t)*a+t*b;}
@@ -18,7 +17,12 @@ inline double cubic(double a,double b,double c,double d,double t){
 }
 // Padded 10 x 6 spring field. The game still performs its own contact queries.
 inline double surface(const double* grid,double x,double z){
-  double u=std::clamp(x,-2.13,2.13)*10/4.2+6.5,v=std::clamp(z,-1.065,1.065)*6/2+4.5;
+#ifdef __wasm__
+  // Preserve the two additions in the browser's grid coordinates.
+  double u=clamp(x,-2.13,2.13)*10/4.2+4.5+2,v=clamp(z,-1.065,1.065)*6/2+2.5+2;
+#else
+  double u=clamp(x,-2.13,2.13)*10/4.2+6.5,v=clamp(z,-1.065,1.065)*6/2+4.5;
+#endif
   int i=int(u),j=int(v);
   auto row=[&](int y){
     auto p=grid+i+14*y;
@@ -29,12 +33,14 @@ inline double surface(const double* grid,double x,double z){
 // The miss animation presses the bed at a single contact point. Copy
 // the profile from the display mesh, using its original double grid
 // locations before conversion to float. Normals are generated on upload.
-inline double span(double x,double hit,double half){
-  const double u=(x-hit)/(half+(x<hit?hit:-hit));
+inline double span(double x,double hit,double half,double* slope=nullptr){
+  const double reach=half+(x<hit?hit:-hit);
+  const double u=(x-hit)/reach;
+  if(slope)*slope=2*u/reach;
   return u*u;
 }
 inline double fallHeight(const double* d,double u,double v){
-  return d[2]==0?0:-(d[2]*(1-.89*u)*(1-.80*v)/(.92+std::sqrt(u+v+.0064)));
+  return d[2]==0?0:-(d[2]*(1-.89*u)*(1-.80*v)/(.92+sqrt(u+v+.0064)));
 }
 void fallBed(double* d,int size){
   if(size<144||!(d[7]>=1&&d[7]<=512&&d[8]>=1&&d[8]<=512))return;
@@ -42,11 +48,26 @@ void fallBed(double* d,int size){
   const int n=(nx+1)*(nz+1);
   if(n!=d[1]||3*n>(size-144)*2)return;
   auto p=reinterpret_cast<float*>(d+144);
-  double xs[513];
-  for(int i=0;i<=nx;i++)xs[i]=span(d[5]*(2.*i/nx-1),d[3],d[5]);
+  // WebGL uses the analytic normal at each vertex. Metal already computes
+  // its own normals on upload and uses the shorter, positions-only buffer.
+  auto normal=size-144>=3*n?p+3*n:nullptr;
+  double xs[513],slopes[513];
+  for(int i=0;i<=nx;i++)xs[i]=span(d[5]*(2.*i/nx-1),d[3],d[5],slopes+i);
   for(int j=0,k=0;j<=nz;j++){
-    const double z=span(d[6]*(2.*j/nz-1),d[4],d[6]);
-    for(int i=0;i<=nx;i++,k++)p[k*3+1]=float(fallHeight(d,xs[i],z));
+    double slope;
+    const double z=span(d[6]*(2.*j/nz-1),d[4],d[6],&slope);
+    for(int i=0;i<=nx;i++,k++){
+      if(!normal){p[k*3+1]=float(fallHeight(d,xs[i],z));continue;}
+      const double r=sqrt(xs[i]+z+.0064),den=.92+r,depth=d[2];
+      const double a=1-.89*xs[i],b=1-.80*z,value=depth*a*b/den;
+      const double dx=(-.89*depth*b-value/(2*r))*slopes[i]/den;
+      const double dz=(-.80*depth*a-value/(2*r))*slope/den;
+      const double inv=1/sqrt(1+dx*dx+dz*dz);
+      p[k*3+1]=depth?-value:0;
+      normal[k*3]=depth?dx*inv:0;
+      normal[k*3+1]=inv;
+      normal[k*3+2]=depth?dz*inv:0;
+    }
   }
 }
 // The 120 springs use the same height function as the bed.
@@ -60,14 +81,21 @@ void springs(double* d,int size){
     const double x=p[0],z=p[1];
     const double y=d[142]?fallHeight(d,span(x,d[3],d[5]),span(z,d[4],d[6])):surface(d+2,x,z);
     const double dx=p[2]-x,dy=-.024-y,dz=p[3]-z;
-    const double inv=1./std::sqrt(dz*dz+dx*dx);
-    const double lx=-dz*inv,lz=dx*inv;
+    const double inv=1./sqrt(dz*dz+dx*dx);
+#ifdef __wasm__
+    // Keep signed zero at the flat rest pose, just as Matrix4.makeBasis
+    // does after the two Three.js cross products.
+    const double lx=(dy*0-dz)*inv,ly=(dz*0-dx*0)*inv,lz=(dx-dy*0)*inv;
+    const double vx=ly*dz-lz*dy,vy=lz*dx-lx*dz,vz=lx*dy-ly*dx;
+#else
+    const double lx=-dz*inv,ly=0,lz=dx*inv;
     const double vx=-lz*dy,vy=lz*dx-lx*dz,vz=lx*dy;
-    const double k=1./std::sqrt(vx*vx+vy*vy+vz*vz);
+#endif
+    const double k=1./sqrt(vx*vx+vy*vy+vz*vz);
     float* m=out+16*i;
     m[0]=dx*5;m[1]=dy*5;m[2]=dz*5;m[3]=0;
     m[4]=vx*k;m[5]=vy*k;m[6]=vz*k;m[7]=0;
-    m[8]=lx;m[9]=0;m[10]=lz;m[11]=0;
+    m[8]=lx;m[9]=ly;m[10]=lz;m[11]=0;
     m[12]=x;m[13]=y;m[14]=z;m[15]=1;
   }
 }
@@ -76,6 +104,17 @@ void bed(double* d,int size){
   const int n=int(d[1]);
   auto p=reinterpret_cast<float*>(d+144);
   for(int i=0;i<3*n;i+=3)p[i+1]=float(surface(d+2,p[i],p[i+2]));
+  if(size-144<3*n||!(d[142]>=1&&d[142]<=512&&d[143]>=1&&d[143]<=512))return;
+  const int nx=int(d[142]),nz=int(d[143]),row=nx+1;
+  if(n!=row*(nz+1))return;
+  auto normal=p+3*n;
+  for(int j=0,k=0;j<=nz;j++)for(int i=0;i<=nx;i++,k++){
+    const int l=i?k-1:k,r=i<nx?k+1:k,a=j?k-row:k,b=j<nz?k+row:k;
+    const double dx=(double(p[3*r+1])-p[3*l+1])*nx/(4.26*(r-l));
+    const double dz=(double(p[3*b+1])-p[3*a+1])*nz*row/(2.13*(b-a));
+    const double f=1/sqrt(1+dx*dx+dz*dz);
+    normal[3*k]=-dx*f;normal[3*k+1]=f;normal[3*k+2]=-dz*f;
+  }
 }
 inline Q zxy(const double* r,double w){
   const double x=r[0]*w*.5,y=r[1]*w*.5,z=r[2]*w*.5;
@@ -91,7 +130,7 @@ void hinge(float* p,float* scratch,int start,int end,int step,double amount,int 
   if(!amount)return;
   for(int k=0;k<passes;k++){
     for(int j=start;j<end;j++)scratch[j]=float(p[j]+amount*(double(p[j-step])+p[j+step]-2.*p[j]));
-    std::memcpy(p+start,scratch+start,(end-start)*sizeof(float));
+    __builtin_memcpy(p+start,scratch+start,(end-start)*sizeof(float));
   }
 }
 void leg(double* d,int size){
@@ -109,6 +148,10 @@ void leg(double* d,int size){
   weights(kneeMix,point,smooth(b,.18,1.55),smooth(b,1.60,2.59));
   const auto rings=d+32,circle=rings+8*rows,fixed=circle+2*stride,rise=fixed+11*n;
   auto p=reinterpret_cast<float*>(rise+n),uv=p+3*n,scratch=uv+2*n;
+  // The web material carries its fold shading in a dynamic color channel.
+  // Metal evaluates it in its own shader and needs no extra storage.
+  const bool colors=d[22]&&size>=32+8*rows+2*stride+19*n;
+  auto base=colors?p+8*n:nullptr;
   const Q joints[2]={zxy(d+11,1),zxy(d+14,1)};
   const double creases[2]={1-smooth(fabs(joints[0].s),.935,.995),1-smooth(fabs(joints[1].s),.935,.995)};
   for(int r=0;r<rows;r++){
@@ -141,8 +184,12 @@ void leg(double* d,int size){
       const int i=r*stride+j;
       const auto v=fixed+11*i;
       const double depth=v[7]*w[0]+v[8]*w[1]+v[9]*w[2]+v[10]*w[3]-v[4]*tight+v[5]*tuck+v[6]*pike;
+      if(colors){
+        const double tone=1+min(0.,depth)*18+max(0.,depth)*9;
+        for(int k=0;k<3;k++)base[3*n+3*i+k]=base[3*i+k]*tone;
+      }
       const double z=sign*(v[1]+depth*circle[2*j+1]);
-      const double soft=!inside||z>.021?z:.0006+.0033*std::log1p(exp((z-.0006)/.0033));
+      const double soft=!inside||z>.021?z:.0006+.0033*log1p(exp((z-.0006)/.0033));
       const double x=float(v[0]+depth*circle[2*j]),side=float(sign*mix(z,soft,inside))-lateral;
       const V vtx=center+ex*x+ey*rise[i]+ez*side;
       p[i*3]=vtx.x;p[i*3+1]=vtx.y;p[i*3+2]=vtx.z;
@@ -154,11 +201,11 @@ void leg(double* d,int size){
   hinge(p,scratch,int(d[5])*step,int(d[6])*step,step,.315*hip,14);
   hinge(p,scratch,int(d[7])*step,int(d[8])*step,step,.30*knee,18);
   if(d[20]>.84){
-    const double angle=-d[21]*M_PI/180,x=sin(angle),y=cos(angle),press=smooth(d[20],.84,1);
+    const double angle=-d[21]*pi/180,x=sin(angle),y=cos(angle),press=smooth(d[20],.84,1);
     for(int i=0;i<n*3;i+=3){
       const double height=x*p[i]+y*p[i+1];
       if(height>-.077)continue;
-      const double delta=press*.004*std::log1p(exp((-.110-height)/.004));
+      const double delta=press*.004*log1p(exp((-.110-height)/.004));
       p[i]+=delta*x;p[i+1]+=delta*y;
     }
   }
@@ -168,7 +215,7 @@ void foot(double* d,int size){
   const int n=int(d[1]);
   auto flat=d+8,extended=flat+3*n,rise=extended+3*n,squeeze=rise+n;
   auto p=reinterpret_cast<float*>(squeeze+n);
-  const double k=d[2],close=d[3],c=cos(73*M_PI/180)*close,s=sin(73*M_PI/180)*close;
+  const double k=d[2],close=d[3],c=cos(73*pi/180)*close,s=sin(73*pi/180)*close;
   for(int i=0;i<n*3;i++)p[i]=flat[i]+(extended[i]-flat[i])*k;
   if(close)for(int i=0;i<n;i++){
     p[3*i]-=c*rise[i];p[3*i+1]-=s*rise[i];p[3*i+2]+=close*squeeze[i];
@@ -217,7 +264,7 @@ bool relax(Cursor& data,float* p,float* scratch,bool raised,double amount,int pa
   }
   if(!amount)return true;
   const size_t bytes=sizeof(float)*data.limit;
-  std::memcpy(scratch,p,bytes);
+  __builtin_memcpy(scratch,p,bytes);
   auto src=p,dst=scratch;
   for(int pass=0;pass<passes;pass++){
     auto v=start;
@@ -234,9 +281,9 @@ bool relax(Cursor& data,float* p,float* scratch,bool raised,double amount,int pa
       dst[i+1]=src[i+1]*(1-a)+gain*y;
       dst[i+2]=src[i+2]*(1-a)+gain*z;
     }
-    std::swap(src,dst);
+    auto previous=src;src=dst;dst=previous;
   }
-  if(src!=p)std::memcpy(p,src,bytes);
+  if(src!=p)__builtin_memcpy(p,src,bytes);
   if(!raised)return true;
   auto v=start;
   for(int row=0;row<count;row++){
@@ -268,7 +315,7 @@ void torso(double* d,int size){
     if(!(d[17]>=256&&d[17]<base))return;
     data.at=d+int(d[17]);
   }else{
-    const double amount=.85*(.4*smooth(angle,65*M_PI/180,75*M_PI/180)+.6*lift);
+    const double amount=.85*(.4*smooth(angle,65*pi/180,75*pi/180)+.6*lift);
     if(!relax(data,p,scratch,true,amount,lift>0?22:1,d))return;
     for(int pass=0;pass<2;pass++){
       if(pass ? !grab : !(flex[0]||flex[1])){
@@ -282,7 +329,7 @@ void torso(double* d,int size){
         if(w)offset(p+int(v[0]),d+68+64*side+pass*16,w*v[2],w*v[3]);
       }
     }
-    const double guard=std::max(grab,cradle),flexed=std::max({grab,cradle*.58,hold});
+    const double guard=max(grab,cradle),flexed=max(grab,max(cradle*.58,hold));
     for(int k=0;k<2;k++){
       auto shoulder=d+68+64*k,elbow=shoulder+16;
       const double f=smooth(d[13+2*k],.12,1.95),close=1-smooth(fabs(d[14+2*k]),.015,.117);
@@ -367,12 +414,19 @@ static bool fitSkin(const double* d,int size,int n,float* out){
     double blend[8];
     const double* t=d+8*first;
     if(count!=1||p[7]!=1||raised){
-      std::fill_n(blend,8,0.);
+      for(double& k:blend)k=0.;
       for(int j=0;j<count;j++){
         if(!(p[6+2*j]>=0&&p[6+2*j]<=10))return false;
         const int bone=int(p[6+2*j]);
+#ifdef __wasm__
+        // The web rig tracks the elbow against the arm, with a continuous
+        // shoulder sign while the arm passes through the overhead pose.
+        const bool shoulder=raised&&p[4]==bone+1;
+        const int ref=raised?(p[4]==bone?bone-1:3):first;
+#else
         const bool shoulder=raised&&p[4]==bone;
         const int ref=raised?3:first;
+#endif
         const double w=(!shoulder&&reverse[ref][bone])?-p[7+2*j]:p[7+2*j];
         for(int k=0;k<8;k++)blend[k]+=d[8*bone+k]*w;
       }
@@ -388,6 +442,14 @@ static bool fitSkin(const double* d,int size,int n,float* out){
   }
   return p==end;
 }
+extern "C" void arenaTorso(const double* skin,int ns,double* body,int nb){
+  if(ns<96||nb<256||!(skin[91]>0&&skin[91]<100000&&body[1]==skin[91]))return;
+  const int n=int(skin[91]);
+  if(!(body[2]>=256&&body[2]<=nb-3*n))return;
+  auto points=reinterpret_cast<float*>(body+int(body[2]));
+  if(!fitSkin(skin,ns,n,points))return;
+  torso(body,nb);
+}
 // Independent writes to two legs and one upper body. Finish every task
 // synchronously before returning the borrowed typed-array storage to JSCore.
 static void part(void* context,size_t index){
@@ -396,14 +458,7 @@ static void part(void* context,size_t index){
   if(!(mask&(1<<index)))return;
   const int start=int(d[2+index]),end=int(d[3+index]);
   if(index<2){leg(d+start,end-start);return;}
-  auto skin=d+start,body=d+end;
-  const int ns=end-start,nb=int(d[6])-end;
-  if(ns<96||nb<256||!(skin[91]>0&&skin[91]<100000&&body[1]==skin[91]))return;
-  const int n=int(skin[91]);
-  if(!(body[2]>=256&&body[2]<=nb-3*n))return;
-  auto points=reinterpret_cast<float*>(body+int(body[2]));
-  if(!fitSkin(skin,ns,n,points))return;
-  torso(body,nb);
+  arenaTorso(d+start,end-start,d+end,int(d[6])-end);
 }
 static void pose(double* d,int size){
   if(size<8||!(d[1]>=1&&d[1]<=8)||d[2]!=8||d[6]!=size)return;

@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "engine": "node engine/build.mjs",
+    "check:release": "node engine/release-check.mjs",
+    "check:frames": "node engine/frame-check.mjs",
+    "bench:engine": "node engine/bed-bench.mjs",
+    "bench:browser": "node engine/browser-bench.mjs",
     "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs && node web/dmt/build.mjs && node web/tumbling/build.mjs",
     "dmt": "node web/dmt/build.mjs",
     "tumbling": "node web/tumbling/build.mjs",
@@ -14,7 +19,8 @@
     "compare": "node scripts/compare-render.mjs",
     "studio": "node pose/build.mjs && node pose/server.mjs",
     "transitions": "node transition/build.mjs && node transition/server.mjs",
-    "test": "node --test pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs web/*.test.js web/dmt/*.test.js web/tumbling/*.test.js"
+    "test": "node --test engine/*.test.js pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs web/*.test.js web/dmt/*.test.js web/tumbling/*.test.js",
+    "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs web/*.test.js web/dmt/*.test.js web/tumbling/*.test.js"
   },
   "dependencies": {
     "three": "0.180.0"

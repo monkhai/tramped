@@ -1,2 +1,8 @@
 # Packed vertex brightness contains no NULs. Git otherwise sees one long text line.
 web/visuals/shading.bin binary
+# Keep the embedded source stamp reproducible across platforms.
+engine/*.h text eol=lf
+engine/*.hpp text eol=lf
+engine/*.cpp text eol=lf
+engine/*.mjs text eol=lf
+engine/tramped.wasm binary

@@ -2,7 +2,7 @@ import {build} from 'esbuild'
 import {installRuntime} from './runtime.mjs'
 import {bake,captureEdits} from './bake.mjs'
 import {existsSync,readFileSync,writeFileSync} from 'node:fs'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
 import {ids} from '../transition/motion.js'
 import {graphics,revision} from './graphics-source.mjs'
 import {shaderSource} from './metal-source.mjs'
@@ -39,17 +39,10 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   // Only the display scene comes from main. The phone's worker, input clock,
   // solver and controls stay on their established, parity-tested path.
   b.onResolve({filter:/^\.\.\/web\/scene$/},()=>({path:join(graphics,'web/scene.js')}))
-  b.onLoad({filter:/web\/input-clock\.js$/},({path})=>transform(path,[
-    ['  const recent = []',source('hold-history.txt')+'  const recent = []'],
-    [/recent\.push\(\{time:previous,[^\n]+\n[^\n]+/, 'recent.push(remember(game,now))']
-  ]))
-  b.onLoad({filter:/web\/anatomy\.js$/},({path})=>transform(path,[
-    ...(cache ? [
-      ['export function measure(rig) {','export function measure(rig,part) {'],
-      ['  return {center: center.add(origin)',"  if(part==='inertia')return inertia\n  if(part==='center')return {center:center.add(origin)}\n  return {center: center.add(origin)"]
-    ] : []),
-    ['  let minY = Infinity','  if(globalThis.arenaSupport){\n'+source('support.txt')+'  }\n  let minY = Infinity']
-  ]))
+  // The archived display scene and the live controller must use the
+  // same contact and mass calculations. Keep the artwork itself pinned.
+  b.onResolve({filter:/^\.\/anatomy\.js$/},({importer})=>
+    importer===join(graphics,'web/scene.js')?{path:resolve('../web/anatomy.js')}:undefined)
   b.onLoad({filter:/pose\/body\.js$/},({path})=>{
     if(!path.startsWith(graphics))return
     return transform(path,[

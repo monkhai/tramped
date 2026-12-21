@@ -6,7 +6,7 @@ const bell=(d,w)=>Math.exp(-d*d/(w*w))
 // Evaluate muscle insertions only once. At playback the displacement
 // vectors rotate with the arm and the belly moves up on elbow flexion.
 // Keep the reference coordinates of the pores, veins and print intact.
-export function armVolumes(geometry,sides,state){
+export function armVolumes(geometry,sides,state,bind){
   const {bindPoint:b,position:p}=geometry.attributes
   const arms=sides.map(()=>[])
   for(let i=0;i<b.count;i++){
@@ -84,6 +84,7 @@ export function armVolumes(geometry,sides,state){
       lateral:vec*(.6*bell(h-272,36)+1.54*bell(h-84,85)),
       relax:1-s(h,178,295)})
   }
+  if(bind)bind.arms=arms
   const a=p.array
   return ()=>{
     const {grab=0,cradle=0,reach=0}=state

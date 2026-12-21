@@ -1,3 +1,4 @@
+import {engineBundle} from '../../engine/bundle.mjs'
 import {build} from 'esbuild'
 import {readFile,writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
@@ -5,7 +6,7 @@ import {savedClips} from '../../transition/saved-clips.mjs'
 const path=name=>fileURLToPath(new URL(name,import.meta.url))
 const bundle=await build({entryPoints:[path('game.js')],bundle:true,platform:'browser',
   define:{__CLIPS__:JSON.stringify(await savedClips())},
-  target:['es2021','safari16'],loader:{'.png':'dataurl','.bin':'binary'},minify:true,write:false})
+  target:['es2021','safari16'],...engineBundle,minify:true,write:false})
 const page=await readFile(path('template.html'),'utf8')
 const style=await readFile(path('game.css'),'utf8')
 const license=await readFile(path('../../node_modules/three/LICENSE'),'utf8')

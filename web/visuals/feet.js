@@ -1,5 +1,7 @@
 import {MathUtils,Color} from 'three'
 import {refreshNormals} from '../../pose/normals.js'
+import {math} from '../../engine/runtime.js'
+import {footPacket} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
 const bell=(x,w)=>Math.exp(-(x*x)/(w*w))
 const turn=2*Math.PI
@@ -119,6 +121,8 @@ export function fitSock(mesh,ankle,side,state){
       -.075*seam(x-.025-.023*cos(phi),.0014)*sole;
   `
   const stride=p.count/pointCount(uv)
+  const job=math?.bindMesh?.(footPacket({flat,extended,squeeze,rise}),2*p.count)
+  const points=job?.floats(0,xyz.length)
   let previous=-1,lastSqueeze=-1,wasPlanted=false
   return ()=>{
     const k=s(-ankle.rotation.z,9*radians,73*radians)
@@ -130,8 +134,13 @@ export function fitSock(mesh,ankle,side,state){
     wasPlanted=planted
     previous=k;lastSqueeze=close
     if(planted)xyz.set(loaded)
+    else if(job){
+      job.data[2]=k;job.data[3]=close
+      job.run()
+      xyz.set(points)
+    }
     else for(let i=0;i<xyz.length;i++)xyz[i]=flat[i]+(extended[i]-flat[i])*k
-    if(close)for(let i=0;i<p.count;i++){
+    if(close&&(!job||planted))for(let i=0;i<p.count;i++){
       xyz[i*3]-=cosine*close*rise[i]
       xyz[i*3+1]-=sine*close*rise[i]
       xyz[i*3+2]+=close*squeeze[i]

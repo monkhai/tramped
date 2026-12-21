@@ -4,11 +4,6 @@ import {join,resolve} from 'node:path'
 // Keep the web game's two distinct skeletons. We omit only procedural mesh
 // construction, retaining the original joint transforms and shape functions.
 export function installRuntime(b,graphics,transform){
-  // The inertia pass consumes only the scalar. Sole contact still samples
-  // both socks on every query for the actual support point.
-  b.onLoad({filter:/web\/flight\.js$/},({path})=>transform(path,[
-    ['return measure(rig).inertia',"return measure(rig,'inertia')"]
-  ]))
   b.onResolve({filter:/^arena-rig$/},()=>({path:resolve('native-rig.js')}))
   b.onResolve({filter:/^arena-transform$/},()=>({path:'transform',namespace:'precomputed'}))
   b.onLoad({filter:/.*/,namespace:'precomputed'},()=>{
@@ -42,28 +37,8 @@ export function installRuntime(b,graphics,transform){
     "import {displayRig} from './rig.js'\nimport {shadeAthlete} from './shading.js'\n"+
     "import {read} from 'arena-rig'\nexport function lighting(){}\n"+
     "export function performanceAthlete(){const rig=displayRig();globalThis.artMaps=[read('map0'),read('map1')];shadeAthlete(rig);return rig}"}))
-  b.onLoad({filter:/studies\/trampoline\/springs\.js$/},({path})=>transform(path,[
-    ['  function stretch(heightAt){',`  const springs=new Float64Array(144+anchors.length*12)
-  springs[0]=7;springs[1]=anchors.length
-  for(let i=0;i<anchors.length;i++)springs.set(anchors[i],144+4*i)
-  const matrices=new Float32Array(springs.buffer,(144+anchors.length*4)*8,16*anchors.length)
-  function stretch(heightAt){
-    const grid=globalThis.bedGrid,fall=globalThis.bedFall
-    if(grid?.length===140||fall){
-      springs[142]=fall?1:0
-      if(fall)for(let i=2;i<=6;i++)springs[i]=fall[i]
-      else springs.set(grid,2)
-      globalThis.arenaMesh(springs)
-      coils.instanceMatrix.array.set(matrices)
-      coils.instanceMatrix.needsUpdate=true
-      coils.boundingSphere=null
-      return
-    }`]
-  ]))
-  b.onLoad({filter:/studies\/trampoline\/bed\.js$/},({path})=>transform(path,[
-    ['export function createBed(dimensions){',"import {prepareBed} from 'arena-rig'\nexport function createBed(dimensions){"],
-    [/  const xs=new Float64Array[^\n]+/,'  const bend=prepareBed(position)'],
-    [/    for\(let i=0;i<=nx;i\+\+\)span\(hx[\s\S]*?    position.needsUpdate=normal.needsUpdate=true/,'    bend(null,d,x,z,hx,hz,nx,nz)'],
-    [/    for\(let k=0;k<position.count;k\+\+\)[\s\S]*?    position.needsUpdate=normal.needsUpdate=true/,'    bend(grid)']
-  ]))
+  // Keep the approved model, share its moving bed and spring adapters.
+  b.onResolve({filter:/^\.\/(bed|springs)\.js$/},({path,importer})=>
+    importer===join(graphics,'studies/trampoline/model.js')?
+      {path:resolve('../studies/trampoline',path)}:undefined)
 }

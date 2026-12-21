@@ -140,6 +140,10 @@ function socks(ankle,s,{loft,node,bump,cloth,smooth,finish}) {
 }
 
 export function addLeg(base,thigh,knee,ankle,s,helpers) {
+  if(helpers.finish?.contactsOnly){
+    socks(ankle,s,helpers)
+    return ()=>{}
+  }
   const {loft,fan,bump,smooth,cloth} = helpers
   const axis = t=>.078-.021*smooth(t,.12,.445)-.016*smooth(t,.445,.875)
   const bend = loft(base,legProfile(fan),t=>t<-.096?elastic:t>.858?white:t>.838?0xc6beba:silver,{
