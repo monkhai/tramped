@@ -1,8 +1,7 @@
 import * as T from 'three'
-import {createAthlete} from '../pose/athlete.js'
-import {attachFace} from '../pose/face.js'
-import {loadDetail} from '../pose/textile.js'
-import card from '../design/concepts/character-card.png'
+import {performanceAthlete,lighting} from './visuals/athlete.js'
+import {seatView,seatSupport} from './visuals/seat.js'
+import {contactLight} from './visuals/contact-light.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
 import {createGym} from './gym.js'
 import {measure,sockSupport} from './anatomy.js'
@@ -13,8 +12,6 @@ import {drops} from './drops.js'
 // anatomy both evaluate the untransformed rig before each displayed frame.
 export async function stage(canvas,exporting=false){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:exporting})
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
   scene.background=new T.Color(0xf3e8d9)
   const gym=createGym(),trampoline=createTrampoline()
@@ -30,20 +27,11 @@ export async function stage(canvas,exporting=false){
     }
     return displaySurface
   }
-  const light=new T.DirectionalLight(0xfff6eb,1.55)
-  light.position.set(3.5,8,2.4)
-  light.castShadow=true
-  light.shadow.mapSize.setScalar(exporting?2048:1024)
-  Object.assign(light.shadow.camera,{left:-3.9,right:3.9,top:4.5,bottom:-3.4,near:.1,far:15})
-  light.shadow.camera.updateProjectionMatrix()
-  Object.assign(light.shadow,{normalBias:.004,bias:-.00015,intensity:.52})
-  const rim=new T.DirectionalLight(0xfff7eb,1.06)
-  rim.position.set(-3,4,-3)
-  const person=new T.Group(),rig=createAthlete()
-  attachFace(rig.joints.neck)
+  const aim=lighting(scene,renderer,exporting)
+  const person=new T.Group(),rig=await performanceAthlete()
   person.add(rig.root)
-  scene.add(gym,trampoline.root,person,new T.HemisphereLight(0xfffbf7,0xffe8dc,2.18),light,rim)
-  if(!await loadDetail(card,()=>{}))throw Error('Could not load athlete fabric')
+  const shadows=contactLight(trampoline,rig)
+  scene.add(gym,trampoline.root,person)
   function length(p){
     rig.applyPose(p,true)
     const b=measure(rig)
@@ -86,16 +74,27 @@ export async function stage(canvas,exporting=false){
     return Math.max(support,T.MathUtils.lerp(support+clearance,state.airY,
       T.MathUtils.smoothstep(clearance,0,.5)))
   }
+  let lastPose,lastWrap,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
     const motion=state.fall??state
-    rig.applyPose(motion.pose,false,.72*(motion.puckWeight??0))
-    const body=measure(rig)
+    if(state.surface&&!state.fall)
+      trampoline.setSurface(state.settings?.progressive?fitSurface(state.surface):state.surface)
+    const pose=state.fall?motion.pose:seatView(state,trampoline.heightAt)
+    const wrap=motion.puckWeight??0
+    // Held poses share one deformation across the entire rotation. Each
+    // seat contact needs fresh vertices before following the moving bed.
+    if(pose!==lastPose||wrap!==lastWrap||fitted?.sit){
+      fitted=rig.applyPose(pose,false,wrap)
+      body=measure(rig)
+      lastPose=pose;lastWrap=wrap
+    }
     rig.root.position.copy(body.center).negate()
-    person.rotation.set(0,motion.yaw,motion.visualAngle??motion.angle,'ZYX')
+    // In rig space +X is forward and +Z is the athlete's right.
+    person.rotation.set(0,-motion.yaw,motion.visualAngle??motion.angle,'ZYX')
     // Evaluate the actual rotated contact patch relative to the mass
     // center, including toe roll. This is independent of the camera.
     person.updateMatrixWorld(true)
@@ -106,10 +105,15 @@ export async function stage(canvas,exporting=false){
       trampoline.setDeflection(motion.depth,bedX)
       person.position.set(motion.x,motion.y,0)
     }else if(state.surface){
-      trampoline.setSurface(state.settings?.progressive?fitSurface(state.surface):state.surface)
       if(state.phase==='bed')bedX=state.support==='feet'?state.x+dx:state.x
       // Keep the rigid body's horizontal position through impact and exit.
-      person.position.set(state.x,springHeight(state,state.x+dx,minY),0)
+      const normalY=springHeight(state,state.x+dx,minY)
+      const {height,plant}=seatSupport(state,rig.joints,trampoline.heightAt,fitted.sit,normalY)
+      person.position.set(state.x,height,0)
+      if(plant){
+        person.updateMatrixWorld(true)
+        rig.plantHands(trampoline.heightAt,plant)
+      }
     }else if(state.phase==='air'||state.phase==='miss'){
       trampoline.setDeflection(0)
       const f=state.t/state.duration
@@ -128,35 +132,41 @@ export async function stage(canvas,exporting=false){
       const y=trampoline.heightAt(bedX,.10)-minY
       person.position.set(bedX-dx,incoming?Math.max(y,land-state.depth):y,0)
     }
+    aim(person.position)
+    person.updateMatrixWorld(true)
+    shadows()
     const x=person.position.x
     const a=canvas.width/canvas.height
     camera.aspect=a
-    if(zoom>1)zoom*=Math.max(1,.95/a)
-    // A portrait recording can frame the full flight or track the athlete
-    // without changing the player camera or any simulation coordinates.
-    // Lift the view over the near pad as the athlete sinks into the bed.
-    // The close camera already tracks the body from above.
     // A body or seat landing sinks behind the front pad. Ease toward the
     // higher view on the way in and retrace that path on the rebound.
     const flat=T.MathUtils.smoothstep(Math.abs(Math.sin(motion.angle)),.55,.86)
-    const sitting=T.MathUtils.smoothstep(motion.pose.hip,50,85)*
-      (1-T.MathUtils.smoothstep(motion.pose.knee,30,70))
-    const dropView=state.surface?Math.max(flat,sitting)*(1-T.MathUtils.smoothstep(state.airY,.12,1.5)):
+    const sitting=Math.max(fitted.sit,T.MathUtils.smoothstep(pose.hip,50,85)*
+      (1-T.MathUtils.smoothstep(pose.knee,30,70)))
+    const dropView=state.surface?Math.max(
+      flat*(1-T.MathUtils.smoothstep(state.airY,.12,1.50)),
+      sitting*(1-T.MathUtils.smoothstep(state.airY,-.18,3.67))):
       state.approach?(state.t-state.approach.begin)/state.approach.time*.48:
       !drops[state.support]?0:state.phase==='air'?Math.max(0,1-state.t/.43):
       state.phase==='ready'?1:state.starting?1:Math.min(1,.48+state.t/.32)
-    const u=zoom===1&&!shot?(state.fall?Math.min(1,motion.t/.42):dropView):0
-    const fallView=u*u*(3-2*u)
+    const u=zoom>=1&&!shot?(state.fall?Math.min(1,motion.t/.42):dropView):0
+    const fallView=state.surface&&!state.fall?u:u*u*(3-2*u)
     // Ease into full vertical tracking so hands and inverted feet stay
     // in frame even at the top of a six-metre jump.
-    const rise=state.h-2.1
-    const lift=state.settings?.progressive?
-      (rise>.45?rise:Math.max(0,rise+.45)**2/1.8):Math.max(0,state.h-2.35)*.76
-    const focus=shot?.focus??(zoom>1?person.position.y:1.73+lift-1.1*fallView)
-    const distance=11.6
-    const span=shot?.span??Math.max(6.88,6.56/a)/zoom
-    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
-    camera.position.set(distance*Math.sin(azimuth),focus+(shot?.lift??(zoom>1?4.32:1.42+3.3*fallView)),distance*Math.cos(azimuth))
+    const wide=zoom<1
+    const rise=state.h-(wide?2.1:.60)
+    const lift=rise>.62?rise:Math.max(0,rise+.62)**2/2.48
+    const focus=shot?.focus??(zoom>1?person.position.y:(wide?1.73:1.12)+lift-1.03*fallView)
+    const distance=shot?.distance??(wide?11.6:10.4)
+    const base=wide?6.88:zoom>1?6.14/zoom:4.22+1.04*T.MathUtils.smoothstep(state.h,0,3.66)-.86*fallView
+    const span=shot?.span??Math.max(base,(zoom>1?2.52:6.42)/a)
+    // Tilt about the viewing target. Hold the gymnast's scale as the
+    // camera rises to clear the rail, keeping the lens below the rafters.
+    const pitch=shot?.lift??T.MathUtils.lerp(zoom>1?3.48:1.74,11.84,fallView)
+    const lens=shot?1:T.MathUtils.clamp((8.36-focus)/pitch,.22,1)
+    camera.position.set(distance*lens*Math.sin(azimuth),focus+pitch*lens,distance*lens*Math.cos(azimuth))
+    const radius=shot?distance:Math.hypot(distance,pitch)
+    camera.fov=2*Math.atan(span*.5/(radius*lens))*180/Math.PI
     if(zoom>1)camera.position.x+=x
     camera.lookAt(zoom>1?x:0,focus,0)
     camera.updateProjectionMatrix()

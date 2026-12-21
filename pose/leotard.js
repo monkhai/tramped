@@ -29,16 +29,23 @@ const parameters = `
 `
 // Coordinates in the bind pose, in metres. +X is forward. +Z is the
 // athlete’s right, which appears on the left side of the front view.
-const paint=`
-  float x=rest.x, h=rest.y, z=rest.z, az=abs(z);
-  float front=smoothstep(-.026,.023,x);
-  float neckline=mix(.542,.492,front)+mix(.041,.068,front)*pow(abs(z+.006*front)/.088,2.28);
-  float scoop=neckline-h;
+const standardOpening=`
   float opening=.149-.028*smoothstep(.358,.482,h)+.009*smoothstep(.48,.57,h)-az;
   opening+=front*(.005*exp(-pow(abs(h-.455)/.044,2.))+.010*exp(-pow(abs(h-.405)/.038,2.)));
   opening-=.008*exp(-pow(abs(h-.394)/.034,2.));
   opening=min(opening,.352-h+abs(x)*2.4+.4*smoothstep(.37,.49,h));
   opening=min(opening,(.36-limb)*.18);
+`
+const gathers=`
+  float waistFold=sin(183.*h+1.25*cos(40.*z)+.86*sin(x*71.))*.5+sin(h*271.+z*32.)*.27;
+  textile*=1.+.092*waistFold*exp(-pow(abs(h-.189)/.051,2.));
+`
+const paint=({opening=standardOpening,panels='',detail=armDetail,waist=gathers,trim='.0051',armFinish='smoothstep(.335,.388,h)'}={})=>`
+  float x=rest.x, h=rest.y, z=rest.z, az=abs(z);
+  float front=smoothstep(-.026,.023,x);
+  float neckline=mix(.542,.492,front)+mix(.041,.068,front)*pow(abs(z+.006*front)/.088,2.28);
+  float scoop=neckline-h;
+  ${opening}
   float cut=min(scoop,opening);
   float aa=max(.00028,.55*fwidth(cut));
   float fabric=smoothstep(-aa,aa,cut);
@@ -55,16 +62,18 @@ const paint=`
   float rightEdge=.66-2.08*smoothstep(.134,.419,h)-.22*smoothstep(.327,.391,h);
   float wrap=.13*max(angle-leftEdge,rightEdge-angle);
   float flank=max(panel,x+.005+.052*smoothstep(.188,.346,h));
+  ${panels}
   float printDist=patternIndex<.5 ? min(min(wrap,flank),shoulder) :
                   patternIndex<1.5 ? min(panel,shoulder) : .1;
   
   float ink=edge(printDist,max(.00025,.57*fwidth(printDist)));
   vec3 textile=mix(clothColor,panelColor,ink);
-  float armFinish=smoothstep(.335,.388,h);
-  float binding=edge(cut-.0051,aa)*armFinish;
+  float armFinish=${armFinish};
+  float trimWidth=${trim};
+  float binding=edge(cut-trimWidth,aa)*armFinish;
   textile=mix(textile,bindingColor,binding);
   float cord=edge(abs(cut-.002)-.0014,aa)*armFinish;
-  float join=edge(abs(cut-.0049)-.00058,aa);
+  float join=edge(abs(cut-trimWidth+.0002)-.00058,aa);
   float hem=edge(abs(cut)-.00072,aa);
   float seam=edge(abs(printDist)-.00055,.57*fwidth(printDist)+.0001);
   float pitch=3150.;
@@ -72,8 +81,7 @@ const paint=`
   float weave=thread(v)*thread(u+.73*sin(v))+thread(1.9*u-v);
   textile*=1.+.13*weave+.15*cord-.37*join-.34*hem-.14*seam;
   textile*=1.-.16*edge(h-.137,.011);
-  float waistFold=sin(183.*h+1.25*cos(40.*z)+.86*sin(x*71.))*.5+sin(h*271.+z*32.)*.27;
-  textile*=1.+.092*waistFold*exp(-pow(abs(h-.189)/.051,2.));
+  ${waist}
   float chestLight=exp(-pow(abs(h-.42)/.112,2.))*smoothstep(.068,.126,x);
   textile*=1.+.063*chestLight;
   float grainCloth=noiseAt(floor(vec2(z+.31*x,h)*458.))-.5;
@@ -93,7 +101,7 @@ const paint=`
   skinTone.gb*=1.-limb*.108*exp(-pow(abs(h-.234)*26.,2.));
   float warmth=smoothstep(.556,.635,h);
   skinTone*=1.-.08*warmth;
-  ${armDetail}
+  ${detail}
   diffuseColor.rgb*=mix(skinTone,textile,fabric);
 `
 export function makeKit(){
@@ -102,12 +110,13 @@ export function makeKit(){
            bindingColor:{value:new T.Color()},patternIndex:{value:0}}
   mat.name='Gymnast • skin and interchangeable leotard'
   mat.onBeforeCompile=shader=>{
+    const finish=mat.userData.surface
     Object.assign(shader.uniforms,u,{cardTexture,useDetail})
     shader.vertexShader='attribute vec3 study,studyNormal; varying vec3 fit,fitNormal; attribute vec4 bindPoint; varying vec3 rest; varying float limb;\n'+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrest=bindPoint.xyz;limb=bindPoint.w;fit=study;fitNormal=studyNormal;')
-    shader.fragmentShader=sampleCard+parameters+shader.fragmentShader
-      .replace('#include <map_fragment>',paint)
-      .replace('#include <opaque_fragment>',`
+    shader.fragmentShader=(finish?.parameters??sampleCard)+parameters+shader.fragmentShader
+      .replace('#include <map_fragment>',paint(finish))
+      .replace('#include <opaque_fragment>',finish?.sheen??`
         float grazing=pow(1.-clamp(normal.z,0.,1.),3.);
         float sheen=.66-.34*normal.x;
         float outerRim=mix(.08,1.,smoothstep(.174,.216,az));
@@ -115,7 +124,7 @@ export function makeKit(){
         #include <opaque_fragment>
       `)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor*=mix(1.,.21,fabric*max(ink,binding));')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(.56,.74,fabric)-.1*cord;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n'+(finish?.roughness??'roughnessFactor=mix(.56,.74,fabric)-.1*cord;'))
   }
   function dress(kit){
     if(!validKit(kit))throw new TypeError('Invalid leotard design')

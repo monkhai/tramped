@@ -21,6 +21,7 @@ web/*.json
 !web/observations.json
 web/*.mjs
 !web/build.mjs
+!web/serve.mjs
 !web/jump-runs.mjs
 !web/run-study.mjs
 !web/rotation-sweep.mjs
@@ -29,6 +30,12 @@ web/reel.js
 studies/trampoline/renders/
 studies/trampoline/README.md
 scripts/render-*.mjs
+!scripts/render-study.mjs
+!scripts/render-turns.mjs
+!scripts/render-motion.mjs
+design/renders/frames/
+design/renders/practice/
+design/renders/motion/seat-review.mp4
 scripts/transition-reel.js
 design/asset-review.md
 design/body-shapes.md

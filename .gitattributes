@@ -1,0 +1,2 @@
+# Packed vertex brightness contains no NULs. Git otherwise sees one long text line.
+web/visuals/shading.bin binary
