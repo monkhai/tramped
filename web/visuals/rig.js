@@ -15,13 +15,16 @@ export function displayRig(){
   fitHead(rig.joints.neck)
   const neckHeight=rig.joints.neck.position.y
   const pose=rig.applyPose
-  rig.applyPose=(p,transformsOnly=false,wrap=0)=>{
-    const next=fittedPose(p,wrap)
+  rig.applyPose=(p,transformsOnly=false,wrap=0,stride=null)=>{
+    // The run and the landing solve each leg independently. A deeply
+    // bent supporting knee must never trigger the airborne tuck fit.
+    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p,wrap)
     Object.assign(state,next)
+    state.planted=stride?.hipY!==undefined
     // Flexion brings the base of the skull closer to the shoulders as
     // the neck curves. A single rigid pivot leaves a gap under the jaw.
     rig.joints.neck.position.y=neckHeight-.025*next.grab
-    pose(next,transformsOnly)
+    pose(next,transformsOnly,0,stride)
     return next
   }
   rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)

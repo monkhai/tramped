@@ -34,7 +34,7 @@ function finish(w,h,paintRow){
   return new T.MeshBasicMaterial({map})
 }
 
-function maple(){
+function maple(lane){
   const n=2048
   const across=Array.from({length:n},(_,i)=>{
     const x=(i/n-.5)*roomWidth,a=Math.abs(x)
@@ -67,7 +67,7 @@ function maple(){
       if(i>=boards[index+1]?.start)index++
       const {start,tone}=boards[index]
       const {a,foot:fx,footSoft:sx,window,shade:sw,mats:mx,stands:bx}=across[i]
-      const occlusion=edge*(1-.23*sw*shade-.59*fx*foot-.17*sx*footSoft-.16*fx*(b<1.32))
+      const occlusion=edge*(lane?1:1-.23*sw*shade-.59*fx*foot-.17*sx*footSoft-.16*fx*(b<1.32))
                         *(1-.61*mats*mx-.36*stands*bx)
       grain=grain*.92+(random()-.5)*3
       const t=strip+grain+tone+(i===start?-17:0)+(random()-.5)*6
@@ -138,7 +138,8 @@ function glass(){
   })
 }
 
-export function createGym(){
+export const bayWidth=roomWidth
+export function createGym({lane=false}={}){
   const gym=new T.Group()
   gym.name='Training gym'
   const mesh=(name,geo,mat)=>{
@@ -149,14 +150,18 @@ export function createGym(){
   }
   const court=new T.PlaneGeometry(roomWidth,length).rotateX(-Math.PI/2)
     .translate(0,ground,back+length/2)
-  mesh('Maple court',court,varnish(maple(),room))
+  mesh('Maple court',court,varnish(maple(lane),room,lane))
   mesh('Wall',new T.PlaneGeometry(roomWidth,height)
     .translate(0,ground+height/2,back),masonry())
-  const walls=[new T.PlaneGeometry(roomWidth,height).rotateY(Math.PI)
-    .translate(0,ground+height/2,back+length)]
-  for(const side of [-1,1])walls.push(new T.PlaneGeometry(length,height)
-    .rotateY(-side*Math.PI/2).translate(side*roomWidth/2,ground+height/2,back+length/2))
-  mesh('Return walls',mergeGeometries(walls),masonry(false))
+  // Keep the sides of each runway bay open. The same meshes and
+  // materials repeat along the approach without a wall across the lane.
+  if(!lane){
+    const walls=[new T.PlaneGeometry(roomWidth,height).rotateY(Math.PI)
+      .translate(0,ground+height/2,back+length)]
+    for(const side of [-1,1])walls.push(new T.PlaneGeometry(length,height)
+      .rotateY(-side*Math.PI/2).translate(side*roomWidth/2,ground+height/2,back+length/2))
+    mesh('Return walls',mergeGeometries(walls),masonry(false))
+  }
 
   // Bake subtle highlights into the trim, slatted seating and padded edges.
   // Separate 3D volumes retain their parallax when the camera moves.
@@ -190,13 +195,13 @@ export function createGym(){
   box(0,ground+.092,.047,roomWidth,.184,.094,0x726457)
   box(0,ground+.64,.062,roomWidth,1.084,.124,0x42556b)
   for(let i=-20;i<20;i++){
-    const x=.76*(i+.5)+.29
+    const x=lane?.75*(i+.5):.76*(i+.5)+.29
     const shade=[0x536e90,0x566f91,0x536c8e,0x546e90][i&3]
-    if(Math.abs(x-door)>.88)box(x,ground+.65,.091,.758,1.127,.172,shade,.022)
-    box(x,ground+.65,length-.091,.758,1.127,.172,shade,.022)
+    if(Math.abs(x-door)>.88)box(x,ground+.65,.091,lane?.748:.758,1.127,.172,shade,.022)
+    if(!lane)box(x,ground+.65,length-.091,.758,1.127,.172,shade,.022)
   }
   const panels=Math.round(length/.76),step=length/panels
-  for(const side of [-1,1]){
+  if(!lane)for(const side of [-1,1]){
     box(side*(roomWidth/2-.05),ground+.57,length/2,.094,1.14,length,0x394960)
     for(let i=0;i<panels;i++)
       box(side*(roomWidth/2-.091),ground+.65,step*(i+.5),.172,1.127,step-.002,0x516a86,.022)
@@ -241,6 +246,6 @@ export function createGym(){
   }
   box(0,10,length/2,roomWidth,.2,length,0xe3d5c3)
   mesh('Seats, mats, doors and joinery',mergeGeometries(parts),
-    joinery(new T.MeshBasicMaterial({vertexColors:true}),room))
+    joinery(new T.MeshBasicMaterial({vertexColors:true}),room,lane))
   return gym
 }

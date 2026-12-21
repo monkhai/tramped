@@ -28,6 +28,10 @@ npm run play
 
 **Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max&demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
+## Double Mini
+
+Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Hold Space for the run-up and release in the green stripe to hurdle. [Double Mini practice](web/dmt/README.md) covers the two pass types, power on the flat bed and replay controls.
+
 ## Athlete study
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)

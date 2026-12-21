@@ -110,8 +110,8 @@ export function shadeAthlete(rig,data,texture,fiber){
   })
   if(start!==plane||panelOffset!==panel)throw Error('Incomplete athlete shading')
   const pose=rig.applyPose
-  rig.applyPose=(source,transformsOnly,wrap)=>{
-    const p=pose(source,transformsOnly,wrap)
+  rig.applyPose=(source,transformsOnly,wrap,stride)=>{
+    const p=pose(source,transformsOnly,wrap,stride)
     if(!transformsOnly){
       weights(p,mixes)
       material.update(mixes,p)

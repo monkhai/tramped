@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Double Mini · Tramped</title>
+<style>/* STYLE */</style>
+<body data-view="load">
+<canvas aria-label="Double mini trampoline training hall"></canvas>
+<header>
+  <div class="brand"><i></i>TRAMPED <span>Double Mini</span></div>
+  <nav>
+    <div class="mode" aria-label="Pass type">
+      <button id="mount" aria-pressed="true" title="Mount pass (M)">Mount</button>
+      <button id="spotter" aria-pressed="false" title="Spotter pass (M)">Spotter</button>
+    </div>
+    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow">
+      <svg viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4q1 0 1 1V19q0 1-1 1H3q-1 0-1-1V7.5q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span id="view">Follow</span>
+    </button>
+    <button id="sound" title="Sound (A)" aria-label="Sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>
+    </button>
+    <button id="help" title="Controls (H)" aria-label="Controls and timing">
+      <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.5M9.5 9h.5M14 9h.5M18.5 9h.5M5 12.3h.5M9.5 12.3h.5M14 12.3h.5M18.5 12.3h.5M8.5 16h7"/></svg>
+    </button>
+  </nav>
+  <div id="progress" hidden><span id="stage"></span><b id="metrics"></b></div>
+</header>
+<div id="load">Setting up the gym…</div>
+<section id="intro" hidden>
+  <div class="intro-row">
+    <div><h1>Hold <kbd>Space</kbd> to run</h1><p>Release in the green to hurdle.</p></div>
+    <button id="watch"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch pass</button>
+  </div>
+</section>
+<section id="live" hidden>
+  <div id="runup" hidden>
+    <div class="line"><strong id="runCue"></strong><span id="distance"></span></div>
+    <div class="track"><i id="green"></i><b id="runner"></b></div>
+  </div>
+  <div id="air" hidden>
+    <div id="advice"></div>
+    <div class="keys"><kbd data-key="Space">Space</kbd><kbd data-key="KeyS">S</kbd><kbd data-key="KeyD">D</kbd><kbd data-key="KeyF">F</kbd><kbd data-key="ArrowUp">↑</kbd></div>
+  </div>
+  <div id="flip">
+    <div class="line"><strong>Flip charge</strong><span id="chargeValue"></span></div>
+    <div class="keys"><kbd data-key="ArrowLeft">←</kbd><div class="bar"><i id="fill"></i></div><kbd data-key="ArrowRight">→</kbd></div>
+  </div>
+</section>
+<section id="result" hidden>
+  <small id="label"></small>
+  <h2 id="verdict"></h2>
+  <p id="recovery" hidden></p>
+  <p id="detail"></p>
+  <p id="retry">Hold Space to run again.</p>
+  <div class="row"><button id="again"><kbd>R</kbd> Reset</button><button id="review"><kbd>P</kbd> Replay</button></div>
+</section>
+<section id="transport" hidden>
+  <div id="description"><b id="source"></b><span id="time"></span><div class="keys" id="replayKeys"></div></div>
+  <div class="row">
+    <button id="play" aria-label="Pause replay">Ⅱ</button>
+    <button id="previous" aria-label="Previous frame">‹</button>
+    <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Replay frame">
+    <button id="next" aria-label="Next frame">›</button>
+    <button id="replayCamera" title="Change camera (C)">Follow</button>
+    <button id="speed">1×</button>
+    <button id="closeReplay">Exit</button>
+  </div>
+</section>
+<dialog id="guide">
+  <div class="line"><h2>Controls & timing</h2><button id="dismiss" aria-label="Close controls">×</button></div>
+  <p class="legend">Mount flips from the slope. Spotter starts with a straight entry, then turns over the flat bed.</p>
+  <dl>
+    <dt><kbd>Space</kbd></dt><dd>Hold to sprint. Release in the green stripe to hurdle. Hold again to power the next bounce.</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. The flip gauge turns green when you can release. For your first front flip, charge → in the hurdle and release on contact with no shape key held.</dd>
+    <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
+    <dt><kbd>↑</kbd></dt><dd>Tap once per half twist. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
+    <dt><kbd>R</kbd> <kbd>M</kbd> <kbd>C</kbd></dt><dd>Reset, switch pass or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
+    <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
+  </dl>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* GAME */</script>
+</body></html>

@@ -4,9 +4,9 @@
 function finish(material,key,fragment){
   material.customProgramCacheKey=()=>key
   material.onBeforeCompile=shader=>{
-    const varying='varying vec3 roomPoint;\n'
+    const varying='varying vec3 roomPoint,roomEye;\n'
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
-      'roomPoint=position;\n#include <begin_vertex>')
+      'roomPoint=position;roomEye=cameraPosition-modelMatrix[3].xyz;\n#include <begin_vertex>')
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',
       fragment+'\n#include <opaque_fragment>')
   }
@@ -16,11 +16,15 @@ function finish(material,key,fragment){
 // Intersect the reflected view with the window wall. Rough varnish blurs
 // the large blocks of colour. Fall back to the baked diffuse light when
 // looking down or away from that wall.
-export function varnish(material,{back,windowCentres,sill,ground,windowHeight,door,bench,matX,roomWidth}){
-  return finish(material,'tramped-maple-'+back,`
-    vec3 sight=normalize(roomPoint-cameraPosition);
+export function varnish(material,{back,windowCentres,sill,ground,windowHeight,door,bench,matX,roomWidth},lane=false){
+  // A reflected ray can cross several runway bays before reaching the
+  // windows. Wrap the hit point, not the camera or the floor geometry.
+  const wrap=lane?`x-=${roomWidth.toFixed(2)}*floor(x/${roomWidth.toFixed(2)}+.5);`:''
+  return finish(material,'tramped-maple-'+back+'-'+lane,`
+    vec3 sight=normalize(roomPoint-roomEye);
     float along=max(.0,(roomPoint.z-(${back.toFixed(2)}))/max(.18,-sight.z));
     float x=roomPoint.x+sight.x*along;
+    ${wrap}
     float y=abs(sight.y)*along;
     float blur=.065+.074*along;
     float windowX=min(abs(abs(x)-${windowCentres[0].toFixed(2)}),abs(abs(x)-${windowCentres[1].toFixed(2)}));
@@ -53,8 +57,9 @@ export function varnish(material,{back,windowCentres,sill,ground,windowHeight,do
 
 // Grain and shallow seams on the padded vinyl and maple bleachers.
 // Both move with the room and filter out before they can shimmer.
-export function joinery(material,{ground,back,matX,bench,roomWidth}){
-  return finish(material,'tramped-joinery-'+ground+'-'+back,`
+export function joinery(material,{ground,back,matX,bench,roomWidth},lane=false){
+  const width=lane?'.75':'.76',offset=lane?'0.':'.29'
+  return finish(material,'tramped-joinery-'+ground+'-'+back+'-'+lane,`
     vec3 p=roomPoint-vec3(.0,${ground.toFixed(2)},${back.toFixed(2)});
     vec2 uv=vec2(abs(p.x)>${(roomWidth/2-.2).toFixed(2)}?p.z:p.x,p.y);
     float size=max(length(dFdx(uv)),length(dFdy(uv)));
@@ -62,7 +67,7 @@ export function joinery(material,{ground,back,matX,bench,roomWidth}){
     float grainFade=1.-smoothstep(.008,.033,size);
     if(p.y<1.46 && outgoingLight.b>outgoingLight.r){
       float ripples=sin(173.*uv.x+5.*sin(19.*uv.y))*.014*grainFade;
-      float seam=abs(fract((p.x-.29)/.76+.5)-.5)*.76;
+      float seam=abs(fract((p.x-${offset})/${width}+.5)-.5)*${width};
       float attenuation=1.-smoothstep(.00,.03+size,seam);
       float panel=step(p.z,.184)*step(.11,p.y)*step(p.y,1.21);
       float highlight=exp(-abs(p.y-1.19)*56.);

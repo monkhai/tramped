@@ -57,7 +57,7 @@ function toeBox(z,d){
 export function fitSock(mesh,ankle,side,state){
   const {geometry:g,material}=mesh
   const {position:p,uv,color}=g.attributes
-  const xyz=p.array,flat=xyz.slice(),extended=xyz.slice()
+  const xyz=p.array,flat=xyz.slice(),extended=xyz.slice(),loaded=xyz.slice()
   const squeeze=new Float32Array(p.count),rise=squeeze.slice()
   const knit=new Color(0xe5e2ef)
   let t0,profile
@@ -119,13 +119,18 @@ export function fitSock(mesh,ankle,side,state){
       -.075*seam(x-.025-.023*cos(phi),.0014)*sole;
   `
   const stride=p.count/pointCount(uv)
-  let previous=-1,lastSqueeze=-1
+  let previous=-1,lastSqueeze=-1,wasPlanted=false
   return ()=>{
     const k=s(-ankle.rotation.z,9*radians,73*radians)
     const close=(state.grab??0)*k
-    if(k===previous&&lastSqueeze===close)return
+    // The landing solver rolls the original sock against the mat.
+    // Preserve its exact contact patch even as the heel rises.
+    const planted=!!state.planted
+    if(planted===wasPlanted&&(planted||k===previous&&lastSqueeze===close))return
+    wasPlanted=planted
     previous=k;lastSqueeze=close
-    for(let i=0;i<xyz.length;i++)xyz[i]=flat[i]+(extended[i]-flat[i])*k
+    if(planted)xyz.set(loaded)
+    else for(let i=0;i<xyz.length;i++)xyz[i]=flat[i]+(extended[i]-flat[i])*k
     if(close)for(let i=0;i<p.count;i++){
       xyz[i*3]-=cosine*close*rise[i]
       xyz[i*3+1]-=sine*close*rise[i]

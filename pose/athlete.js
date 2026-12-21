@@ -218,7 +218,7 @@ export function createAthlete(finish) {
   const {deform,dress}=addBody(root,base,joints,sides,finish)
   bend.push(deform)
 
-  function applyPose(p={}, transformsOnly=false, minimumCurl=0) {
+  function applyPose(p={}, transformsOnly=false, minimumCurl=0, stride=null) {
     const a=k=>(p[k]??0)*rad
     // Keep pelvis tilt distinct from hip flexion. Positive back angles
     // round the torso forward and negative angles arch it backward.
@@ -241,6 +241,14 @@ export function createAthlete(finish) {
       shoulder.position.set(0,high,s*wide)
       shoulder.rotation.set(-s*a('spread'),-s*a('shoulderTwist'),a('shoulder'),'ZXY')
       elbow.rotation.set(-s*a('elbowSide'),-s*a('elbowTwist'),a('elbow'),'ZXY')
+      if(stride){
+        // Independent sagittal joint angles during a running stride.
+        const limb=s>0?stride.near:stride.far
+        for(const [joint,angle] of [[thigh,limb.hip+(p.lean??0)],[knee,-limb.knee],[ankle,-limb.ankle],
+            [shoulder,limb.shoulder],[elbow,limb.elbow]]){
+          joint.rotation.z+=(angle*rad-joint.rotation.z)*stride.weight
+        }
+      }
       wrist.rotation.set(-s*a('wristSide'),-s*a('wristTwist'),a('wrist'),'ZXY')
     }
     finish?.arms?.(sides,p)
