@@ -5,6 +5,8 @@ node_modules/
 .env.*
 README.local.md
 # Keep local experiments, research data and recordings outside the release.
+# The visual-upgrade checkout stored its local recordings here before the move to web/.
+studies/physics/
 studies/reference-lab/
 studies/tuck-match/
 studies/decomp/*
