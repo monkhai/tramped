@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import MetalKit
+import simd
 import JavaScriptCore
 
 @_silgen_name("arenaStep")
@@ -10,40 +11,12 @@ private func support(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaSkin")
 private func skin(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaNormals")
-private func normals(_ p:UnsafeMutableRawPointer,_ n:UnsafeMutableRawPointer,_ indices:UnsafeMutableRawPointer,_ count:Int32,_ size:Int32)
+private func normals(_ p:UnsafeMutableRawPointer,_ n:UnsafeMutableRawPointer,_ indices:UnsafeMutableRawPointer,_ count:Int32,_ size:Int32,_ indexBytes:Int32)
 
-private let shader = """
-#include <metal_stdlib>
-using namespace metal;
-struct Out { float4 p [[position]]; float3 n; float3 rgb; float2 uv; float3 local; };
-vertex Out project(uint i [[vertex_id]],uint j [[instance_id]],
- device const packed_float3* xyz [[buffer(0)]],device const packed_float3* normals [[buffer(1)]],
- device const packed_float3* colors [[buffer(2)]],device const float2* uvs [[buffer(3)]],
- device const float4x4* instances [[buffer(4)]],constant float4x4& model [[buffer(5)]],
- constant float4x4& vp [[buffer(6)]]){
- float4x4 m=model*instances[j];
- float4 p=vp*m*float4(float3(xyz[i]),1);
- p.z=(p.w+p.z)*.5;
- return {p,normalize((m*float4(float3(normals[i]),0)).xyz),colors[i],uvs[i],xyz[i]};
-}
-fragment float4 shade(Out in [[stage_in]],texture2d<float> tex [[texture(0)]],constant int& mode [[buffer(0)]]){
- constexpr sampler s(address::repeat,filter::linear,mip_filter::linear);
- float3 c=in.rgb*tex.sample(s,in.uv*(mode==2?float2(52,26):float2(1))).rgb;
- if(mode==2){
-    float2 a=abs(in.local.xz), d=a-float2(1.49,.741);
-    float e=min(abs(max(d.x,d.y))-.014,max(min(a.x,a.y)-.016,max(a.x,a.y)-.142));
-    float w=max(.0005f,.6f*fwidth(e));
-    c=mix(float3(.024,.05,.17),mix(c,float3(.92,.89,.85),.48),smoothstep(-w,w,e));
- }
- if(mode!=1){
-   float3 n=normalize(in.n);
-   float k=max(0.f,dot(n,normalize(float3(3.5,8,2.4))));
-   float r=max(0.f,dot(n,normalize(float3(-3,4,-3))));
-   c*=float3(.67,.61,.56)+.08*n.y+float3(.52,.49,.45)*k+.28*r;
- }
- return float4(c,1);
-}
-"""
+@_silgen_name("arenaMesh")
+private func renderMesh(_ p:UnsafeMutableRawPointer,_ n:Int32)
+@_silgen_name("arenaSmooth")
+private func smoothShoulders(_ p:UnsafeMutableRawPointer,_ n:Int32)
 
 // Copy JavaScriptCore typed arrays before making another VM call.
 private func bytes(_ v: JSValue, _ f: (UnsafeMutableRawPointer,Int)->Void) {
@@ -52,48 +25,133 @@ private func bytes(_ v: JSValue, _ f: (UnsafeMutableRawPointer,Int)->Void) {
     let count=JSObjectGetTypedArrayByteLength(ctx,obj,nil)
     if count>0, let p=JSObjectGetTypedArrayBytesPtr(ctx,obj,nil){f(p,count)}
 }
+// A page can still be referenced by any outstanding submission. Use
+// the same capacity for the resource rings and the command queue fence.
+private let frameDepth=3
 private final class Mesh {
-    let item:JSValue
     let dynamic:Bool
-    var streams=[JSValue]()
+    private var streams=[JSValue?]()
     var buffers=[MTLBuffer]()
     var texture:MTLTexture!
-    var mode:Int32
+    let mode:Int32
+    private var boundsCenter=SIMD4<Float>(repeating:0)
+    private var boundsExtent=SIMD4<Float>(repeating:0)
+    private var indexed=true
+    private var indexType:MTLIndexType = .uint32
+    // Immutable geometry is shared. Reuse a dynamic page only after all the
+    // commands which could read it have retired from the three-frame queue.
+    private var pages=[[MTLBuffer]]()
+    private var page=0
+    var revision:Float = -1
     let count:Int
     let instances:Int
     init(_ o:JSValue,_ device:MTLDevice,_ blit:MTLBlitCommandEncoder) {
-        item=o
         dynamic=o.forProperty("dynamic").toBool()
         mode=o.forProperty("mode").toInt32()
         count=Int(o.forProperty("index").forProperty("length").toInt32())
         instances=Int(o.forProperty("instances").forProperty("length").toInt32())/16
-        for k in ["pos","norm","rgb","uv","instances","world","index"] {
-            streams.append(o.forProperty(k))
-            bytes(o.forProperty(k)){p,n in self.buffers.append(device.makeBuffer(bytes:p,length:n,options:.storageModeShared)!)}
+        for k in ["pos","norm","rgb","uv","instances","world","index","extra"] {
+            let value=o.forProperty(k)!
+            let active=k=="world" || (k=="pos" && dynamic) || (k=="uv" && mode==4) || (k=="instances" && instances>1)
+            streams.append(active ? value:nil)
+            bytes(value){p,n in
+                if k=="index" {
+                    let input=UnsafeBufferPointer(start:p.assumingMemoryBound(to:UInt32.self),count:n/4)
+                    // The large room batch is already in triangle order.
+                    if !dynamic && input.count==buffers[0].length/12 && input.indices.allSatisfy({ input[$0]==UInt32($0) }) {
+                        indexed=false
+                        buffers.append(buffers[0])
+                        return
+                    }
+                    if buffers[0].length/12<=65536 && input.allSatisfy({$0<=UInt16.max}) {
+                        indexType = .uint16
+                        let compact=device.makeBuffer(length:n/2,options:.storageModeShared)!
+                        let dest=compact.contents().assumingMemoryBound(to:UInt16.self)
+                        for i in input.indices {dest[i]=UInt16(input[i])}
+                        buffers.append(compact)
+                        return
+                    }
+                }
+                buffers.append(device.makeBuffer(bytes:p,length:n,options:.storageModeShared)!)
+            }
+            // Release CPU copies of immutable scene attributes after upload.
+            if !active {o.setValue(NSNull(),forProperty:k)}
+        }
+        // Cache world bounds only for fixed meshes. Check the frame and
+        // pads against the bottom of the viewport as the camera climbs.
+        if (mode==0 || mode==5) && !dynamic && instances==1 {
+            let model=buffers[5].contents().load(as:simd_float4x4.self)
+            let p=buffers[0].contents().assumingMemoryBound(to:Float.self)
+            var low=SIMD4<Float>(repeating:.infinity),high = -low
+            for i in stride(from:0,to:buffers[0].length/4,by:3) {
+                let v=model*SIMD4<Float>(p[i],p[i+1],p[i+2],1)
+                low=simd_min(low,v)
+                high=simd_max(high,v)
+            }
+            boundsCenter=(low+high)*0.5
+            boundsExtent=(high-low)*0.5
+        }
+        if dynamic || instances>1 {
+            pages.append(buffers)
+            for _ in 1..<frameDepth {
+                var next=buffers
+                for i in 0...4 where (dynamic && (i==0 || i==1 || (i==3 && mode==4))) || (i==4 && instances>1) {
+                    next[i]=device.makeBuffer(length:buffers[i].length,options:.storageModeShared)!
+                }
+                pages.append(next)
+            }
         }
         let w=Int(o.forProperty("width").toInt32()), h=Int(o.forProperty("height").toInt32())
-        let desc=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm_srgb,width:w,height:h,mipmapped:w>1)
+        let desc=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:mode==6 ? .rgba8Unorm : .rgba8Unorm_srgb,width:w,height:h,mipmapped:w>1)
         desc.storageMode = .shared
         texture=device.makeTexture(descriptor:desc)
         bytes(o.forProperty("texture")){p,n in
             if n>=w*h*4 {self.texture.replace(region:MTLRegionMake2D(0,0,w,h),mipmapLevel:0,withBytes:p,bytesPerRow:w*4)}
         }
+        o.setValue(NSNull(),forProperty:"texture")
         if w>1 {blit.generateMipmaps(for:texture)}
     }
-    func update(_ k:String,_ index:Int){
-        bytes(streams[index]){p,n in memcpy(self.buffers[index].contents(),p,min(n,self.buffers[index].length))}
+    func belowScreen(_ plane:SIMD4<Float>,_ extent:SIMD4<Float>)->Bool{
+        // A box is fully clipped if its highest corner in homogeneous
+        // coordinates satisfies clip.y < -clip.w. Leave a rounding margin.
+        return boundsCenter.w != 0 && simd_dot(plane,boundsCenter)+simd_dot(extent,boundsExtent) < -0.001
+    }
+    private func update(_ index:Int){
+        guard let stream=streams[index] else{return}
+        bytes(stream){p,n in memcpy(self.buffers[index].contents(),p,min(n,self.buffers[index].length))}
+    }
+    func upload()->Bool {
+        // The room and frame have fixed transforms. All nine athlete parts
+        // move, including the rigid parts which need no fresh vertex data.
+        if dynamic || mode==6 {update(5)}
+        let version=buffers[5].contents().assumingMemoryBound(to:Float.self)[16]
+        guard (dynamic && version != revision) || instances>1 else{return false}
+        page=(page+1)%pages.count
+        buffers=pages[page]
+        if instances>1 {update(4)}
+        guard dynamic else{return false}
+        revision=version
+        update(0)
+        if mode == 4 {update(3)}
+        return true
+    }
+    // Called only after every JSCore stream has been copied on its owning
+    // thread. Each job accesses independent Metal buffers with no JS calls.
+    func updateNormals(){
+        normals(buffers[0].contents(),buffers[1].contents(),buffers[6].contents(),
+                Int32(buffers[0].length/12),Int32(count),indexType == .uint16 ? 2:4)
     }
     func draw(_ encoder:MTLRenderCommandEncoder){
-        if dynamic{
-            update("pos",0)
-            normals(buffers[0].contents(),buffers[1].contents(),buffers[6].contents(),Int32(buffers[0].length/12),Int32(count))
-        }
-        if instances>1 {update("instances",4)}
-        update("world",5)
-        for i in 0...5 {encoder.setVertexBuffer(buffers[i],offset:0,index:i)}
+        encoder.setVertexBuffer(buffers[7],offset:0,index:7)
+        for i in 0...4 {encoder.setVertexBuffer(buffers[i],offset:0,index:i)}
+        // Copy the transform into the command so the next tick can edit it.
+        encoder.setVertexBytes(buffers[5].contents(),length:64,index:5)
         encoder.setFragmentTexture(texture,index:0)
-        encoder.setFragmentBytes(&mode,length:4,index:0)
-        encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:.uint32,indexBuffer:buffers[6],indexBufferOffset:0,instanceCount:instances)
+        if indexed {
+            encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:indexType,indexBuffer:buffers[6],indexBufferOffset:0,instanceCount:instances)
+        }else{
+            encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:count,instanceCount:instances)
+        }
     }
 }
 
@@ -280,18 +338,78 @@ private final class Meter:UIView {
         if c != last {gauge(c);last=c}
     }
 }
+
+// The release build records timing only when launched with --verify-game.
+// GPU time is the retired command buffer’s latency. Queued commands
+// can overlap, so measure throughput from elapsed wall time separately.
+private struct Measurement {
+    var last=0.0,start=0.0,steps=0,late=0
+    var cpu=0.0,wait=0.0,encode=0.0,gpu=0.0,peak=0.0
+    var gaps=[Double](repeating:0,count:120)
+    mutating func add(_ t:Double,_ js:Double,_ blocked:Double,_ encoding:Double,_ graphics:Double){
+        if start==0 {start=t;last=t;return}
+        let dt=t-last
+        last=t
+        gaps[steps]=dt
+        steps+=1
+        if dt>24 {late+=1}
+        cpu+=js;wait+=blocked;encode+=encoding;gpu+=graphics
+        peak=max(peak,js+blocked+encoding)
+        if steps==gaps.count {
+            let n=Double(steps)
+            gaps.sort()
+            print(String(format:"Perf %.2f fps | p95 %.2f ms | long %d/120 | tick %.2f wait %.2f encode %.2f GPU %.2f peakCPU %.2f",
+                         n*1000/(t-start),gaps[113],late,cpu/n,wait/n,encode/n,gpu/n,peak))
+            fflush(stdout)
+            steps=0;late=0;start=t;cpu=0;wait=0;encode=0;gpu=0;peak=0
+        }
+    }
+}
+
+// Observe actual presentations instead of treating command submission as a
+// displayed frame. Only diagnostic launches register this callback.
+private final class Presentations: @unchecked Sendable {
+    private let lock=NSLock()
+    private var previous=0.0,first=0.0,frames=0,late=0,drops=0,maximum=0.0
+    func record(_ drawable: MTLDrawable){
+        lock.lock()
+        defer {lock.unlock()}
+        let t=drawable.presentedTime
+        if t==0 {drops+=1;return}
+        if previous==0 {first=t;previous=t;return}
+        let delta=(t-previous)*1000
+        if delta>24 {late+=1}
+        maximum=max(maximum,delta)
+        previous=t
+        frames+=1
+        if frames==300{
+            print(String(format:"Screen %.2f fps | late %d/300 | dropped %d | max gap %.2f ms",
+                         Double(frames)/(t-first),late,drops,maximum))
+            fflush(stdout)
+            first=t;frames=0;late=0;drops=0;maximum=0
+        }
+    }
+}
 private final class Simulation {
+    private let presentations=Presentations()
+    private var measurement=Measurement()
     let inputs=Inputs()
     var events:JSValue!
     var tick:JSValue!
     var vp:JSValue!
+    var light:JSValue!
+    private var costs:JSValue?
+    var fabric:MTLTexture!
+    var fiber:MTLTexture!
     let gpu:MTLDevice
     let queue:MTLCommandQueue
-    var pipeline:MTLRenderPipelineState!
+    private var pipelines=[MTLRenderPipelineState]()
     let depth:MTLDepthStencilState
     var context:JSContext!
     var meshes=[Mesh]()
+    private var dirty=[Mesh]()
     var previous:MTLCommandBuffer?
+    private var slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
     var error=""
     var stats=[Double](repeating:0,count:5)
     var lastHUD=0.0
@@ -305,10 +423,18 @@ private final class Simulation {
         z.isDepthWriteEnabled=true
         depth=device.makeDepthStencilState(descriptor:z)!
     }
-    func load(_ source:String){
+    func load(_ game:[String:String],allowProfile:Bool=true){
+        let begin=CACurrentMediaTime()
+        previous?.waitUntilCompleted()
+        previous=nil
+        slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
         context=JSContext()
+        frames=0
+        lastHUD=0
+        measurement=Measurement()
         error=""
         meshes.removeAll()
+        dirty.removeAll(keepingCapacity:true)
         context.exceptionHandler={ [weak self] _, ex in self?.error=ex?.toString() ?? "Game error" }
         context.evaluateScript("globalThis.console={warn(){},log(){},error(){}};globalThis.performance={now:()=>Date.now()};")
         let solve: @convention(block) (JSValue) -> Void = { v in
@@ -319,27 +445,236 @@ private final class Simulation {
         let feet: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in support(p,Int32(n/8)) } }
         context.setObject(deform,forKeyedSubscript:"arenaSkin" as NSString)
         context.setObject(feet,forKeyedSubscript:"arenaSupport" as NSString)
+        let soften: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in smoothShoulders(p,Int32(n/4)) } }
+        context.setObject(soften,forKeyedSubscript:"arenaSmooth" as NSString)
+        guard let source=game["source"] else{error="Missing game code";return}
+        #if DEBUG
+        guard let uri=game["asset"],let url=URL(string:uri) else{error="Missing game assets";return}
+        #else
+        // Metro places static assets beside main.jsbundle. Resolve inside
+        // the signed bundle, avoiding the /var and /private/var URL aliases.
+        let url=Bundle.main.bundleURL.appendingPathComponent("assets/game.generated.bin")
+        #endif
+        let data:Data
+        do {data=try Data(contentsOf:url,options:.mappedIfSafe)}catch{self.error="Gym data: "+error.localizedDescription;return}
+        let read: @convention(block) (Int,JSValue) -> Bool = { offset,v in
+            var copied=false
+            bytes(v){ p,n in
+                guard offset>=0,offset<=data.count,n<=data.count-offset else{return}
+                data.withUnsafeBytes { raw in _=memcpy(p,raw.baseAddress!.advanced(by:offset),n) }
+                copied=true
+            }
+            return copied
+        }
+        let mesh: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in renderMesh(p,Int32(n/8)) } }
+        context.setObject(read,forKeyedSubscript:"arenaRead" as NSString)
+        context.setObject(mesh,forKeyedSubscript:"arenaMesh" as NSString)
+        if verify && allowProfile && (ProcessInfo.processInfo.arguments.contains("--profile-motion") || ProcessInfo.processInfo.arguments.contains("--bench-render")){
+            context.evaluateScript("globalThis.profileMotion=true")
+            print("Running shape and twist test");fflush(stdout)
+        }
+        let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
+        if trace {context.evaluateScript("globalThis.traceCosts=true")}
         context.evaluateScript(source)
+        costs=trace ? context.objectForKeyedSubscript("frameCosts"):nil
+        // All mutable JS storage is now independent of the mapped art file.
+        context.setObject(NSNull(),forKeyedSubscript:"arenaRead" as NSString)
+        if !error.isEmpty{return}
+        if verify {print("Scene ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         events=context.objectForKeyedSubscript("inputs")
         tick=context.objectForKeyedSubscript("tick")
         vp=context.objectForKeyedSubscript("viewProjection")
+        light=context.objectForKeyedSubscript("metalLight")
+        let revision=context.objectForKeyedSubscript("artRevision")?.toString() ?? "missing"
+        guard let shader=context.objectForKeyedSubscript("arenaSource")?.toString(),
+              let maps=context.objectForKeyedSubscript("artMaps"), !maps.isUndefined,
+              !light.isUndefined, !tick.isUndefined else {error="Missing Metal scene";return}
         do {
+            let loader=MTKTextureLoader(device:gpu)
+            func texture(_ value:JSValue) throws -> MTLTexture {
+                var data=Data()
+                bytes(value){p,n in data=Data(bytes:p,count:n)}
+                return try loader.newTexture(data:data,options:[.SRGB:false,.generateMipmaps:true,.origin:MTKTextureLoader.Origin.topLeft])
+            }
+            fabric=try texture(maps.atIndex(0))
+            fiber=try texture(maps.atIndex(1))
+            context.setObject(NSNull(),forKeyedSubscript:"artMaps" as NSString)
+            if verify {
+                print("Graphics",revision,"fabric",fabric.width,fabric.height,"fiber",fiber.width,fiber.height)
+                fflush(stdout)
+            }
             let lib=try gpu.makeLibrary(source:shader,options:nil)
             let spec=MTLRenderPipelineDescriptor()
-            spec.vertexFunction=lib.makeFunction(name:"project")
-            spec.fragmentFunction=lib.makeFunction(name:"shade")
             spec.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
+            // Opaque geometry can use tile-based hidden surface removal.
+            // Only the open weave needs alpha blending.
             spec.depthAttachmentPixelFormat = .depth32Float
-            pipeline=try gpu.makeRenderPipelineState(descriptor:spec)
+            spec.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+            spec.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+            var materials=[MTLRenderPipelineState]()
+            let values=MTLFunctionConstantValues()
+            for mode in 0..<9 {
+                var id=Int32(mode)
+                values.setConstantValue(&id,type:.int,index:0)
+                spec.vertexFunction=try lib.makeFunction(name:"project",constantValues:values)
+                spec.fragmentFunction=try lib.makeFunction(name:"shade",constantValues:values)
+                spec.colorAttachments[0].isBlendingEnabled=(mode==2)
+                materials.append(try gpu.makeRenderPipelineState(descriptor:spec))
+            }
+            pipelines=materials
+            if verify {print("Scene and Metal ready ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         }catch{self.error=error.localizedDescription}
     }
-    func frame(_ time:Double,_ surface:CAMetalDrawable,_ pass:MTLRenderPassDescriptor,_ magnification:Double)->Reading? {
+    // Pass --verify-game --bench-render to measure rendering without a display
+    // link. The integrated run uses the exact game tick and the normal renderer.
+    // The GPU-only run repeats a submitted pose, with no CPU writes in flight.
+    private var bench = false
+    private var tickTotal=0.0,encodeTotal=0.0,syncTotal=0.0
+    private func render(_ cmd:MTLCommandBuffer,_ pass:MTLRenderPassDescriptor,
+                        _ mask:Int = 0x1ff,_ update:Bool = true){
+        if update {
+            dirty.removeAll(keepingCapacity:true)
+            for mesh in meshes where mesh.upload() {dirty.append(mesh)}
+            if dirty.count>1 {
+                DispatchQueue.concurrentPerform(iterations:dirty.count){i in self.dirty[i].updateNormals()}
+            }else{dirty.first?.updateNormals()}
+        }
+        let encoder=cmd.makeRenderCommandEncoder(descriptor:pass)!
+        encoder.setDepthStencilState(depth)
+        var bottom=SIMD4<Float>(repeating:0)
+        bytes(vp){p,n in
+            encoder.setVertexBytes(p,length:n,index:6)
+            let rows=p.loadUnaligned(as:simd_float4x4.self).transpose
+            bottom=rows.columns.1+rows.columns.3
+        }
+        let extent=simd_abs(bottom)
+        bytes(light){p,n in
+            encoder.setVertexBytes(p,length:n,index:9)
+            encoder.setFragmentBytes(p,length:n,index:1)
+        }
+        encoder.setFragmentTexture(fabric,index:1)
+        encoder.setFragmentTexture(fiber,index:2)
+        encoder.setFrontFacing(.counterClockwise)
+        encoder.setCullMode(.back)
+        var material:Int32 = -1
+        for m in meshes where m.mode != 2 && mask & (1 << m.mode) != 0 {
+            if m.belowScreen(bottom,extent){continue}
+            if material != m.mode {
+                material=m.mode
+                encoder.setRenderPipelineState(pipelines[Int(material)])
+            }
+            m.draw(encoder)
+        }
+        if mask & 4 != 0 {
+            encoder.setCullMode(.none)
+            encoder.setRenderPipelineState(pipelines[2])
+            for m in meshes where m.mode == 2 {m.draw(encoder)}
+        }
+        encoder.endEncoding()
+    }
+    func runBenchmark(){
+        guard verify,error.isEmpty,ProcessInfo.processInfo.arguments.contains("--bench-render") else{return}
+        bench=true
+        defer {bench=false}
+        // Full native game area on iPhone 12 Pro. Preserve sRGB, depth, bed
+        // blending, every mesh, and the final color store on each iteration.
+        let width=1170,height=1860
+        func target(_ format:MTLPixelFormat,_ storage:MTLStorageMode)->MTLTexture{
+            let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:width,height:height,mipmapped:false)
+            d.usage = .renderTarget;d.storageMode=storage
+            return gpu.makeTexture(descriptor:d)!
+        }
+        let pass=MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture=target(.bgra8Unorm_srgb,.private)
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor=MTLClearColorMake(0.83,0.77,0.69,1)
+        pass.colorAttachments[0].storeAction = .store
+        pass.depthAttachment.texture=target(.depth32Float,.memoryless)
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth=1
+        pass.depthAttachment.storeAction = .dontCare
+        let options=ProcessInfo.processInfo.arguments
+        let hz=options.contains("--bench-60") ? 60.0:240.0
+        let rounds=options.contains("--bench-long") ? (hz==60 ? 10:20):4
+        print("Bench start",gpu.name,width,height,"zoom 1.2","replay Hz",Int(hz),"thermal",ProcessInfo.processInfo.thermalState.rawValue)
+        fflush(stdout)
+        var sample=0,peakTurn=0.0,peakFlip=0.0,sum=0.0
+        func advance(){
+            autoreleasepool{
+                let _=frame(10000+Double(sample)*1000/hz,nil,pass,1.2)
+                peakTurn=max(peakTurn,abs(stats[3]));peakFlip=max(peakFlip,abs(stats[2]))
+                sum+=stats[0]+2*stats[2]+3*stats[3]
+                sample+=1
+            }
+        }
+        for _ in 0..<360 {advance()}
+        if !error.isEmpty {print("Bench error",error);fflush(stdout);return}
+        previous?.waitUntilCompleted()
+        for round in 1...rounds{
+            var times=[Double]()
+            times.reserveCapacity(480)
+            tickTotal=0;encodeTotal=0;syncTotal=0
+            let t0=CACurrentMediaTime()
+            for _ in 0..<480 {
+                let last=slots[frames%slots.count]
+                advance()
+                if let c=last {times.append(1000*(c.gpuEndTime-c.gpuStartTime))}
+            }
+            previous?.waitUntilCompleted()
+            let elapsed=CACurrentMediaTime()-t0
+            if !error.isEmpty || previous?.status == .error || times.count != 480 {
+                print("Bench error",error,previous?.error?.localizedDescription ?? "","samples",times.count);fflush(stdout);return
+            }
+            times.sort()
+            print(String(format:"Bench live %d fps %.2f GPU %.3f p95 %.3f tick %.3f encode %.3f sync %.3f flip %.2f twist %.2f checksum %.6f thermal %d",
+                         round,480/elapsed,times.reduce(0,+)/480,times[455],tickTotal/0.480,encodeTotal/0.480,syncTotal/0.480,
+                         peakFlip,peakTurn,sum,ProcessInfo.processInfo.thermalState.rawValue))
+            fflush(stdout)
+        }
+        // Isolate geometry groups without changing the measured live path.
+        func submit(_ mask:Int)->MTLCommandBuffer{
+            let cmd=queue.makeCommandBuffer()!
+            render(cmd,pass,mask,false)
+            cmd.commit()
+            return cmd
+        }
+        func measure(_ tag:String,_ mask:Int,_ count:Int){
+            var slots=[MTLCommandBuffer]()
+            for _ in 0..<4 {slots.append(submit(mask))}
+            slots.last?.waitUntilCompleted()
+            let t=CACurrentMediaTime()
+            for i in 0..<count{
+                autoreleasepool{
+                    slots[i%4].waitUntilCompleted()
+                    slots[i%4]=submit(mask)
+                }
+            }
+            slots[(count-1)%4].waitUntilCompleted()
+            let ms=(CACurrentMediaTime()-t)*1000/Double(count)
+            if let failed=slots.first(where:{$0.status == .error}){print("GPU group error",failed.error?.localizedDescription ?? "")}
+            print("GPU group",tag,String(format:"%.3f ms  %.1f fps",ms,1000/ms))
+            fflush(stdout)
+        }
+        measure("full",511,144)
+        if ProcessInfo.processInfo.arguments.contains("--bench-groups"){
+            for (name,mask) in [("clear",0),("walls",2),("floor",128),("seats",256),
+                                ("steel",1),("pads",32),("bed",4),("trunk",8),("legs",16),("headSocks",64),
+                                ("athlete",88),("room",386),("trampoline",37)]{
+                measure(name,mask,48)
+            }
+            measure("full-end",511,96)
+        }
+        print("Bench complete",sample,"frames");fflush(stdout)
+    }
+    func frame(_ time:Double,_ surface:CAMetalDrawable?,_ pass:MTLRenderPassDescriptor,_ magnification:Double)->Reading? {
         if !error.isEmpty {return nil}
-        guard let ctx=context, let pipeline=pipeline, let cmd=queue.makeCommandBuffer() else{return nil}
-        let aspect=Double(surface.texture.width)/Double(surface.texture.height)
+        guard let ctx=context,!pipelines.isEmpty,let cmd=queue.makeCommandBuffer(),let target=pass.colorAttachments[0].texture else{return nil}
+        let aspect=Double(target.width)/Double(target.height)
+        let start=verify ? CACurrentMediaTime():0
         inputs.drain(events)
         let info=tick.call(withArguments:[time,aspect,magnification])
         if !error.isEmpty {return nil}
+        let measured=verify ? CACurrentMediaTime():0
         if meshes.isEmpty {
             let objects=ctx.objectForKeyedSubscript("drawList")!
             let blit=cmd.makeBlitCommandEncoder()!
@@ -348,27 +683,51 @@ private final class Simulation {
             }
             blit.endEncoding()
         }
-        previous?.waitUntilCompleted()
-        let encoder=cmd.makeRenderCommandEncoder(descriptor:pass)!
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setDepthStencilState(depth)
-        bytes(vp) {p,n in encoder.setVertexBytes(p,length:n,index:6)}
-        for m in meshes {m.draw(encoder)}
-        encoder.endEncoding()
+        let slot=frames%slots.count
+        let retired=slots[slot]
+        if let retired=retired,retired.status != .completed {retired.waitUntilCompleted()}
+        let began=verify ? CACurrentMediaTime():0
+        render(cmd,pass)
+        if bench {
+            tickTotal+=measured-start
+            encodeTotal+=CACurrentMediaTime()-began
+            syncTotal+=began-measured
+        }
         if let info=info {
             bytes(info){p,n in if n==40 {self.stats.withUnsafeMutableBytes{ dest in dest.copyMemory(from:UnsafeRawBufferPointer(start:p,count:n)) }}}
         }
+        if verify && !bench {
+            if let costs=costs,frames>2 {
+                let end=CACurrentMediaTime()
+                if end-start>0.010 {
+                    bytes(costs){p,n in
+                        guard n==56 else{return}
+                        let v=p.assumingMemoryBound(to:Double.self)
+                        print(String(format:"Slow %d cpu %.2f inputs %.0f motion %.0f mesh %.0f encode %.2f phase %.0f fall %.3f age %.3f",
+                            frames,(end-start)*1000,v[1]-v[0],v[2]-v[1],v[3]-v[2],(end-began)*1000,v[4],v[5],v[6]))
+                    }
+                }
+            }
+            let gpuTime=(retired?.gpuEndTime ?? 0)-(retired?.gpuStartTime ?? 0)
+            measurement.add(time,(measured-start)*1000,(began-measured)*1000,(CACurrentMediaTime()-began)*1000,gpuTime*1000)
+        }
         frames += 1
-        if verify && frames==5 {print("Metal view",surface.texture.width,surface.texture.height)}
-        if verify && (frames==1 || frames==5 || frames%60==0) {
+        if verify && !bench && frames==5 {
+            print("Metal view",target.width,target.height,"athlete vertices",meshes.filter{(3...6).contains($0.mode) && $0.mode != 5}.reduce(0){$0+$1.buffers[0].length/12})
+        }
+        if verify && !bench && (frames==1 || frames==5 || frames%120==0) {
             let message="Metal frame \(frames) at \(time), \(meshes.count) draws, \(stats)"
             cmd.addCompletedHandler { buffer in
                 print(message, buffer.error?.localizedDescription ?? "OK")
                 fflush(stdout)
             }
         }
-        cmd.present(surface)
+        if let surface=surface {
+            if verify {surface.addPresentedHandler(presentations.record)}
+            cmd.present(surface)
+        }
         cmd.commit()
+        slots[slot]=cmd
         previous=cmd
         guard time-lastHUD>32 else{return nil}
         lastHUD=time
@@ -381,7 +740,7 @@ public class ArenaModule: Module {
         Name("Arena")
         View(ArenaView.self){
             Events("onStatus")
-            Prop("source"){ (view:ArenaView, source:String) in view.load(source) }
+            Prop("game"){ (view:ArenaView, game:[String:String]) in view.load(game) }
             Prop("titles"){ (view:ArenaView, titles:[String:String]) in view.titles=titles }
             Prop("zones"){ (view:ArenaView, rects:[String:[Double]]) in view.zones=rects }
         }
@@ -393,7 +752,9 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private let screen:MTKView
     private let engine:Simulation
     private let worker=DispatchQueue(label:"tramped.game",qos:.userInteractive)
-    private var busy=false
+    // At most one waiting frame. A tick that runs slightly long can finish
+    // without discarding the next display link callback or losing an input.
+    private var inFlight=0
     private var started=false
     private var fingers=[UITouch?](repeating:nil,count:10)
     private var buttons=[Int](repeating:-1,count:10)
@@ -514,12 +875,28 @@ final class ArenaView: ExpoView, MTKViewDelegate {
             CGRect(x:bounds.midX-112,y:bounds.height*0.89-36,width:224,height:36)
         restart.frame=portrait ? CGRect(x:16,y:panelTop+row-18,width:max(1,bounds.width-32),height:78):
             CGRect(x:bounds.midX-142,y:bounds.height-105,width:284,height:64)
-        let size=CGSize(width:max(1,screen.bounds.width*2),height:max(1,screen.bounds.height*2))
+        // Match the display up to a two-and-a-half megapixel render target.
+        let area=max(1,screen.bounds.width*screen.bounds.height)
+        let scale=min(traitCollection.displayScale,sqrt(2_500_000/area))
+        let size=CGSize(width:max(1,(screen.bounds.width*scale).rounded()),height:max(1,(screen.bounds.height*scale).rounded()))
         if screen.drawableSize != size {screen.drawableSize=size}
     }
-    func load(_ source:String){
-        worker.async { [engine] in engine.load(source) }
-        started=true
+    private var generation=0
+    func load(_ game:[String:String]){
+        started=false
+        generation+=1
+        let current=generation
+        worker.async { [weak self,engine] in
+            engine.load(game)
+            if engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render"){
+                engine.runBenchmark()
+                engine.load(game,allowProfile:false)
+            }
+            DispatchQueue.main.async {
+                guard let self=self,self.generation==current else{return}
+                self.started=true
+            }
+        }
     }
     @objc private func restartRun(){
         guard missed,restart.isEnabled else{return}
@@ -552,19 +929,21 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize){}
     func draw(in view:MTKView){
-        guard started,!busy,window != nil,let pass=view.currentRenderPassDescriptor,let drawable=view.currentDrawable else{return}
-        busy=true
-        let time=CACurrentMediaTime()*1000
+        guard started,inFlight<2,window != nil,let pass=view.currentRenderPassDescriptor,let drawable=view.currentDrawable else{return}
+        inFlight+=1
+        let current=generation
         let magnification=Double(zoomSlider.value)
         worker.async { [weak self, engine] in
-            let hud=engine.frame(time,drawable,pass,magnification)
+            let hud=engine.frame(CACurrentMediaTime()*1000,drawable,pass,magnification)
+            let error=engine.error
             DispatchQueue.main.async {
-                self?.busy=false
                 guard let self=self else{return}
-                if !engine.error.isEmpty {
+                self.inFlight-=1
+                guard self.generation==current,self.started else{return}
+                if !error.isEmpty {
                     self.started=false
-                    self.onStatus(["error":engine.error])
-                    print(engine.error);fflush(stdout)
+                    self.onStatus(["error":error])
+                    print(error);fflush(stdout)
                 } else if let hud=hud {
                     self.meter.show(hud)
                     self.setMissed(hud.missed)

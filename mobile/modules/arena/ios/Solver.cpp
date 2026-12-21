@@ -137,6 +137,7 @@ extern "C" void arenaStep(double* d,int size){
 extern "C" void arenaSkin(double *d,int size){
  if(size<96)return;
  int n=int(d[91]);if(n<0||n>(size-96)/24)return;
+ auto out=size-96-24*n>=2*n?reinterpret_cast<float*>(d+96+24*n):nullptr;
  for(int i=0;i<n;i++){
    auto p=d+96+i*24;
    double t[8]={};
@@ -154,15 +155,17 @@ extern "C" void arenaSkin(double *d,int size){
    z-=(z>0?1:-1)*grip*max(0.,-p[1]-.088)*.48;
    V v{t[0],t[1],t[2]},e=load(t+4),pt{x,y,z},r=v.cross(pt)+e;
    V result=pt+(r*t[3]+v.cross(r)-v*t[7])*(2/(v.dot(v)+t[3]*t[3]));
-   p[20]=result.x;p[21]=result.y;p[22]=result.z;
+   if(out){out[3*i]=result.x;out[3*i+1]=result.y;out[3*i+2]=result.z;}
+   else {p[20]=result.x;p[21]=result.y;p[22]=result.z;}
  }
 }
 struct F{float x,y,z;};
-extern "C" void arenaNormals(F* p,F* n,unsigned* ix,int count,int indices){
+template<class Index>
+static void vertexNormals(const F* p,F* n,const Index* ix,int count,int indices){
  for(int i=0;i<count;i++)n[i]={};
  for(int i=0;i+2<indices;i+=3){
    unsigned a=ix[i],b=ix[i+1],c=ix[i+2];
-   if(a>=count||b>=count||c>=count)return;
+   if(a>=unsigned(count)||b>=unsigned(count)||c>=unsigned(count))return;
    F u{p[b].x-p[a].x,p[b].y-p[a].y,p[b].z-p[a].z};
    F v{p[c].x-p[a].x,p[c].y-p[a].y,p[c].z-p[a].z};
    F t{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
@@ -172,6 +175,10 @@ extern "C" void arenaNormals(F* p,F* n,unsigned* ix,int count,int indices){
    auto& f=n[i];float l=sqrtf(f.x*f.x+f.y*f.y+f.z*f.z);
    if(l>0){f.x/=l;f.y/=l;f.z/=l;}
  }
+}
+extern "C" void arenaNormals(const F* p,F* n,const void* ix,int count,int indices,int indexBytes){
+ if(indexBytes==2)vertexNormals(p,n,static_cast<const unsigned short*>(ix),count,indices);
+ else vertexNormals(p,n,static_cast<const unsigned*>(ix),count,indices);
 }
 extern "C" void arenaSupport(double* d,int size){
  if(size<34||(size-34)%6)return;
@@ -189,3 +196,47 @@ extern "C" void arenaSupport(double* d,int size){
  }
  d[32]=low;d[33]=x/w;
 }
+
+// Apply the same 22 Jacobi steps as shoulderSurface on the full mesh.
+// Reuse the two planes in the caller's packed buffer on every pose change.
+extern "C" void arenaSmooth(float* data,int size){
+ if(size<4)return;
+ const int n=int(data[0]), rows=int(data[1]);
+ if(n<3||n>(size-4)/2||rows<=0||rows>n/3)return;
+ const float amount=data[2];
+ auto p=data+4,next=p+n,topology=next+n,end=data+size;
+ // Validate the compact rows once before following the offsets.
+ auto row=topology;
+ for(int i=0;i<rows;i++){
+   if(end-row<3)return;
+   const int index=int(row[0]),count=int(row[2]);
+   row+=3;
+   if(index<0||index>n-3||count<=0||count>end-row)return;
+   for(int j=0;j<count;j++)if(row[j]<0||row[j]>n-3)return;
+   row+=count;
+ }
+ for(int it=0;it<22;it++){
+   row=topology;
+   for(int i=0;i<rows;i++){
+     const int index=int(row[0]), count=int(row[2]);
+     const float a=amount*row[1];
+     row+=3;
+     double x=0,y=0,z=0;
+     for(int j=0;j<count;j++){
+       auto v=p+int(*row++);
+       x+=v[0];y+=v[1];z+=v[2];
+     }
+     next[index]=p[index]+a*(x/count-p[index]);
+     next[index+1]=p[index+1]+a*(y/count-p[index+1]);
+     next[index+2]=p[index+2]+a*(z/count-p[index+2]);
+   }
+   row=topology;
+   for(int i=0;i<rows;i++){
+     const int index=int(row[0]);
+     p[index]=next[index];p[index+1]=next[index+1];p[index+2]=next[index+2];
+     row+=3+int(row[2]);
+   }
+ }
+}
+
+#include "Visuals.hpp"

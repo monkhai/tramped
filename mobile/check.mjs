@@ -1,8 +1,8 @@
 import vm from 'node:vm'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-const src=JSON.parse(fs.readFileSync('game.generated.js','utf8').slice(15))
-const ctx=vm.createContext({performance:{now:Date.now}})
+const src=fs.readFileSync('.expo/reference.js','utf8')
+const ctx=vm.createContext({performance:{now:Date.now},arenaBake:{legs:[],feet:[],hinges:[]}})
 vm.runInContext(src,ctx)
 let ms=0
 function frame(...commands){
@@ -18,7 +18,17 @@ function frame(...commands){
   return state
 }
 const first=frame()
-assert.equal(ctx.drawList.length,19)
+assert.equal(ctx.drawList.length,22)
+const player=ctx.drawList.filter(o=>[3,4,6].includes(o.mode))
+assert.equal(player.length,9)
+assert.equal(player.find(o=>o.mode===3).pos.length,23675*3)
+assert.equal(player.filter(o=>o.mode===4).length,2)
+assert.ok(ctx.arenaSource.includes('fragment float4 shade'))
+assert.ok(!ctx.arenaSource.includes('// @'))
+assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
+assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
+assert.ok(ctx.artMaps[0].length>2e6&&ctx.artMaps[1].length>8e5)
+for(const item of player)assert.equal(item.extra.length,item.pos.length*4)
 for(const o of ctx.drawList){
   assert.equal(o.pos.length,o.norm.length)
   assert.equal(o.rgb.length,o.pos.length)
@@ -40,7 +50,7 @@ for(let i=0;i<10;i++)frame()
 assert.ok(first[1]<0)
 frame(-2,3)
 frame(-3)
-console.log('19 meshes, stable HUD storage, directional holds, shape swaps, reset and twist passed')
+console.log('22 meshes, stable HUD storage, directional holds, shape swaps, reset and twist passed')
 // Charge during descent and release a partial rotation to miss the landing.
 for(let i=0;i<330&&!first[4];i++){
   if(i%60===0)frame(1)

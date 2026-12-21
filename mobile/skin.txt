@@ -19,5 +19,7 @@
     packet[88]=lift;packet[89]=curl[0];packet[90]=curl[1]
     globalThis.arenaSkin(packet)
     for(let i=0,j=116;i<positions.count;i++,j+=24)positions.setXYZ(i,packet[j],packet[j+1],packet[j+2])
+    if(lift)smoothCap(lift,joints.shoulder.rotation.z)
+    shape?.()
     positions.needsUpdate=true
   }

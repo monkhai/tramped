@@ -42,3 +42,4 @@ yarn-error.*
 
 /ios/
 /game.generated.js
+/game.generated.bin

@@ -1,9 +1,10 @@
 import React,{useMemo,useState,useCallback} from 'react'
-import {View,Text,StyleSheet,useWindowDimensions,StatusBar} from 'react-native'
+import {View,Text,StyleSheet,useWindowDimensions,StatusBar,Image} from 'react-native'
 import {requireNativeView} from 'expo'
 import source from './game.generated'
 
 const Arena=requireNativeView('Arena')
+const game={source,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri}
 if(__DEV__)console.log('Tramped Metal • slide controls loaded')
 const labels={ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight'}
 function layout(w,h){
@@ -34,7 +35,7 @@ export default function App(){
   },[])
   return <View style={styles.root}>
     <StatusBar hidden />
-    <Arena style={StyleSheet.absoluteFill} source={source} zones={zones} titles={labels} onStatus={onStatus}/>
+    <Arena style={StyleSheet.absoluteFill} game={game} zones={zones} titles={labels} onStatus={onStatus}/>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {(!ready||error!=='')&&<View style={styles.loading}><Text style={styles.text}>{error||'Loading gym…'}</Text></View>}
     </View>

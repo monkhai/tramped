@@ -1,3 +1,4 @@
+import {surface,lighting} from './surface.js'
 import {useNativeBed} from './native-bed.js'
 if(globalThis.arenaStep)useNativeBed()
 import {stage} from '../web/scene'
@@ -14,7 +15,10 @@ const clock=inputClock(dt=>advanceSession(run,dt),()=>game)
 game.press('Space')
 const codes=['ArrowLeft','ArrowRight','ArrowUp','KeyD','KeyS','KeyF',null,'reset','pause','resume']
 const inputs=globalThis.inputs=new Float64Array(1+128*2)
+// Inputs can rewrite a recent tick, even when total time hasn't advanced.
+let needsPose=true,lastStep=-1,lastAspect=0,lastZoom=0
 function control(code,on,time){
+  needsPose=true
   if(code==='pause'){game.clearKeys();clock.reset();return}
   if(code==='resume'){clock.reset();game.press('Space');return}
   if(!code)return
@@ -34,6 +38,7 @@ function control(code,on,time){
 const meshes=[],vp=new Matrix4(),unit=new Float32Array(new Matrix4().elements)
 function collect(m){
   if(!m.isMesh)return
+  if(m.readyMesh){meshes.push(m.readyMesh);return}
   const a=m.geometry.attributes,mat=m.material,n=a.position.count
   const rgb=new Float32Array(n*3),color=mat.color
   for(let i=0;i<n;i++){
@@ -43,34 +48,72 @@ function collect(m){
     rgb[3*i+2]=color.b*(c&&mat.vertexColors?c.getZ(i):1)
   }
   if(!a.normal)m.geometry.computeVertexNormals()
-  if(a.bindPoint){
-    const rest=a.bindPoint
-    for(let i=0;i<n;i++){
-      const x=rest.getX(i),h=rest.getY(i),z=rest.getZ(i),side=Math.abs(z)
-      const cut=Math.min((x>0?.495:.54)+.06*(z/.088)**2-h,(h>.37?.128:.149)-side,(.36-rest.getW(i))*.18)
-      const stripe=Math.atan2(z,x-.01)+Math.max(0,Math.min(1,(h-.145)/.34))*2.22
-      const color=cut<0?[.61,.291,.147]:cut<.012||(stripe>.66&&stripe<1.29)?[.84,.14,.006]:[.014,.026,.08]
-      for(let c=0;c<3;c++)rgb[3*i+c]*=color[c]
-    }
-  }
-  const bed=mat.name?.startsWith('Cotton tape')
-  const map=bed||mat.isMeshBasicMaterial?mat.map?.image:null
   const index=m.geometry.index?new Uint32Array(m.geometry.index.array):Uint32Array.from({length:n},(_,i)=>i)
-  meshes.push({m,dynamic:bed||!!a.bindPoint||mat.name.includes("trousers"),pos:a.position.array,norm:a.normal.array,rgb,uv:a.uv?.array??new Float32Array(n*2),index,
-    instances:m.instanceMatrix?.array??unit,world:new Float32Array(16),texture:map?.data??new Uint8Array([255,255,255,255]),
-    width:map?.width??1,height:map?.height??1,mode:bed?2:mat.isMeshBasicMaterial?1:0})
+  meshes.push({m,...surface(m),pos:a.position.array,norm:a.normal.array,rgb,
+    uv:a.uv?.array??new Float32Array(n*2),index,
+    instances:m.instanceMatrix?.array??unit,world:new Float32Array(17)})
 }
 const camera=new Float32Array(16)
 const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
-  scene.updateMatrixWorld();cam.updateMatrixWorld()
+  // stage.render has already updated the person after the landing pass.
+  // The room and trampoline frame stay fixed after their first traversal.
+  const first=!meshes.length
+  if(first||!__PACKED__)scene.updateMatrixWorld()
+  cam.updateMatrixWorld()
   camera.set(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements)
-  if(!meshes.length)scene.traverseVisible(collect)
-  for(const item of meshes)item.world.set(item.m.matrixWorld.elements)
+  if(first)scene.traverseVisible(collect)
+  cam.position.toArray(lighting,28)
+  for(const item of meshes){
+    if(__PACKED__&&!first&&!item.dynamic&&item.mode!==6)continue
+    item.world.set(item.m.matrixWorld.elements)
+    item.world[16]=item.m.geometry.attributes.position.version
+  }
 }}}
 const world=stage(canvas)
+globalThis.metalReady=true
 const hud=new Float64Array(5)
 const portraitShot={span:9.5,focus:2.75,lift:1.5}
+// Reproducible real-time stress run for a diagnostic launch. The very first
+// physical input cancels it. Ordinary launches never schedule any commands.
+let benchmark=!!globalThis.profileMotion,testStart=-1,held=0,twisting=false,rotating=false
+function stress(now){
+  if(testStart<0)testStart=now
+  if(game.phase==='miss'){
+    held=0;twisting=rotating=false
+    control('reset',true,now)
+    return
+  }
+  const t=now-testStart
+  if(t>90000){
+    game.reset();run.board.recenter();clock.reset();game.press('Space')
+    needsPose=true
+    benchmark=false
+    return
+  }
+  if(t<1500)return
+  const k=3+Math.floor((t-1500)/280)%3
+  const twist=(t-1500)%810<150
+  const flip=(t-1500)%1300<460
+  if(held!==k){
+    if(held)control(codes[held],false,now)
+    control(codes[k],true,now)
+    held=k
+  }
+  if(twisting!==twist){control(codes[2],twist,now);twisting=twist}
+  if(rotating!==flip){control(codes[0],flip,now);rotating=flip}
+}
+const costs=globalThis.traceCosts?globalThis.frameCosts=new Float64Array(7):null
 globalThis.tick=(now,aspect,magnification=1)=>{
+  if(costs)costs[0]=Date.now()
+  if(benchmark){
+    for(let i=0;i<inputs[0];i++)if(Math.abs(inputs[1+i*2])<9){
+      game.clearKeys();game.press('Space')
+      benchmark=false
+      break
+    }
+    if(benchmark)stress(now)
+  }
+  if(costs)costs[1]=Date.now()
   canvas.magnification=Math.max(1,Math.min(2,magnification))
   for(let i=0;i<inputs[0];i++){
     const command=inputs[1+2*i]
@@ -79,6 +122,28 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   inputs[0]=0
   canvas.width=aspect*390
   clock.at(now)
+  if(costs)costs[2]=Date.now()
+  // The simulation runs on fixed steps. At high display rates multiple
+  // draws can see the same step. Reuse its matrices, lights and geometry,
+  // while still running the input clock and drawing the full scene.
+  if(!__PACKED__||needsPose||lastStep!==game.total||lastAspect!==aspect||lastZoom!==canvas.magnification){
+    needsPose=false;lastStep=game.total;lastAspect=aspect;lastZoom=canvas.magnification
+    drawWorld(aspect)
+  }
+  const p=game.releaseTiming&&game.hand?game.charge*game.hand:game.armed||game.charge*game.hand
+  const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
+  hud[0]=game.phase==='bed'?-game.depth:game.h
+  hud[1]=p;hud[2]=result?.flip??(game.angle-game.startAngle)/(2*Math.PI)
+  hud[3]=result?.twist??game.twist;hud[4]=Number(game.phase==='miss')
+  if(costs){
+    costs[3]=Date.now()
+    costs[4]=game.phase==='miss'?-1:game.phase==='bed'?1:0
+    costs[5]=game.fall?.t??0
+    costs[6]=game.total
+  }
+  return hud
+}
+function drawWorld(aspect){
   if(aspect<1){
     // Frame the full bed, leaving headroom at the apex.
     const span=Math.max(8.8,6.18/aspect)
@@ -88,12 +153,6 @@ globalThis.tick=(now,aspect,magnification=1)=>{
     portraitShot.focus=span*.5-1.98+lift
     world.render(game,0,1,portraitShot)
   }else world.render(game)
-  const p=game.releaseTiming&&game.hand?game.charge*game.hand:game.armed||game.charge*game.hand
-  const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
-  hud[0]=game.phase==='bed'?-game.depth:game.h
-  hud[1]=p;hud[2]=result?.flip??(game.angle-game.startAngle)/(2*Math.PI)
-  hud[3]=result?.twist??game.twist;hud[4]=Number(game.phase==='miss')
-  return hud
 }
 globalThis.drawList=meshes
 globalThis.viewProjection=camera

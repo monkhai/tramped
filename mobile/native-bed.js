@@ -31,27 +31,47 @@ export function nativeAdvance(dt,angle,rate,locked,rebound=false){
   for(let i=0;i<60;i++)this.surface.heights[i]=d[48+13*i]-1.3
   return rebound&&a.vel[1]>0?d[24]>=a.mass*9.8*dt:d[23]>0
 }
+// Restart is a hard input-clock boundary. Preserve the pristine dynamic
+// values while reusing the unchanged graph, history slots and spring data.
+// A new configuration still constructs its own reference bed.
+export function startBed(previous,options={}){
+  if(previous?.initial&&previous.options.progressive===options.progressive&&
+     previous.options.unload===options.unload){
+    previous.cursor=0
+    return restore(previous,previous.initial)
+  }
+  const b=new SpringBed(options)
+  prepare(b)
+  b.initial=b.state.slice()
+  snapshot(b,b.initial)
+  return b
+}
+function snapshot(b,snap){
+  const a=b.athlete
+  snap.set(b.state)
+  snap.set(a.pos,827);snap.set(a.vel,830);snap.set(a.omega,833);snap.set(a.q,836)
+  snap.set(b.form,11);snap.set(a.inertia,8)
+}
+function restore(next,snap){
+  const p=next.packed
+  p.set(snap)
+  const b=next.athlete
+  for(let i=0;i<3;i++){b.pos[i]=p[827+i];b.vel[i]=p[830+i];b.omega[i]=p[833+i];b.inertia[i]=p[8+i]}
+  for(let i=0;i<4;i++)b.q[i]=p[836+i]
+  for(let i=0;i<5;i++)next.form[i]=p[11+i]
+  for(let i=0;i<60;i++)next.surface.heights[i]=p[48+13*i]-1.3
+  return next
+}
 function makeSlot(options){
   const snap=new Float64Array(840)
-  return {snap,restore(){
-      const next=new SpringBed(options),p=prepare(next)
-      p.set(snap)
-      const b=next.athlete
-      for(let i=0;i<3;i++){b.pos[i]=p[827+i];b.vel[i]=p[830+i];b.omega[i]=p[833+i];b.inertia[i]=p[8+i]}
-      for(let i=0;i<4;i++)b.q[i]=p[836+i]
-      for(let i=0;i<5;i++)next.form[i]=p[11+i]
-      for(let i=0;i<60;i++)next.surface.heights[i]=p[48+13*i]-1.3
-      return next
-  }}
+  return {snap,restore:()=>restore(startBed(null,options),snap)}
 }
 export function useNativeBed(){
   SpringBed.prototype.advance=nativeAdvance
   SpringBed.prototype.checkpoint=function(){
     if(!this.packed)prepare(this)
-    const slot=this.history[this.cursor++%32],snap=slot.snap,a=this.athlete
-    snap.set(this.state)
-    snap.set(a.pos,827);snap.set(a.vel,830);snap.set(a.omega,833);snap.set(a.q,836)
-    snap.set(this.form,11);snap.set(a.inertia,8)
+    const slot=this.history[this.cursor++%32]
+    snapshot(this,slot.snap)
     return slot.restore
   }
 }

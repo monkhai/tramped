@@ -1,0 +1,23 @@
+  // The shoulder relaxes over exactly the same vertex rings as the browser.
+  // Pack its immutable adjacency once and reuse the two scratch planes.
+  let auxiliary
+  function smoothNative(p,amount){
+    if(!auxiliary){
+      const entries=relax.reduce((a,r)=>a+3+r.ring.length,0)
+      auxiliary=new Float32Array(4+p.length*2+entries)
+      auxiliary[0]=p.length;auxiliary[1]=relax.length
+      let offset=4+2*p.length
+      for(const {i,strength,ring} of relax){
+        auxiliary[offset++]=i
+        auxiliary[offset++]=strength
+        auxiliary[offset++]=ring.length
+        for(const neighbour of ring)auxiliary[offset++]=neighbour
+      }
+    }
+    auxiliary.set(p,4)
+    auxiliary[2]=amount
+    globalThis.arenaSmooth(auxiliary)
+    for(const {i} of relax){
+      p[i]=auxiliary[4+i];p[i+1]=auxiliary[5+i];p[i+2]=auxiliary[6+i]
+    }
+  }
