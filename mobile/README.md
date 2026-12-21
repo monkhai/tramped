@@ -1,0 +1,46 @@
+# Tramped Metal
+
+Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker.
+
+## Run
+
+From the repository root run `npm ci`, then `cd mobile && npm ci`. With your development team configured in Xcode, connect the phone and run `npm run ios`. For a standalone installation use the TrampedMetal scheme with the Release configuration. The game code and graphics ship in the app bundle.
+
+Start Metro with `npm start` for development. Changes to layout and labels in App.js refresh over Metro. Run `node pack.mjs` after changing game logic or the imported scene. Repacking restarts the simulation. Changes to Swift or C++ require a native rebuild.
+
+For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside `mobile/`, then open `ios/TrampedMetal.xcworkspace` and run the TrampedMetal scheme in Release. Use a physical phone for haptics and screen presentation measurements. The simulator omits the device-only Metal presentation callback.
+
+## Graphics
+
+`graphics-source.mjs` pins the approved graphics at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches. To update the art, change the revision, run the tests, and inspect the result on a device.
+
+The packer evaluates the complete reference scene on the Mac and records the gym, fabric maps, mesh attributes, cloth patterns and calf-grip calibration in `game.generated.bin`. It generates a separate JavaScriptCore program with the live skeleton, input clock and simulation. Metro includes both generated files in Release builds. Leave them out of Git.
+
+The measuring rig uses its original bones and sole coordinates. The display rig keeps the 133,303 athlete vertices, including the pointed socks. The Metal renderer adapts the web lighting and materials. It blends only the trampoline weave. The two legs and upper body use disjoint reusable buffers, and a pose update finishes before the scene is submitted. Whole-body rotation alone reuses the previous deformation.
+
+Metal can keep up to three commands in flight. Only dynamic streams get multiple pages. A mesh keeps its last page until it changes, then rotates to a free one. The CPU copies the model transform into the command. Independent meshes recompute normals in parallel after the game worker finishes reading the JavaScriptCore arrays. The Metal functions specialize by material, keeping the same textures and resolution. The fixed frame and pads skip their draws only when their entire bounding boxes are below the image.
+
+## Controls
+
+Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. After a miss, tap Restart.
+
+## Checks
+
+Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay also drives the reference and release programs through the same 342 ticks. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
+
+Launch with `--verify-game` to print startup, CPU, GPU and screen presentation measurements. The screen metric counts actual drawable presentations in groups of 300. A gap above 24 ms counts as late. A drawable reported with no presentation timestamp counts separately as dropped.
+
+Adding `--profile-motion` runs a repeatable exercise of direction holds, shape changes, twists and restarts for up to 90 seconds. A touch on a game control cancels the exercise. Relaunch without arguments for normal play. Add `--trace-frames` with `--verify-game` to log CPU frames over 10 ms with input, simulation, mesh and encoding times. The phase value is −1 for a miss, 0 for flight and 1 for bed contact. Leave diagnostics off when measuring allocations.
+
+## Measuring throughput
+
+Launch a signed Release build with `--verify-game --bench-render`. This test runs without a display link at 1170 × 1860 and 1.2× zoom, with the game's depth buffer, materials and final color store. It warms up for 360 frames, then times four blocks of 480 complete frames. Each block includes the final GPU wait. Sum the elapsed times and divide the frame count by that sum for aggregate fps.
+
+- By default the replay clock advances by 1/240 second per frame. Every frame processes input and submits the scene to Metal. When the fixed-step physics state and camera are unchanged, the renderer can reuse the pose.
+- Add `--bench-60` to advance by 1/60 second per frame. This puts several physics steps and more pose updates into each rendered frame.
+- Add `--bench-long` for 20 blocks at 240 Hz or 10 blocks at 60 Hz. Compare thermal states and the same replay cadence before drawing conclusions.
+- The final `GPU group full` repeats one fully shaded pose without any game or mesh updates. Add `--bench-groups` to measure individual geometry groups. Each includes its own render pass and color store.
+
+The GPU duration in the live log is command latency. Commands can overlap. Use the measured wall-clock fps for uncapped throughput and the separate `Screen` readings for visible frames. After the benchmark the app reloads normal gameplay. Relaunch without arguments to turn off logging.
+
+The touch queue holds 128 events and the replay pool holds 32 checkpoints. The native spring solver reuses storage and Restart restores the original dynamic values. Pose transitions, late input replay, the OS and Metal may still allocate.

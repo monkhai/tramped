@@ -1,0 +1,25 @@
+  const packet=new Float64Array(96+24*weights.length)
+  packet[91]=weights.length
+  for(let i=0;i<weights.length;i++){
+    const p=96+24*i,{links,finger,shoulder}=weights[i]
+    packet[p]=rest.getX(i);packet[p+1]=rest.getY(i);packet[p+2]=rest.getZ(i)
+    packet[p+3]=finger;packet[p+4]=shoulder?(rest.getZ(i)>0?6:9):0
+    if(links.length>7)throw Error('Unsupported bone count')
+    for(let j=0;j<links.length;j++){
+      packet[p+5+2*j]=transforms.findIndex(t=>t.t===links[j][0])
+      packet[p+6+2*j]=links[j][1]
+    }
+  }
+  g.setAttribute('normal',new T.BufferAttribute(new Float32Array(positions.array.length),3))
+  function deform(){
+    for(let i=0;i<transforms.length;i++)transforms[i].update()
+    const lift=smooth(joints.shoulder.rotation.z,65*Math.PI/180,175*Math.PI/180)
+    if(lift)for(const side of shoulders)side.arm.update(armRotation.fromArray(chest).multiply(side.joint.quaternion))
+    for(let i=0;i<transforms.length;i++)packet.set(transforms[i].t,8*i)
+    packet[88]=lift;packet[89]=curl[0];packet[90]=curl[1]
+    globalThis.arenaSkin(packet)
+    for(let i=0,j=116;i<positions.count;i++,j+=24)positions.setXYZ(i,packet[j],packet[j+1],packet[j+2])
+    if(lift)smoothCap(lift,joints.shoulder.rotation.z)
+    shape?.()
+    positions.needsUpdate=true
+  }
