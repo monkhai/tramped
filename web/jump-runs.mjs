@@ -1,7 +1,7 @@
 // Offline only. Run from the root with node web/jump-runs.mjs
 // Numeric gameplay samples are the only reference input to this experiment.
 import assert from 'node:assert/strict'
-import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
+import {existsSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {ReleaseFlight,releaseTick,releaseDefaults,bounceCycle} from './release-flight.js'
 
@@ -337,7 +337,10 @@ function linkStudy(rows){
 }
 
 function markerStudy(){
-  const {assumptions,runs}=read(new URL('timing.json',import.meta.url))
+  // Earlier checkouts kept this private fixture next to the old web app.
+  // Read it in place when only the game sources have moved to web/.
+  const timing=new URL('timing.json',import.meta.url)
+  const {assumptions,runs}=read(existsSync(timing)?timing:new URL('../studies/physics/timing.json',import.meta.url))
   const height=px=>(px-assumptions.levelPx)/assumptions.pixelsPerMetre
   const trials=[]
   for(const {name,clock,contacts,flights,spaceScheduledS} of runs){
