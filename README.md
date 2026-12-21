@@ -32,6 +32,10 @@ npm run play
 
 Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Hold Space for the run-up and release in the green stripe to hurdle. [Double Mini practice](web/dmt/README.md) covers the two pass types, power on the flat bed and replay controls.
 
+## Power Tumbling
+
+Run `npm run tumbling` after installing dependencies, then open `web/tumbling/index.html` in a WebGL 2 browser. Connect eight skills on the sprung track. Press **T** after a pass to try the other control mode from the same hurdle. [Power Tumbling practice](web/tumbling/README.md) explains the controls, snapdown timing and replay.
+
 ## Athlete study
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)
