@@ -26,10 +26,22 @@ export const reach={...poses.takeoff,hip:22,knee:32,ankle:38,lean:6,neck:-5,shou
 export function hurdlePose(t){
   return t<.29?blend(drive,reach,smooth(t/.29)):blend(reach,plantPose,smooth((t-.29)/.30))
 }
+const slow=.97,fast=1.87,slope=(fast-slow)*2*acceleration/runSpeed**2
 export function runPhase(x){
   const d=clamp(x-start,0,runSpeed*runSpeed/(2*acceleration))
   // Step length grows with speed. Integrate the reciprocal along the track
   // so the backward sweep remains tied to actual distance, not frame count.
-  const slow=.97,fast=1.87,slope=(fast-slow)*2*acceleration/runSpeed**2
   return .5*(Math.log(1+slope*d/slow)/slope+(x-start-d)/fast)
+}
+
+// Step sounds have always used this phase offset. Invert their distance
+// clock so the planted foot can stay on the same part of the track even
+// as step length increases during acceleration.
+const offset=.005
+export const stepIndex=x=>Math.floor(2*(runPhase(x)+offset))
+export function strikeX(i){
+  if(i===0)return start
+  const d=runSpeed**2/(2*acceleration)
+  const n=2*runPhase(start+d),u=i-2*offset
+  return start+(u<n?slow*Math.expm1(u*slope)/slope:d+(u-n)*fast)
 }

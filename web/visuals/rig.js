@@ -54,6 +54,8 @@ export function displayRig(){
     // Flexion brings the base of the skull closer to the shoulders as
     // the neck curves. A single rigid pivot leaves a gap under the jaw.
     rig.joints.neck.position.y=neckHeight-.025*next.grab
+    // A loose running fist uses the fitted fingers, leaving both arms free.
+    if(stride?.grip)state.hold=stride.grip
     pose(next,transformsOnly,0,stride)
     return next
   }

@@ -94,7 +94,7 @@ export async function arena(canvas,window){
     // A held shape only changes the world pivot. Strides and recovery
     // override the paired legs, even when the base pose is unchanged.
     if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
-      rig.applyPose(pose,false,wrap,legs)
+      rig.applyPose(legs?.pose??pose,false,wrap,legs)
       body=measure(rig,legs&&g.phase!=='landed'?undefined:'center')
       lastPose=pose
       lastLegs=legs
@@ -107,10 +107,10 @@ export async function arena(canvas,window){
         const planted=body.center.y-body.minY+trackHeight
         y=lerp(planted,Math.max(planted,trackHeight+legs.hipHeight+body.center.y),legs.weight)
       }else{
-        // Starting the hurdle on a heel strike or between strides must
-        // not teleport the hips to the neutral launch pose.
+        // Carry the hips from the release. Once airborne, extending the
+        // trailing foot must not push the athlete up a second time.
         const lift=g.airY-launchHeight
-        const planted=Math.max(body.center.y-body.minY,legs.hipHeight+body.center.y)+trackHeight
+        const planted=legs.hipHeight+body.center.y+trackHeight
         y=lerp(y,planted+lift,legs.weight)
       }
       anchor+=legs.weight*body.center.x
