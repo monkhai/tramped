@@ -1,0 +1,339 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bodyMeter} from '../flight.js'
+import {inputClock} from '../input-clock.js'
+import {Pass} from './pass.js'
+import {frame,replay,replayIndex,stepFrame,example} from './replay.js'
+import {stroke,dipReading} from './bed-preview.js'
+import {flatTension} from './flat-bed.js'
+import {MiniBed,displacement} from './rebound.js'
+import {drawIn,offsetAt} from './apparatus.js'
+import {bed,along,fromBed,bedLength,bedWidth} from './course.js'
+import {lesson} from '../../mobile/dmt/coach.mjs'
+
+const meter=bodyMeter()
+const near=(n,target,tolerance=1e-7)=>assert.ok(Math.abs(n-target)<=tolerance,`${n} ≠ ${target}`)
+const until=(g,stop,act=()=>{})=>{
+  for(let i=0;i<2400&&!stop(g);i++){act(g);g.step()}
+  assert.ok(stop(g),g.notice||g.phase)
+  return g
+}
+function approach(flatBed='worlds',key,power=true){
+  const g=new Pass({flatBed},meter)
+  g.press('Space')
+  until(g,g=>g.x>=-3.85)
+  g.release('Space')
+  until(g,g=>g.phase==='air'&&g.v<0)
+  if(power)g.press('Space')
+  if(key)g.press(key)
+  return until(g,g=>g.phase==='bed')
+}
+const flat=g=>g.phase==='bed'&&g.leg==='Dismount'
+
+test('Current and Deeper keep the original run, incline and first flight tick for tick',()=>{
+  const original=replay({},meter)
+  for(const flatBed of ['current','deep']){
+    const pass=replay({flatBed},meter)
+    const start=pass.findIndex(flat)
+    assert.equal(start,original.findIndex(flat))
+    const end=flatBed==='current'?original.length:start
+    assert.deepEqual(pass.slice(0,end),original.slice(0,end))
+    assert.equal(pass.at(-1).result.ok,true)
+    assert.equal(pass.at(-1).result.zone,'A')
+    const {bed,depth,duration,flight}=stroke(pass)
+    const bottom=bed.find(s=>s.depth===depth)
+    const current=flatBed==='current'
+    near(depth,current?.367:.529,.005)
+    near(duration,current?.17:.22,.0051)
+    near(flight,1.59,.0051)
+    near(bottom.t,current?.070:.10,.0051)
+    assert.equal(dipReading(bottom).motion,current?'37 cm dip':'53 cm dip')
+    if(!current){
+      assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
+      assert.ok(bed.filter(s=>s.depth>.30).length*stepFrame>=.10)
+      assert.equal(bed.filter((s,i)=>i&&s.v>0&&bed[i-1].v<=0).length,1)
+    }
+  }
+})
+
+test('Worlds keeps the approach and releases both plants on the first unloaded step',()=>{
+  const g=new Pass({flatBed:'worlds'},meter),reference=new Pass({},meter)
+  until(g,s=>s.phase==='bed',s=>{
+    example(s)
+    example(reference)
+    assert.equal(s.phase,reference.phase)
+    for(const k of ['x','airY','vx','v','timeScale','total'])near(s[k],reference[k])
+    reference.step()
+  })
+  assert.equal(reference.phase,'bed')
+  near(g.plant,reference.plant)
+  near(g.playTime,g.total/g.settings.speed)
+  for(const leg of ['Mount','Dismount']){
+    assert.equal(g.nextLeg,leg)
+    const start=g.playTime
+    let extension=0,unloaded=0
+    until(g,s=>s.phase==='air',s=>{
+      assert.ok(s.extension>=extension)
+      extension=s.extension
+      example(s)
+      if(!s.touching){
+        unloaded++
+        assert.ok(s.v>7.5)
+        assert.equal(s.stage,'rebound')
+        near(extension,1)
+      }
+    })
+    assert.equal(unloaded,1)
+    const contact=g.contacts.at(-1)
+    near(g.playTime-start,(contact.duration+stepFrame)/g.timeScale)
+    assert.ok(contact.duration/g.timeScale<(leg==='Mount'?.17:.22))
+    assert.ok(contact.launch>7.9)
+    until(g,s=>s.ended||s.phase==='bed',example)
+  }
+  assert.equal(g.outcome.message,'Stuck it')
+  assert.equal(g.outcome.zone,'A')
+  assert.ok(Math.abs(g.outcome.tilt)<1)
+  const frames=replay(g.settings,meter,g.inputs)
+  assert.deepEqual(frames.at(-1).steps,g.steps)
+  const {bed,depth,duration,flight,peak}=stroke(frames)
+  const bottom=bed.find(s=>s.depth===depth)
+  near(depth,.52,.01)
+  near(bottom.t,.09,.0051)
+  near(duration,.19,.0051)
+  near(flight,1.745,.01)
+  near(peak,3.55,.03)
+  assert.equal(dipReading(bottom).motion,'52 cm dip')
+  assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
+  assert.ok(bed.filter(s=>s.depth>.30).length*stepFrame>=.10)
+})
+
+test('every green jump timing keeps the flat bed deep and the powered dismount higher than the mount',()=>{
+  const run=new Pass({},meter)
+  run.press('Space')
+  let count=0
+  for(let i=0;run.x<=run.window.late;i++,run.step()){
+    if(run.x<run.window.early)continue
+    const g=new Pass({flatBed:'worlds'},meter)
+    g.press('Space')
+    for(let n=0;n<i;n++)g.step()
+    g.release('Space')
+    until(g,s=>s.phase==='air')
+    g.press('Space')
+    until(g,s=>s.ended)
+    assert.equal(g.outcome.zone,'A',String(i))
+    const [mount,flat]=g.contacts
+    near(mount.duration,.14,.011)
+    near(flat.duration,.19,.011)
+    near(flat.depth,.52,.02)
+    assert.ok(g.steps[0].peak>3.25&&g.steps[1].peak>g.steps[0].peak+.10)
+    count++
+  }
+  assert.equal(count,33)
+})
+
+test('the loaded socks, webbing and spring seams stay together and the sheet settles',()=>{
+  const g=approach()
+  for(;g.phase==='bed';g.step()){
+    const f=frame(g,false)
+    const x=g.plant,u=along(x)
+    if(g.touching){
+      near(g.x+g.sole.dx,x)
+      const patch={level:g.footLevel,strength:1}
+      near(g.airY-g.sole.height,bed(x)+offsetAt(f,u,x,0,patch))
+      near(g.footLevel,displacement(f.surface,u,0),.025)
+    }
+    let prev=-Infinity
+    for(let i=-18;i<=18;i++){
+      const z=i*bedWidth/36
+      const h=offsetAt(f,u,x,z)
+      const seam=drawIn(f,z,h)
+      assert.ok(seam>prev,'sheet folds over itself')
+      prev=seam
+    }
+  }
+  assert.ok(g.ring>0)
+  until(g,s=>!s.ring)
+  assert.ok(g.surface.heights.every(h=>Math.abs(h)<1e-7))
+})
+
+test('the open exit and the join stay clear of the floor on hard returns',()=>{
+  // Span the entire valid return area, including the red zones.
+  for(const mode of ['deep','worlds'])for(const s of [.9,1,1.1,1.29,1.5,1.8,2.0,2.22,2.4,2.56,2.66,2.72,2.8,2.85]){
+    const x=fromBed(s)
+    const m=new MiniBed()
+    m.grid.springScale=flatTension(x,mode)
+    m.plant(x,-10.6)
+    let rising=false
+    for(let j=0;j<65;j++){
+      const hit=m.load(stepFrame,rising)
+      if(m.athlete.vel[1]>0)rising=true
+      m.surface.heights.forEach((delta,i)=>{
+        const u=((i%m.surface.columns)+.5)*bedLength/m.surface.columns
+        assert.ok(bed(fromBed(u))+delta>.04,'sheet hit floor at '+s)
+      })
+      if(rising&&!hit)break
+    }
+    assert.ok(rising)
+  }
+})
+
+test('Lift adds energy and a coasting rebound creates no rotation',()=>{
+  for(const mode of ['deep','worlds']){
+    const jumps=[false,true].map(power=>until(approach(mode,null,power),s=>s.ended))
+    for(const g of jumps){
+      assert.equal(g.outcome.ok,true)
+      near(g.angle,0)
+      near(g.spin,0)
+    }
+    const [coast,lift]=jumps.map(g=>g.contacts.at(-1))
+    assert.ok(lift.depth>coast.depth+.04)
+    assert.ok(lift.launch>coast.launch+.9)
+    near(lift.x,coast.x)
+  }
+})
+
+test('Worlds starts a charged flip on extension, leaving the player in control of the opening',()=>{
+  for(const arrow of ['ArrowLeft','ArrowRight']){
+    const sign=arrow==='ArrowLeft'?1:-1
+    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.22],['KeyD',3,1.19],['KeyS',3,1.10]]){
+      const g=approach('worlds',arrow)
+      until(g,s=>s.t>=.055)
+      g.release(arrow)
+      if(key)g.press(key)
+      until(g,s=>s.v>0)
+      assert.ok(Math.abs(g.blockAngle)<1e-4)
+      until(g,s=>s.phase==='air')
+      assert.ok(sign*g.blockAngle>.20&&sign*g.blockAngle<.36)
+      if(key){
+        until(g,s=>s.t>=open-1e-7)
+        g.release(key)
+      }
+      until(g,s=>s.ended)
+      assert.equal(g.outcome.ok,true,arrow+' '+key+' '+g.notice)
+      near(g.angle/(2*Math.PI),turns*sign,.065)
+    }
+  }
+  const held=approach('worlds','ArrowRight')
+  held.release('ArrowRight')
+  held.press('KeyS')
+  until(held,s=>s.ended)
+  assert.equal(held.outcome.ok,false)
+})
+
+test('the visible opening cue allows 170 ms to react and finish straightening',()=>{
+  for(const key of ['KeyF','KeyD','KeyS']){
+    const g=approach('worlds','ArrowRight')
+    g.release('ArrowRight')
+    g.press(key)
+    until(g,s=>s.openNow)
+    assert.equal(frame(g,false).halfOut,0)
+    g.advance(.17)
+    g.release(key)
+    until(g,s=>s.ended)
+    assert.equal(g.outcome.zone,'A',key+' '+g.notice)
+    assert.ok(Math.abs(g.outcome.tilt)<9)
+  }
+})
+
+test('the half-out prompts lead a triple mount and double dismount without scripted tap times',()=>{
+  const g=new Pass({flatBed:'worlds'},meter)
+  g.press('Space')
+  until(g,s=>s.x>=-3.85)
+  g.release('Space')
+  for(const [key,goal] of [['KeyS',3],['KeyD',2]]){
+    g.press('ArrowRight')
+    until(g,s=>s.phase==='bed')
+    g.release('ArrowRight')
+    g.press(key)
+    until(g,s=>frame(s,false).halfOut===goal)
+    g.advance(.17)
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    g.advance(.09)
+    g.release(key)
+    until(g,s=>s.v<0)
+    if(key==='KeyS')g.press('Space')
+  }
+  until(g,s=>s.ended)
+  assert.equal(g.outcome.zone,'A')
+  assert.equal(g.outcome.message,'Stuck it')
+  for(const [i,step] of g.steps.entries()){
+    near(step.flip,3-i,.05)
+    near(step.twist,.5)
+  }
+})
+
+test('a late arrow release rewinds across the first plant and flat takeoff',()=>{
+  const fly=(mount,late)=>{
+    const g=mount?new Pass({flatBed:'worlds'},meter):approach('worlds','ArrowLeft')
+    if(mount){
+      g.press('Space')
+      until(g,s=>s.x>=-3.85)
+      g.release('Space')
+      g.press('ArrowLeft')
+      until(g,s=>s.x>=.12)
+      assert.equal(g.phase,'hurdle')
+    }
+    const clock=inputClock(t=>g.advance(t),()=>g)
+    clock.at(0)
+    if(!mount)clock.at(150)
+    if(late)clock.at(mount?145:232)
+    clock.release(g,'ArrowLeft',mount?70:182)
+    clock.at(445)
+    assert.equal(g.phase,'air')
+    assert.equal(g.dynamics.grid.springScale,mount?7.2:flatTension(g.plant,'worlds'))
+    return g
+  }
+  for(const mount of [true,false]){
+    const a=fly(mount,true),b=fly(mount,false)
+    for(const key of ['x','airY','spin','angle','vx','v','total','blockAngle','playTime'])near(a[key],b[key])
+    assert.deepEqual(a.inputs,b.inputs)
+    assert.deepEqual(a.contacts,b.contacts)
+  }
+})
+
+test('Worlds inputs and playback stay on the same tick across the change of pace',()=>{
+  const demo=until(new Pass({flatBed:'worlds'},meter),g=>g.ended,example)
+  const frames=replay(demo.settings,meter,demo.inputs)
+  const events=demo.inputs.map(e=>({...e,ms:frames[e.at].playTime*1000}))
+  for(const hz of [24,60,90,144]){
+    const g=new Pass(demo.settings,meter)
+    const clock=inputClock(dt=>g.advance(dt),()=>g)
+    let event=0
+    const review={frames,i:0,speed:1}
+    for(let n=0;n<=hz*10&&!g.ended;n++){
+      const now=n*1000/hz
+      while(event<events.length&&events[event].ms<=now){
+        const {ms,key,down}=events[event++]
+        if(down){clock.at(ms,true);g.press(key)}
+        else clock.release(g,key,ms)
+      }
+      clock.at(now)
+      if(n)review.i=replayIndex(review,1/hz,g.settings.speed)
+      near(frames[Math.floor(review.i)].total,g.total)
+    }
+    assert.deepEqual(g.inputs,demo.inputs)
+    assert.deepEqual(g.outcome,demo.outcome)
+  }
+  const dip=frames.slice(stroke(frames).start)
+  const bottom=dip.findIndex(f=>f.depth>.5)
+  for(const speed of [.25,.5,1]){
+    const dt=(dip[bottom].playTime-dip[0].playTime)/speed
+    near(replayIndex({frames:dip,i:0,speed},dt,demo.settings.speed),bottom)
+  }
+})
+
+test('touch lesson inputs replay to the same successful mount, with a profile-specific dismount',()=>{
+  for(const flatBed of ['current','deep','worlds']){
+    const options={flatBed}
+    const frames=replay(options,meter,lesson(meter,undefined,options))
+    const end=frames.at(-1)
+    assert.equal(end.result.ok,true)
+    assert.equal(end.result.zone,'A')
+    near(end.steps[0].flip,2,.05)
+    near(end.steps[0].twist,.5)
+    near(end.steps[1].flip,0)
+    const s=stroke(frames)
+    near(s.depth,flatBed==='current'?.36:.53,.015)
+  }
+})

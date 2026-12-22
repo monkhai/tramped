@@ -5,7 +5,8 @@ import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
-import {MiniBed,block,transfer,contactPlane,displacement,ringTime} from './rebound.js'
+import {MiniBed,block,transfer,contactPlane,displacement,ringTime,reboundFor} from './rebound.js'
+import {tunedBed,flatTension,flatPose,flatLevel} from './flat-bed.js'
 import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,mountArea,returnArea,zone,clamp,smooth} from './course.js'
 import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
 
@@ -61,8 +62,12 @@ export class Pass extends SpringFlight{
     this.steps=[]
     this.contacts=[]
     this.plant=this.ring=this.matDent=this.maxDepth=0
+    this.flatStroke=false
+    this.footLevel=0
+    this.blockAngle=0
     this.fromBottom=null
     this.impact=null
+    this.firstPlant=null
     this.outcome=null
     this.releaseX=null
     this.reminder=null
@@ -77,6 +82,23 @@ export class Pass extends SpringFlight{
     return this.phase==='air'?standingPlane+this.airY-this.destination-centerHeight:super.bodyHeight
   }
   get destination(){return this.leg==='Dismount'?matHeight:flatHeight}
+  get worlds(){return this.settings.flatBed==='worlds'}
+  // Keep the runway and Jump window at practice speed. From the first
+  // plant onward use one quicker tempo for contact, flight and landing.
+  // The input clock still consumes whole 5 ms steps at either speed.
+  get timeScale(){return super.timeScale*(this.firstPlant==null?1:1.25)}
+  get playTime(){
+    const run=this.firstPlant??this.total
+    return run/this.settings.speed+(this.total-run)/this.timeScale
+  }
+  // The constrained body moves smoothly through the turning point even
+  // when individual spring nodes oscillate. Roll onto the toes as it rises.
+  get extension(){
+    if(!this.worlds)return
+    if(this.phase!=='bed'||this.v<=0)return 0
+    const stroke=Math.max(.01,contactPlane-this.contactLow)
+    return 1-clamp((contactPlane-this.bodyHeight)/stroke)**2
+  }
   get ended(){return this.phase==='miss'||this.phase==='landed'}
   get entry(){return !!this.settings.spotter&&!this.count}
   get stage(){return this.phase==='hurdle'||this.phase==='run'?this.phase:super.stage}
@@ -137,6 +159,9 @@ export class Pass extends SpringFlight{
   resetShapes(){
     super.resetShapes()
     this.rates=spinRates(this.inertia)
+    // A full charge still gives a neutral single on the higher arcs. The
+    // dismount also earns rotation during extension. Folds keep their inertia.
+    if(this.worlds)this.rates={...this.rates,neutral:this.count ? .685 : .76}
     this.momentum=0
     this.spinForm='neutral'
     this.gainFrom=this.gain=this.rates.neutral
@@ -186,8 +211,12 @@ export class Pass extends SpringFlight{
     const remaining=Math.max(0,this.duration-this.t)
     const speed=Math.abs(this.spin),slow=Math.abs(this.momentum)*this.rates.open
     const turn=2*Math.PI,progress=this.openingProgress
-    const goal=Math.max(1,Math.floor((progress+speed*remaining+10*rad)/turn))
-    const fast=Math.min(remaining,.105+blendTime*.5)
+    // The last turn at full speed may require staying folded into the mat.
+    // Leave time for a complete opening and a short feet-first approach.
+    const braking=this.worlds?(speed-slow)*(.5*blendTime+.06):0
+    const goal=Math.max(1,Math.floor((progress+speed*remaining-braking+10*rad)/turn))
+    const reaction=this.worlds ? .17*this.timeScale : .105
+    const fast=Math.min(remaining,reaction+blendTime*.5)
     return remaining<.15||progress+speed*fast+slow*(remaining-fast)>=goal*turn
   }
   step(dt=releaseTick){
@@ -271,9 +300,14 @@ export class Pass extends SpringFlight{
       if(this.leg==='Dismount')return this.finish()
     }
     this.nextLeg=initial?(this.entry?'Entry':'Mount'):this.leg==='Entry'?'Spotter':'Dismount'
-    this.v=initial?block(this.incomingVX,this.v):this.v
+    if(initial&&this.worlds)this.firstPlant=this.total
+    if(initial)this.v=block(this.incomingVX,this.v,reboundFor(this.worlds).redirect)
     this.entrySpeed=this.v
     this.impactEnergy=.5*this.v**2
+    this.flatStroke=this.nextLeg==='Dismount'&&tunedBed(this.settings.flatBed)
+    if(this.flatStroke)this.dynamics.grid.springScale=flatTension(x,this.settings.flatBed)
+    else if(this.worlds)this.dynamics.grid.springScale=initial?7.2:this.dynamics.options.springScale
+    this.footLevel=0
     this.dynamics.plant(x,this.v)
     this.touching=true
     this.ring=0
@@ -290,17 +324,29 @@ export class Pass extends SpringFlight{
     // rising a new press must not brake or reverse that rebound.
     if(this.v<0)super.power()
   }
+  observe(){
+    if(!this.worlds||this.phase!=='bed')return super.observe()
+    // A DMT plant already locks both feet. Respond to the first upward
+    // velocity and release at the first unloaded step near rest. Ignore
+    // isolated gaps between spring nodes while the bed is still loaded.
+    if(this.v<=0||(!this.touching&&this.bodyHeight<contactPlane-.04))return
+    super.observe(1)
+  }
   // The parent calls bedPose before integration. On DMT compression is
   // based on the live sheet depth, available after the load step below.
   bedPose(){}
   contactPose(){
+    if(this.flatStroke){
+      this.basePose=this.pose=flatPose(this)
+      return
+    }
     const u=clamp(this.maxDepth/(this.count?.34:.36))
     if(this.status==='compression'){
       this.pose=blend(this.touch,this.count?bend:blockBend,smooth(u))
     }else{
       this.fromBottom??=this.pose
       const progress=1-this.depth/Math.max(.01,this.maxDepth)
-      this.pose=blend(this.fromBottom,poses.takeoff,smooth(progress))
+      this.pose=blend(this.fromBottom,poses.takeoff,this.extension??smooth(progress))
     }
     this.basePose=this.pose
   }
@@ -309,17 +355,25 @@ export class Pass extends SpringFlight{
       this.touching=this.dynamics.load(dt,this.status==='rebound')
       this.v=this.dynamics.athlete.vel[1]
       const sheet=displacement(this.surface,along(this.plant),0)
-      this.depth=Math.max(0,-sheet)
+      const hull=this.bodyHeight-contactPlane
+      this.footLevel=this.flatStroke?flatLevel(hull,sheet):sheet
+      this.depth=Math.max(0,-this.footLevel)
       this.maxDepth=Math.max(this.depth,this.maxDepth||0)
       this.contactLow=Math.min(this.contactLow,this.bodyHeight)
-      this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)
+      if(this.flatStroke&&this.worlds&&this.armed&&this.v>0){
+        // A charged dismount begins to turn as the legs extend. Ramp to
+        // the open-body rate at release. A late command earns only the
+        // remaining portion of the stroke, in either direction.
+        this.blockAngle+=this.armed*this.fullSpin*this.rates.neutral*this.extension*dt
+      }
+      this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)+this.blockAngle
       this.jointAngle=this.angle
       this.contactPose()
       const sole=this.sole
       this.x=this.plant-sole.dx
       // The sheet overshoots its rest height. Keep moving with it, then
       // follow the unloaded athlete while the contact filter confirms lift.
-      const rise=this.status==='rebound'&&!this.touching?Math.max(sheet,this.bodyHeight-contactPlane):sheet
+      const rise=this.status==='rebound'&&!this.touching?Math.max(this.footLevel,hull):this.footLevel
       this.airY=bed(this.plant)+rise+sole.height
       if(this.t>.40)return this.crash('Rebound stalled')
       return
@@ -349,8 +403,9 @@ export class Pass extends SpringFlight{
     // The compact bed dissipates more work and gives a shorter stroke.
     const launch=highBounceLaunch(this.v,y,this.impactEnergy/this.gravity,
       this.pushWork,this.tuckExtension,this.gravity)
-    const retained=launch*(this.count?.929:.943)
-    this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness)
+    const response=reboundFor(this.worlds)
+    const retained=launch*(this.count?response.returnRetention:response.mountRetention)
+    this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness,response.projection)
     this.v=this.exit.v
     this.leg=this.nextLeg
     this.takeoffY=bed(x)

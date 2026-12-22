@@ -1,5 +1,7 @@
 # Double Mini practice
 
+The hosted game starts with **Worlds**, a faster, higher rebound from both beds. Open the curved bed icon beside the camera to compare settings or watch the flat bed at quarter speed. The [trial notes](flat-bed.md) include measurements for the same pass at each setting.
+
 Build from the repository root with Node 22.18 or later.
 
 ```sh

@@ -191,8 +191,9 @@ export class SpringFlight extends TimedFlight {
     this.dynamics.athlete.vel[1]=this.v
   }
   // A contact computed by this tick's solver becomes input to the next
-  // tick. A candidate starts at zero and must stay active beyond 10 ms.
-  observe(){
+  // tick. Normally require four consecutive samples to filter brief
+  // changes of support between individual nodes.
+  observe(samples=4){
     const next=this.touching?(this.v>0?'rebound':'compression'):(this.v>0?'rise':'fall')
     // A recovering node can brush the soles from below just after
     // separation. Only a new compression can start another bounce.
@@ -200,10 +201,9 @@ export class SpringFlight extends TimedFlight {
     if(next===this.status){this.candidate=null;return}
     if(this.candidate!==next){
       this.candidate=next
-      this.observations=1
-      return
+      this.observations=0
     }
-    if(++this.observations<4)return
+    if(++this.observations<samples)return
     const old=this.status
     this.status=next
     this.candidate=null

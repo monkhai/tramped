@@ -9,7 +9,7 @@ const browser=await chromium.launch({headless:true,...(process.env.DMT_GPU?
   {channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist']}:
   {args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})})
 
-function clock(){
+function clock(worlds){
   let time=800,id=0
   const queue=new Map()
   Object.defineProperty(performance,'now',{value:()=>time})
@@ -20,7 +20,10 @@ function clock(){
     window.addEventListener(type,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
   }
   window.renderTick=tick=>{
-    const next=800+tick*5/.732026
+    // The centre Jump hits the incline at tick 678. Keep the test's
+    // input ticks independent of animation frame cadence on both sides.
+    const post=worlds?Math.max(0,tick-678):0
+    const next=800+(tick-post+post/1.25)*5/.732026
     do{
       time=Math.min(next,time+350)
       const batch=Array.from(queue.values())
@@ -29,15 +32,17 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise(mobile,keyboard=false){
+async function exercise(mobile,keyboard=false,worlds=false){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
   try{
     const protocol=await page.context().newCDPSession(page)
     page.on('pageerror',e=>errors.push(e.message))
-    await page.addInitScript(clock)
-    await page.goto(new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url).href)
+    await page.addInitScript(clock,worlds)
+    const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
+    if(worlds)url.searchParams.set('bed','worlds')
+    await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
     const primary=mobile?'[data-key=Space]':'#action'
     const tick=at=>page.evaluate(at=>window.renderTick(at),at)
@@ -48,7 +53,7 @@ async function exercise(mobile,keyboard=false){
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
@@ -59,6 +64,11 @@ async function exercise(mobile,keyboard=false){
     const press=async()=>keyboard?page.keyboard.down('Space'):touch(run)
     const release=async()=>keyboard?page.keyboard.up('Space'):touch()
     await snap('ready')
+    if(worlds&&keyboard){
+      await page.locator('#bedToggle').press('Enter')
+      await page.locator('#playBed').press('Enter')
+      assert.equal(await page.evaluate(()=>document.activeElement.closest('#bedPanel')===null),true)
+    }
     await press()
     await tick(32)
     await release()
@@ -82,11 +92,12 @@ async function exercise(mobile,keyboard=false){
       await touch(pike)
       await tick(811)
       await snap('pike')
-      await tick(833)
+      const twist=worlds?827:833
+      await tick(twist)
       await touch(pike,await centre('[data-key=ArrowUp]',1))
-      await tick(840)
+      await tick(twist+7)
       await snap('twist')
-      await tick(842)
+      await tick(twist+9)
       await touch()
     }
     await tick(859)
@@ -101,7 +112,7 @@ async function exercise(mobile,keyboard=false){
     assert.match(result,/Zone A/i)
     assert.match(result,/Stuck it/i)
     if(mobile)assert.match(result,/2× front pike ½ out/i)
-    console.log(mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    console.log(worlds?'Worlds':'Current',mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
@@ -109,4 +120,6 @@ try{
   await exercise(true)
   await exercise(false)
   await exercise(false,true)
+  await exercise(true,false,true)
+  await exercise(false,true,true)
 }finally{await browser.close()}

@@ -1,0 +1,60 @@
+/* Kept out of the live controls. Open between passes or while replaying. */
+#bedToggle{margin-left:auto;border:1px solid #ffffff30;background:#12243af2;color:#fff;
+  gap:7px;padding:0 13px;min-height:44px;font-size:14px;line-height:1;flex-shrink:0}
+#bedToggle svg{width:21px;height:21px;color:#72e4c0;stroke-width:2}
+body:is([data-view=load],[data-view=loading],[data-view=live]) #bedToggle{display:none}
+#bedPanel{position:fixed;inset:0;margin:auto;width:min(406px,calc(100vw - 24px));
+  max-width:unset;max-height:calc(100dvh - 20px);padding:22px;border-radius:22px;
+  border:1px solid #ffffff22;color:#f7fbff;background:#102038;box-shadow:0 20px 80px #0006;
+  font:500 15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;overflow:auto}
+#bedPanel::backdrop{background:#071322aa;backdrop-filter:blur(4px)}
+.bed-head,.bed-stats,.bed-ticks,.bed-actions,.bed-options{display:flex;align-items:center;justify-content:space-between}
+.bed-head b{font-size:10px;letter-spacing:2px;color:#70e8c0}
+#bedTitle{font-size:28px;font-weight:800;letter-spacing:-.9px;line-height:1.1;margin:3px 0 0}
+#bedPanel button{height:44px;border-radius:11px;padding:0 10px;font-size:14px;background:#ffffff10}
+#bedPanel [data-close]{font:400 25px/1 system-ui;width:44px;border-radius:50%}
+.bed-options{padding:4px;margin-top:17px;background:#08162b;border-radius:14px;gap:3px}
+#bedPanel .bed-options button{background:none;flex:1;color:#c9d6e7}
+#bedPanel .bed-options button[aria-pressed=true]{background:#314a66;color:#fff;box-shadow:0 1px 5px #0004}
+#bedInfo{min-height:2.8em;margin:13px 1px 12px;font-size:14px;line-height:1.4;color:#dae4f1}
+.bed-graph{padding:14px 15px 10px;background:#08162b;border-radius:14px}
+.bed-stats,.bed-ticks{font-size:12px;color:#adbed4;font-variant-numeric:tabular-nums}
+.bed-stats strong{display:block;margin:2px 0 7px;color:white;font-size:20px;letter-spacing:-.6px}
+.bed-stats span:first-child strong{color:#70e8c0}
+.bed-graph svg{display:block;width:100%;height:auto;fill:none;stroke-width:1;overflow:visible}
+.bed-lines{stroke:#ffffff18}
+#bedOriginal{stroke:#a0b2cb;stroke-dasharray:4 5;stroke-width:1.8}
+#bedCurve{stroke:#70e8c0;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#bedBottom{fill:#70e8c0;stroke:#08162b;stroke-width:1.5}
+.bed-ticks{font-size:11px}
+#bedPanel .bed-note{color:#bccbe0;font-size:12px;margin:9px 1px 17px;min-height:2.7em}
+.bed-actions{gap:9px}
+#bedPanel .bed-actions button{height:48px;flex:1;font-size:15px;white-space:nowrap}
+#bedPanel #playBed{background:var(--gold);color:#0d192b;font-weight:760}
+@media(hover:hover){#bedToggle:hover,#bedPanel button:hover{filter:brightness(1.15)}}
+@media(max-width:560px){
+  #bedToggle{padding:0 8px;font-size:13px;gap:4px}
+  #bedPanel{padding:17px}
+  .bed-stats strong{font-size:18px}
+  #bedPanel .bed-actions button{font-size:14px}
+}
+@media(max-width:390px){
+  #bedToggle{padding:0;width:44px}
+  #bedToggle span{display:none}
+  .bed-stats strong{font-size:16px}
+}
+@media(orientation:landscape) and (max-height:535px){
+  #bedPanel{width:min(650px,calc(100vw - 32px));padding:17px}
+  #bedPanel[open]{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;align-items:center}
+  #bedPanel .bed-graph{grid-area:1/2/4/3}
+  #bedPanel .bed-note{grid-area:4/2;margin:0;min-height:0}
+  .bed-actions{grid-area:4/1}
+  #bedInfo,.bed-options{margin:0}
+  #bedTitle{font-size:24px}
+  .bed-stats strong{font-size:17px}
+  #bedPanel button,#bedPanel .bed-actions button{font-size:13px;padding:0 6px}
+}
+@media(orientation:landscape) and (max-width:650px){
+  .bed-graph{padding-inline:10px}
+  .bed-stats strong{font-size:15px}
+}

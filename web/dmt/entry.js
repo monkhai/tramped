@@ -84,7 +84,7 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
     if(g.phase==='bed'){
       const leg=g.nextLeg||g.leg
       if((leg!=='Mount'&&leg!=='Entry')||g.t>=.18)return null
-      const load=1-(1-clamp(g.t/.09))**1.45
+      const load=1-(1-clamp(g.t/(g.worlds ? .078 : .09)))**1.45
       const a=weight*(1-smooth((g.hullY??0)/.06))
       if(!a)return null
       const flex=mix(38,22,load),knee=mix(17,29,load)
@@ -92,11 +92,14 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
         lean:mix(-3,0,load),lumbar:3-2*load,neck:-4+3*load,
         elbow:mix(gather.elbow,4,load),spread:mix(gather.spread,-11,load),
         shoulderTwist:mix(gather.shoulderTwist,0,load),shoulder:mix(gather.shoulder,172,load)}
-      // Let the foot roll once, independent of small local oscillations
-      // in sheet depth. The controller still decides when support ends.
-      const extend=smooth((g.t-.069)/.081)
+      // Start rolling over the ball of the foot as the knees finish
+      // loading. Waiting for the whole bed to rise snaps the ankle on a
+      // fast block. The hips and knees extend with the spring itself.
+      const extend=g.extension??smooth((g.t-.069)/.081)
+      const roll=g.worlds?smooth((g.t-.054)/.082):extend
       const p=blend(g.pose,blend(bent,poses.takeoff,extend),weight)
-      const ankle=mix(hit.ankle,last,extend)
+      if(g.worlds)p.ankle=mix(g.pose.ankle,mix(bent.ankle,poses.takeoff.ankle,roll),weight)
+      const ankle=mix(hit.ankle,last,roll)
       return {pose:p,near:p,far:p,weight:1,grip:0,placement:{
         x:g.plant+ankle-reachX(p),a,contact:true}}
     }
@@ -120,14 +123,14 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       return result
     }
     const near=side('near',kneeDrive,shoulder,elbow),far=side('far',trail,farShoulder,farElbow)
-    // Lower the pelvis along a shallow parabola. The back end is fixed
-    // by the two-foot support, rather than by whichever toe is lowest.
+    // Carry the hurdle arc through the gather. Flattening the centre of
+    // the arc makes the gymnast hover just before the inclined bed.
     const a=mix(base?.weight??0,1,weight)
     const hipHeight=mix(takeoff.hipHeight+trackHeight-launchHeight,hit.y-foot.height,u)
     return {pose,near,far,weight:1,grip:mix(base?.grip??0,takeoff.grip*(1-smooth(g.t/.12)),weight),
       hipHeight:takeoff.hipHeight,placement:{
         x:g.x+weight*travel*smooth(u),
         y:g.airY+mix((base?.hipHeight??takeoff.hipHeight)+trackHeight-launchHeight,
-          hipHeight-.92*u*(1-u),weight),a}}
+          g.worlds?hipHeight:hipHeight-.92*u*(1-u),weight),a}}
   }
 }

@@ -31,7 +31,7 @@ function clock(){
   }
 }
 
-async function capture(browser,directory,game,samples,fallback=false){
+async function capture(browser,directory,game,samples,fallback=false,query=''){
   const page=await browser.newPage({viewport:{width:900,height:550},deviceScaleFactor:1})
   const errors=[],images=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -42,8 +42,7 @@ async function capture(browser,directory,game,samples,fallback=false){
     if(fallback)await page.addInitScript(()=>{window.WebAssembly=undefined})
     const free=game==='trampoline'||game==='release'
     const path=join(directory,'web',free?'':game,'index.html')
-    const query=game==='release'?'?start=1&feel=release':
-      free?'?start=1&feel=spring&bed=return&stats=max&demo=seat':''
+    if(free)query=game==='release'?'?start=1&feel=release':'?start=1&feel=spring&bed=return&stats=max&demo=seat'
     await page.goto(pathToFileURL(path).href+query)
     await page.waitForFunction(()=>window.readyToDraw(),null,{timeout:45000,polling:80})
     await page.evaluate(([free,game])=>{
@@ -230,6 +229,13 @@ await withRelease(async directory=>{
     run.forEach((tick,i)=>assert.ok(wasmRun[i].data.equals(fallbackRun[i].data),
       'Double Mini approach differs between Wasm and JS at '+tick))
     console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
+    // Both contacts, their releases, the two peaks and the final landing.
+    const worlds=[678,692,707,870,1032,1050,1064,1071,1240,1420]
+    const powered=await capture(browser,root,'dmt',worlds,false,'?bed=worlds')
+    const fallback=await capture(browser,root,'dmt',worlds,true,'?bed=worlds')
+    worlds.forEach((tick,i)=>assert.ok(powered[i].data.equals(fallback[i].data),
+      'Worlds rebound differs between Wasm and JS at '+tick))
+    console.log('dmt Worlds · '+worlds.length+' identical frames vs JS fallback')
     rebuildReleaseScene(directory)
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'

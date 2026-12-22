@@ -4,6 +4,7 @@ import {performanceAthlete,lighting} from '../visuals/athlete.js'
 import {measure} from '../anatomy.js'
 import {apparatus} from './apparatus.js'
 import {materials,decal,V} from './materials.js'
+import {view} from './camera.js'
 import {stride} from './stride.js'
 import {entryAnchor} from './entry-contact.js'
 import {launchHeight} from './approach.js'
@@ -20,44 +21,6 @@ function venue(scene){
     scene.add(extension)
   }
 }
-function view(camera,g,mode,x,y){
-  const ratio=camera.aspect,side=mode===1,high=mode===2
-  if(g.phase==='ready'){
-    const f=Math.max(1,1.61/ratio)
-    const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
-    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)
-    camera.position.copy(aim).addScaledVector(eye,f)
-    camera.fov=side?31:high?30:33
-    camera.lookAt(aim)
-  }else{
-    const run=smooth((-x-2.2)/9)
-    const finish=smooth((x-2.6)/2.6)
-    const attention=smooth((x+6)/7)
-    // Track the lane, settle on the bed, and follow the exit. An ankle
-    // rolling from heel to toe should not pull the whole room sideways.
-    const bedAim=1.48+.19*(x-1.25)
-    const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
-    const aim=lerp(x+1.44,next,smooth((x+4.6)/4.9))
-    const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
-    const follow=smooth((y-2.0)/2.8)
-    const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow
-    const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
-    const distance=10.4
-    const span=Math.max(wide,7.25/ratio)
-    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
-    if(high){
-      // See past the near pad at full compression and keep the foot patch
-      // and landing zones in view while scrubbing a pass.
-      const target=1.03+follow*.75
-      camera.position.set(aim-1.34,target+7.98,6.62)
-      camera.lookAt(aim,target,0)
-    }else{
-      camera.position.set(aim+distance*Math.sin(azimuth),focus+(side?.85:1.68)+finish*.86,distance*Math.cos(azimuth))
-      camera.lookAt(aim,focus,0)
-    }
-  }
-  camera.updateProjectionMatrix()
-}
 
 export async function arena(canvas,window,{embedded=false}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -72,7 +35,7 @@ export async function arena(canvas,window,{embedded=false}={}){
   scene.add(person)
   const shadow=decal(scene,m.shadow,1.17,.42,0,0,0)
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
-  return (g,mode=0)=>{
+  return (g,mode=0,detail=false)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
@@ -105,6 +68,9 @@ export async function arena(canvas,window,{embedded=false}={}){
     }
     let y=motion.y??g.airY
     let anchor=x,patch
+    if(g.phase==='bed'&&g.flatStroke){
+      patch={level:g.footLevel,strength:smooth(g.depth/.08)}
+    }
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)
       anchor=at.x
@@ -138,7 +104,8 @@ export async function arena(canvas,window,{embedded=false}={}){
     // a recovery step are visible against the original touchdown point.
     const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
-    view(camera,g,mode,focusX,y)
+    const topInset=embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0
+    view(camera,g,mode,focusX,y,detail,topInset)
     renderer.render(scene,camera)
   }
 }

@@ -1,13 +1,14 @@
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
 import {Pass} from '../../web/dmt/pass.js'
-import {frame,replay,stepFrame} from '../../web/dmt/replay.js'
+import {frame,replay,replayIndex} from '../../web/dmt/replay.js'
 import {clamp} from '../../web/dmt/course.js'
 import {bodyMeter,poses} from '../../web/flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../../web/input-clock.js'
 import {pads,controls} from './pads.mjs'
 import {lesson} from './coach.mjs'
+import {bedPreview,dipReading} from '../../web/dmt/bed-preview.js'
 import {available,position,guide,stages,atGreen,details} from './feedback.mjs'
 
 const $=id=>document.getElementById(id)
@@ -21,7 +22,11 @@ const help=$('helpSheet'),canvas=document.querySelector('canvas')
 const panel=document.querySelector('.readout')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)
-let game=new Pass({},meter,clips),camera=0,draw=null,review=null
+const bed=bedPreview(meter,clips,phoneFrame,frames=>{
+  reset()
+  if(frames)startReplay(frames,true,true)
+},()=>{clock.reset();previous=null;dirty=true})
+let game=new Pass(bed.settings,meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
 let dirty=true,previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
@@ -33,7 +38,7 @@ function reset(){
   clock.reset()
   lastFeedback=''
   previous=null
-  game=new Pass({},meter,clips)
+  game=new Pass(bed.settings,meter,clips)
   dirty=true
 }
 function primary(at){
@@ -71,9 +76,12 @@ function phoneFrame(g,copy=true){
 function watch(demo){
   if(!draw||!demo&&!game.ended)return
   controller.clear()
-  const events=demo?lesson(meter,clips):game.inputs
-  const frames=replay({},meter,events,clips,phoneFrame)
-  review={frames,play:true,demo,i:0,speed:1}
+  const events=demo?lesson(meter,clips,game.settings):game.inputs
+  const frames=replay(game.settings,meter,events,clips,phoneFrame)
+  startReplay(frames,demo)
+}
+function startReplay(frames,demo,dip=false){
+  review={frames,play:true,demo,i:0,speed:dip ? .25 : 1,dip}
   $('seek').max=frames.length-1
   previous=null
   dirty=true
@@ -127,14 +135,16 @@ function display(s){
   const green=atGreen(s),feedback=s.ended?(done?(s.result.ok?'land':'miss'):''):green?'green':s.hand&&s.canRelease?'flip':''
   if(!review&&lastFeedback!==feedback&&feedback)haptic(feedback)
   lastFeedback=feedback
-  text('cue',cue)
-  text('hint',hint)
-  text('value',s.flight&&!s.hand&&s.duration?Math.max(0,(s.duration-s.t)/game.timeScale).toFixed(1)+' s left':value)
+  const dip=review?.dip&&dipReading(s)
+  text('cue',dip?dip.action:cue)
+  text('hint',dip?'Game time · Drag the replay bar to scrub.':hint)
+  text('value',dip?dip.time:s.flight&&!s.hand&&s.duration?Math.max(0,(s.duration-s.t)/(s.rate??game.timeScale)).toFixed(1)+' s left':value)
   if(panel.dataset.tone!==tone)panel.dataset.tone=tone
   const mark=running?position(s.x):s.hand?100*s.charge:s.armed?100*Math.abs(s.armed):
     s.ended?100:s.flight?clamp(s.t/s.duration)*100:0
-  $('distance').style.width=mark+'%'
-  $('cursor').style.left=mark+'%'
+  const percent=dip&&dip.progress!=null?clamp(dip.progress)*100:mark
+  $('distance').style.width=percent+'%'
+  $('cursor').style.left=percent+'%'
   show('zone',running)
   if(running){
     $('zone').style.left=position(s.window.early)+'%'
@@ -145,9 +155,10 @@ function display(s){
   text('action',action??(s.phase==='hurdle'?'Jump':lift?'Lift set':'Lift'))
   icon('actionIcon',s.ready?'run':s.run||s.phase==='hurdle'?'jump':'lift')
   text('leg',(review?(review.demo?'Demo':'Replay')+'  ·  ':'')+stages(s))
-  text('metric',s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.ok?'Zone '+s.result.zone:'Miss':
+  text('metric',dip?dip.motion:s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.ok?'Zone '+s.result.zone:'Miss':
     s.phase==='bed'?'Contact':s.phase==='hurdle'?'Entry':Math.round(s.roll)+'°'+(s.twist?'   /   '+Math.round(s.twist*360)+'°':''))
-  text('method','Pass time   '+(s.total/game.timeScale).toFixed(2)+' s')
+  const elapsed=(s.playTime??s.total/game.timeScale).toFixed(2)
+  text('method','Pass time   '+elapsed+' s')
   for(const button of buttons){
     const key=button.dataset.key,isMain=key==='Space'
     const held=!s.ended&&(isMain?lift:s.keys.has(key))
@@ -161,7 +172,7 @@ function display(s){
     icon('toggleIcon',review.play?'pause':'play')
     attr($('playback'),'aria-label',review.play?'Pause':'Play')
     text('speed',review.speed===1?'1×':review.speed===.5?'½×':'¼×')
-    attr($('seek'),'aria-valuetext',(s.total/game.timeScale).toFixed(2)+' seconds')
+    attr($('seek'),'aria-valuetext',elapsed+' seconds')
   }
 }
 
@@ -217,7 +228,7 @@ bind('guide',()=>{help.showModal();clock.reset();previous=null})
 for(const id of ['dismiss','understood'])bind(id,()=>help.close())
 help.onclose=()=>{dirty=true;clock.reset();previous=null}
 addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||help.open||!draw)return
+  if(e.ctrlKey||e.altKey||e.metaKey||help.open||bed.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
   if(!controls.includes(e.code)&&!['Space','KeyC','KeyR','KeyV','Escape'].includes(e.code))return
   e.preventDefault()
@@ -239,13 +250,13 @@ document.addEventListener('visibilitychange',cancel)
 new ResizeObserver(()=>{dirty=true}).observe(canvas)
 function loop(now){
   requestAnimationFrame(loop)
-  if(help.open||document.hidden)return
+  if(help.open||bed.open||document.hidden)return
   let s
   if(review){
     if(!review.play&&!dirty)return
     const last=review.frames.length-1
     const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
-    if(review.play)review.i=Math.min(last,review.i+dt*game.timeScale*review.speed/stepFrame)
+    if(review.play)review.i=replayIndex(review,dt,game.settings.speed)
     if(review.i===last)review.play=false
     s=review.frames[Math.floor(review.i)]
   }else{
@@ -254,7 +265,7 @@ function loop(now){
     s=phoneFrame(game,false)
   }
   previous=now
-  draw(s,camera)
+  draw(s,camera,review?.dip)
   display(s)
   dirty=false
 }
@@ -262,6 +273,7 @@ reset()
 arena(canvas,game.window,{embedded:true}).then(renderer=>{
   draw=renderer
   if(url.has('watch'))watch(true)
+  else bed.start?.()
   requestAnimationFrame(loop)
 }).catch(err=>{
   text('loading','This view needs WebGL 2. Open the review in Safari or Chrome.')

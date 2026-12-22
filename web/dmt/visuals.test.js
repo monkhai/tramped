@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Texture,Vector3} from 'three'
+import {PerspectiveCamera,Texture,Vector3} from 'three'
 import {bodyMeter,poses} from '../flight.js'
 import {displayRig} from '../visuals/rig.js'
 import {shadeAthlete} from '../visuals/shading.js'
@@ -11,10 +11,39 @@ import {matHeight} from './course.js'
 import {Pass} from './pass.js'
 import {example,replay} from './replay.js'
 import {stride} from './stride.js'
+import {view} from './camera.js'
 
 const near=(a,b,d=.00001)=>assert.ok(Math.abs(a-b)<=d,a+' expected '+b+' ± '+d)
 const point=node=>new Vector3().setFromMatrixPosition(node.matrixWorld)
 const palm=({s,wrist})=>new Vector3(0,0,-s).transformDirection(wrist.matrixWorld)
+
+test('Worlds keeps the full reach in frame through both higher flights and the close-up',()=>{
+  const camera=new PerspectiveCamera(),point=new Vector3(),meter=bodyMeter()
+  const frames=replay({flatBed:'worlds'},meter,[
+    {at:0,key:'Space',down:true},{at:556,key:'Space',down:false},{at:800,key:'Space',down:true}
+  ])
+  assert.equal(frames.at(-1).result.zone,'A')
+  const sizes=[[1180/720,0],[844/390,74/390],[393/472,0]]
+  for(const [aspect,inset] of sizes)for(const mode of [0,1,2]){
+    camera.aspect=aspect
+    for(const detail of [false,true]){
+      let last
+      for(const f of frames){
+        if(!f.flight||detail&&f.leg!=='Dismount')continue
+        view(camera,f,mode,f.x,f.airY,detail,inset)
+        assert.ok(camera.position.y<9.78,'camera above the rafters')
+        camera.updateMatrixWorld()
+        // Allow 1.23 m above the centre for outstretched fingertips.
+        const top=point.set(f.x,f.airY+1.23,0).project(camera)
+        assert.ok(top.y<.98-2*inset&&Math.abs(top.x)<.9,'clipped reach in view '+mode)
+        const screen=point.set(f.x,f.airY,0).project(camera).y
+        if(last?.leg===f.leg&&Math.abs(f.airY-last.y)>.003)
+          assert.ok((screen-last.screen)*(f.airY-last.y)>0,'camera overtook the jump')
+        last={leg:f.leg,y:f.airY,screen}
+      }
+    }
+  }
+})
 
 test('The packed normal update matches Three.js on every posed upper-body vertex',()=>{
   const r=displayRig()

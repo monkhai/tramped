@@ -1,0 +1,62 @@
+import {MathUtils,Vector3 as V} from 'three'
+import {followHeight} from '../visuals/camera.js'
+import {smooth} from './course.js'
+
+const {lerp}=MathUtils
+export function view(camera,g,mode,x,y,detail,topInset=0){
+  const ratio=camera.aspect,side=mode===1,high=mode===2
+  if(g.phase==='ready'){
+    const f=Math.max(1,1.61/ratio)
+    const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
+    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)
+    camera.position.copy(aim).addScaledVector(eye,f)
+    camera.fov=side?31:high?30:33
+    camera.lookAt(aim)
+  }else{
+    const run=smooth((-x-2.2)/9)
+    const finish=smooth((x-2.6)/2.6)
+    const attention=smooth((x+6)/7)
+    // Track the lane, settle on the bed, and follow the exit. An ankle
+    // rolling from heel to toe should not pull the whole room sideways.
+    const bedAim=1.48+.19*(x-1.25)
+    const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
+    // Only the slow-motion contact study comes in close. Hold the bed
+    // steady during loading and ease back out as the gymnast leaves it.
+    const zoom=detail?smooth((3.75-y)/(g.worlds?1.75:1.65))*(1-smooth((x-2.4)/1.1)):0
+    const aim=lerp(lerp(x+1.44,next,smooth((x+4.6)/4.9)),1.92,zoom)
+    const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
+    const follow=smooth((y-2.0)/2.8)
+    // Leave the bed still during the push. Keep some of the rise visible
+    // through the apex, including the hands on a fully extended jump.
+    const pan=g.worlds?followHeight(y,0,.61,1.8,2.8):1.38*follow
+    const room=g.worlds ? .58*attention+.64*pan : .43*follow
+    const focus=high?1.03+(g.worlds?1.4*pan+.20*zoom:follow*.75):
+      lerp(1.23,1.74,attention)-.41*finish*(1-follow)+pan-(g.worlds ? .10 : .39)*zoom
+    const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+room
+    const distance=10.4
+    // In phone landscape the timing bar overlays the top of the canvas.
+    // Reserve room above the hands while keeping the same lower edge.
+    const inset=g.worlds?topInset:0
+    const full=Math.max(wide,7.25/ratio)
+    const crop=lerp(full,Math.max(ratio<1?3.6:4.2,3.28/ratio),zoom)
+    const span=crop/(1-inset)
+    // Ease the close-up towards the body as the lens widens. Otherwise
+    // the zoom can briefly reverse the apparent direction of travel.
+    const track=g.worlds&&detail ? .7*(1-crop/full)*smooth((y-1.6)/.7) : 0
+    const target=lerp(focus,y,track)+span*inset*.5
+    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
+    if(high){
+      // See past the near pad at full compression and keep the foot patch
+      // and landing zones in view while scrubbing a pass.
+      // Swing back around the target instead of climbing through the rafters.
+      const pitch=g.worlds?9.01-target:7.98
+      const back=g.worlds?Math.sqrt(6.62**2+7.98**2-pitch**2):6.62
+      camera.position.set(aim-1.34,target+pitch,back)
+      camera.lookAt(aim,target,0)
+    }else{
+      camera.position.set(aim+distance*Math.sin(azimuth),target+(side?.85:1.68)+finish*.86,distance*Math.cos(azimuth))
+      camera.lookAt(aim,target,0)
+    }
+  }
+  camera.updateProjectionMatrix()
+}

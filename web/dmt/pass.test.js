@@ -34,7 +34,6 @@ function hurdle(x=-3.85,options={}){
 const bedContact=g=>until(g,s=>s.phase==='bed')
 const complete=g=>until(g,s=>s.ended)
 const power=g=>{g.press('Space');return g}
-const sample=(spotter=false)=>until(make({spotter}),g=>g.ended,example)
 const rad=Math.PI/180
 
 test('open-ended course dimensions use length along the inclined webbing',()=>{
@@ -354,8 +353,8 @@ test('Free Play and DMT share the release impulse, pose clock, twist and in-flig
   assert.equal(d.twist,1)
 })
 test('both demo routes land a tucked triple and a piked double, each with a half twist out',()=>{
-  for(const spotter of [false,true]){
-    const g=sample(spotter)
+  for(const flatBed of ['current','worlds'])for(const spotter of [false,true]){
+    const g=until(make({spotter,flatBed}),s=>s.ended,example)
     assert.ok(g.outcome.ok,g.notice)
     assert.deepEqual(g.contacts.map(c=>c.leg),spotter?['Entry','Spotter','Dismount']:['Mount','Dismount'])
     if(spotter){
@@ -366,8 +365,13 @@ test('both demo routes land a tucked triple and a piked double, each with a half
     assert.equal(a.direction,'front')
     assert.equal(b.direction,'back')
     const [triple,double]=spotter?[b,a]:[a,b]
-    near(triple.flip,3,.02)
-    near(double.flip,2,.02)
+    // The step counts only airborne turns. Worlds starts the dismount
+    // during extension, before the airborne counter starts.
+    for(const step of [triple,double]){
+      const turns=step===triple?3:2
+      const push=step.leg==='Dismount'?Math.abs(g.blockAngle)/(2*Math.PI):0
+      near(step.flip+push,turns,.02)
+    }
     near(triple.twist,.5)
     near(double.twist,.5)
     assert.equal(triple.shape,'tuck')
@@ -376,7 +380,8 @@ test('both demo routes land a tucked triple and a piked double, each with a half
     assert.equal(double.twistShape,'straight')
     assert.equal(g.outcome.zone,'A')
     assert.equal(g.outcome.message,'Stuck it')
-    assert.ok(g.steps.every(s=>s.peak<3.5))
+    if(g.worlds)assert.ok(g.steps.every(s=>s.peak>3.25&&s.peak<4))
+    else assert.ok(g.steps.every(s=>s.peak<3.5))
   }
 })
 test('open timing changes the real landing angle, and holding tuck through contact misses',()=>{

@@ -170,6 +170,10 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  #attempt span{display:none}
  #restart{background:#0e1b30e6;padding-inline:18px}
  body:not([data-view=ready]) #hint{display:none}
+ body:is([data-view=demo],[data-view=replay]) #bedToggle{padding:0;width:44px}
+ body:is([data-view=demo],[data-view=replay]) #bedToggle span{display:none}
+ #badge{flex-direction:column;align-items:start;gap:2px;padding:6px 8px;
+   max-width:calc(29vw - var(--safeL) - 56px)}
 }
 @media(orientation:landscape) and (min-width:960px){
  #lens{display:block}#view{padding-inline:13px}
@@ -180,6 +184,8 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .pad .shape button{font-size:14px}
 }
 @media(orientation:landscape) and (max-width:760px){
+ #lens{display:none}
+ #badge,#badge b{font-size:11px}
  body{--w:clamp(142px,21vw,160px);--safeL:max(7px,var(--l));--safeR:max(7px,var(--r))}
  .dock{column-gap:6px}
  .readout{padding:9px 9px 6px}

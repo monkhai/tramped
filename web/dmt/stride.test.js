@@ -57,13 +57,16 @@ test('the fitted runner rolls through support with under 5 mm of slip and no kne
 })
 
 test('all 33 jump timings preserve the last stride, knee drive, gather and overhead block',()=>{
+  for(const flatBed of ['current','worlds'])checkEntry(flatBed)
+})
+function checkEntry(flatBed){
   const rig=createAthlete({contactsOnly:true})
   const runner=new Pass({},meter)
   runner.press('Space')
   let count=0
   for(let tick=0;runner.phase==='run'&&runner.x<=runner.window.late;tick++,runner.step()){
     if(runner.x<runner.window.early)continue
-    const g=new Pass({},meter)
+    const g=new Pass({flatBed},meter)
     g.press('Space')
     for(let j=0;j<tick;j++)g.step()
     const running=stride(g)
@@ -106,7 +109,7 @@ test('all 33 jump timings preserve the last stride, knee drive, gather and overh
     count++
   }
   assert.equal(count,33)
-})
+}
 
 test('the running grip opens during the hurdle and cannot leak into the next pose on a seek',()=>{
   const rig=displayRig(),frames=replay({},meter)
@@ -139,8 +142,8 @@ test('both fitted soles load the incline together through compression and extens
     if(m.material?.name==='Rib knit socks')socks.push(m)
   })
   assert.equal(socks.length,2)
-  for(const tick of [541,556,573]){
-    const g=new Pass({},meter)
+  for(const flatBed of ['current','worlds'])for(const tick of [541,556,573]){
+    const g=new Pass({flatBed},meter)
     g.press('Space')
     let loaded=0
     for(let i=0;i<tick+180&&g.phase!=='air';i++,g.step()){
@@ -169,6 +172,6 @@ test('both fitted soles load the incline together through compression and extens
       assert.deepEqual(f.surface.heights,g.surface.heights)
       loaded++
     }
-    assert.ok(loaded>=28)
+    assert.ok(loaded>=(flatBed==='worlds'?25:28))
   }
 })

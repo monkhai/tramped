@@ -77,14 +77,16 @@ test('98 springs, four reinforced corners and three end cable passes follow the 
   const segments=rows+2
   assert.equal(cords.count,6*segments)
   const pin=endpoint(hooks,24,1),eye=endpoint(cords,0,-1)
-  const surface={columns:10,rows:4,heights:new Float64Array(40).fill(-.2)}
-  for(const depth of [.2,0]){
-    update(depth?{phase:'bed',surface,plant:.5}:{phase:'ready'})
+  const surface={columns:10,rows:4,heights:new Float64Array(40)}
+  for(const [depth,flatStroke] of [[.2,false],[.52,true],[0,false]]){
+    surface.heights.fill(-depth)
+    update(depth?{phase:'bed',surface,plant:flatStroke?2:.5,flatStroke}:{phase:'ready'})
     near(endpoint(hooks,24,1).distanceTo(pin),0)
     near(endpoint(cords,0,-1).distanceTo(eye),0)
     const hook=endpoint(hooks,24,-1)
     near(along(hook.x),bedLength/2)
-    near(hook.z,-bedWidth/2*(1-.10*depth*.45))
+    const draw=flatStroke?.65*.72:.10*.45
+    near(hook.z,-bedWidth/2*(1-draw*depth))
     near(hook.distanceTo(new Vector3().fromBufferAttribute(bed.attributes.position,cols/2)),0)
     for(const column of [0,cols]){
       const index=(column?4:1)*segments+rows/2
