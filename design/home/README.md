@@ -1,0 +1,53 @@
+# Split poster
+
+Tap anywhere in the blue half for **Trampoline** or the orange half for **Double Mini**. In portrait the panels stack. In landscape they sit side by side. The diagonal edges are also the boundaries of the two links. On a keyboard, use the arrow keys to choose a panel and Enter to play. Tab reaches the settings and sound buttons.
+
+![Desktop home with both events](desktop.webp)
+
+| Phone in portrait | Phone in landscape |
+| --- | --- |
+| <img src="portrait.webp" alt="Stacked Trampoline and Double Mini panels" width="234"> | <img src="landscape.webp" alt="Both events side by side" width="506"> |
+
+## Try a round trip
+
+1. Open **Trampoline**. Hold **Jump** or Space for two bounces. Free Play starts in High Bounce with the existing tuned defaults.
+2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
+3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
+
+**Settings** lets you override Double Mini’s input layout. Auto selects touch controls for a coarse primary pointer and the keyboard layout otherwise. The speaker and motion preferences affect only the menu. Changes persist in this browser when local storage is available. The desktop Double Mini game has its own sound control.
+
+## Run a preview
+
+Use Node 22.18 or later. From the repository root run
+
+```sh
+npm ci
+npm run build:site
+npm run preview
+```
+
+Open [the local preview](http://127.0.0.1:5280/). Set `PORT` to use another port. Vercel runs the same build and serves `dist/`. The home screen loads flat artwork. A game starts its WebGL renderer only when opened.
+
+| Path | Page |
+| --- | --- |
+| `/` | Split poster |
+| `/trampoline.html` | Free Play |
+| `/dmt/` | Double Mini with keyboard and pointer controls |
+| `/dmt/touch.html` | Double Mini with the two-thumb controls |
+| `/turntable.html` | Existing athlete viewer |
+
+Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `demo` still open Free Play with their query and fragment intact. An ordinary tracking parameter leaves the visitor on the poster.
+
+[The site builder](../../web/home/build.mjs) uses the existing offline bundles and adds a return link to the hosted copies. The standalone games, `npm run play`, native iPhone builds and Power Tumbling keep their own entry points.
+
+## Reproduce the Double Mini artwork
+
+The orange panel uses [Watch pass](../../web/dmt/replay.js) from the merged [run and two-foot entry](../../web/dmt/entry.js). The [exporter](../../web/home/render-entry.js) samples the actual hurdle **520 ms after takeoff**. With the current 5 ms simulation step that is replay index 660, 18 steps or 90 ms before first bed contact. The pose comes from `stride`, and `entryAnchor` places the athlete relative to the inclined bed. Both are rendered in one transparent frame so resizing the page preserves the gap under the feet. Camera, lighting and framing are specific to the poster. There are no pose overrides.
+
+With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to regenerate the WebP. The normal build uses the checked-in render. The other panel uses the approved tuck render, and both use the Flight 01 mark.
+
+## Checks
+
+- `npm test` and `npm run test:wasm` cover the release routes, game templates and simulation.
+- `npm run check:site` starts a temporary local server using the built site. It drives phone taps and desktop keys in Chromium, verifies return navigation and preferences, checks the layout at six phone and tablet sizes and opens the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
+- The browser check and art exporter use `playwright-core`. Set `PLAYWRIGHT_PATH` to an existing Playwright module if it is installed outside this checkout.
