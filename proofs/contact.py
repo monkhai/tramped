@@ -205,6 +205,33 @@ prove('fractional rendering follows wall time one simulation step behind',
       [a >= step, v >= 0, v < step],
       js('lerp', a-step, a, js('clamp', v/step, zero, one)) == a+v-step)
 
+# Check arbitrary phases inside one interval, including times the replay
+# cannot sample. Two unrelated raw spring heights must have no influence
+# on the loaded centre. The next interval shares the same endpoint.
+def loaded(raw, start, end, phase):
+    return project(raw, level(js('lerp', start, end, phase)), zero)
+
+
+travel = loaded(b, x, y, v) - loaded(a, x, y, u)
+prove('arbitrary subframes respect the loaded hull travel bound',
+      [x <= y, level(y) <= R('-.20'), inside(u), inside(v), u <= v],
+      z.And(0 <= travel, travel <= (v-u)*(y-x)))
+prove('adjacent loaded intervals meet despite arbitrary raw patches',
+      [level(y) <= R('-.20')],
+      loaded(a, x, y, one) == loaded(b, y, r, zero))
+
+# For a gravity-only segment through the same two sampled heights, the
+# arc is above its chord by g*h²*u*(1-u)/2. Referencing the endpoints
+# explicitly keeps this independent of any accumulated integration error.
+gravity = R('9.8')
+velocity_at_start = (b-a)/step + gravity*step/2
+arc = a + velocity_at_start*u*step - gravity*(u*step)*(u*step)/2
+error = arc - js('lerp', a, b, u)
+prove('free flight differs from its endpoint parabola by at most 0.030625 mm',
+      [inside(u)], z.And(error >= 0, error <= R('.000030625')))
+prove('the free flight bound is attained halfway through a tick',
+      [u == R('.5')], error == R('.000030625'))
+
 # Replay the control run and the four isolated interventions. Bound the
 # one-axis update in engine/springs.hpp with ±0.001 N of measurement
 # tolerance and 10^-7 m of positional rounding under zero normal impulse.

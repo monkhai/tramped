@@ -45,4 +45,35 @@ const node=bed.grid.nodes[35]
 assert.equal(node.pos[1]-data.base.height,data.base.travel)
 data.bodyTravel=game.bodyHeight-before
 assert.ok(data.bodyTravel>0&&data.bodyTravel<.0013)
+
+// The isolated step improves with smaller substeps. Check what that same
+// intervention would do to the actual jump timing across four landings.
+// The controller still runs every 5 ms and observes the last substep.
+function jumpRun(n){
+  const g=new SpringFlight(strongHeightRun.settings)
+  const dynamics=g.dynamics,solve=dynamics.advance.bind(dynamics)
+  if(n>1)dynamics.advance=(dt,angle,spin,locked,rebound)=>{
+    let touching
+    for(let j=0;j<n;j++){
+      touching=solve(dt/n,angle,spin,locked,rebound)
+      spin=dynamics.athlete.omega[2]
+      angle+=spin*dt/n
+    }
+    return touching
+  }
+  const takeoff=[],peak=[]
+  g.press('Space')
+  for(let i=1;i<=2100&&peak.length<4;i++){
+    g.step()
+    if(g.count>takeoff.length)takeoff.push(i)
+    if(g.lastLanding?.jump===peak.length+1)peak.push(g.lastLanding.peak)
+  }
+  assert.equal(peak.length,4)
+  return {takeoff,peak}
+}
+data.originalRun=jumpRun(1)
+data.subdividedRun=jumpRun(4)
+assert.equal(data.originalRun.takeoff[3],1363)
+assert.equal(data.subdividedRun.takeoff[3],1350)
+assert.ok(data.subdividedRun.peak[3]-data.originalRun.peak[3]>.28)
 console.log(JSON.stringify(data,null,2))

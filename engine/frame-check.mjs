@@ -83,7 +83,7 @@ async function capture(browser,directory,game,samples,fallback=false){
 // Same wall timestamps and input for the archived High Bounce link and
 // current Free Play. The old canvas really did show the opposite motion
 // even when both controllers returned the same landing and bounce.
-async function sixthLanding(browser,directory){
+async function contactSamples(browser,directory,seat=false){
   const page=await browser.newPage({viewport:{width:900,height:550}})
   try{
     await page.addInitScript(clock)
@@ -91,22 +91,43 @@ async function sixthLanding(browser,directory){
     await page.goto(url+(directory===root?'':'?start=1&feel=spring&bed=return&stats=max'))
     await page.waitForFunction(()=>window.readyToDraw()&&document.querySelector('canvas')?.dataset.phase==='ready',
       null,{timeout:45000,polling:80})
-    const values=await page.evaluate(()=>{
-      window.draw(0)
-      const e=new KeyboardEvent('keydown',{code:'Space',bubbles:true})
-      Object.defineProperty(e,'timeStamp',{value:performance.now()})
-      document.body.dispatchEvent(e)
+    const values=await page.evaluate(seat=>{
+      function key(code,down=true){
+        const e=new KeyboardEvent(down?'keydown':'keyup',{code,bubbles:true})
+        Object.defineProperty(e,'timeStamp',{value:performance.now()})
+        document.body.dispatchEvent(e)
+      }
       const canvas=document.querySelector('canvas')
       let previous=0
-      return [2700,2700.5,2701,2702].map(tick=>{
+      function sample(tick){
         const ms=tick*5/.732026+.0001
         while(ms-previous>650){window.draw(650);previous+=650}
         window.draw(ms-previous)
         previous=ms
-        const {bounce,phase,feel,centerY}=canvas.dataset
-        return {bounce,phase,feel,y:Number(centerY)}
+        const {bounce,phase,feel,support,centerY}=canvas.dataset
+        return {bounce,phase,feel,support,y:Number(centerY)}
+      }
+      window.draw(0)
+      key('Space')
+      if(!seat)return [2700,2700.5,2701,2702].map(sample)
+      sample(965)
+      key('KeyD')
+      const landing=sample(1312)
+      key('KeyD',false)
+      return [landing,...[1697.999,1698,1698.25,1698.5,1698.75,1699].map(sample)]
+    },seat)
+    if(seat){
+      assert.equal(values.shift().support,'seat')
+      assert.equal(values[0].phase,'air')
+      assert.ok(values[0].y>.85)
+      values.slice(1).forEach(({y,support,phase,bounce},i)=>{
+        assert.equal(bounce,'4')
+        assert.equal(phase,'bed')
+        assert.equal(support,'feet')
+        assert.ok(Math.abs(y-values[i].y)<.02,'Seat pose reappeared at foot contact')
       })
-    })
+      return
+    }
     for(const {bounce,phase,feel,y} of values){
       assert.equal(feel,'spring')
       assert.equal(phase,'bed')
@@ -124,13 +145,15 @@ await withRelease(async directory=>{
     execFileSync(process.execPath,['web/'+game+'/build.mjs'],{cwd:directory,stdio:'inherit'})
   const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
   try{
-    const a=await sixthLanding(browser,directory),b=await sixthLanding(browser,root)
+    const a=await contactSamples(browser,directory),b=await contactSamples(browser,root)
     assert.equal(a[0],a[1],'Expected the archive to repeat a frame at a half step')
     assert.ok(a[2]-a[0]>.35,'The old contact discontinuity was not reproduced')
     assert.ok(b[0]<b[1]&&b[1]<b[2]&&b[2]<b[3],'Contact reversed or froze between draws')
     assert.ok(b[2]-b[0]<.025&&b[3]-b[2]<.025,'Contact moved too far in one step')
     const cm=ys=>((ys[2]-ys[0])*100).toFixed(2)
     console.log('High Bounce · contact step 2701 · '+cm(a)+' cm archived, '+cm(b)+' cm fixed')
+    await contactSamples(browser,root,true)
+    console.log('Seat drop · continuous return to feet across step 1698')
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'
       const a=await capture(browser,spring?root:directory,game,samples,spring)

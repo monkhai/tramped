@@ -266,7 +266,11 @@ export class SpringFlight extends TimedFlight {
     this.contactLow=this.contactHeight=this.bodyHeight
     // A light contact can briefly lose a node and re-enter compression.
     // Keep one visual stroke until the athlete actually leaves the bed.
-    if(arrived)this.stroke={touch:this.pose,entry:this.bodyHeight,low:this.bodyHeight,time:this.total}
+    if(arrived){
+      const folding=this.nextShape==='pike'&&this.activeShape!=='pike'
+      this.stroke={support:this.support,touch:this.pose,entry:this.bodyHeight,
+        low:this.bodyHeight,time:this.total,foldStart:folding?this.total-releaseTick-this.blendElapsed:null}
+    }
     this.contactX=this.x
     this.quietContact=!this.flipped&&Math.abs(this.contactTilt)<.5
     this.sideLoad=this.support==='feet'&&

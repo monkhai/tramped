@@ -1,8 +1,10 @@
 import {MathUtils} from 'three'
 import {poses} from '../flight.js'
 import {SpringFlight} from '../spring-flight.js'
-import {flatReach} from '../spring-bed.js'
+import {flatReach,seatReach} from '../spring-bed.js'
+import {blendTime} from '../release-flight.js'
 import {armReach,feetPose,flatPose} from './contact.js'
+import {seatApproach,seatRecovery} from './seat.js'
 
 const {clamp,lerp}=MathUtils
 
@@ -10,7 +12,7 @@ const {clamp,lerp}=MathUtils
 // landing verdicts, the session clock and energy all stay on the live tick.
 function geometry(game){
   const {x,h,airY,hullY,angle,yaw,puckWeight=0,phase,support,surface}=game
-  let pose=phase==='bed'&&support==='feet'?feetPose(game):flatPose(game)
+  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??flatPose(game)
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
@@ -19,8 +21,37 @@ function geometry(game){
   const sin=Math.sin(angle)
   const flat=MathUtils.smoothstep(Math.abs(sin),.60,.88)
   const side=sin*Math.cos(yaw)<0?'front':'back'
-  const low=flat?lerp(hullY,airY-flatReach(side,angle),flat):hullY
-  return {x,h,airY,hullY:low,angle,yaw,puckWeight,pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
+  const seatWeight=seatApproach(game)
+  let low=flat?lerp(hullY,airY-flatReach(side,angle),flat):hullY
+  const folding=phase==='bed'?game.stroke?.foldStart!=null:game.activeShape!=='pike'
+  if(seatWeight){
+    const reach=seatReach(angle,game.formDirection)
+    if(folding){
+      // At the start of a last-moment fold the legs are still almost
+      // vertical. The changing collision radius must not lift the toes.
+      const age=phase==='bed'?game.total-game.stroke.foldStart:game.blendElapsed
+      const u=MathUtils.smoothstep(age,0,blendTime)
+      low=Math.min(low,airY-lerp(flatReach('open',angle),reach,u))
+    }else low=lerp(low,airY-reach,seatWeight)
+  }
+  return {x,h,airY,hullY:low,angle,yaw,puckWeight,seatWeight,pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
+}
+
+// Releasing a pike can produce either seat or feet contact during the
+// 100 ms opening. Once, at release, check the remaining blend on a copy.
+// This includes the four observations needed to confirm the landing and
+// the actual moving bed. The result only guides the visible reach.
+function opensOnSeat(state){
+  if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
+  const copy=Object.assign(Object.create(SpringFlight.prototype),state,{
+    dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
+    curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
+  })
+  for(let i=0;i<Math.ceil(blendTime/state.stepSize);i++){
+    copy.step()
+    if(copy.phase!=='air'||copy.activeShape!=='pike')break
+  }
+  return copy.phase==='bed'&&copy.support==='seat'
 }
 
 // A checkpoint can be retained for a late key release. Never recycle a
@@ -33,6 +64,7 @@ export class PlayableSpring extends SpringFlight {
   reset(){
     super.reset()
     this.previousFrame=null
+    this.openingToSeat=false
   }
   step(dt){
     if(this.phase!=='ready'&&!this.fall){
@@ -40,7 +72,10 @@ export class PlayableSpring extends SpringFlight {
       frame.surface={...frame.surface,heights:frame.surface.heights.slice()}
       this.previousFrame=frame
     }
+    const wasPike=this.nextShape==='pike'
     super.step(dt)
+    if(this.phase!=='air'||this.activeShape!=='pike'||this.nextShape!=='open')this.openingToSeat=false
+    else if(wasPike)this.openingToSeat=opensOnSeat(this)
   }
 }
 
@@ -59,7 +94,7 @@ export function springFrame(game){
   const frame=geometry(game),prev=game.previousFrame
   if(prev){
     const u=game.fraction
-    for(const key of ['x','h','airY','hullY','puckWeight','v','spin']){
+    for(const key of ['x','h','airY','hullY','puckWeight','seatWeight','v','spin']){
       frame[key]=lerp(prev[key],frame[key],u)
     }
     frame.t=lerp(prev.phase===frame.phase?prev.t:0,frame.t,u)

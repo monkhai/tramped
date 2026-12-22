@@ -116,6 +116,54 @@ static void checkLanding(JSContext* ctx){
   require(maxBed<.035&&maxTorso<.035,"Discontinuous bed or athlete on the sixth landing");
   require(halfStep>.001,"Metal reused stale geometry between solver ticks");
 }
+// After a seat drop the next landing is feet first. Sample either side
+// of the exact tick where the controller confirms this change of support.
+static void checkSeatReturn(JSContext* ctx,int release){
+  const double step=5./.732026;
+  tick(ctx,0,nullptr,0);
+  auto items=ctx[@"drawList"];
+  JSValue* torso=nil;
+  for(int i=0;i<[items[@"length"] toInt32];++i)
+    if([items[i][@"mode"] toInt32]==3)torso=items[i][@"world"];
+  require(torso!=nil,"Missing Metal torso");
+  double previous=0;
+  auto draw=[&](double at,int key=0){
+    const double t=at*step+.0001;
+    while(t-previous>600)tick(ctx,previous+=600,nullptr,0);
+    auto hud=tick(ctx,t,&key,key?1:0);
+    require(!hud[4],"Missed the seat drop");
+    previous=t;
+    size_t n;
+    return double(((float*)bytes(torso,n))[13]);
+  };
+  draw(965,4);       // Hold pike during the third jump.
+  draw(release,-4);
+  if(release<1312){
+    // These two early releases produce feet and seat respectively. Both
+    // exercise the short, independent prediction inside JavaScriptCore.
+    double last=draw(release),peak=0;
+    for(int k=1;k<=60;k++){
+      const double y=draw(release+.5*k);
+      require(std::isfinite(y),"Invalid opening pike transform");
+      peak=std::max(peak,std::abs(y-last));
+      last=y;
+    }
+    require(peak<.075,"Metal jumped during a late pike opening");
+    printf("Metal pike release at %d, largest 2.5 ms torso step %.5f m\n",release,peak);
+    return;
+  }
+  const double seated=draw(1343);
+  double last=draw(1697.999),peak=0;
+  require(seated<0&&last>.65,"Expected a seat drop followed by a standing return");
+  for(int k=0;k<=10;k++){
+    const double y=draw(1698+.1*k);
+    require(std::isfinite(y),"Invalid seat recovery transform");
+    peak=std::max(peak,std::abs(y-last));
+    last=y;
+  }
+  printf("Metal seat return, largest 0.5 ms torso step %.5f m\n",peak);
+  require(peak<.015,"Metal briefly displayed a seated pose on the next feet landing");
+}
 int main(){@autoreleasepool{
   auto file=[](NSString* path){
     NSString* s=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
@@ -179,5 +227,8 @@ int main(){@autoreleasepool{
   require(twist>.5&&flip>.5,"Replay did not exercise twists and flips");
   printf("%d poses matched across 342 ticks. Maximum vertex error %.8g m\n",checks,largest);
   checkLanding(context(release,data));
+  for(int keyup:{1280,1295,1312})@autoreleasepool{
+    checkSeatReturn(context(release,data),keyup);
+  }
   return 0;
 }}

@@ -46,6 +46,12 @@ export function flatReach(side,angle){
   return Math.hypot(rx*s,ry*c)-Math.abs(dx*s)-dy*c
 }
 
+export function seatReach(angle,facing){
+  const [rx,ry,,dx,dy]=forms.seat
+  const s=Math.sin(angle),c=Math.cos(angle)
+  return Math.hypot(rx*s,ry*c)-facing*dx*s-dy*c
+}
+
 export class SpringBed {
   constructor(options={},kernel){
     this.options=options

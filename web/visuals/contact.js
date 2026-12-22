@@ -185,13 +185,14 @@ export function springPlacement(state,joints,heightAt,sit,{height:support,extent
   // gap to the same support that sets the height. Mixing in the motion of
   // a different patch adds a second, unrelated impulse.
   const localGap=localClearance(contactLevel(state.hullY),extent,support)
-  const clearance=lerp(localGap,state.clearance,sit)
   // The collision ellipsoid can reach the sheet while the gymnast is
   // opening a tuck and the real socks are still in the air. Do not pull
   // the mass centre down to make up that missing leg length.
   const upright=smoothstep(Math.cos(state.angle),.65,.95)
-  const weight=upright*(1-sit)*smoothstep(state.hullY,-.60,-.30)
-  const gap=soleClearance(clearance,state.airY,support,weight)
-  const {height,plant}=seatSupport(state,joints,heightAt,sit,support+gap)
-  return {height:releaseHeight(height,state.airY,gap),plant}
+  const weight=upright*smoothstep(state.hullY,-.60,-.30)
+  const gap=soleClearance(localGap,state.airY,support,weight)
+  // Compute the two support heights independently. A late pike moves
+  // the feet away from the sheet before the pelvis can take the load.
+  const normal=releaseHeight(support+gap,state.airY,gap)
+  return seatSupport(state,joints,heightAt,sit,normal)
 }

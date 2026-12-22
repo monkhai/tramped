@@ -104,16 +104,118 @@ function coast(g){
   if(g.count)g.release('Space')
 }
 
+// The two representations of the same instant must agree, even when the
+// controller has just confirmed a different landing. Also test the path
+// between endpoints. A correct pose at every whole tick can hide a pop.
+function checkFractions(world){
+  let intervals=0,joins=0,peak=0,jump=0,reverse=0
+  for(const [settings,input,first,last] of [
+    [high,straight,1,7],[high,seatDrop.input,3,4],
+    [{},springDemo.input,3,4],[{},front,3,3],
+    [high,strongTripleTuck.input,3,3],[high,strongHeightRun.input,6,8],
+    [high,bonus,1,8],[high,coast,1,16]
+  ]){
+    const g=game(settings,PlayableSpring)
+    let prior
+    for(let tick=1;tick<18000&&g.count<=last;tick++){
+      input(g)
+      g.step()
+      assert.ok(!g.fall)
+      if(g.count<first||g.hullY>.27&&g.phase!=='bed')continue
+      for(let k=0;k<=5;k++){
+        // Include the left limit (fraction 1) and the next fraction 0.
+        g.buffer=k*g.stepSize/5
+        const {com,depth}=world.render(g)
+        const y=springFrame(g).airY
+        assert.ok(Number.isFinite(com+depth+y))
+        if(prior&&tick-prior.tick<=1){
+          const d=com-prior.com
+          if(!k){
+            joins++
+            jump=Math.max(jump,Math.abs(d),Math.abs(depth-prior.depth))
+            assert.ok(jump<1e-6,'Discontinuous boundary at tick '+tick+' on '+g.support)
+          }else{
+            intervals++
+            peak=Math.max(peak,Math.abs(d))
+            if(d*(y-prior.y)<0)reverse=Math.max(reverse,Math.abs(d))
+            assert.ok(peak<.020&&reverse<.003,'Subframe jump at tick '+tick+' on '+g.support)
+          }
+        }
+        prior={tick,com,depth,y}
+      }
+      g.buffer=0
+    }
+    assert.equal(g.count,last+1)
+  }
+  assert.ok(joins>3800&&intervals>19000)
+  console.log(intervals,'one-ms intervals, peak mm',mm(peak),'reverse mm',mm(reverse),
+    joins,'interpolation boundaries, maximum discontinuity mm',(jump*1000).toFixed(6))
+}
+
+const controlsToCompare=['phase','stage','count','support','x','airY','v','angle','spin','peak']
+function compareTick(g,reference,tick){
+  for(const key of controlsToCompare){
+    if(g[key]!==reference[key])assert.fail(key+' changed at tick '+tick)
+  }
+}
+
+// The same pike key can receive a seat or feet verdict one tick apart.
+// Sweep both edges of the hold around the third landing. Keep misses in
+// the controller comparison and stop measuring when the fall takes over.
+function checkSeatWindow(world,Reference){
+  let ticks=0,attempts=0,misses=0,seat=0,feet=0,peak=0,half=0,jump=0,reverse=0
+  for(const pressing of [false,true])for(let j=0;j<32;j++){
+    const down=pressing?1272+j:965,up=pressing?1320:1280+j
+    const g=game(high,PlayableSpring),reference=game(high,Reference)
+    straight(g);straight(reference)
+    let last,contact=false
+    for(let i=1;i<=1400;i++){
+      if(i===down){g.press('KeyD');reference.press('KeyD')}
+      if(i===up){g.release('KeyD');reference.release('KeyD')}
+      g.step();reference.step();ticks++
+      compareTick(g,reference,i)
+      if(i<1270)continue
+      if(g.fall){misses++;break}
+      if(g.count===3&&g.phase==='bed'&&!contact){
+        contact=true
+        if(g.support==='seat')seat++
+        if(g.support==='feet')feet++
+      }
+      const start=world.render(g).com
+      if(last!==undefined)jump=Math.max(jump,Math.abs(start-last))
+      g.buffer=g.stepSize/2
+      const mid=world.render(g).com
+      g.buffer=g.stepSize
+      const end=world.render(g).com
+      g.buffer=0
+      const d=end-start
+      half=Math.max(half,Math.abs(mid-start),Math.abs(end-mid))
+      peak=Math.max(peak,Math.abs(d))
+      if(d*(g.airY-g.previousFrame.airY)<0)reverse=Math.max(reverse,Math.abs(d))
+      last=end
+    }
+    assert.equal(contact,true)
+    assert.deepEqual(g.lastLanding,reference.lastLanding)
+    attempts++
+  }
+  console.log(attempts,'pike timings,',seat,'seat,',feet,'feet,',misses,'subsequent misses,',
+    ticks,'matching ticks, peak mm',mm(peak),'half-step mm',mm(half),'reverse mm',mm(reverse),
+    'boundary mm',(1000*jump).toFixed(6))
+  assert.ok(seat>0&&feet>0&&seat+feet===attempts)
+  assert.ok(peak<.095&&half<.055&&jump<1e-6&&reverse<.010)
+}
+
 // Hold a flip arrow 20 ms into contact number two, release on every
 // possible tick from 5 to 750 ms later. Measure all valid outcomes. A
 // missed landing goes to the separate fall controller and is counted too.
 async function sweep(world,tmp){
   const {SpringFlight:Reference}=await import(pathToFileURL(join(tmp,'web/spring-flight.js')))
+  checkSeatWindow(world,Reference)
   const rows={feet:[],front:[],back:[]}
   let missed=0,ticks=0
   for(const settings of [{},high])for(const arrow of ['ArrowLeft','ArrowRight']){
     for(let hold=1;hold<=150;hold++){
-      const g=game(settings),reference=game(settings,Reference)
+      const g=game(settings,PlayableSpring),reference=game(settings,Reference)
       straight(g);straight(reference)
       let start,last,previous,awarded,travel=0,reverse=0,joint=0,peakAt
       for(let i=1;i<=2200;i++){
@@ -123,15 +225,15 @@ async function sweep(world,tmp){
         }
         if(i-start===hold){g.release(arrow);reference.release(arrow)}
         g.step();reference.step();ticks++
-        for(const key of ['phase','stage','count','support','x','airY','v','angle','spin','peak']){
-          if(g[key]!==reference[key])assert.fail(key+' changed at '+arrow+' hold '+hold+', tick '+i)
-        }
+        compareTick(g,reference,i)
         if(g.lastLanding!==awarded){
           assert.deepEqual(g.lastLanding,reference.lastLanding)
           awarded=g.lastLanding
         }
         if(g.fall){missed++;break}
         if(g.count<3||g.count===3&&g.v>=0&&g.phase==='air')continue
+        // Compare the two end-of-tick states at the same simulated time.
+        g.buffer=g.stepSize
         const pose=springFrame(g).pose
         if(last)for(const k of ['shoulder','spread','elbow','knee']){
           joint=Math.max(joint,Math.abs(pose[k]-last[k]))
@@ -147,6 +249,7 @@ async function sweep(world,tmp){
           }
           previous={i,y,center:g.airY}
         }
+        g.buffer=0
         if(g.count===4&&g.t>.05){
           rows[g.liftoffSupport].push({travel,reverse,joint,hold,arrow,high:settings===high,peakAt})
           break
@@ -172,7 +275,10 @@ async function sweep(world,tmp){
 
 await withRelease(async tmp=>{
   const before=await scene(tmp,true),after=await scene(tmp,false)
-  if(process.argv.includes('--sweep'))await sweep(after,tmp)
+  if(process.argv.includes('--sweep')){
+    checkFractions(after)
+    await sweep(after,tmp)
+  }
   const check=(...args)=>run(before,after,...args)
   const plain=check('High Bounce',high,straight,30,1)
   assert.equal(plain.bad[0].size,30)

@@ -4,10 +4,11 @@ import {Matrix4,Raycaster,Vector3} from 'three'
 import {createBed} from '../studies/trampoline/bed.js'
 import {TRAMPOLINE} from '../studies/trampoline/model.js'
 import {inputClock} from './input-clock.js'
-import {strongHeightRun} from './spring-demo.js'
+import {seatDrop,strongHeightRun} from './spring-demo.js'
 import {SpringFlight} from './spring-flight.js'
 import {PlayableSpring,springFrame} from './visuals/spring-frame.js'
 import {contactLevel,contactSheet,projectNode,releaseHeight,sheetWeight,soleSupport} from './visuals/contact.js'
+import {seatView} from './visuals/seat.js'
 
 const near=(x,y,e=1e-9)=>assert.ok(Math.abs(x-y)<e,x+' vs '+y)
 function jump(Flight=PlayableSpring){
@@ -154,6 +155,59 @@ test('a delayed release restores cloth, stroke and interpolated pose on the same
     a[i].surface.heights.forEach((h,j)=>near(h,b[i].surface.heights[j]))
   }
   assert.deepEqual(a[1],b[1])
+})
+
+test('landing on the feet after a seat drop never blends back to the seated scoring pose',()=>{
+  const game=new PlayableSpring(seatDrop.settings)
+  seatDrop.warmUp(game)
+  while(game.total<seatDrop.seconds){
+    seatDrop.input(game)
+    game.step()
+    if(game.count!==4||game.phase!=='bed')continue
+    assert.equal(game.support,'feet')
+    // The scoring curve still began at the seat on the last air tick.
+    assert.ok(game.stroke.touch.hip>80)
+    for(let k=0;k<=20;k++){
+      game.buffer=game.stepSize*k/20
+      const {pose}=springFrame(game)
+      assert.ok(Math.abs(pose.hip)<1)
+      assert.ok(Math.abs(pose.knee)<1)
+      assert.equal(pose.seatTouch??0,0)
+    }
+    return
+  }
+  assert.fail('Expected the return to feet')
+})
+
+test('late pike entry and release use the same contact verdict without snapping the hip',()=>{
+  const bed=createBed(TRAMPOLINE),fit=contactSheet(bed,TRAMPOLINE.height)
+  // On successive release ticks the same jump goes from a feet verdict
+  // to a seat verdict. Also fold one tick before the bed confirms contact.
+  for(const [down,up,support] of [[965,1284,'feet'],[965,1285,'seat'],[965,1294,'seat'],[1301,1320,'seat']]){
+    const game=new PlayableSpring(seatDrop.settings),control=new SpringFlight(seatDrop.settings)
+    game.press('Space');control.press('Space')
+    let hip,first
+    for(let i=1;i<=1360;i++){
+      if(i===down){game.press('KeyD');control.press('KeyD')}
+      if(i===up){game.release('KeyD');control.release('KeyD')}
+      game.step();control.step()
+      if(i<1260)continue
+      assert.equal(game.phase,control.phase)
+      assert.equal(game.support,control.support)
+      assert.equal(game.airY,control.airY)
+      assert.deepEqual(game.surface.heights,control.surface.heights)
+      if(game.fall)break
+      if(i===up&&down===965)assert.equal(game.openingToSeat,support==='seat')
+      if(game.phase==='bed')first??=game.support
+      const frame=springFrame(game)
+      Object.assign(frame,fit(frame))
+      const current=seatView(frame,bed.heightAt).hip
+      if(hip!==undefined)assert.ok(Math.abs(current-hip)<12,'Hip jumped at '+i)
+      hip=current
+    }
+    assert.equal(first,support)
+    assert.deepEqual(game.lastLanding,control.lastLanding)
+  }
 })
 
 test('a coasting athlete never performs a full arm swing on a momentary separation',()=>{
