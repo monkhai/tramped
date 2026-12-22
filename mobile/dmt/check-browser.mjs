@@ -1,0 +1,111 @@
+// Exercise the actual standalone files with real Chromium touch events.
+// The test owns the display clock so a busy host can't move the hurdle tap.
+import assert from 'node:assert/strict'
+import {mkdir} from 'node:fs/promises'
+const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
+const capture=process.env.DMT_SCREENSHOTS
+if(capture)await mkdir(capture,{recursive:true})
+const browser=await chromium.launch({headless:true,...(process.env.DMT_GPU?
+  {channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist']}:
+  {args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})})
+
+function clock(){
+  let time=800,id=0
+  const queue=new Map()
+  Object.defineProperty(performance,'now',{value:()=>time})
+  window.requestAnimationFrame=fn=>{queue.set(++id,fn);return id}
+  window.cancelAnimationFrame=handle=>queue.delete(handle)
+  window.loaded=()=>queue.size>0
+  for(const type of ['pointerdown','pointerup','pointermove','keydown','keyup']){
+    window.addEventListener(type,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
+  }
+  window.renderTick=tick=>{
+    const next=800+tick*5/.732026
+    do{
+      time=Math.min(next,time+350)
+      const batch=Array.from(queue.values())
+      queue.clear()
+      for(const fn of batch)fn(time)
+    }while(time<next)
+  }
+}
+async function exercise(mobile,keyboard=false){
+  const errors=[]
+  const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
+    viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
+  try{
+    const protocol=await page.context().newCDPSession(page)
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.addInitScript(clock)
+    await page.goto(new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url).href)
+    await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
+    const primary=mobile?'[data-key=Space]':'#action'
+    const tick=at=>page.evaluate(at=>window.renderTick(at),at)
+    const centre=async(selector,id=0)=>{
+      const box=await page.locator(selector).boundingBox()
+      assert.ok(box,selector+' is missing')
+      return {id,x:box.x+box.width/2,y:box.y+box.height/2}
+    }
+    const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
+    const snap=async n=>{
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(mobile?'phone':'desktop')+'-'+n+'.png'})
+    }
+    const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
+    await tick(0)
+    assert.doesNotMatch(await page.locator('body').innerText(),/Spotter/i)
+    assert.equal(await actionName(),'Run')
+    const run=await centre(primary)
+    const press=async()=>keyboard?page.keyboard.down('Space'):touch(run)
+    const release=async()=>keyboard?page.keyboard.up('Space'):touch()
+    await snap('ready')
+    await press()
+    await tick(32)
+    await release()
+    await tick(500)
+    assert.equal(await actionName(),'Jump','Lifting a finger should not jump')
+    assert.deepEqual(await centre(primary),run)
+    await tick(554)
+    await snap('jump')
+    await tick(556)
+    await press()
+    await tick(563)
+    await release()
+    await tick(566)
+    if(mobile){
+      await touch(await centre('[data-key=ArrowRight]',1))
+      await tick(684)
+      await snap('charge')
+      await tick(690)
+      await touch()
+      const pike=await centre('[data-key=KeyD]')
+      await touch(pike)
+      await tick(811)
+      await snap('pike')
+      await tick(833)
+      await touch(pike,await centre('[data-key=ArrowUp]',1))
+      await tick(840)
+      await snap('twist')
+      await tick(842)
+      await touch()
+    }
+    await tick(859)
+    assert.equal(await actionName(),'Lift')
+    await press()
+    await release()
+    await tick(1008)
+    await snap('lift')
+    await tick(1650)
+    await snap('result')
+    const result=await page.locator('#result').innerText()
+    assert.match(result,/Zone A/i)
+    assert.match(result,/Stuck it/i)
+    if(mobile)assert.match(result,/2× front pike ½ out/i)
+    console.log(mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    assert.deepEqual(errors,[])
+  }finally{await page.close()}
+}
+try{
+  await exercise(true)
+  await exercise(false)
+  await exercise(false,true)
+}finally{await browser.close()}

@@ -1,0 +1,39 @@
+name: DoubleMini
+options:
+  deploymentTarget:
+    iOS: '16.4'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1'
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  DoubleMini:
+    type: application
+    platform: iOS
+    sources:
+      - path: App.swift
+      - path: build/DoubleMini.html
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monkhai.tramped.dmt.review
+        INFOPLIST_FILE: Info.plist
+        CURRENT_PROJECT_VERSION: '1'
+        MARKETING_VERSION: '0.1'
+        ASSETCATALOG_COMPILER_APPICON_NAME: ''
+    scheme:
+      gatherCoverageData: false
+      testTargets:
+        - DoubleMiniUITests
+  DoubleMiniUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DoubleMiniUITests.swift]
+    dependencies:
+      - target: DoubleMini
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.monkhai.tramped.dmt.review.tests
+        TEST_TARGET_NAME: DoubleMini

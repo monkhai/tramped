@@ -9,10 +9,6 @@
 <header>
   <div class="brand"><i></i>TRAMPED <span>Double Mini</span></div>
   <nav>
-    <div class="mode" aria-label="Pass type">
-      <button id="mount" aria-pressed="true" title="Mount pass (M)">Mount</button>
-      <button id="spotter" aria-pressed="false" title="Spotter pass (M)">Spotter</button>
-    </div>
     <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow">
       <svg viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4q1 0 1 1V19q0 1-1 1H3q-1 0-1-1V7.5q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span id="view">Follow</span>
     </button>
@@ -26,9 +22,10 @@
   <div id="progress" hidden><span id="stage"></span><b id="metrics"></b></div>
 </header>
 <div id="load">Setting up the gym…</div>
+<button id="action" title="Run, jump or lift (Space)" aria-keyshortcuts="Space" hidden>Run</button>
 <section id="intro" hidden>
   <div class="intro-row">
-    <div><h1>Hold <kbd>Space</kbd> to run</h1><p>Release in the green to hurdle.</p></div>
+    <div><h1>Tap Run, then Jump</h1><p>Jump in the green. You can also tap Space.</p></div>
     <button id="watch"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch pass</button>
   </div>
 </section>
@@ -51,7 +48,7 @@
   <h2 id="verdict"></h2>
   <p id="recovery" hidden></p>
   <p id="detail"></p>
-  <p id="retry">Hold Space to run again.</p>
+  <p id="retry">Tap Space to run again.</p>
   <div class="row"><button id="again"><kbd>R</kbd> Reset</button><button id="review"><kbd>P</kbd> Replay</button></div>
 </section>
 <section id="transport" hidden>
@@ -68,13 +65,13 @@
 </section>
 <dialog id="guide">
   <div class="line"><h2>Controls & timing</h2><button id="dismiss" aria-label="Close controls">×</button></div>
-  <p class="legend">Mount flips from the slope. Spotter starts with a straight entry, then turns over the flat bed.</p>
+  <p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
   <dl>
-    <dt><kbd>Space</kbd></dt><dd>Hold to sprint. Release in the green stripe to hurdle. Hold again to power the next bounce.</dd>
+    <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. Tap Lift before the flat bed to power the rebound. Space does the same thing.</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. The flip gauge turns green when you can release. For your first front flip, charge → in the hurdle and release on contact with no shape key held.</dd>
     <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
     <dt><kbd>↑</kbd></dt><dd>Tap once per half twist. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
-    <dt><kbd>R</kbd> <kbd>M</kbd> <kbd>C</kbd></dt><dd>Reset, switch pass or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
+    <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
     <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
   </dl>
 </dialog>

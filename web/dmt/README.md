@@ -12,11 +12,11 @@ npm run play
 
 ## First pass
 
-1. Select **Mount**. Hold **Space** for the approach. Release as the marker enters the green band, about 3.8 seconds after you start.
+1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again in the green band, about 3.8 seconds into the run. Lifting your finger has no effect on the hurdle. Two separate presses of **Space** also work.
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
-3. Hold **Space** again before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
+3. Tap **Lift** or press **Space** once before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
 
-Choose **Spotter** to start with a straight flight from the slope. Charge your first flip as you descend onto the flat section. Perform the skill above the flat bed, land on it again and dismount. **Watch pass** demonstrates a tucked triple half-out from the incline in Mount mode and a piked double half-out above the flat bed in Spotter mode. Both examples send ordinary key presses to the game.
+**Watch pass** shows a tucked triple half-out from the incline and a piked double half-out off the flat bed. The example uses ordinary inputs. The [iPhone review build](../../mobile/dmt/README.md) uses the same simulation with two-thumb controls and a shorter first lesson.
 
 ## Half-outs from the incline
 
@@ -24,18 +24,18 @@ The left gauge shows the hurdle window. The right gauge shows how much flip char
 
 1. In **Mount**, release a fully charged **→** on the incline. For a piked double, hold **D**. For a tucked triple, hold **S**. You can hold the shape before releasing the arrow.
 2. Tap **↑** when the green **2× pike** or **3× tuck** prompt appears. For a triple, keep holding through the earlier double prompt. Release the shape while the half twist is in progress to stay open.
-3. Hold **Space** before the flat bed. Charge another arrow on the way down if you want to flip off the end.
+3. Tap **Lift** or press **Space** before the flat bed. Charge another arrow on the way down if you want to flip off the end.
 
 The prompt uses your current angular speed and remaining flight time. It gives you about 170 ms to react. You can ignore it and choose your own opening.
 
 | Key | Action |
 | --- | --- |
-| Space | Hold to run, release to hurdle. Hold again before a flat contact to drive the rebound. Hold after a result to start a new run. |
+| Space | Press once to run, again to jump and once more for lift. Press after a result to start a new run. |
 | ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. An early release during the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |
-| M, R | Change pass type or reset. |
+| R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |
 | V, P | Watch the example from the start screen or review a finished attempt. |
 | Replay | Space pauses and plays. ← and → move one 5 ms simulation tick. Drag the slider, change view, or play at 1×, ½× or ¼×. Esc exits. The time display uses real seconds at normal playback speed. |
@@ -68,4 +68,4 @@ A held pose shares its deformed mesh across frames. Changing one arm leaves the 
 
 ## Checks
 
-Run `node --test web/dmt/*.test.js` for the DMT checks or `npm test` for the whole project. The tests compare shared timing with Free Play, exercise half-outs and linked twists, vary display rates, cover early and late hurdles, check the front floor guard, verify both replay routes, and measure foot contact, balance and recovery through each landing. Rebuild with `npm run dmt` after editing source or saved clips.
+Run `node --test web/dmt/*.test.js` for the DMT checks or `npm test` for the whole project. The tests compare shared timing with Free Play, exercise half-outs and linked twists, vary display rates, cover early and late hurdles, check the front floor guard, verify live and recorded passes, and measure foot contact, balance and recovery through each landing. Rebuild with `npm run dmt` after editing source or saved clips.

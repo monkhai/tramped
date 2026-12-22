@@ -60,7 +60,7 @@ export function frame(g,copy=true){
     ready:g.phase==='ready',ended:g.ended,run,flight
   }
 }
-export function replay(options,meter,events,clips){
+export function replay(options,meter,events,clips,capture=frame){
   const g=new Pass(options,meter,clips)
   g.recording=false
   const snapshots=[]
@@ -74,7 +74,7 @@ export function replay(options,meter,events,clips){
         else g.release(key)
       }
     }else example(g)
-    snapshots.push(frame(g))
+    snapshots.push(capture(g))
     if(g.ended&&g.t>=(g.fall?1.85:g.landing.duration+.25))break
     g.step()
   }

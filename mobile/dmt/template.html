@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101d30">
+<title>Double Mini · Tramped</title>
+<style>/* STYLE */</style>
+</head>
+<body data-view="loading">
+<svg aria-hidden="true" class="library" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M4 7h4l1.7-3h4.6L16 7h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2c-1.2.9-2 1.4-2 3m0 3v.1"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4.5q0-2.5 2.4-1.2L21 11q1.7 1 0 2L7.4 20.7Q5 22 5 19.5Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4.5" d="M7.5 5v14m9-14v14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="againIcon" viewBox="0 0 24 24"><path d="M3.5 4.5v6h6M4 10a8.5 8.5 0 1 1 1.8 8.2"/></symbol>
+  <symbol id="run" viewBox="0 0 26 26"><circle cx="18" cy="4" r="2.2" fill="currentColor" stroke="none"/><path d="m5 12 4-5 6 1 3 5h5m-9-5-4 8 6 2-1 6M2 20h5l4-6"/></symbol>
+  <symbol id="jump" viewBox="0 0 26 26"><path d="M4 20c4-14 12-16 18-10m0-6v6h-6M2 23h7m8-5h7"/></symbol>
+  <symbol id="lift" viewBox="0 0 26 26"><path d="M4 21q9 5 18 0M13 17V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="turn" viewBox="0 0 26 26"><path d="M6 20a9.5 9.5 0 1 1 15-4m-6-2 6 2 2-6"/><circle cx="13" cy="13" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="twist" viewBox="0 0 26 26"><path d="M3 14c-1-5 4-8 11-8 13 0 13 11 1 11H8m5-4-5 4 5 4"/></symbol>
+  <symbol id="tuck" viewBox="0 0 32 26"><circle cx="16.5" cy="4.3" r="2.65" fill="currentColor" stroke="none"/><path d="M12.5 7q-6 5-2 12l4 2 8-10 1 10 3 2M12 8l5 5 6 1"/></symbol>
+  <symbol id="pike" viewBox="0 0 32 26"><circle cx="17.8" cy="5" r="2.65" fill="currentColor" stroke="none"/><path d="M13.5 7Q7 9 7 19l17-9 4-3M13 8l6 2 4 1"/></symbol>
+  <symbol id="layout" viewBox="0 0 32 26"><circle cx="22.8" cy="4.4" r="2.65" fill="currentColor" stroke="none"/><path d="M19.5 8 8 22 5 23M19 9l-1 5-5 5"/></symbol>
+</svg>
+
+<header>
+  <div class="brand" aria-label="Tramped Double Mini"><i></i><span>TRAMPED<b>DOUBLE MINI</b></span></div>
+  <div class="tools">
+    <button id="view" aria-label="Switch camera"><svg><use href="#camera"/></svg><span id="lens">Follow</span></button>
+    <button id="guide" aria-label="How to play"><svg><use href="#help"/></svg></button>
+  </div>
+</header>
+
+<main id="court">
+  <canvas aria-label="Double mini trampoline, approach and landing zone"></canvas>
+  <div id="badge" hidden><b id="leg"></b><span id="metric"></span></div>
+  <div id="cameraName" hidden></div>
+  <div id="loading">Setting up the gym…</div>
+</main>
+
+<section class="dock">
+  <div id="result" role="status" hidden>
+    <div id="place"></div><strong id="outcome"></strong><span id="details"></span>
+    <div><button id="review"><svg><use href="#play"/></svg>Replay</button><button id="again" class="primary"><svg><use href="#againIcon"/></svg>Try again</button></div>
+  </div>
+
+  <div class="readout">
+    <div class="instruction"><strong id="cue">Tap Run to start</strong><span id="value"></span></div>
+    <div id="track"><i id="distance"></i><b id="zone"></b><em id="cursor"></em></div>
+    <div id="hint">Tap Jump when the marker reaches green.</div>
+  </div>
+  <div class="left pad">
+    <div class="row shape">
+      <button data-key="KeyS"><svg viewBox="0 0 32 26"><use href="#tuck"/></svg>Tuck</button>
+      <button data-key="KeyD"><svg viewBox="0 0 32 26"><use href="#pike"/></svg>Pike</button>
+      <button data-key="KeyF"><svg viewBox="0 0 32 26"><use href="#layout"/></svg>Layout</button>
+    </div>
+    <button class="primary" data-key="Space"><svg><use id="actionIcon" href="#run"/></svg><span id="action">Run</span></button>
+  </div>
+  <div class="right pad">
+    <button data-key="ArrowUp"><svg><use href="#twist"/></svg>½ Twist</button>
+    <div class="row flip">
+      <button data-key="ArrowLeft"><svg><use href="#turn"/></svg>Back</button>
+      <button data-key="ArrowRight"><svg><use href="#turn"/></svg>Front</button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div id="setup">
+      <span id="lessonName">Double pike · ½ out</span>
+      <button id="watch"><svg><use href="#play"/></svg>Watch pass</button>
+    </div>
+    <div id="attempt" hidden><span id="method"></span><button id="restart"><svg><use href="#againIcon"/></svg>Restart</button></div>
+    <div id="transport" hidden>
+      <button id="playback" aria-label="Pause"><svg><use id="toggleIcon" href="#pause"/></svg></button>
+      <input id="seek" type="range" min="0" step="1" aria-label="Replay timeline">
+      <button id="speed">1×</button>
+      <button id="exit" aria-label="Exit replay"><svg><use href="#close"/></svg></button>
+    </div>
+  </div>
+</section>
+<dialog id="helpSheet">
+  <div><h1>How to play</h1><button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+  <ol>
+    <li><b>Run and jump</b><p>Tap Run once. Tap the same button, now Jump, when the marker reaches the green band.</p></li>
+    <li><b>Charge a flip</b><p>Hold Front or Back on the way to the slope. Let go when your feet touch the bed.</p></li>
+    <li><b>Shape and twist</b><p>Hold a shape or slide between shapes. Tap ½ Twist for each half turn. Release the shape to open.</p></li>
+    <li><b>Lift and land</b><p>Tap Lift before the flat bed for a stronger rebound. Open out for a feet-first landing.</p></li>
+  </ol>
+  <button id="understood" class="primary">Got it</button>
+</dialog>
+<script>/* GAME */</script>
+<!-- /* LICENSE */ -->
+</body>
+</html>

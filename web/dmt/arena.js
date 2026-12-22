@@ -58,7 +58,7 @@ function view(camera,g,mode,x,y){
   camera.updateProjectionMatrix()
 }
 
-export async function arena(canvas,window){
+export async function arena(canvas,window,{embedded=false}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
@@ -70,18 +70,19 @@ export async function arena(canvas,window){
   person.add(rig.root)
   scene.add(person)
   const shadow=decal(scene,m.shadow,1.17,.42,0,0,0)
-  function resize(){
-    camera.aspect=innerWidth/innerHeight
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,Math.sqrt(3000000/(innerWidth*innerHeight))))
-    renderer.setSize(innerWidth,innerHeight,false)
-  }
-  resize()
-  let prevW=innerWidth,prevH=innerHeight,lastPose,lastLegs,lastWrap,body
+  let prevW,prevH,lastPose,lastLegs,lastWrap,body
   return (g,mode=0)=>{
-    if(innerWidth!==prevW||innerHeight!==prevH){
-      resize()
-      prevW=innerWidth
-      prevH=innerHeight
+    // On iPhone the controls can sit below the picture or over its corners.
+    const width=embedded?canvas.clientWidth:innerWidth
+    const height=embedded?canvas.clientHeight:innerHeight
+    if(!width||!height)return
+    if(width!==prevW||height!==prevH){
+      camera.aspect=width/height
+      renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
+        Math.sqrt((embedded?950000:3000000)/(width*height))))
+      renderer.setSize(width,height,false)
+      prevW=width
+      prevH=height
     }
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion

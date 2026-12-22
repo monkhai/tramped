@@ -41,7 +41,7 @@ npm run play
 
 ## Double Mini
 
-Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Hold Space for the run-up and release in the green stripe to hurdle. [Double Mini practice](web/dmt/README.md) covers the two pass types, power on the flat bed and replay controls.
+Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a guided pass.
 
 ## Power Tumbling
 
