@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {varnish,joinery} from './room-light.js'
 
 // World origin is the unloaded bed. All room dimensions are in metres.
@@ -35,11 +36,12 @@ function finish(w,h,paintRow){
 }
 
 function maple(lane){
+  const {footX,footZ}=TRAMPOLINE
   const n=2048
   const across=Array.from({length:n},(_,i)=>{
     const x=(i/n-.5)*roomWidth,a=Math.abs(x)
     return {
-      x,a,foot:bell((a-2.14)/.106),footSoft:bell((a-2.14)/.27),
+      x,a,foot:bell((a-footX)/.106),footSoft:bell((a-footX)/.27),
       shade:bell(Math.max(0,Math.abs(x-.084)-1.54)/.94),
       window:(bell((a-4.76)/1.04)+bell((a-8.2)/1.28))*(1+.14*Math.sin(11*a)),
       mats:bell(Math.max(0,Math.abs(x-matX)-.77)/.11),
@@ -49,7 +51,7 @@ function maple(lane){
   let boards=[]
   return finish(n,1536,(j,w,h,pixel,random)=>{
     const d=(1-j/h)*length,z=back+d,b=Math.abs(z)
-    const foot=bell((b-1.315)/.106),footSoft=bell((b-1.315)/.28)
+    const foot=bell((b-footZ)/.106),footSoft=bell((b-footZ)/.28)
     const shade=bell(Math.max(0,Math.abs(z-.04)-.72)/.89)
     const mats=bell(Math.max(0,d-1.19)/.117),stands=bell(Math.max(0,d-1.84)/.32)
     const edge=1-.21*bell((d-.173)/.42)-.23*bell((d-.173)/.064)
@@ -67,7 +69,7 @@ function maple(lane){
       if(i>=boards[index+1]?.start)index++
       const {start,tone}=boards[index]
       const {a,foot:fx,footSoft:sx,window,shade:sw,mats:mx,stands:bx}=across[i]
-      const occlusion=edge*(lane?1:1-.23*sw*shade-.59*fx*foot-.17*sx*footSoft-.16*fx*(b<1.32))
+      const occlusion=edge*(lane?1:1-.23*sw*shade-.59*fx*foot-.17*sx*footSoft-.16*fx*(b<footZ))
                         *(1-.61*mats*mx-.36*stands*bx)
       grain=grain*.92+(random()-.5)*3
       const t=strip+grain+tone+(i===start?-17:0)+(random()-.5)*6

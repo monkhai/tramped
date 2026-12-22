@@ -7,7 +7,7 @@ import {session} from '../../transition/session.js'
 import {replay} from '../dmt/replay.js'
 import {stride} from '../dmt/stride.js'
 import {entryAnchor} from '../dmt/entry-contact.js'
-import {apparatus} from '../dmt/apparatus.js'
+import {doubleMini} from '../dmt/apparatus.js'
 import {materials} from '../dmt/materials.js'
 
 async function entry(saved) {
@@ -29,18 +29,7 @@ async function entry(saved) {
   person.rotation.set(0, g.yaw, g.angle, 'ZYX')
   person.position.set(x, y, 0)
 
-  // Keep the actual sloped bed in the shot. Discard the runway, its floor
-  // shadows and the landing area outside the frame.
-  const equipment = new T.Group()
-  const m = materials()
-  apparatus(equipment, m, g.window)(g, patch)
-  equipment.traverse(mesh => {
-    if (!mesh.isMesh) return
-    const box = new T.Box3().setFromObject(mesh)
-    if (mesh.material.map === m.shadow || box.min.x < -1.8 || box.max.x > 3.5 ||
-        box.max.z > 1.1 || box.min.z < -1.1 || box.min.x > 3.2) mesh.visible = false
-  })
-  scene.add(equipment)
+  doubleMini(scene, materials())(g, patch)
   const renderer = new T.WebGLRenderer({alpha:true, antialias:true, preserveDrawingBuffer:true})
   renderer.setSize(2560, 1280, false)
   lighting(scene, renderer, true)(person.position)

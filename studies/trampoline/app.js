@@ -68,7 +68,8 @@ function start(){
     if(!down.drag)select(-1)
     down.drag=true
     camera.az=down.az-x*.35
-    camera.el=Math.max(1,Math.min(89.99,down.el+y*.35))
+    const elevation=down.el+y*.35
+    camera.el=down.el<0?Math.max(-89.99,Math.min(-1,elevation)):Math.max(1,Math.min(89.99,elevation))
     request()
   }
   canvas.onpointerup=e=>{

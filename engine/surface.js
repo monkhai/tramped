@@ -1,6 +1,6 @@
 import {math} from './runtime.js'
 
-// The bed, its 120 anchors and the planted hands all receive the same
+// The bed, its anchors and the planted hands all receive the same
 // heightAt function. Keep its field local to that apparatus, including
 // when a replay and the live game render on the same page.
 const surfaces=new WeakMap()

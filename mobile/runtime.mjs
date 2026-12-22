@@ -37,8 +37,4 @@ export function installRuntime(b,graphics,transform){
     "import {displayRig} from './rig.js'\nimport {shadeAthlete} from './shading.js'\n"+
     "import {read} from 'arena-rig'\nexport function lighting(){}\n"+
     "export function performanceAthlete(){const rig=displayRig();globalThis.artMaps=[read('map0'),read('map1')];shadeAthlete(rig);return rig}"}))
-  // Keep the approved model, share its moving bed and spring adapters.
-  b.onResolve({filter:/^\.\/(bed|springs)\.js$/},({path,importer})=>
-    importer===join(graphics,'studies/trampoline/model.js')?
-      {path:resolve('../studies/trampoline',path)}:undefined)
 }

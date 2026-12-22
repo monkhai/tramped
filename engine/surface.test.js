@@ -12,7 +12,7 @@ function compare(a,b,label){
   const at=a.findIndex((v,i)=>!Object.is(v,b[i]))
   assert.fail(label+' element '+at+': '+a[at]+' vs '+b[at])
 }
-test('webbing, lighting and all 120 spring transforms match across rebounds and falls',t=>{
+test('webbing, lighting and all spring transforms match across rebounds and falls',t=>{
   useEngine(null)
   const a=createTrampoline()
   const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
