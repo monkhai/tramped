@@ -69,7 +69,10 @@ All calls are synchronous and use caller-owned memory. Use the encoders for vari
 | `npm test` | Existing games and studios, exact JS and Wasm comparisons for beds, contacts, poses, transitions and surface geometry |
 | `npm run test:wasm` | Game and apparatus tests with the browser engine selected at startup |
 | `npm run check:release` | Both browser paths against [the pre-extraction release](https://github.com/monkhai/tramped/commit/d342b22206fda02f4eb14158e6411698fec8fc89), including delayed releases from 25 to 480 Hz |
-| `npm run check:frames` | 27 WebGL frames from three offline games against the same release, including palm contact during a seat drop |
+| `npm run check:frames` | The sixth landing before and after, 10 spring frames against the JS fallback, and 27 archived Release, Double Mini and Tumbling frames |
+| `npm run check:contact` | Movement of the fitted 3D gymnast through eight landing sequences and flight sampling at 13 display cadences |
+| `npm run check:contact -- --sweep` | Also replay 600 flip holds and compare with the archived controller |
+| `npm run proof:contact` | Machine-checked bounds on the landing formulas. See [setup, results and assumptions](../proofs/README.md) |
 | `npm --prefix mobile test` | iOS packing, controls, spring values and JavaScriptCore rendering on macOS |
 | `npm run bench:engine` | Node simulation timings with only the spring implementation changed |
 | `npm run bench:browser` | Median CPU time of seven Chromium trials after two warm-ups, alternating release and current runs |

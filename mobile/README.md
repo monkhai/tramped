@@ -14,6 +14,8 @@ For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside
 
 `graphics-source.mjs` pins the approved graphics at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches. To update the art, change the revision, run the tests, and inspect the result on a device.
 
+The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Only the artwork imports use the pinned tree. This keeps the camera, pose, webbing and [contact calculations](../proofs/README.md) in sync with the browser.
+
 The packer evaluates the complete reference scene on the Mac and records the gym, fabric maps, mesh attributes, cloth patterns and calf-grip calibration in `game.generated.bin`. It generates a separate JavaScriptCore program with the live skeleton, input clock and simulation. Metro includes both generated files in Release builds. Leave them out of Git.
 
 The measuring rig uses its original bones and sole coordinates. The display rig keeps the 133,303 athlete vertices, including the pointed socks. The Metal renderer adapts the web lighting and materials. It blends only the trampoline weave. The two legs and upper body use disjoint reusable buffers, and a pose update finishes before the scene is submitted. Whole-body rotation alone reuses the previous deformation.
@@ -28,7 +30,9 @@ Use the left thumb for shapes and the right thumb for flips and twists. Hold a d
 
 Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay also drives the reference and release programs through the same 342 ticks. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
 
-Launch with `--verify-game` to print startup, CPU, GPU and screen presentation measurements. The screen metric counts actual drawable presentations in groups of 300. A gap above 24 ms counts as late. A drawable reported with no presentation timestamp counts separately as dropped.
+The landing test reads the actual Metal input buffers 45 times across the sixth landing. It checks the centre bed vertex, torso transform and movement between adjacent 5 ms simulation steps.
+
+Launch with `--verify-game` to print startup, CPU, GPU and screen presentation measurements. The screen metric counts actual drawable presentations in groups of 300. A gap above 24 ms counts as late. A drawable reported with no presentation timestamp counts separately as dropped. Simulator reports submission times only.
 
 Adding `--profile-motion` runs a repeatable exercise of direction holds, shape changes, twists and restarts for up to 90 seconds. A touch on a game control cancels the exercise. Relaunch without arguments for normal play. Add `--trace-frames` with `--verify-game` to log CPU frames over 10 ms with input, simulation, mesh and encoding times. The phase value is −1 for a miss, 0 for flight and 1 for bed contact. Leave diagnostics off when measuring allocations.
 
@@ -36,7 +40,7 @@ Adding `--profile-motion` runs a repeatable exercise of direction holds, shape c
 
 Launch a signed Release build with `--verify-game --bench-render`. This test runs without a display link at 1170 × 1860 and 1.2× zoom, with the game's depth buffer, materials and final color store. It warms up for 360 frames, then times four blocks of 480 complete frames. Each block includes the final GPU wait. Sum the elapsed times and divide the frame count by that sum for aggregate fps.
 
-- By default the replay clock advances by 1/240 second per frame. Every frame processes input and submits the scene to Metal. When the fixed-step physics state and camera are unchanged, the renderer can reuse the pose.
+- By default the replay clock advances by 1/240 second per frame. Every frame processes input and submits the scene to Metal. Reusing the pose requires the same tick, fractional time, input state and camera.
 - Add `--bench-60` to advance by 1/60 second per frame. This puts several physics steps and more pose updates into each rendered frame.
 - Add `--bench-long` for 20 blocks at 240 Hz or 10 blocks at 60 Hz. Compare thermal states and the same replay cadence before drawing conclusions.
 - The final `GPU group full` repeats one fully shaded pose without any game or mesh updates. Add `--bench-groups` to measure individual geometry groups. Each includes its own render pass and color store.

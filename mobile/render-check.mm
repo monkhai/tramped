@@ -76,6 +76,46 @@ static std::array<double,5> tick(JSContext* ctx,double t,int* keys,int count,dou
   memcpy(result.data(),ptr,n);
   return result;
 }
+// Read the actual buffers submitted to Metal. The raw HUD and the rigid
+// body's motion can agree even when a single cloth node kicks the mesh.
+static void checkLanding(JSContext* ctx){
+  const double step=5./.732026;
+  tick(ctx,0,nullptr,0);
+  auto items=ctx[@"drawList"];
+  JSValue *bed=nil,*torso=nil;
+  for(int i=0;i<[items[@"length"] toInt32];++i){
+    JSValue *mesh=items[i];
+    int mode=[mesh[@"mode"] toInt32];
+    if(mode==2)bed=mesh[@"pos"];
+    if(mode==3)torso=mesh[@"world"];
+  }
+  require(bed&&torso,"Missing woven bed or athlete in Metal draw list");
+  for(int n=90;n<2690;n+=90)tick(ctx,n*step,nullptr,0);
+  double lastY=0,lastBody=0,deepest=0,maxBed=0,maxTorso=0,halfStep=0;
+  for(int i=0;i<=44;++i)@autoreleasepool{
+    // Reproduce the sixth landing, including two draws per physics step.
+    const double t=(2690+.5*i)*step+.0001;
+    tick(ctx,t,nullptr,0);
+    size_t n;
+    const float* vertices=(float*)bytes(bed,n);
+    require(n==129*65*3*sizeof(float),"Unexpected bed tessellation");
+    double y=vertices[3*(32*129+64)+1];
+    double body=((float*)bytes(torso,n))[13];
+    require(std::isfinite(y)&&std::isfinite(body),"Non-finite Metal placement");
+    deepest=std::min(deepest,y);
+    if(i){
+      maxBed=std::max(maxBed,std::abs(y-lastY));
+      maxTorso=std::max(maxTorso,std::abs(body-lastBody));
+    }
+    if(i==21)halfStep=y-lastY;
+    lastY=y;lastBody=body;
+  }
+  printf("Metal landing, lowest %.4f m, largest half-step %.4f m bed, %.4f m torso, midpoint travel %.5f m\n",
+         deepest,maxBed,maxTorso,halfStep);
+  require(deepest<-.85,"Replay missed the deep landing");
+  require(maxBed<.035&&maxTorso<.035,"Discontinuous bed or athlete on the sixth landing");
+  require(halfStep>.001,"Metal reused stale geometry between solver ticks");
+}
 int main(){@autoreleasepool{
   auto file=[](NSString* path){
     NSString* s=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
@@ -138,5 +178,6 @@ int main(){@autoreleasepool{
   }
   require(twist>.5&&flip>.5,"Replay did not exercise twists and flips");
   printf("%d poses matched across 342 ticks. Maximum vertex error %.8g m\n",checks,largest);
+  checkLanding(context(release,data));
   return 0;
 }}

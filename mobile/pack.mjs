@@ -36,13 +36,14 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
  plugins:[{name:'metal',setup(b){
   if(cache)installRuntime(b,graphics,transform)
   b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
-  // Only the display scene comes from main. The phone's worker, input clock,
-  // solver and controls stay on their established, parity-tested path.
-  b.onResolve({filter:/^\.\.\/web\/scene$/},()=>({path:join(graphics,'web/scene.js')}))
-  // The archived display scene and the live controller must use the
-  // same contact and mass calculations. Keep the artwork itself pinned.
-  b.onResolve({filter:/^\.\/anatomy\.js$/},({importer})=>
-    importer===join(graphics,'web/scene.js')?{path:resolve('../web/anatomy.js')}:undefined)
+  // Share the live scene, contact constraints and camera with the browser.
+  // Only its artwork comes from the pinned tree. Imports within that tree
+  // remain relative to the approved graphics revision.
+  const art=new Set(['./visuals/athlete.js','./visuals/contact-light.js',
+    './gym.js','../studies/trampoline/model.js'])
+  b.onResolve({filter:/^\./},({importer,path})=>
+    importer===resolve('../web/scene.js')&&art.has(path)?
+      {path:resolve(graphics,'web',path)}:undefined)
   b.onLoad({filter:/pose\/body\.js$/},({path})=>{
     if(!path.startsWith(graphics))return
     return transform(path,[
@@ -75,8 +76,6 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
     ['joints[i].set(x,z,gap,r)','joints[i].set(x,z,gap,r).toArray(globalThis.metalLight,32+4*i)']
   ]))
   b.onLoad({filter:/web\/scene\.js$/},({path})=>transform(path,[
-    // The rotated contact patch is sampled below the center-of-mass pass.
-    ...(cache ? [['body=measure(rig)',"body=measure(rig,'center')"]] : []),
     ['const focus=shot?.focus', 'let focus=shot?.focus'],
     ['const distance=shot?.distance',`const follow=1-1/(canvas.magnification*canvas.magnification)
     camera.zoom=canvas.magnification

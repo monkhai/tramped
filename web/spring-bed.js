@@ -37,6 +37,15 @@ const forms={
 }
 export const tuckPlane=matTop+forms.tuck[1]-forms.tuck[4]
 
+// Vertical reach of the uncompressed front/back ellipsoid. The display
+// can follow the landing without inheriting the solver's transient load
+// and push shapes. The horizontal offset always faces the lower side.
+export function flatReach(side,angle){
+  const [rx,ry,,dx,dy]=forms[side]
+  const s=Math.sin(angle),c=Math.cos(angle)
+  return Math.hypot(rx*s,ry*c)-Math.abs(dx*s)-dy*c
+}
+
 export class SpringBed {
   constructor(options={},kernel){
     this.options=options

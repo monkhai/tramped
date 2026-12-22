@@ -10,6 +10,7 @@ import {withRelease,root} from './release.mjs'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const frames={
   trampoline:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
+  release:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
   dmt:[120,520,650,808,964,1192,1378,1585],
   tumbling:[150,350,536,795,880,1125,1429,1554,1694]
 }
@@ -29,25 +30,34 @@ function clock(){
   }
 }
 
-async function capture(browser,directory,game,samples){
+async function capture(browser,directory,game,samples,fallback=false){
   const page=await browser.newPage({viewport:{width:900,height:550},deviceScaleFactor:1})
   const errors=[],images=[]
   page.on('pageerror',e=>errors.push(e.message))
   try{
     await page.addInitScript(clock)
-    const free=game==='trampoline'
+    // Compare the new spring contact poses with the JS physics fallback
+    // in the same renderer. The archive still has the old contact pop.
+    if(fallback)await page.addInitScript(()=>{window.WebAssembly=undefined})
+    const free=game==='trampoline'||game==='release'
     const path=join(directory,'web',free?'':game,'index.html')
-    const query=free?'?start=1&feel=spring&bed=return&stats=max&demo=seat':''
+    const query=game==='release'?'?start=1&feel=release':
+      free?'?start=1&feel=spring&bed=return&stats=max&demo=seat':''
     await page.goto(pathToFileURL(path).href+query)
     await page.waitForFunction(()=>window.readyToDraw(),null,{timeout:45000,polling:80})
-    await page.evaluate(free=>{
+    await page.evaluate(([free,game])=>{
       window.draw(0)
+      if(game==='release'){
+        const e=new KeyboardEvent('keydown',{code:'Space',bubbles:true})
+        Object.defineProperty(e,'timeStamp',{value:performance.now()})
+        document.body.dispatchEvent(e)
+      }
       if(!free){document.querySelector('#watch').click();window.draw(5)}
-    },free)
+    },[free,game])
     let previous=0
     for(const sample of samples){
       const raw=await page.evaluate(([game,from,to])=>{
-        if(game==='trampoline'){
+        if(game==='trampoline'||game==='release'){
           // The demo advances at most 200 ms on each animation frame.
           while(to-from>.201){window.draw(200);from+=.2}
           window.draw((to-from)*1000)
@@ -70,6 +80,43 @@ async function capture(browser,directory,game,samples){
   }finally{await page.close()}
 }
 
+// Same wall timestamps and input for the archived High Bounce link and
+// current Free Play. The old canvas really did show the opposite motion
+// even when both controllers returned the same landing and bounce.
+async function sixthLanding(browser,directory){
+  const page=await browser.newPage({viewport:{width:900,height:550}})
+  try{
+    await page.addInitScript(clock)
+    const url=pathToFileURL(join(directory,'web/index.html')).href
+    await page.goto(url+(directory===root?'':'?start=1&feel=spring&bed=return&stats=max'))
+    await page.waitForFunction(()=>window.readyToDraw()&&document.querySelector('canvas')?.dataset.phase==='ready',
+      null,{timeout:45000,polling:80})
+    const values=await page.evaluate(()=>{
+      window.draw(0)
+      const e=new KeyboardEvent('keydown',{code:'Space',bubbles:true})
+      Object.defineProperty(e,'timeStamp',{value:performance.now()})
+      document.body.dispatchEvent(e)
+      const canvas=document.querySelector('canvas')
+      let previous=0
+      return [2700,2700.5,2701,2702].map(tick=>{
+        const ms=tick*5/.732026+.0001
+        while(ms-previous>650){window.draw(650);previous+=650}
+        window.draw(ms-previous)
+        previous=ms
+        const {bounce,phase,feel,centerY}=canvas.dataset
+        return {bounce,phase,feel,y:Number(centerY)}
+      })
+    })
+    for(const {bounce,phase,feel,y} of values){
+      assert.equal(feel,'spring')
+      assert.equal(phase,'bed')
+      assert.equal(bounce,'6')
+      assert.ok(Number.isFinite(y))
+    }
+    return values.map(row=>row.y)
+  }finally{await page.close()}
+}
+
 await withRelease(async directory=>{
   // Trampoline ships prebuilt. Compile the other two offline pages using
   // their original scripts and the same Three.js version as the new game.
@@ -77,15 +124,23 @@ await withRelease(async directory=>{
     execFileSync(process.execPath,['web/'+game+'/build.mjs'],{cwd:directory,stdio:'inherit'})
   const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
   try{
+    const a=await sixthLanding(browser,directory),b=await sixthLanding(browser,root)
+    assert.equal(a[0],a[1],'Expected the archive to repeat a frame at a half step')
+    assert.ok(a[2]-a[0]>.35,'The old contact discontinuity was not reproduced')
+    assert.ok(b[0]<b[1]&&b[1]<b[2]&&b[2]<b[3],'Contact reversed or froze between draws')
+    assert.ok(b[2]-b[0]<.025&&b[3]-b[2]<.025,'Contact moved too far in one step')
+    const cm=ys=>((ys[2]-ys[0])*100).toFixed(2)
+    console.log('High Bounce · contact step 2701 · '+cm(a)+' cm archived, '+cm(b)+' cm fixed')
     for(const [game,samples] of Object.entries(frames)){
-      const a=await capture(browser,directory,game,samples)
+      const spring=game==='trampoline'
+      const a=await capture(browser,spring?root:directory,game,samples,spring)
       const b=await capture(browser,root,game,samples)
       for(let i=0;i<samples.length;i++){
         assert.equal(a[i].width,b[i].width)
         assert.equal(a[i].height,b[i].height)
         assert.ok(a[i].data.equals(b[i].data),game+' image changed at '+samples[i])
       }
-      console.log(game+' · '+samples.length+' identical frames')
+      console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
     }
   }finally{await browser.close()}
 },['web/index.html','web/*/build.mjs','web/*/template.html','web/*/game.css',

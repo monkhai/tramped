@@ -8,6 +8,7 @@ import {FastFlight} from './fast-flight.js'
 import {TimedFlight} from './timed-flight.js'
 import {timedTwists} from './timed-demo.js'
 import {SpringFlight,springDefaults,maxStats} from './spring-flight.js'
+import {PlayableSpring} from './visuals/spring-frame.js'
 import {springDemo,tripleTuck,twistDemo,heightRun,strongHeightRun,strongTripleTuck,seatDrop} from './spring-demo.js'
 import {fastDemo,doublePikeDemo,triplePikeDemo} from './fast-demo.js'
 import {releaseInput} from './release-demo.js'
@@ -27,7 +28,7 @@ const pads=all('[data-key]')
 const name='tramped.controls.v1'
 const params=new URLSearchParams(location.search)
 const {trial,timed,spring,recover,progressive,unload,defaults:initialSettings,settings}=practiceMode(params)
-const Release=spring?SpringFlight:timed?TimedFlight:trial?FastFlight:ReleaseFlight
+const Release=spring?PlayableSpring:timed?TimedFlight:trial?FastFlight:ReleaseFlight
 const releaseName=progressive?'High bounce':recover?'Previous bounce':unload?'Early lift':spring?'Spring bed':timed?'Pose timing':trial?'Fast trial':'Release'
 const modeSettings={hold:{...defaults},release:settings}
 let controls=params.get('controls')==='hold'?'hold':'release'
@@ -59,8 +60,8 @@ const releaseDemos={
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:trial||timed||spring?null:undefined})){
   // A watch run has its own clock, controller, bindings-independent inputs
   // and score. Closing it restores the live session exactly where it paused.
-  const Demo=spring&&controls==='release'?SpringFlight:example?.fast?FastFlight:controls==='hold'?Flight:timed?TimedFlight:ReleaseFlight
-  const demoClips=example?.fast||Demo===TimedFlight||Demo===SpringFlight?clips:undefined
+  const Demo=spring&&controls==='release'?PlayableSpring:example?.fast?FastFlight:controls==='hold'?Flight:timed?TimedFlight:ReleaseFlight
+  const demoClips=example?.fast||Demo===TimedFlight||Demo===PlayableSpring?clips:undefined
   const game=example?new Demo({...example.settings,speed:example.speed??1},meter,demoClips):practiceGame()
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,awardUntil:0,hold:0}

@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {performanceAthlete,lighting} from './visuals/athlete.js'
-import {seatView,seatSupport} from './visuals/seat.js'
+import {contactSheet,soleSupport,springPlacement} from './visuals/contact.js'
+import {springFrame} from './visuals/spring-frame.js'
+import {seatView} from './visuals/seat.js'
 import {contactLight} from './visuals/contact-light.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
 import {createGym} from './gym.js'
@@ -15,20 +17,10 @@ export async function stage(canvas,exporting=false){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
   scene.background=new T.Color(0xf3e8d9)
   const gym=createGym(),trampoline=createTrampoline()
-  // The visual frame is lower than the simulation's bed. Ease the last
-  // part of a deep depression into the space available above the floor.
-  let displaySurface
-  function fitSurface(surface){
-    displaySurface??={...surface,heights:new Float64Array(surface.heights.length)}
-    const start=.9,room=TRAMPOLINE.height-.04-start
-    for(let i=0;i<surface.heights.length;i++){
-      const y=surface.heights[i]
-      displaySurface.heights[i]=y>=-start?y:-start+room*Math.tanh((y+start)/room)
-    }
-    return displaySurface
-  }
+  const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const aim=lighting(scene,renderer,exporting)
   const person=new T.Group(),rig=await performanceAthlete()
+  const supportSocks=soleSupport(rig,trampoline.bed)
   person.add(rig.root)
   const shadows=contactLight(trampoline,rig)
   scene.add(gym,trampoline.root,person)
@@ -53,26 +45,24 @@ export async function stage(canvas,exporting=false){
   }
   const trunk=[['hip',.115],['lumbar',.105],['middle',.117],['chest',.132],['head',.096]]
   const limbs=[['elbow',.042],['wrist',.030],['hand',.024],['knee',.058]]
-  function jointHeight(x,joints,points){
-    let y=-Infinity
+  function jointHeight(x,joints,points,contact){
     for(const [key,radius] of points){
       const m=joints[key].matrixWorld.elements
-      y=Math.max(y,trampoline.heightAt(x+m[12],m[14])+radius-m[13])
+      const reach=radius-m[13]
+      contact.extent=Math.max(contact.extent,reach)
+      contact.height=Math.max(contact.height,trampoline.heightAt(x+m[12],m[14])+reach)
     }
-    return y
   }
-  function springHeight(state,footX,minY){
+  function springHeight(state,minY){
     // The solver's ellipsoid is slightly longer than the bent legs and
     // thicker than the actual torso. Transfer the physical gap to the
     // low point of the posed athlete as the webbing comes into reach.
     const x=state.x
-    const sockY=Math.max(trampoline.heightAt(footX,-.1),trampoline.heightAt(footX,.1))-minY
-    let support=Math.max(sockY,jointHeight(x,rig.joints,trunk))
-    for(const side of rig.sides)support=Math.max(support,jointHeight(x,side,limbs))
-    if(state.phase==='bed')return support
-    const clearance=Math.max(0,state.clearance??state.airY-support)
-    return Math.max(support,T.MathUtils.lerp(support+clearance,state.airY,
-      T.MathUtils.smoothstep(clearance,0,.5)))
+    const contact={extent:-minY,height:-Infinity}
+    jointHeight(x,rig.joints,trunk,contact)
+    for(const side of rig.sides)jointHeight(x,side,limbs,contact)
+    if(state.clearance<.8||state.airY<=2)contact.height=supportSocks(x,contact.height)
+    return contact
   }
   let lastPose,lastWrap,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
@@ -80,9 +70,11 @@ export async function stage(canvas,exporting=false){
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
+    if(state.surface&&!state.fall){
+      state=springFrame(state)
+      Object.assign(state,fitSurface(state))
+    }
     const motion=state.fall??state
-    if(state.surface&&!state.fall)
-      trampoline.setSurface(state.settings?.progressive?fitSurface(state.surface):state.surface)
     const pose=state.fall?motion.pose:seatView(state,trampoline.heightAt)
     const wrap=motion.puckWeight??0
     // Held poses share one deformation across the entire rotation. Each
@@ -105,10 +97,10 @@ export async function stage(canvas,exporting=false){
       trampoline.setDeflection(motion.depth,bedX)
       person.position.set(motion.x,motion.y,0)
     }else if(state.surface){
-      if(state.phase==='bed')bedX=state.support==='feet'?state.x+dx:state.x
+      if(state.phase==='bed')bedX=state.x
       // Keep the rigid body's horizontal position through impact and exit.
-      const normalY=springHeight(state,state.x+dx,minY)
-      const {height,plant}=seatSupport(state,rig.joints,trampoline.heightAt,fitted.sit,normalY)
+      const contact=springHeight(state,minY)
+      const {height,plant}=springPlacement(state,rig.joints,trampoline.heightAt,fitted.sit,contact)
       person.position.set(state.x,height,0)
       if(plant){
         person.updateMatrixWorld(true)

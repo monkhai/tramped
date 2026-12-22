@@ -6,6 +6,8 @@
     "engine": "node engine/build.mjs",
     "check:release": "node engine/release-check.mjs",
     "check:frames": "node engine/frame-check.mjs",
+    "check:contact": "node engine/contact-check.mjs",
+    "proof:contact": "python3 proofs/contact.py",
     "bench:engine": "node engine/bed-bench.mjs",
     "bench:browser": "node engine/browser-bench.mjs",
     "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs && node web/dmt/build.mjs && node web/tumbling/build.mjs",

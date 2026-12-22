@@ -9,13 +9,15 @@ import {seatDrop} from './spring-demo.js'
 import {measure} from './anatomy.js'
 import {displayRig} from './visuals/rig.js'
 import {seatSupport,seatView} from './visuals/seat.js'
+import {contactSheet,springPlacement} from './visuals/contact.js'
+import {springFrame} from './visuals/spring-frame.js'
 import {stillPose,setStill,angles,names,degrees} from './visuals/stills.js'
 import {makeClip,sample} from '../transition/motion.js'
 import {shadeAthlete,weights,openLight} from './visuals/shading.js'
 import {cutPattern} from './visuals/drape.js'
 import {selectDetails} from './visuals/surface.js'
 import {resolution} from './visuals/charts.js'
-import {createTrampoline} from '../studies/trampoline/model.js'
+import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
 import files from './visuals/registration.json' with {type:'json'}
 import schema from './visuals/shading.json' with {type:'json'}
 
@@ -614,11 +616,12 @@ test('A change of the third closest pose fades its relief out before the maps sw
   for(let i=0;i<4;i++)near(a[i],c[i])
 })
 
-test('Pike to seat drop plants both hands on the moving bed and returns upright to feet',()=>{
+for(const mode of ['raw','projected'])test('Seat drop plants both palms on the '+mode+' bed and returns to feet',()=>{
   const meter=bodyMeter()
   const g=new SpringFlight(seatDrop.settings,meter)
   const control=new SpringFlight(seatDrop.settings,meter)
   const r=displayRig(),world=new Group(),bed=createTrampoline()
+  const fit=contactSheet(bed,TRAMPOLINE.height)
   world.add(r.root)
   const mesh=r.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position:p,bindPoint:b}=mesh.geometry.attributes
@@ -627,17 +630,22 @@ test('Pike to seat drop plants both hands on the moving bed and returns upright 
   seatDrop.warmUp(g);seatDrop.warmUp(control)
   while(g.total<seatDrop.seconds){
     seatDrop.input(g);seatDrop.input(control)
-    bed.setSurface(g.surface)
-    const pose=seatView(g,bed.heightAt)
-    if(g.phase==='bed'&&g.support==='seat'&&g.clearance<=0&&Math.round(g.t*200)%6===0){
+    const frame=mode==='projected'?springFrame(g):g
+    if(mode==='projected')Object.assign(frame,fit(frame))
+    else bed.setSurface(g.surface)
+    const pose=seatView(frame,bed.heightAt)
+    if(g.phase==='bed'&&g.support==='seat'&&frame.clearance<=0&&Math.round(g.t*200)%6===0){
       world.position.set(0,0,0);world.rotation.set(0,0,0);r.root.position.set(0,0,0)
       world.updateMatrixWorld(true)
       const f=r.applyPose(pose)
       assert.equal(f.sit,1)
-      r.root.position.copy(measure(r).center).negate()
+      const body=measure(r)
+      r.root.position.copy(body.center).negate()
       world.rotation.set(0,-g.yaw,g.angle,'ZYX')
       world.updateMatrixWorld(true)
-      const {plant,height}=seatSupport(g,r.joints,bed.heightAt,f.sit,g.airY)
+      const {plant,height}=mode==='projected'?
+        springPlacement(frame,r.joints,bed.heightAt,f.sit,{height:g.airY,extent:body.center.y-body.minY}):
+        seatSupport(g,r.joints,bed.heightAt,f.sit,g.airY)
       world.position.set(g.x,height,0)
       world.updateMatrixWorld(true)
       r.plantHands(bed.heightAt,plant)

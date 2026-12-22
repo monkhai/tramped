@@ -17,7 +17,7 @@ const closed=s=>s==='straight'||s==='twist'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
 const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
-export {seat as seatPose}
+export {seat as seatPose,bend as feetBend}
 const seatBend={...seat,hip:101,knee:12,lean:11,elbow:28}
 const mixPose=(a,b,k)=>Object.fromEntries(Object.keys(a).map(key=>[key,a[key]+(b[key]-a[key])*k]))
 const impactPose=side=>side==='seat'?seat:drops[side]?.touch??poses.straight
@@ -111,6 +111,7 @@ export class SpringFlight extends TimedFlight {
     this.balancing=false
     this.contactTilt=0
     this.contactLow=Infinity
+    this.stroke=null
     this.contactX=this.x
     this.contactHeight=0
     this.incomingVX=0
@@ -119,7 +120,9 @@ export class SpringFlight extends TimedFlight {
     this.quietContact=false
     this.entrySpeed=0
     this.airY=this.bodyHeight-matTop
-    this.clearance=this.dynamics.gap.clearance
+    const {low,clearance}=this.dynamics.gap
+    this.hullY=low-matTop
+    this.clearance=clearance
     this.h=this.bodyHeight-standingPlane
     this.depth=0
     this.formName='open'
@@ -261,6 +264,9 @@ export class SpringFlight extends TimedFlight {
     this.tuckExtension=4*opened*(1-opened)
     this.contactTilt=a-landingTarget(a)
     this.contactLow=this.contactHeight=this.bodyHeight
+    // A light contact can briefly lose a node and re-enter compression.
+    // Keep one visual stroke until the athlete actually leaves the bed.
+    if(arrived)this.stroke={touch:this.pose,entry:this.bodyHeight,low:this.bodyHeight,time:this.total}
     this.contactX=this.x
     this.quietContact=!this.flipped&&Math.abs(this.contactTilt)<.5
     this.sideLoad=this.support==='feet'&&
@@ -415,12 +421,19 @@ export class SpringFlight extends TimedFlight {
       this.contactLow=this.bodyHeight
       this.contactX=this.x
     }
+    if(bed&&this.stroke&&this.bodyHeight<this.stroke.low){
+      // Input replay checkpoints share immutable values with earlier ticks.
+      this.stroke={...this.stroke,low:this.bodyHeight,time:this.total}
+    }
     this.v=b.vel[1]
     this.vx=b.vel[0]
     this.rotation=this.spin=b.omega[2]
     this.angle+=this.rotation*dt
     this.airY=this.bodyHeight-matTop
     const {low,x,clearance}=this.dynamics.gap
+    // Publish the bottom of the collision shape separately from the gap.
+    // The latter already includes the motion of individual solver nodes.
+    this.hullY=low-matTop
     this.clearance=clearance
     this.depth=Math.max(0,-Math.min(...this.surface.heights))
     this.h=Math.max(0,this.bodyHeight-standingPlane)

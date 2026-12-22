@@ -6,6 +6,7 @@ import {withRelease,root,release} from './release.mjs'
 import {useEngine} from './runtime.js'
 import {createKernel} from './wasm.js'
 import {compareBeds} from './bed-check.js'
+import {PlayableSpring,springFrame} from '../web/visuals/spring-frame.js'
 
 async function load(path){
   const names=['flight','spring-flight','spring-demo','dmt/pass','dmt/replay',
@@ -22,6 +23,9 @@ function simulate(a,b,backend){
   useEngine(backend)
   let count=0
   function compare(x,y){
+    // Exercise the path used by Free Play, including its read-only
+    // between-tick sampling, before comparing every gameplay field.
+    if(y instanceof PlayableSpring)springFrame(y)
     for(const name of fields)if(!Object.is(x[name],y[name]))
       assert.deepEqual(y[name],x[name],'different '+name+' at step '+count)
     compareBeds(x.dynamics,y.dynamics,count++)
@@ -29,7 +33,7 @@ function simulate(a,b,backend){
   for(const key of ['springDemo','tripleTuck','heightRun','strongHeightRun','strongTripleTuck','seatDrop','twistDemo']){
     const demo=key==='twistDemo'?a.demo.twistDemo({...a.spring.springDefaults,...a.spring.maxStats,
       unload:true,progressive:true,recover:true}):a.demo[key]
-    const x=new a.spring.SpringFlight(demo.settings),y=new b.spring.SpringFlight(demo.settings)
+    const x=new a.spring.SpringFlight(demo.settings),y=new PlayableSpring(demo.settings)
     assert.equal(!!y.dynamics.solver,!!backend)
     const ticks=Math.ceil(demo.seconds/a.timing.releaseTick)
     assert.ok(ticks>0)
@@ -60,7 +64,8 @@ function simulate(a,b,backend){
   // The releases arrive out of order. At 480 Hz the 100 ms replay window
   // includes more than the 32 preallocated iPhone checkpoint slots.
   function run(g){
-    const s=new g.spring.SpringFlight({...g.spring.springDefaults,...g.spring.maxStats,
+    const Controller=g===a?g.spring.SpringFlight:PlayableSpring
+    const s=new Controller({...g.spring.springDefaults,...g.spring.maxStats,
       progressive:true,unload:true,recover:true})
     const c=g.clock.inputClock(t=>s.advance(t),()=>s)
     c.at(0);s.press('Space')

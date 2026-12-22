@@ -69,12 +69,6 @@ export function seatView(state,heightAt){
       p.spread+=21*Math.sin(Math.PI*open)
       return p
     }
-    if(onBed&&support==='feet'&&state.t<.16&&state.touch?.hip>0&&
-       state.touch.lumbar===0&&Math.abs(state.touch.knee*seat.hip-state.touch.hip*seat.knee)<.001){
-      const p={...pose},remaining=1-ease(state.t,0,.16)
-      for(const key in seat)p[key]+=(poses.straight[key]-state.touch[key])*remaining
-      return p
-    }
   }
   return pose
 }

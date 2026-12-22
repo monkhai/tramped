@@ -2,7 +2,8 @@ import {surface,lighting} from './surface.js'
 import {useEngine} from '../engine/runtime.js'
 import {stage} from '../web/scene'
 import {bodyMeter,poses} from '../web/flight'
-import {SpringFlight,springDefaults,maxStats} from '../web/spring-flight'
+import {springDefaults,maxStats} from '../web/spring-flight'
+import {PlayableSpring} from '../web/visuals/spring-frame'
 import {session} from '../transition/session'
 import {Score} from '../web/score'
 import {advanceSession,inputClock} from '../web/input-clock'
@@ -19,7 +20,7 @@ if(globalThis.arenaStep)useEngine({
   mesh:__PACKED__?globalThis.arenaMesh:null,
   bindSoles:true
 },{historySlots:32})
-class MobileFlight extends SpringFlight {
+class MobileFlight extends PlayableSpring {
   createDynamics(options){
     return this.dynamics?.solver?.restart(options)??super.createDynamics(options)
   }
@@ -31,7 +32,7 @@ game.press('Space')
 const codes=['ArrowLeft','ArrowRight','ArrowUp','KeyD','KeyS','KeyF',null,'reset','pause','resume']
 const inputs=globalThis.inputs=new Float64Array(1+128*2)
 // Inputs can rewrite a recent tick, even when total time hasn't advanced.
-let needsPose=true,lastStep=-1,lastAspect=0,lastZoom=0
+let needsPose=true,lastStep=-1,lastBuffer=0,lastAspect=0,lastZoom=0
 function control(code,on,time){
   needsPose=true
   if(code==='pause'){game.clearKeys();clock.reset();return}
@@ -138,11 +139,12 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   canvas.width=aspect*390
   clock.at(now)
   if(costs)costs[2]=Date.now()
-  // The simulation runs on fixed steps. At high display rates multiple
-  // draws can see the same step. Reuse its matrices, lights and geometry,
-  // while still running the input clock and drawing the full scene.
-  if(!__PACKED__||needsPose||lastStep!==game.total||lastAspect!==aspect||lastZoom!==canvas.magnification){
-    needsPose=false;lastStep=game.total;lastAspect=aspect;lastZoom=canvas.magnification
+  // The same fixed step can have different sub-frame positions. Redraw
+  // those, but still reuse the geometry of an identical camera and time.
+  if(!__PACKED__||needsPose||lastStep!==game.total||lastBuffer!==game.buffer||
+    lastAspect!==aspect||lastZoom!==canvas.magnification){
+    needsPose=false;lastStep=game.total;lastBuffer=game.buffer
+    lastAspect=aspect;lastZoom=canvas.magnification
     drawWorld(aspect)
   }
   const p=game.releaseTiming&&game.hand?game.charge*game.hand:game.armed||game.charge*game.hand
@@ -162,7 +164,7 @@ function drawWorld(aspect){
   if(aspect<1){
     // Frame the full bed, leaving headroom at the apex.
     const span=Math.max(8.8,6.18/aspect)
-    const rise=game.h-(span*.8-5)
+    const rise=game.displayHeight-(span*.8-5)
     const lift=rise>.55?rise:Math.max(0,rise+.55)**2/2.2
     portraitShot.span=span
     portraitShot.focus=span*.5-1.98+lift
