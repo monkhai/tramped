@@ -4,6 +4,7 @@ import * as T from 'three'
 import {arenas,championships,worlds,europeans,arenaById,arenaUrl,gym} from './arenas/catalog.js'
 import {badgeBook} from './arenas/badges.js'
 import {disposeRoom} from './arenas/field.js'
+import {setPadColor} from '../studies/trampoline/pads.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 
 test('each championship has a distinct link and a complete competition floor',()=>{
@@ -40,7 +41,7 @@ test('arena links round-trip without changing discipline, game settings or fragm
   for(const id of [null,'','toString','unknown','baku'])assert.equal(arenaById(id),gym)
 })
 
-test('changing competition markings preserves a loaded bed, its contact height and springs',t=>{
+test('changing pad colours preserves the sleeve label, loaded bed, contact height and springs',t=>{
   const model=createTrampoline()
   t.after(()=>model.dispose())
   model.setDeflection(.72,.36,-.14)
@@ -49,15 +50,21 @@ test('changing competition markings preserves a loaded bed, its contact height a
   const springs=model.suspension.children.find(m=>m.isInstancedMesh).instanceMatrix.array
   const initialSprings=springs.slice()
   const height=model.heightAt(.36,-.14)
+  const {sew,color}=model.pads.geometry.attributes
+  const original=color.array.slice()
+  let label=0
+  while(label<color.count&&sew.getY(label)>0)label++
+  assert.ok(label>0&&label<color.count)
   const initial=material.map.repeat.clone()
-  const shader={vertexShader:'',fragmentShader:'',uniforms:{}}
-  material.onBeforeCompile(shader)
-  for(const active of [true,false,true,false]){
-    model.setCompetition(active)
-    assert.equal(shader.uniforms.competition.value,active)
-    assert.equal(material.map.repeat.equals(initial),!active)
-    assert.deepEqual(material.map.repeat,material.bumpMap.repeat)
+  for(const entry of [championships[0],championships.at(-1),gym]){
+    setPadColor(model.pads,entry.pad)
+    if(entry===gym)assert.deepEqual(color.array,original)
+    else{
+      assert.equal(new T.Color().fromBufferAttribute(color,0).getHexString(),entry.pad.slice(1))
+      assert.deepEqual(color.array.slice(3*label),original.slice(3*label))
+    }
     assert.equal(model.heightAt(.36,-.14),height)
+    assert.ok(material.map.repeat.equals(initial))
     assert.deepEqual(geometry.attributes.position.array,before)
     assert.deepEqual(springs,initialSprings)
   }

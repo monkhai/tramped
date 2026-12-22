@@ -3,17 +3,16 @@ import {createBed} from './bed.js'
 import {createPads} from './pads.js'
 import {createSuspension} from './springs.js'
 import {createSupports} from './supports.js'
+import {TRAMPOLINE} from './dimensions.js'
 
-export const TRAMPOLINE=Object.freeze({
-  length:5.2,width:3.05,height:1.15,bedLength:4.26,bedWidth:2.13,padTop:.067
-})
+export {TRAMPOLINE}
 
 // Local coordinates are metres. The origin is at the centre of the flat
 // bed. Positive input depth presses down toward the floor at Y = -1.15.
 export function createTrampoline({detail='game'}={}){
   const root=new T.Group()
   root.name='Tramped · competition trampoline'
-  const {bed,deform,setSurface:updateSurface,heightAt,setCompetition}=createBed(TRAMPOLINE)
+  const {bed,deform,setSurface:updateSurface,heightAt}=createBed(TRAMPOLINE)
   const pads=createPads()
   const {suspension,stretch}=createSuspension(detail)
   const supports=createSupports()
@@ -37,5 +36,5 @@ export function createTrampoline({detail='game'}={}){
     })
     for(const object of owned)object.dispose()
   }
-  return {root,bed,pads,supports,suspension,setDeflection,setSurface,heightAt,setCompetition,dispose}
+  return {root,bed,pads,supports,suspension,setDeflection,setSurface,heightAt,dispose}
 }

@@ -16,22 +16,23 @@ function webbing(){
     const u=Math.abs(x-Math.round(x)),v=Math.abs(z-Math.round(z))
     const horizontal=(Math.round(x)+Math.round(z))%2===0
     const over=horizontal?v:u,under=horizontal?u:v
-    const on=over<.309,cross=on?over:under
-    const coverage=1-smoothstep(Math.min(u,v),.294,.322)
-    const fiber=Math.cos(2*Math.PI*cross*17)
+    const on=over<.10,cross=on?over:under
+    const coverage=1-smoothstep(Math.min(u,v),.086,.114)
+    const fiber=Math.cos(2*Math.PI*cross*42)
     const grain=Math.sin(2*Math.PI*(x*19+z*25))
-    const valley=smoothstep(under,.23,.49)
-    const indent=(1-smoothstep(over,.30,.435))*(on?0:1)
-    const roll=smoothstep(cross,.20,.315)
+    const valley=smoothstep(under,.07,.30)
+    const indent=(1-smoothstep(over,.09,.16))*(on?0:1)
+    const roll=smoothstep(cross,.055,.10)
     const h=(on?.81-.33*valley:.34+.10*smoothstep(over,.26,.5))-.19*roll+.032*fiber
-    const tone=clamp(.91-(on?.125*valley:.275*indent+.044)-.176*roll+.055*fiber+.031*grain,0,1)
+    const tone=clamp(.99-(on?.055*valley:.175*indent+.012)-.084*roll+.028*fiber+.014*grain,0,1)
     cloth[k]=255*tone;cloth[k+1]=252*tone;cloth[k+2]=249*tone;cloth[k+3]=255*coverage
     relief[k]=relief[k+1]=relief[k+2]=clamp(255*h,0,255);relief[k+3]=255
   }
   function tile(data){
     const map=new T.DataTexture(data,size,size)
     map.wrapS=map.wrapT=T.RepeatWrapping
-    map.repeat.set(52,26)
+    // Four 4 mm bands per tile, at approximately 20 mm centres.
+    map.repeat.set(53.25,26.625)
     map.generateMipmaps=true
     map.minFilter=T.LinearMipmapLinearFilter
     map.magFilter=T.LinearFilter
@@ -44,49 +45,43 @@ function webbing(){
   return {map,bumpMap:tile(relief)}
 }
 
-function createFabric(competition){
+function createFabric(){
   const m=new T.MeshStandardMaterial({
     ...webbing(),bumpScale:.0011,roughness:.90,transparent:true,
     side:T.DoubleSide,forceSinglePass:true
   })
-  m.name='Cotton tape · woven landing bed'
+  m.name='White nylon webbing · woven landing bed'
   m.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec2 bedRest;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','bedRest = position.xz;\n#include <begin_vertex>')
-    shader.uniforms.competition=competition
-    shader.fragmentShader='uniform bool competition; varying vec2 bedRest;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 bedRest;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 local=abs(bedRest);
-        vec2 delta=local-vec2(1.49,.741);
-        float rect=abs(max(delta.x,delta.y))-.014;
-        float plus=max(min(local.x,local.y)-.016,max(local.x,local.y)-.142);
-        float edge=min(rect,plus);
-        if(competition){
-          // Dye stays attached to each thread when the bed deforms.
-          float side=abs(local.y-.54)-.010;
-          float ends=min(abs(local.x-1.075),abs(local.x-.54))-.010;
-          edge=min(plus,min(side,max(ends,local.y-.54)));
-        }
+        // Include line widths in the 2.15 × 1.08 m rectangle, the
+        // 1.08 m centre square and the 70 cm cross. The outer lines
+        // continue to all four edges of the jumping bed.
+        vec2 delta=local-vec2(1.065,.53);
+        float outer=min(abs(delta.x),abs(delta.y))-.010;
+        float centerSquare=max(abs(local.x-.529)-.011,delta.y);
+        float plus=max(min(local.x,local.y)-.012,max(local.x,local.y)-.350);
+        float edge=min(outer,min(centerSquare,plus));
         float feather=max(.0005,.56*fwidth(edge));
         float ink=1.-smoothstep(-feather,feather,edge);
         float margin=min(2.13-local.x,1.065-local.y);
-        float selvage=1.-smoothstep(.025,.028,margin);
+        float selvage=1.-smoothstep(.027,.029,margin);
         float hem=exp(-pow(abs(margin-.018)*560.,2.));
         float warp=cos(970.*(local.x+local.y));
-        vec3 raw=mix(diffuseColor.rgb,vec3(.883,.847,.81)*(.99+.021*warp-.15*hem),selvage);
-        vec3 dye=competition?vec3(.70,.042,.036):vec3(.029,.074,.285);
-        diffuseColor.rgb=raw*mix(vec3(1.),dye,ink);
+        vec3 raw=mix(diffuseColor.rgb,vec3(.025,.105,.35)*(.99+.021*warp-.15*hem),selvage);
+        diffuseColor.rgb=raw*mix(vec3(1.),vec3(.58,.065,.047),ink);
         // Occlusion under the doubled hems and the ends of the springs.
         float eyelet=cos((delta.x>delta.y?bedRest.y:bedRest.x)*59.);
         float tapeEnd=exp(-max(0.,margin)*52.)*pow(.5-.5*eyelet,3.);
         diffuseColor.rgb*=.63+.37*smoothstep(0.,.12,margin)-.18*tapeEnd;
-        diffuseColor.rgb*=competition?vec3(.98):vec3(.765,.777,.804);
-        // A pair of wider reinforcement tapes support the centre mark.
-        // Their edges still follow the ribbing underneath the printed ink.
-        float band=1.-smoothstep(.013,.016,min(local.x,local.y));
-        float bar=band*(1.-smoothstep(.141,.148,max(local.x,local.y)));
-        diffuseColor.a=mix(diffuseColor.a,1.,max(selvage,bar));
+        diffuseColor.rgb*=vec3(1.06,1.085,1.11);
+        // Reinforced red tapes remain legible when the weave is subpixel.
+        float paint=ink*mix(.24,.81,1.-smoothstep(.0,.008,min(plus,centerSquare)));
+        diffuseColor.a=mix(diffuseColor.a,1.,max(selvage,paint));
       `)
   }
   m.customProgramCacheKey=()=> 'tramped-landing-webbing'
@@ -139,13 +134,7 @@ export function createBed(dimensions){
   const hx=dimensions.bedLength/2,hz=dimensions.bedWidth/2
   const nx=128,nz=64
   const geometry=new T.PlaneGeometry(2*hx,2*hz,nx,nz).rotateX(-Math.PI/2)
-  const competition={value:false}
-  const bed=new T.Mesh(geometry,createFabric(competition))
-  function setCompetition(active){
-    competition.value=active
-    const repeats=active?133:52
-    for(const map of [bed.material.map,bed.material.bumpMap])map.repeat.set(repeats,repeats/2)
-  }
+  const bed=new T.Mesh(geometry,createFabric())
   bed.name='Jumping bed'
   bed.castShadow=bed.receiveShadow=true
   const {position,normal}=geometry.attributes
@@ -227,5 +216,5 @@ export function createBed(dimensions){
     geometry.boundingBox=geometry.boundingSphere=null
     return true
   }
-  return {bed,deform,setSurface,heightAt,setCompetition}
+  return {bed,deform,setSurface,heightAt}
 }

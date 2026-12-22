@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {batch,paint,satin,vinyl} from '../dmt/materials.js'
+import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 import {createSupports} from '../../studies/trampoline/supports.js'
 import {stands} from './stands.js'
 
@@ -75,7 +76,7 @@ function carpet({plane},entry,centre,beds){
     for(const z of beds){
       shade(0,z,8,1.95,1.18,.47)
       for(const s of [-1,1]){
-        shade(s*2.14,z,.1,2.63,.19,1.3)
+        shade(s*TRAMPOLINE.footX,z,.1,2*TRAMPOLINE.footZ,.19,1.3)
         for(const d of [-1,1])shade(s*3.53,z+d*1.24,1.77,.05,.28,.62)
         shade(0,z+s*2.55,11.64,2,.22,.52)
         shade(s*5.16,z,1.36,3.05,.20,.52)
@@ -117,9 +118,10 @@ function flatBed({root,box,plane,cushion},entry,x,z){
   const map=paint(1024,512,(c,w,h)=>{
     c.fillStyle='#dadde5';c.fillRect(0,0,w,h)
     c.fillStyle='#b33945'
-    for(const y of [125,383])c.fillRect(0,y,w,4)
-    for(const u of [253,383,639,769])c.fillRect(u,125,4,260)
-    c.fillRect(475,253,74,6);c.fillRect(509,219,6,74)
+    for(const y of [127,381])c.fillRect(0,y,w,4)
+    for(const u of [254,766])c.fillRect(u,0,4,h)
+    for(const u of [383,637])c.fillRect(u,127,4,258)
+    c.fillRect(428,253,168,6);c.fillRect(509,172,6,168)
   })
   plane(map,x,1.15,z,4.26,2.13,0,1,-Math.PI/2)
   box(x,1.125,z,5.14,.044,2.94,'#a8b5bf')
@@ -135,7 +137,7 @@ function flatBed({root,box,plane,cushion},entry,x,z){
   root.add(supports)
 }
 
-function platforms({box,plane,cushion},entry,x,z,near){
+function platforms({box,plane,cushion},entry,x,z){
   const blue=entry.pad,edge=new T.Color(blue).multiplyScalar(.56)
   const piping=new T.Color(blue).multiplyScalar(1.65)
   // Wedge above the end rail, padded top and a tubular safety platform.
@@ -161,13 +163,6 @@ function platforms({box,plane,cushion},entry,x,z,near){
       }
     }
     plane(badge,mid,1.16,z+1.336,.608,.114)
-    if(near){
-      // Extra apron covers the spring hooks just inside the moving bed.
-      cushion(x+s*2.303,1.176,z,.26,.064,2.22)
-      cushion(x,1.176,z+s*1.228,4.54,.064,.222)
-      box(x,1.213,z+s*1.127,4.53,.006,.012,piping)
-      for(const u of [-1.42,1.42])box(x+u,1.211,z+s*1.224,.011,.004,.195,edge)
-    }
   }
 }
 
@@ -197,11 +192,11 @@ export function championship(entry,sport){
   judges(f,entry,centre)
   if(sport==='trampoline'){
     root.position.y=-1.15
-    platforms(f,entry,0,0,true)
+    platforms(f,entry,0,0)
     surround(f,entry,0,0)
   }
   flatBed(f,entry,centre,z)
-  platforms(f,entry,centre,z,false)
+  platforms(f,entry,centre,z)
   surround(f,entry,centre,z,sport==='trampoline')
   f.finish()
   return root

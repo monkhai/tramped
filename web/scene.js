@@ -6,6 +6,7 @@ import {springCamera} from './visuals/camera.js'
 import {seatView} from './visuals/seat.js'
 import {contactLight} from './visuals/contact-light.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
+import {setPadColor} from '../studies/trampoline/pads.js'
 import {createGym} from './gym.js'
 import {measure,sockSupport} from './anatomy.js'
 import {bedDeflection,poses,standing} from './flight.js'
@@ -18,10 +19,8 @@ export async function stage(canvas,exporting=false,arenas){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
   scene.background=new T.Color(0xf3e8d9)
   const trampoline=createTrampoline()
-  const original=arenas&&trampoline.pads.material.color.clone()
   const gym=arenas?arenas.mount(createGym,(_,entry)=>{
-    trampoline.pads.material.color.set(entry?.pad??original)
-    trampoline.setCompetition(!!entry)
+    setPadColor(trampoline.pads,entry?.pad)
   }):createGym()
   const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const aim=lighting(scene,renderer,exporting)

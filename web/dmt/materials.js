@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {bedLength,penaltyStart,penaltyEnd,endBand} from './course.js'
+import {bedWidth,penaltyStart,penaltyEnd,endBand} from './course.js'
+import {fabricLength,hem,frameWidth} from './dimensions.js'
 
 export const V=T.Vector3
 export const up=new V(0,1,0)
@@ -19,7 +20,8 @@ export function batch(root){
   const batches=new Map()
   function add(g,m){
     const group=batches.get(m)??[]
-    group.push(g.index?g.toNonIndexed():g)
+    if(g.index)g=g.toNonIndexed()
+    group.push(g)
     batches.set(m,group)
     return g
   }
@@ -86,44 +88,90 @@ export function vinyl(){
   return map
 }
 export function weave(){
-  // 6 mm light nylon straps, with the red dye across the entire warp and
-  // weft. Mipmaps average the open space between strands in the side view.
-  const unit=12
-  const cols=195,rows=63
-  const map=paint(cols*unit,rows*unit,(c,w,h)=>{
-    c.fillStyle='#98918b40'
-    c.fillRect(0,0,w,h)
-    for(let i=0;i<cols;i++){
-      const s=bedLength*(i+.5)/cols
-      const dyed=s<=endBand||s>=bedLength-endBand||(s>=penaltyStart&&s<=penaltyEnd)
-      c.fillStyle=dyed?'#de392d':'#fffcf3'
-      c.fillRect(i*unit,0,5.1,h)
-      for(let j=0;j<rows;j++){
-        c.fillStyle=dyed?'#d44338':'#f8f5ee'
-        c.fillRect(i*unit,j*unit,unit,5.1)
-        c.fillStyle=(i+j)%2?'#392a2819':'#ffffff18'
-        c.fillRect(i*unit,j*unit,5,5)
-      }
+  // One pixel per millimetre. Overlapping 6 mm nylon tapes leave real
+  // openings between them. Dye only the strands inside the red markings.
+  const map=paint(fabricLength*1000,bedWidth*1000,(c,w,h)=>{
+    const pitch=20,tape=6
+    c.fillStyle='#fffefb'
+    for(let x=0;x<w;x+=pitch)c.fillRect(x+7,0,tape,h)
+    for(let y=0;y<h;y+=pitch)c.fillRect(0,y+7,w,tape)
+    for(let x=0;x<w;x+=pitch)for(let y=0;y<h;y+=pitch){
+      c.fillStyle='#352c2a24'
+      if((x+y)%(2*pitch))c.fillRect(x+7,y+5,tape,2)
+      else c.fillRect(x+5,y+7,2,tape)
     }
-    for(const sign of [-1,1]){
-      const y=sign<0?0:h-14
-      c.fillStyle='#f5f1e7'
-      c.fillRect(0,y,w,14)
-      c.fillStyle='#bbafa3'
-      c.fillRect(0,y+5,w,1.3)
-    }
-    for(const x of [0,w-17]){
-      c.fillStyle='#fffaf1'
-      c.fillRect(x,0,17,h)
-    }
+    c.globalCompositeOperation='source-atop'
+    c.fillStyle='#d64037'
+    const edge=hem*1000
+    for(const x of [edge,w-edge-endBand*1000])c.fillRect(x,0,endBand*1000,h)
+    c.fillRect(edge+penaltyStart*1000,0,(penaltyEnd-penaltyStart)*1000,h)
+    // The longitudinal stripes sit inboard of the white attachment strips.
+    for(const y of [70,h-130])c.fillRect(edge,y,w-2*edge,60)
+    c.globalCompositeOperation='source-over'
+    c.fillStyle='#f7f5f2'
+    for(const y of [0,h-15])c.fillRect(0,y,w,15)
+    for(const x of [0,w-edge])c.fillRect(x,0,edge,h)
+    c.strokeStyle='#b5b3b1'
+    c.setLineDash([5,4])
+    c.strokeRect(7,6,w-14,h-12)
   })
-  return satin(0xffffff,{map,side:T.DoubleSide,transparent:true,depthWrite:false,roughness:.89})
+  return satin(0xffffff,{map,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,roughness:.89})
 }
-export function labelTexture(entry){
+
+// The steel legs have a narrow reflection of the windows above the
+// horizon. Use the world ray so it stays put as the camera orbits.
+function galvanized(){
+  const mat=satin(0xbfc5cc,{roughness:.34,metalness:.67})
+  mat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 ray=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+      vec3 room=mix(vec3(.49,.46,.42),vec3(.027,.038,.058),smoothstep(-.92,.04,ray.y));
+      room+=.37*exp(-48.*pow(abs(ray.y+.48),2.));
+      float pane=smoothstep(.065,.25,ray.y)*(1.-smoothstep(.43,.72,ray.y));
+      room+=vec3(.59,.62,.66)*pane*(.64+.36*abs(ray.z));
+      outgoingLight+=room+.16*smoothstep(.55,1.,ray.y);
+      #include <opaque_fragment>
+    `)
+  }
+  return mat
+}
+
+// Tension at the bound edges leaves short folds in the blue vinyl.
+// Sample in metres so the long flat cover and the incline match at the joint.
+function padVinyl(bumpMap,color=0x034ba7){
+  const mat=satin(color,{bumpMap,bumpScale:.003,roughness:.74})
+  mat.onBeforeCompile=shader=>{
+    const varying='varying vec3 panel;\n'
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\npanel=position;')
+    shader.fragmentShader=varying+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float z=abs(panel.z);
+        float edge=min(z-${bedWidth/2},${frameWidth/2}-z);
+        float wave=sin(123.*panel.x+sin(36.*z)+.63*sin(87.*panel.x+39.*z));
+        float seam=1.-smoothstep(.0008,.0017+fwidth(edge),abs(edge-.013));
+        float lip=exp(-max(0.,edge)*46.);
+        float dye=sin(53.*panel.x+7.*z)*.014+sin(17.*z)*.016;
+        if(panel.y>.3){
+          diffuseColor.rgb*=1.+dye+.062*wave*lip-.22*seam;
+        }
+      `)
+      .replace('#include <opaque_fragment>',`
+        float polish=exp(-pow(abs(edge-.019)*62.,2.));
+        if(panel.y>.3)outgoingLight+=vec3(.009,.022,.039)*polish*(.7+.30*wave);
+        outgoingLight*=vec3(.41,.92,1.);
+        #include <opaque_fragment>
+      `)
+  }
+  return mat
+}
+
+export function labelTexture(){
   return paint(512,112,(c,w,h)=>{
-    c.fillStyle=entry?.pad??'#ffd063'
+    c.fillStyle='#ffbb24'
     c.fillRect(0,0,w,h)
-    c.fillStyle=entry?'#f5faff':'#15295c'
+    c.fillStyle='#15295c'
     c.font='italic 950 81px Arial'
     c.textAlign='center'
     c.fillText('TRAMPED',w/2,85)
@@ -147,13 +195,14 @@ export function decal(root,map,w,d,x,y,z,angle=-Math.PI/2,opacity=1){
   obj.position.set(x,y,z)
   return obj
 }
-export function materials(entry){
+export function materials(entry,shadow=shadowMap()){
   const bumpMap=vinyl()
   const cloth=(color,roughness=.54)=>satin(color,{bumpMap,bumpScale:.0031,roughness})
   return {
+    webbing:weave(),pad:padVinyl(bumpMap,entry?.pad),piping:satin(0x123a79),cord:satin(0xf4ebe5),
     blue:cloth(entry?.pad??0x183c94),navy:cloth(0x0d2764),tape:cloth(0x214ca8),seam:satin(0x3159a9),
-    rubber:satin(0x162342),aluminium:satin(0xc4cdd0,{roughness:.35,metalness:.39}),
+    rubber:satin(0x162342),aluminium:galvanized(),
     steel:satin(0x82919d,{roughness:.28,metalness:.57}),
-    foam:cloth(entry?.mat??0x19428e,.74),label:labelTexture(entry),shadow:shadowMap(),bumpMap
+    foam:cloth(entry?.mat??0x19428e,.74),label:labelTexture(),shadow,bumpMap
   }
 }

@@ -58,7 +58,13 @@ After compression the game estimates where a foot must land to arrest motion. It
 
 The approach, bed response, spin, friction, reaction times and step limits are game tuning. They have not been calibrated against a particular athlete or apparatus. Travel stays on the centre line. Practice allows straight jumps and omits competition scoring.
 
-The 20 m runway, 2.85 × 0.92 m bed measured along the webbing, 45 to 70 cm rise and 6 × 3 m landing area follow the [FIG Apparatus Norms, TRA 2, pp. 95–99](https://www.gymfed.cz/data/prilohy/001/271/P%C5%99%C3%ADloha%C4%8D.1FIGApparatusNorms2022.pdf#page=95). Pass types and mat markings follow the [2025–2028 Trampoline Code of Points](https://www.gymbc.org/media/1wbnaeax/fig-tra-cop-2025-2028.pdf#page=39). The original procedural model uses the [Eurotramp Ultimate DMT 6×6](https://www.eurotramp.com/en/products/ultimate-dmt-6x6) as a visual reference.
+## Apparatus dimensions
+
+The game and home poster share a model of the [Eurotramp Double-Minitramp Ultimate 23200](https://www.eurotramp.com/en/products/ultimate-dmt-6x6/). The open frame measures 3.50 × 1.90 m. The [parts list](https://www.eurotramp.com/en/products/ultimate-dmt-6x6/spare-parts/) specifies 32 mm foam covers, 6 mm nylon bands, 98 standard springs and four larger corner springs. The model uses the product photographs and [assembly drawings](https://www.eurotramp.com/en/products/ultimate-dmt-6x6/downloads/) to estimate pivot locations, bends, fabric spacing and cover shapes.
+
+Eurotramp lists a 2.92 × 0.92 m replacement bed. [FIG TRA 2, pp. 95–99](https://www.gymfed.cz/data/prilohy/001/432/P%C5%99%C3%ADloha%C4%8D1_en_FIGApparatusNorms2023.pdf#page=95) measures 2.85 m along the bed between the outer edges of the two 13 cm red bands. The model splits the 7 cm difference evenly between the two white hems. The first red band still starts at `x = 0`, 45 cm above the floor. The 39 cm centre zone begins 90 cm along the incline. The flat bed sits at 70 cm. The hems, spring hooks and end cables follow the simulated bed without extending the playable area.
+
+The 20 × 1 m runway, two side mats and 6 × 3 m landing area follow the [competition layout](https://gymaid.com/wp-content/uploads/2025/04/DMT-competition-layout.pdf). Pass types and mat markings follow the [2025–2028 Trampoline Code of Points](https://www.gymbc.org/media/1wbnaeax/fig-tra-cop-2025-2028.pdf#page=39).
 
 ## Rendering
 
@@ -68,4 +74,4 @@ A held pose shares its deformed mesh across frames. Changing one arm leaves the 
 
 ## Checks
 
-Run `node --test web/dmt/*.test.js` for the DMT checks or `npm test` for the whole project. The tests compare shared timing with Free Play, exercise half-outs and linked twists, vary display rates, cover early and late hurdles, check the front floor guard, verify live and recorded passes, and measure foot contact, balance and recovery through each landing. Rebuild with `npm run dmt` after editing source or saved clips.
+Run `node --test web/dmt/*.test.js` for the DMT checks or `npm test` for the whole project. The tests measure the frame, bed and suspension through compression and recovery, compare shared timing with Free Play, exercise half-outs and linked twists, vary display rates, cover early and late hurdles, check the front floor guard, verify live and recorded passes, and measure foot contact, balance and recovery through each landing. Rebuild with `npm run dmt` after editing source or saved clips.

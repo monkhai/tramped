@@ -26,15 +26,15 @@ function view(camera,g,mode,x,y,competing){
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
     const f=Math.max(1,(competing?1.36:1.61)/ratio)
-    const aim=new V(1.68,.6,0)
-    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-4.18,2.04,5.02)
+    const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
+    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)
     if(competing){
       aim.set(2.38,side||high?1.12:1.77,0)
       if(!high&&!side)eye.set(ratio<1?6.75:5.3,2.55,11.75)
       else eye.multiplyScalar(1.39)
     }
     camera.position.copy(aim).addScaledVector(eye,f)
-    camera.fov=side?31:30
+    camera.fov=side?31:high||competing?30:33
     camera.lookAt(aim)
   }else{
     const run=smooth((-x-2.2)/9)
@@ -72,10 +72,11 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   scene.background=new T.Color(0xf3e8d9)
   const athlete=performanceAthlete()
   const light=lighting(scene,renderer,false),bedAim=new V(1.4,.5,0)
+  const shadowTexture=shadowMap()
   let update
   function install(group,entry){
     camera.far=entry?110:65
-    update=apparatus(group,materials(entry),window,entry)
+    update=apparatus(group,materials(entry,shadowTexture),window,entry)
   }
   if(arenas)scene.add(arenas.mount(training,install))
   else{
@@ -85,7 +86,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   const person=new T.Group(),rig=await athlete
   person.add(rig.root)
   scene.add(person)
-  const shadow=decal(scene,shadowMap(),1.17,.42,0,0,0)
+  const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
   return (g,mode=0)=>{
     // On iPhone the controls can sit below the picture or over its corners.

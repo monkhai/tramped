@@ -12,9 +12,9 @@ For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside
 
 ## Graphics
 
-`graphics-source.mjs` pins the approved graphics at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches. To update the art, change the revision, run the tests, and inspect the result on a device.
+`graphics-source.mjs` pins the approved athlete graphics at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches. To update the art, change the revision, run the tests, and inspect the result on a device.
 
-The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Only the artwork imports use the pinned tree. This keeps the camera, pose, webbing and [contact calculations](../proofs/README.md) in sync with the browser.
+The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). The trampoline, floor shadows and camera come from the live scene. The athlete and contact lighting use the pinned tree. This keeps the camera, pose, webbing and [contact calculations](../proofs/README.md) in sync with the browser.
 
 The packer evaluates the complete reference scene on the Mac and records the gym, fabric maps, mesh attributes, cloth patterns and calf-grip calibration in `game.generated.bin`. It generates a separate JavaScriptCore program with the live skeleton, input clock and simulation. Metro includes both generated files in Release builds. Leave them out of Git.
 

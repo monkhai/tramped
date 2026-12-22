@@ -1,121 +1,74 @@
 import * as T from 'three'
-import {batch,geometry,satin,decal,V,weave,paint} from './materials.js'
-import {barHeight,bed,corner,clamp,fromBed,bedLength,bedWidth,flatHeight,incline,mat,matLength,matHeight,matWidth,runway,trackHeight,smooth} from './course.js'
+import {batch,geometry,satin,decal,V,paint} from './materials.js'
+import {bed,clamp,fromBed,end,bedLength,bedWidth,mat,matLength,matHeight,matWidth,runway,trackHeight,smooth} from './course.js'
 import {displacement} from './rebound.js'
+import {createFrame} from './frame.js'
+import {fabricLength,hem,front,rear,railZ,railLevel,frameWidth,feet} from './dimensions.js'
 
-function frame(root,m){
-  const {box,rod,tube,add,flush}=batch(root)
-  const left=corner-1.46,right=left+3.5
-  const level=x=>flatHeight+Math.min(0,x-corner)*Math.tan(incline)
-  const beams=[[left,corner,incline],[corner,right,0]]
-  const feet=[.08,1.19,2.58]
-  for(const side of [-1,1]){
-    const z=.919*side
-    for(const [a,b,angle] of beams){
-      const len=(b-a)/Math.cos(angle)
-      const x=(a+b)*.5,y=level(x)
-      // There is NO raised crossbar on either end. Only the rails carry
-      // the side pads, with a narrow lapped cap at the folding joint.
-      rod(new V(a,level(a)-.031,z),new V(b,level(b)-.031,z),.027,m.aluminium,16)
-      rod(new V(a+.01,level(a)-.035,.68*side),new V(b-.01,level(b)-.035,.68*side),.017,m.steel)
-      box(x,y+.026,.704*side,len+.012,.054,.5,m.blue,.017,angle)
-      for(const edge of [.465,.946]){
-        box(x,y+.033,side*edge,len-.015,.006,.009,m.tape,.002,angle)
-        box(x,y+.005,side*edge,len-.01,.009,.009,m.navy,.002,angle)
-      }
-      for(const end of [-1,1]){
-        const u=x+end*(b-a)*.47
-        box(u,level(u)+.054,.704*side,.005,.002,.46,m.tape,0,angle)
-      }
-    }
-    box(corner,.719,.704*side,.2,.078,.504,m.tape,.012,.10)
-    box(corner,.744,.704*side,.14,.025,.507,m.blue,.011,.10)
-    box(corner,.65,z,.22,.05,.06,m.steel,.012)
-    for(const x of [corner-.071,corner+.071]){
-      rod(new V(x,.651,z),new V(x,.651,side*.977),.015,m.aluminium)
-    }
-    const badge=decal(root,m.label,.31,.066,2.34,.754,.68*side)
-    if(side===-1)badge.rotation.y=Math.PI
-    for(let i=0;i<feet.length;i++){
-      const x=feet[i],s=i===2?-1:1,pivot=x+.29*s
-      const y=level(pivot)-.071
-      const v=(dx,h,d)=>new V(x+dx*s,h,d*side)
-      // Continuous bent galvanised legs with a pivot sleeve and fixing pin.
-      tube([v(.29,y,.88),v(.166,y-.128,.855),v(.025,.137,.778),
-        v(0,.086,.692),v(0,.067,.53),v(0,.067,.016)],.028,m.aluminium,25,12)
-      rod(v(.29,y,.73),v(.29,y,.946),.034,m.steel)
-      rod(v(.29,y,.93),v(.29,y,.961),.024,m.aluminium)
-      rod(v(.29,y,.96),v(.29,y,.968),.012,m.rubber,6)
-      box(pivot,y+.019,z,.093,.061,.025,m.steel,.008)
-      box(x,.018,.692*side,.21,.03,.12,m.rubber,.009)
-      box(x,.034,.692*side,.175,.015,.112,m.aluminium,.005)
-      for(const e of [-1,1])rod(v(e*.064,.041,.69),v(e*.064,.05,.69),.012,m.steel,6)
-      const start=v(.045,.155,.777)
-      const stop=v(i===2?-.46:.76,level(x+(i===2?.46:.76))-.064,.862)
-      rod(start,stop,.004,m.steel,6)
-      const d=stop.clone().sub(start)
-      const tilt=Math.atan2(d.y,d.x)
-      const count=Math.round(d.length()/.038)
-      for(let k=1;k<count;k++){
-        const p=start.clone().lerp(stop,k/count)
-        const link=new T.TorusGeometry(.011,.0024,4,10).scale(1.95,1,1)
-        add(link.rotateX(k%2?1.23:0).rotateZ(tilt).translate(p.x,p.y,p.z),m.aluminium)
-      }
-    }
-  }
-  for(const x of feet){
-    box(x,barHeight-.0555,0,.114,.111,1.1,m.blue,.017)
-    box(x-.05,.082,0,.018,.095,1.115,m.tape,.008)
-    decal(root,m.shadow,1.05,1.93,x,.002,0,-Math.PI/2,.54)
-  }
-  decal(root,m.shadow,5.1,2.9,1.36,.001,0,-Math.PI/2,.59)
-  flush()
-}
-// Sleeved steel springs and diagonal end cords. The inner hooks follow
-// the same edge vertices as the cloth, including while the bed recoils.
+const cols=116,rows=36
+// Fit the springs and the three passes of elastic at each open end to the
+// deformed edges. An end cable can bow in the middle even when both of its
+// outer eyes are unloaded. There are no rigid bars across these openings.
 function hardware(root,m){
   const hooks=[]
   for(const side of [-1,1]){
     for(let i=0;i<49;i++){
-      const s=bedLength*(i+.5)/49
-      const x=fromBed(s)
-      hooks.push({s,x,side,pin:new V(x,bed(x)-.038,side*.905)})
+      const s=bedLength*(i+.5)/49,x=fromBed(s)
+      hooks.push({s,x,side,r:.0285/2,pin:new V(x,railLevel(x)-.013,side*(railZ-.029))})
     }
     for(const s of [0,bedLength]){
-      const x=fromBed(s)
-      hooks.push({s,x,side,pin:new V(x+(s?.26:-.32),bed(x)-(s?.046:.112),side*.89)})
+      const u=s?rear-.08:front+.08
+      hooks.push({s,x:fromBed(s),side,r:.039/2,pin:new V(u,railLevel(u)-.013,side*(railZ-.029))})
     }
   }
-  function group(r,material){
-    const mesh=new T.InstancedMesh(new T.CylinderGeometry(r,r,1,8),material,hooks.length)
+  function group(name,material,count){
+    const mesh=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,8),material,count)
+    mesh.name=name
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.frustumCulled=false
     mesh.receiveShadow=true
     root.add(mesh)
     return mesh
   }
-  const wire=group(.007,m.steel),sleeve=group(.014,m.aluminium)
-  const up=new V(0,1,0),dir=new V(),base=new V()
+  const wire=group('Spring hooks',m.steel,hooks.length)
+  const sleeve=group('Galvanized springs',m.aluminium,hooks.length)
+  const cords=group('Elastic end cables',m.cord,2*3*(rows+2))
+  const up=new V(0,1,0),dir=new V(),base=new V(),next=new V()
   const transform=new T.Object3D()
-  function span(mesh,i,a,b,length){
-    transform.position.copy(base).addScaledVector(dir,length*(a+b)/2)
-    transform.scale.y=(b-a)*length
+  function span(mesh,i,a,b,radius,start=0,stop=1){
+    dir.subVectors(b,a)
+    const length=dir.length()
+    transform.position.copy(a).addScaledVector(dir,(start+stop)/2)
+    transform.scale.set(radius,(stop-start)*length,radius)
+    transform.quaternion.setFromUnitVectors(up,dir.normalize())
     transform.updateMatrix()
     mesh.setMatrixAt(i,transform.matrix)
   }
-  return g=>{
+  return (g,p)=>{
     for(let i=0;i<hooks.length;i++){
-      const {s,x,side,pin}=hooks[i]
+      const {s,x,side,pin,r}=hooks[i]
       const z=side*bedWidth/2,dy=offsetAt(g,s,x,z)
-      base.set(x,bed(x)+dy-.008,z*(1-.10*Math.abs(dy)))
-      dir.subVectors(pin,base)
-      const length=dir.length()
-      dir.normalize()
-      transform.quaternion.setFromUnitVectors(up,dir)
-      span(wire,i,0,1,length)
-      span(sleeve,i,.17,.86,length)
+      base.set(x,bed(x)+dy,z*(1-.10*Math.abs(dy)))
+      span(wire,i,base,pin,.0035)
+      span(sleeve,i,base,pin,r,.135,.86)
     }
-    wire.instanceMatrix.needsUpdate=sleeve.instanceMatrix.needsUpdate=true
+    let index=0
+    for(const column of [0,cols]){
+      const u=column?rear-.059:front+.023,y=railLevel(u)-.012
+      for(const strand of [-1,0,1]){
+        base.set(u,y,-railZ+.032)
+        for(let j=0;j<=rows;j++){
+          next.fromBufferAttribute(p,column+(cols+1)*j)
+          next.x+=strand*.011
+          next.y-=.005+Math.abs(strand)*.002
+          span(cords,index++,base,next,.0057)
+          base.copy(next)
+        }
+        next.set(u,y,railZ-.032)
+        span(cords,index++,base,next,.0057)
+      }
+    }
+    for(const mesh of [wire,sleeve,cords])mesh.instanceMatrix.needsUpdate=true
   }
 }
 
@@ -132,21 +85,25 @@ export function offsetAt(g,s,x,z,patch){
 }
 function sheet(root,m){
   const updateHardware=hardware(root,m)
-  const cols=114,rows=36
-  const geom=new T.PlaneGeometry(bedLength,bedWidth,cols,rows)
+  const geom=new T.PlaneGeometry(fabricLength,bedWidth,cols,rows)
   const p=geom.attributes.position
   const colors=new T.Float32BufferAttribute(new Float32Array(p.count*3),3)
   geom.setAttribute('color',colors)
   colors.setUsage(T.DynamicDrawUsage)
   p.setUsage(T.DynamicDrawUsage)
-  const cloth=weave()
+  const cloth=m.webbing
   cloth.vertexColors=true
   const obj=geometry(root,geom,cloth,false)
   obj.name='Continuous open-ended 6 mm webbing'
   obj.frustumCulled=false
-  const n=p.count,S=new Float32Array(n),Z=new Float32Array(n)
+  const n=p.count,S=new Float32Array(n),X=new Float32Array(n),Z=new Float32Array(n)
   for(let i=0;i<n;i++){
-    S[i]=clamp(p.getX(i)+bedLength/2,0,bedLength)
+    // Keep the 114 scoring intervals and add a hem outside each end marker.
+    const column=i%(cols+1)
+    S[i]=column===0?-hem:column===cols?bedLength+hem:bedLength*(column-1)/(cols-2)
+    geom.attributes.uv.setX(i,(S[i]+hem)/fabricLength)
+    X[i]=fromBed(S[i])
+    S[i]=clamp(S[i],0,bedLength)
     Z[i]=-p.getY(i)
   }
   let active=true
@@ -154,19 +111,19 @@ function sheet(root,m){
     const moving=g.phase==='bed'||g.ring>0||!!g.fall
     if(!active&&!moving)return
     active=moving
-    updateHardware(g)
     const contact=g.phase==='bed',plant=g.fall?.x??g.plant
     const occlusion=contact?.29:g.fall?.15:0
     for(let i=0;i<n;i++){
-      const s=S[i],z=Z[i],x=fromBed(s)
-      const offset=offsetAt(g,s,x,z,patch)
-      p.setXYZ(i,x,bed(x)+offset,z*(1-.10*Math.abs(offset)))
+      const s=S[i],z=Z[i],x=X[i]
+      const offset=offsetAt(g,s,clamp(x,0,end),z,patch)
+      p.setXYZ(i,x,railLevel(x)+offset,z*(1-.10*Math.abs(offset)))
       // Indirect light falls off inside the trough and directly under
       // the socks. Attenuate the woven fibres, leaving the holes clear.
       const shadow=occlusion?occlusion*Math.exp(-32*(x-plant)**2-27*z*z):0
       const light=1-.82*Math.max(0,-offset)-shadow
       colors.setXYZ(i,light,light,light)
     }
+    updateHardware(g,p)
     colors.needsUpdate=p.needsUpdate=true
     geom.computeVertexNormals()
   }
@@ -217,22 +174,19 @@ function cushions(root,m,entry){
   const pos=cover.attributes.position
   const top=geometry(root,cover,satin(0xffffff,{map:matCover(entry),roughness:.61,bumpMap:m.bumpMap,bumpScale:.003}),false)
   top.position.set(cx,matHeight,0)
-  // Safety blocks to the sides and beyond the landing area.
+  // The two side mats on Eurotramp's competition plan extend 2 m
+  // back from the landing mat, leaving the inclined wing clear.
   for(const side of [-1,1]){
-    const z=side*1.935
-    box(mat-1.75,.1,z,3.49,.2,1.96,m.foam,.027)
-    // Bound foam edges, an overlapping join, and small fabric handles.
-    for(const dz of [-.954,.954])box(mat-1.75,.191,z+dz,3.446,.014,.014,m.tape,.005)
-    for(const x of [mat-.031,mat-3.47,mat-1.756]){
-      box(x,.199,z,.008,.005,1.91,m.tape,.002)
-      box(x-.01,.1985,z,.007,.005,1.91,m.navy,.001)
+    const z=side*(frameWidth/2+.5)
+    box(mat-1,.1,z,2,.2,1,m.foam,.023)
+    for(const dz of [-.48,.48]){
+      box(mat-1,.193,z+dz,1.954,.012,.012,m.tape,.005)
+      box(mat-1,.2,z+dz*.96,1.926,.002,.003,m.seam)
     }
-    for(const dz of [-.932,.932])box(mat-1.75,.199,z+dz,3.42,.003,.004,m.seam)
-    for(const x of [mat-3.436,mat-.064]){
-      box(x,.199,z,.004,.003,1.86,m.seam)
-    }
-    for(const x of [mat-2.98,mat-.73]){
-      box(x,.09,z+.985*side,.19,.035,.018,m.navy,.006)
+    for(const x of [mat-.034,mat-1.966])box(x,.2,z,.004,.002,.93,m.seam)
+    for(const x of [mat-1.64,mat-.36]){
+      box(x,.1,z+.502*side,.19,.035,.018,m.navy,.006)
+      box(x,.1,z+.506*side,.16,.018,.019,m.tape,.005)
     }
   }
   box(mat+7,.1,0,2,.2,3,m.foam,.028)
@@ -299,17 +253,52 @@ function track(root,m,window,entry){
     }
   })
   const {box,flush}=batch(root)
-  box(-runway/2,.012,0,runway,.024,1.28,m.navy,.01)
+  box(-runway/2,.012,0,runway,trackHeight-.001,1,m.navy,.01)
   flush()
-  geometry(root,new T.PlaneGeometry(runway,1.275).rotateX(-Math.PI/2)
+  geometry(root,new T.PlaneGeometry(runway,.995).rotateX(-Math.PI/2)
     .translate(-runway/2,trackHeight,0),satin(0xffffff,{map:lane,roughness:.96}),false)
 }
+// Bake the soft floor contact for the frame and mats into a single decal.
+// The moving gymnast and the landing cover still use the live shadow map.
+function floorShadow(root){
+  const map=paint(1200,450,(c,w,h)=>{
+    // Offset the shapes outside the canvas so only their soft shadows land on it.
+    c.shadowOffsetX=w
+    c.scale(100,100)
+    c.translate(1-w/100,h/200)
+    function block(x,z,length,width,blur,alpha){
+      c.shadowBlur=blur
+      c.shadowColor='#110d23'
+      c.globalAlpha=alpha
+      c.fillStyle='#110d23'
+      c.fillRect(x-length/2,z-width/2,length,width)
+    }
+    block(1.39,0,2.78,1.39,51,.13)
+    for(const {x,z} of feet){
+      block(x,0,.18,2*z,15,.22)
+      for(const s of [-1,1])block(x,s*z,.14,.082,4,.56)
+    }
+    for(const s of [-1,1])block(mat-1,s*(frameWidth/2+.5),2,1,14,.48)
+    block(mat+matLength/2+1,0,matLength+2,matWidth,16,.4)
+  })
+  decal(root,map,12,4.5,5,.001,0).renderOrder=-1
+}
+
+export function doubleMini(scene,m){
+  const root=new T.Group()
+  root.name='Double Mini Ultimate'
+  scene.add(root)
+  createFrame(root,m)
+  return sheet(root,m)
+}
+
 export function apparatus(scene,m,window,entry){
   const root=new T.Group()
-  root.name='Double mini • 2.85 × 0.92 m'
+  root.name='Double Mini course'
   scene.add(root)
-  frame(root,m)
+  const updateWebbing=doubleMini(root,m)
+  floorShadow(root)
   track(root,m,window,entry)
-  const updateWebbing=sheet(root,m),updateMat=cushions(root,m,entry)
+  const updateMat=cushions(root,m,entry)
   return (g,patch)=>{updateWebbing(g,patch);updateMat(g)}
 }
