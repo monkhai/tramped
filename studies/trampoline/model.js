@@ -13,7 +13,7 @@ export const TRAMPOLINE=Object.freeze({
 export function createTrampoline({detail='game'}={}){
   const root=new T.Group()
   root.name='Tramped · competition trampoline'
-  const {bed,deform,setSurface:updateSurface,heightAt}=createBed(TRAMPOLINE)
+  const {bed,deform,setSurface:updateSurface,heightAt,setCompetition}=createBed(TRAMPOLINE)
   const pads=createPads()
   const {suspension,stretch}=createSuspension(detail)
   const supports=createSupports()
@@ -37,5 +37,5 @@ export function createTrampoline({detail='game'}={}){
     })
     for(const object of owned)object.dispose()
   }
-  return {root,bed,pads,supports,suspension,setDeflection,setSurface,heightAt,dispose}
+  return {root,bed,pads,supports,suspension,setDeflection,setSurface,heightAt,setCompetition,dispose}
 }

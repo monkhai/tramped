@@ -108,6 +108,10 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:13px 15px;font-size
 dt{color:var(--gold);font-weight:660}
 dd{color:#edf1f8}
 .shortcuts{font-size:13px;color:var(--muted);margin-top:16px}
+@media(max-width:1210px){
+  body:is([data-view=replay],[data-view=live]) .arena-controls strong{display:none}
+  body:is([data-view=replay],[data-view=live]) .arena-controls button:not([aria-haspopup]){display:none}
+}
 @media(max-width:1080px){
   body[data-view=result] .modes{display:none}
   #slots li{width:49px;font-size:11px}
@@ -156,6 +160,13 @@ body[data-view=replay] #badge{width:140px}
   #help{display:none}
   .cue strong{font-size:13px}
   #transport{gap:5px}
+}
+@media(max-width:380px){
+  .brand{font-size:16px}
+  .modes button{padding:0 5px}
+  header{gap:5px}
+  #badge,body[data-view=replay] #badge{min-width:110px}
+  #badge strong{font-size:13px}
 }
 @media(max-height:610px) and (orientation:landscape){
   :root{--gutter:10px}

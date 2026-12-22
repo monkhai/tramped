@@ -66,7 +66,8 @@ function vinyl(){
         diffuseColor.rgb*=cushion;
         float emboss=.21*stroke(d-.006,.0026)+.19*stroke(lip+.0026,.0016)*upper;
         diffuseColor.rgb*=1.-.64*groove-.37*piping+emboss+fabricDust;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.38,.29),min(1.,thread)*.84);
+        vec3 yarn=diffuse.r>diffuse.b?vec3(.82,.38,.29):vec3(.29,.43,.82);
+        diffuseColor.rgb=mix(diffuseColor.rgb,yarn,min(1.,thread)*.84);
       `)
       .replace('#include <opaque_fragment>',`
         float grazing=1.-saturate(dot(normal,normalize(vViewPosition)));
@@ -75,8 +76,9 @@ function vinyl(){
         float windowGlint=exp(-pow(abs(reflected.y-.58)*5.8,2.));
         float roll=exp(-pow(abs(casing.y-.104)*43.,2.))*smoothstep(.048,.061,casing.z);
         float pane=.53+.47*cos(13.*cutUV.x+.35*sin(56.*cutUV.y));
-        outgoingLight+=vec3(.134,.041,.032)*grazing*grazing+polish*vec3(.177,.086,.052)
+        vec3 glint=vec3(.134,.041,.032)*grazing*grazing+polish*vec3(.177,.086,.052)
           +vec3(.044,.019,.015)*windowGlint+vec3(.135,.073,.061)*roll*pane;
+        outgoingLight+=diffuse.r>diffuse.b?glint:glint.bgr;
         #include <opaque_fragment>
       `)
   }

@@ -24,6 +24,7 @@ web/*.json
 web/*.mjs
 !web/build.mjs
 !web/serve.mjs
+!web/site.mjs
 !web/jump-runs.mjs
 !web/run-study.mjs
 !web/rotation-sweep.mjs
@@ -50,3 +51,7 @@ design/concepts/art-directions.png
 pose/assets/portrait.png
 web/dmt/index.html
 web/tumbling/index.html
+
+# Vercel static site
+/dist/
+/.vercel/

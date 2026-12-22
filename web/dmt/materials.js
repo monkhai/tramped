@@ -119,11 +119,11 @@ export function weave(){
   })
   return satin(0xffffff,{map,side:T.DoubleSide,transparent:true,depthWrite:false,roughness:.89})
 }
-export function labelTexture(){
+export function labelTexture(entry){
   return paint(512,112,(c,w,h)=>{
-    c.fillStyle='#ffd063'
+    c.fillStyle=entry?.pad??'#ffd063'
     c.fillRect(0,0,w,h)
-    c.fillStyle='#15295c'
+    c.fillStyle=entry?'#f5faff':'#15295c'
     c.font='italic 950 81px Arial'
     c.textAlign='center'
     c.fillText('TRAMPED',w/2,85)
@@ -147,13 +147,13 @@ export function decal(root,map,w,d,x,y,z,angle=-Math.PI/2,opacity=1){
   obj.position.set(x,y,z)
   return obj
 }
-export function materials(){
+export function materials(entry){
   const bumpMap=vinyl()
   const cloth=(color,roughness=.54)=>satin(color,{bumpMap,bumpScale:.0031,roughness})
   return {
-    blue:cloth(0x183c94),navy:cloth(0x0d2764),tape:cloth(0x214ca8),seam:satin(0x3159a9),
+    blue:cloth(entry?.pad??0x183c94),navy:cloth(0x0d2764),tape:cloth(0x214ca8),seam:satin(0x3159a9),
     rubber:satin(0x162342),aluminium:satin(0xc4cdd0,{roughness:.35,metalness:.39}),
     steel:satin(0x82919d,{roughness:.28,metalness:.57}),
-    foam:cloth(0x19428e,.74),label:labelTexture(),shadow:shadowMap(),bumpMap
+    foam:cloth(entry?.mat??0x19428e,.74),label:labelTexture(entry),shadow:shadowMap(),bumpMap
   }
 }

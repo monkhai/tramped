@@ -1,0 +1,61 @@
+.arena-controls{display:flex;align-items:center;background:#102036ed;border:1px solid #ffffff36;border-radius:11px;overflow:hidden}
+.arena-controls button{background:none;border:0;min-height:36px;min-width:32px;height:36px;padding:0 6px;gap:5px;border-radius:0;color:#f3f7fc}
+.arena-controls button:hover{background:#2a405c}
+.arena-controls button:focus-visible{outline-offset:-3px}
+.arena-controls button[aria-haspopup]{padding:0 9px;font-size:14px}
+.arena-controls strong{font-weight:650;white-space:nowrap}
+.arena-controls button svg{width:16px;height:16px}
+.arena-controls button[aria-haspopup] svg:first-child{width:19px;height:19px;color:#ffc552}
+#arenas{box-sizing:border-box;max-width:none;width:min(714px,96vw);max-height:93vh;max-height:93dvh;padding:20px 22px 17px;
+  color:#f7fafc;background:#111f33;border:1px solid #43556e;border-radius:20px;box-shadow:0 24px 96px #08111cc0;
+  overflow:auto;overscroll-behavior:contain;font-size:15px;line-height:1.22}
+#arenas::backdrop{background:#040e1eb0;backdrop-filter:blur(5px)}
+.arena-top,.arena-sports,#arenas button{display:flex;align-items:center}
+.arena-top{justify-content:space-between;margin-bottom:13px}
+#arenas h2{font-size:24px;font-weight:730;line-height:1.22;letter-spacing:-.6px;margin:0}
+#arenas h3{font-size:12px;letter-spacing:.075em;text-transform:uppercase;margin:3px 0 11px;color:#b8cbe1}
+#arenas .arena-top button{background:#263851;padding:0;border:0;border-radius:50%;width:36px;min-width:36px;height:36px;min-height:36px}
+#arenas svg{width:19px;height:19px;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+.arena-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+#arenas .arena-option{justify-content:flex-start;text-align:left;width:100%;height:auto;min-height:56px;padding:7px 11px 7px 7px;gap:11px;
+  border-radius:11px;border:1px solid #354a65;background:#1d304a;line-height:1.25;color:#f8fbff}
+#arenas .arena-option+.arena-option{margin-top:6px}
+#arenas .arena-option:hover{background:#2b4261}
+#arenas .arena-option[aria-pressed=true]{border-color:#84f3d3;background:#193e47}
+#arenas .arena-option>svg{margin-left:auto;visibility:hidden;color:#84f3d3}
+#arenas .arena-option[aria-pressed=true]>svg{visibility:visible}
+#arenas .arena-option>span{display:block;min-width:0}
+#arenas .arena-option b{font-size:15px;font-weight:690}
+#arenas .arena-option small{display:block;text-transform:none;letter-spacing:0;margin-bottom:0;white-space:normal;font-size:12px;font-weight:500;color:#c0d0e5;margin-top:2px}
+#arenas canvas{display:block;position:static;width:52px;height:40px;border-radius:6px}
+#arenas .arena-grid>.arena-option{grid-column:1/-1;padding:10px 15px;min-height:45px}
+#arenas .arena-grid>.arena-option small{display:inline;margin-left:10px}
+.arena-sports{margin-top:16px;border-top:1px solid #34445a;padding-top:12px;gap:5px}
+.arena-sports a{display:block;flex:1;text-align:center;color:#c7daee;text-decoration:none;padding:10px 1px;font-weight:650;font-size:14px;border-radius:8px}
+.arena-sports [aria-current]{background:#2b405c;color:white}
+.arena-sports a[href]:hover{background:#253952;color:#ffcd71}
+@media(max-width:1130px){
+  .arena-controls button:not([aria-haspopup]){display:none}
+  .mode{display:none}
+}
+@media(max-width:990px){
+  header nav kbd,.brand span{display:none}
+}
+@media(max-width:850px){
+  .arena-controls strong{display:none}
+  .arena-controls button[aria-haspopup]{padding:0 8px;gap:1px}
+}
+@media(max-width:580px){
+  .arena-controls button[aria-haspopup] svg:last-child{display:none}
+  .arena-controls button[aria-haspopup]{height:35px;min-height:35px}
+  #arenas{padding:0 15px 15px}
+  #arenas .arena-top{position:sticky;top:0;z-index:1;background:#111f33;padding:12px 0 10px;margin-bottom:5px}
+  .arena-grid{grid-template-columns:minmax(0,1fr);gap:17px}
+  #arenas .arena-option{min-height:50px;padding:5px 11px 5px 6px}
+  #arenas canvas{width:49px;height:38px}
+  .arena-sports a{font-size:13px}
+}
+@media(max-width:370px){
+  .arena-controls button[aria-haspopup]{padding:0 5px}
+  .brand i{display:none}
+}

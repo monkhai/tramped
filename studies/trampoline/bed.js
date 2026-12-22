@@ -44,7 +44,7 @@ function webbing(){
   return {map,bumpMap:tile(relief)}
 }
 
-function createFabric(){
+function createFabric(competition){
   const m=new T.MeshStandardMaterial({
     ...webbing(),bumpScale:.0011,roughness:.90,transparent:true,
     side:T.DoubleSide,forceSinglePass:true
@@ -53,7 +53,8 @@ function createFabric(){
   m.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec2 bedRest;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','bedRest = position.xz;\n#include <begin_vertex>')
-    shader.fragmentShader='varying vec2 bedRest;\n'+shader.fragmentShader
+    shader.uniforms.competition=competition
+    shader.fragmentShader='uniform bool competition; varying vec2 bedRest;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 local=abs(bedRest);
@@ -61,19 +62,26 @@ function createFabric(){
         float rect=abs(max(delta.x,delta.y))-.014;
         float plus=max(min(local.x,local.y)-.016,max(local.x,local.y)-.142);
         float edge=min(rect,plus);
+        if(competition){
+          // Dye stays attached to each thread when the bed deforms.
+          float side=abs(local.y-.54)-.010;
+          float ends=min(abs(local.x-1.075),abs(local.x-.54))-.010;
+          edge=min(plus,min(side,max(ends,local.y-.54)));
+        }
         float feather=max(.0005,.56*fwidth(edge));
-        float blue=1.-smoothstep(-feather,feather,edge);
+        float ink=1.-smoothstep(-feather,feather,edge);
         float margin=min(2.13-local.x,1.065-local.y);
         float selvage=1.-smoothstep(.025,.028,margin);
         float hem=exp(-pow(abs(margin-.018)*560.,2.));
         float warp=cos(970.*(local.x+local.y));
         vec3 raw=mix(diffuseColor.rgb,vec3(.883,.847,.81)*(.99+.021*warp-.15*hem),selvage);
-        diffuseColor.rgb=raw*mix(vec3(1.),vec3(.029,.074,.285),blue);
+        vec3 dye=competition?vec3(.70,.042,.036):vec3(.029,.074,.285);
+        diffuseColor.rgb=raw*mix(vec3(1.),dye,ink);
         // Occlusion under the doubled hems and the ends of the springs.
         float eyelet=cos((delta.x>delta.y?bedRest.y:bedRest.x)*59.);
         float tapeEnd=exp(-max(0.,margin)*52.)*pow(.5-.5*eyelet,3.);
         diffuseColor.rgb*=.63+.37*smoothstep(0.,.12,margin)-.18*tapeEnd;
-        diffuseColor.rgb*=vec3(.765,.777,.804);
+        diffuseColor.rgb*=competition?vec3(.98):vec3(.765,.777,.804);
         // A pair of wider reinforcement tapes support the centre mark.
         // Their edges still follow the ribbing underneath the printed ink.
         float band=1.-smoothstep(.013,.016,min(local.x,local.y));
@@ -131,7 +139,13 @@ export function createBed(dimensions){
   const hx=dimensions.bedLength/2,hz=dimensions.bedWidth/2
   const nx=128,nz=64
   const geometry=new T.PlaneGeometry(2*hx,2*hz,nx,nz).rotateX(-Math.PI/2)
-  const bed=new T.Mesh(geometry,createFabric())
+  const competition={value:false}
+  const bed=new T.Mesh(geometry,createFabric(competition))
+  function setCompetition(active){
+    competition.value=active
+    const repeats=active?133:52
+    for(const map of [bed.material.map,bed.material.bumpMap])map.repeat.set(repeats,repeats/2)
+  }
   bed.name='Jumping bed'
   bed.castShadow=bed.receiveShadow=true
   const {position,normal}=geometry.attributes
@@ -213,5 +227,5 @@ export function createBed(dimensions){
     geometry.boundingBox=geometry.boundingSphere=null
     return true
   }
-  return {bed,deform,setSurface,heightAt}
+  return {bed,deform,setSurface,heightAt,setCompetition}
 }

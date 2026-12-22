@@ -1,3 +1,4 @@
+import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
 import {Pass} from './pass.js'
 import {gymSound} from './sound.js'
@@ -18,6 +19,7 @@ const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Sla
 const badges=[...document.querySelectorAll('#live kbd')]
 let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
+const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true})
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
 const replayKeys=badges.map(b=>{
   const key=b.cloneNode(true)
@@ -236,6 +238,7 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
+  if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
   if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
@@ -267,7 +270,7 @@ addEventListener('keyup',e=>{
   if(!ready||review||e.code==='Space'||!simKeys.has(e.code))return
   // A help overlay freezes simulation time. Apply any releases during the
   // pause at exactly that frozen tick, keeping all other fingers held.
-  if($('guide').open)return game.release(e.code)
+  if(arenas.open||$('guide').open)return game.release(e.code)
   clock.release(game,e.code,e.timeStamp)
   dirty=true
 })
@@ -287,7 +290,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if($('guide').open||document.hidden)return
+  if(arenas.open||$('guide').open||document.hidden)return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -310,7 +313,7 @@ function loop(now){
   display(s)
   dirty=false
 }
-arena(document.querySelector('canvas'),game.window).then(draw=>{
+arena(document.querySelector('canvas'),game.window,{arenas}).then(draw=>{
   render=draw
   ready=true
   requestAnimationFrame(loop)

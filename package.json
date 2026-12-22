@@ -17,6 +17,7 @@
     "web": "node web/build.mjs",
     "physics": "node web/build.mjs",
     "play": "node web/serve.mjs",
+    "site": "node web/site.mjs",
     "bake": "node scripts/athlete/bake.mjs && node scripts/athlete/surface.mjs && node scripts/athlete/fiber.mjs",
     "turns": "node scripts/render-turns.mjs",
     "compare": "node scripts/compare-render.mjs",

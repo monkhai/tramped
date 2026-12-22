@@ -171,9 +171,9 @@ function sheet(root,m){
     geom.computeVertexNormals()
   }
 }
-function matCover(){
+function matCover(entry){
   return paint(2048,1024,(c,w,h,random)=>{
-    c.fillStyle='#173d95'
+    c.fillStyle=entry?.pad??'#173d95'
     c.fillRect(0,0,w,h)
     function panel(start,len,width,col){
       const x=start*w/6,y=(3-width)*h/6
@@ -203,7 +203,7 @@ function matCover(){
     }
   })
 }
-function cushions(root,m){
+function cushions(root,m,entry){
   const {box,flush}=batch(root)
   const cx=mat+matLength/2
   // Leave room for the top cover to compress. A full-height solid
@@ -215,7 +215,7 @@ function cushions(root,m){
   }
   const cover=new T.PlaneGeometry(5.988,2.988,160,80).rotateX(-Math.PI/2)
   const pos=cover.attributes.position
-  const top=geometry(root,cover,satin(0xffffff,{map:matCover(),roughness:.61,bumpMap:m.bumpMap,bumpScale:.003}),false)
+  const top=geometry(root,cover,satin(0xffffff,{map:matCover(entry),roughness:.61,bumpMap:m.bumpMap,bumpScale:.003}),false)
   top.position.set(cx,matHeight,0)
   // Safety blocks to the sides and beyond the landing area.
   for(const side of [-1,1]){
@@ -268,9 +268,9 @@ function cushions(root,m){
     cover.computeVertexNormals()
   }
 }
-function track(root,m,window){
+function track(root,m,window,entry){
   const lane=paint(4096,288,(c,w,h,r)=>{
-    c.fillStyle='#235095'
+    c.fillStyle=entry?.runway??'#235095'
     c.fillRect(0,0,w,h)
     const meter=w/runway
     const a=w+window.early*meter,b=w+window.late*meter
@@ -285,7 +285,7 @@ function track(root,m,window){
     }
     for(let i=1;i<20;i++){
       const x=w-i*meter
-      c.fillStyle='#e0e8faad'
+      c.fillStyle=entry?'#103357a3':'#e0e8faad'
       c.fillRect(x,16,3,i%5?15:34)
       c.fillRect(x,h-(i%5?31:50),3,i%5?15:34)
       if(i%5===0){
@@ -304,12 +304,12 @@ function track(root,m,window){
   geometry(root,new T.PlaneGeometry(runway,1.275).rotateX(-Math.PI/2)
     .translate(-runway/2,trackHeight,0),satin(0xffffff,{map:lane,roughness:.96}),false)
 }
-export function apparatus(scene,m,window){
+export function apparatus(scene,m,window,entry){
   const root=new T.Group()
   root.name='Double mini • 2.85 × 0.92 m'
   scene.add(root)
   frame(root,m)
-  track(root,m,window)
-  const updateWebbing=sheet(root,m),updateMat=cushions(root,m)
+  track(root,m,window,entry)
+  const updateWebbing=sheet(root,m),updateMat=cushions(root,m,entry)
   return (g,patch)=>{updateWebbing(g,patch);updateMat(g)}
 }

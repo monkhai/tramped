@@ -45,7 +45,7 @@ p{margin-top:7px;color:var(--muted)}
 #watch:hover{background:var(--gold)}
 #progress{display:flex;gap:18px;align-items:center;color:#fff;background:var(--glass);padding:11px 18px;border-radius:12px;font-size:14px;font-weight:620}
 #progress b{color:var(--gold);font-variant-numeric:tabular-nums}
-body:is([data-view=live],[data-view=replay]) nav{display:none}
+body:is([data-view=live],[data-view=replay]) nav>button{display:none}
 #live>div,#transport,#result{background:var(--glass);box-shadow:0 12px 30px #040c1a30;border:1px solid #ffffff24;border-radius:16px;padding:15px 20px}
 #live{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;width:min(690px,95vw);pointer-events:none}
 #live>div{min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
@@ -96,6 +96,7 @@ dl{display:grid;grid-template-columns:max-content auto;gap:15px 20px;align-items
 dd{margin:0;font-size:14px}
 #dismiss{padding:0;width:34px;height:34px;font-size:22px}
 @media(max-width:710px){
+ body:is([data-view=live],[data-view=replay]) nav{margin-left:auto}
  .brand span,#view{display:none}#camera{width:42px}#progress{font-size:12px;padding:8px 12px;gap:8px}
  nav{gap:6px}#watch{font-size:13px;padding:0 10px}
  #description .keys{display:none}#transport .row{gap:4px}
@@ -103,6 +104,8 @@ dd{margin:0;font-size:14px}
  #advice,#runCue{font-size:14px}#runCue{white-space:normal}
 }
 @media(max-width:550px){
+ .brand{font-size:17px}
+ nav>button,#camera{width:36px;min-width:36px;height:36px}
  #live{grid-template-columns:1fr;width:min(360px,94vw)}
  #live>div{padding:10px 14px;gap:5px}
  #live #flip{flex-direction:row;align-items:center;gap:15px}

@@ -11,6 +11,12 @@ Four gymnastics practice games share an athlete, a gym and a set of body shapes.
 
 For the three web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/), [Double Mini](http://127.0.0.1:5280/dmt/) or [Power Tumbling](http://127.0.0.1:5280/tumbling/). Each built game also opens offline.
 
+## Championship arenas
+
+Choose **Arenas** in the game header to switch between six World Championships, six European Championships and the training gym. On smaller screens, tap the gold stadium. On a wide screen, the arrows cycle through the venues. The picker pauses play and has links to try the same arena in each discipline.
+
+Try [Pamplona 2025](http://127.0.0.1:5280/?arena=pamplona-2025) or [Guimarães 2024](http://127.0.0.1:5280/tumbling/?arena=guimaraes-2024). Share the current URL to open that venue directly. The [arena notes](web/arenas/README.md) list the event and equipment references, preview build and browser checks.
+
 ## Play High Bounce
 
 Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play starts in **High Bounce** with jump, flip and twist power at **100%**. The bundled HTML includes the game assets and works offline.

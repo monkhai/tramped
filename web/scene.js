@@ -13,11 +13,16 @@ import {drops} from './drops.js'
 
 // Only the outer pivot receives world transforms. The athlete's cloth and
 // anatomy both evaluate the untransformed rig before each displayed frame.
-export async function stage(canvas,exporting=false){
+export async function stage(canvas,exporting=false,arenas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:exporting})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
   scene.background=new T.Color(0xf3e8d9)
-  const gym=createGym(),trampoline=createTrampoline()
+  const trampoline=createTrampoline()
+  const original=arenas&&trampoline.pads.material.color.clone()
+  const gym=arenas?arenas.mount(createGym,(_,entry)=>{
+    trampoline.pads.material.color.set(entry?.pad??original)
+    trampoline.setCompetition(!!entry)
+  }):createGym()
   const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const aim=lighting(scene,renderer,exporting)
   const person=new T.Group(),rig=await performanceAthlete()
@@ -130,6 +135,8 @@ export async function stage(canvas,exporting=false){
     shadows()
     const x=person.position.x
     camera.aspect=canvas.width/canvas.height
+    // Leave space for the safety platforms in the competition views.
+    camera.zoom=arenas?.competing&&zoom<=1?(zoom<1?.66:.85):1
     if(!shot&&state.cameraDrop!=null)springCamera(camera,state,azimuth,zoom,canvas.magnification)
     else frameStudy(state,motion,pose,x,azimuth,zoom,shot)
     renderer.render(scene,camera)
