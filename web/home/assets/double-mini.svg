@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 325 42">
+  <title>DOUBLE MINI</title>
+  <g fill="#fff9eb" fill-rule="evenodd" transform="translate(7 1) skewX(-9)">
+    <path transform="translate(0.0 0)" d="M0 0H14C26 0 32.5 7.5 32.5 20S26 40 14 40H0ZM12 10V30H13C18 30 20 26 20 20S18 10 13 10Z"/>
+    <path transform="translate(34.5 0)" d="M17 -1C28 -1 34 7 34 20S28 41 17 41 0 33 0 20 6 -1 17 -1ZM17 9.5C14 9.5 12.5 13 12.5 20S14 30.5 17 30.5 21.5 27 21.5 20 20 9.5 17 9.5Z"/>
+    <path transform="translate(71.7 0)" d="M0 0H12V24Q12 30 16 30T20 24V0H32V24Q32 41 16 41T0 24Z"/>
+    <path transform="translate(106.9 0)" d="M0 0H16C25 0 30 3.5 30 11Q30 17 24 19V19.3Q31 21 31 28Q31 40 17 40H0ZM11.5 8.5V15.5H13Q18 15.5 18 12T13 8.5ZM11.5 23.5V31.5H14Q19 31.5 19 27.5T14 23.5Z"/>
+    <path transform="translate(141.1 0)" d="M0 0H12V29H23.5V40H0Z"/>
+    <path transform="translate(167.3 0)" d="M0 0H24V10H11.5V15H23V24.5H11.5V30H24V40H0Z"/>
+    <path transform="translate(207.7 0)" d="M0 0H15L20.9 21H21.2L27 0H42V40H31L31.4 17H31L25.5 40H16.5L11 17H10.6L11 40H0Z"/>
+    <path transform="translate(252.9 0)" d="M0 0H12V40H0Z"/>
+    <path transform="translate(268.1 0)" d="M0 0H13L22 21H22.2L21.5 0H33V40H20L11 19H10.8L11.5 40H0Z"/>
+    <path transform="translate(304.3 0)" d="M0 0H12V40H0Z"/>
+  </g>
+</svg>

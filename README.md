@@ -2,6 +2,10 @@
 
 Four gymnastics practice games share an athlete, a gym and a set of body shapes. The three browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
 
+**Play from the [split poster](design/home/README.md)** on a phone or computer. Run `npm ci`, `npm run build:site` and `npm run preview` from the repository root. Open [the home screen](http://127.0.0.1:5280/) and choose Trampoline or Double Mini. The arrow beside the Tramped logo returns to the poster.
+
+## Standalone games
+
 | Game | First thing to try | Start here |
 | --- | --- | --- |
 | [Trampoline · Web](#play-high-bounce) | Hold Space to build height, then link a flip into the next bounce. | Open `web/index.html` |
