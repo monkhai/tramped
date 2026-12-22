@@ -24,8 +24,8 @@ function vinyl(){
   grain.magFilter=T.LinearFilter
   grain.generateMipmaps=true
   grain.needsUpdate=true
-  const mat=new T.MeshStandardMaterial({color:0xbd221e,roughness:.45,bumpMap:grain,bumpScale:.00145})
-  mat.name='Vermilion vinyl · twin needle seams'
+  const mat=new T.MeshStandardMaterial({color:0x183c94,roughness:.45,bumpMap:grain,bumpScale:.00145})
+  mat.name='Blue vinyl · twin needle seams'
   mat.customProgramCacheKey=()=> 'tramped-vinyl'
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec3 sew; varying vec3 casing; varying vec2 cutUV;\n'+shader.vertexShader
@@ -66,7 +66,7 @@ function vinyl(){
         diffuseColor.rgb*=cushion;
         float emboss=.21*stroke(d-.006,.0026)+.19*stroke(lip+.0026,.0016)*upper;
         diffuseColor.rgb*=1.-.64*groove-.37*piping+emboss+fabricDust;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.38,.29),min(1.,thread)*.84);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.43,.82),min(1.,thread)*.84);
       `)
       .replace('#include <opaque_fragment>',`
         float grazing=1.-saturate(dot(normal,normalize(vViewPosition)));
@@ -75,8 +75,8 @@ function vinyl(){
         float windowGlint=exp(-pow(abs(reflected.y-.58)*5.8,2.));
         float roll=exp(-pow(abs(casing.y-.104)*43.,2.))*smoothstep(.048,.061,casing.z);
         float pane=.53+.47*cos(13.*cutUV.x+.35*sin(56.*cutUV.y));
-        outgoingLight+=vec3(.134,.041,.032)*grazing*grazing+polish*vec3(.177,.086,.052)
-          +vec3(.044,.019,.015)*windowGlint+vec3(.135,.073,.061)*roll*pane;
+        outgoingLight+=vec3(.032,.061,.134)*grazing*grazing+polish*vec3(.052,.096,.177)
+          +vec3(.015,.024,.044)*windowGlint+vec3(.041,.073,.135)*roll*pane;
         #include <opaque_fragment>
       `)
   }
