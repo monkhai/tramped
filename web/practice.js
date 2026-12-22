@@ -1,8 +1,9 @@
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls,chargeFeedback,missFeedback} from './practice-controls.js'
+import {practiceMode} from './practice-mode.js'
 import {Flight,defaults,bodyMeter,poses} from './flight.js'
-import {ReleaseFlight,releaseDefaults} from './release-flight.js'
+import {ReleaseFlight} from './release-flight.js'
 import {FastFlight} from './fast-flight.js'
 import {TimedFlight} from './timed-flight.js'
 import {timedTwists} from './timed-demo.js'
@@ -25,17 +26,10 @@ const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const name='tramped.controls.v1'
 const params=new URLSearchParams(location.search)
-const trial=params.get('feel')==='fast'
-const timed=params.get('feel')==='timed'
-const spring=params.get('feel')==='spring'
-const recover=spring&&params.get('bed')==='return'
-const progressive=recover&&params.get('lift')!=='previous'
-const unload=recover||spring&&params.get('bed')==='unload'
+const {trial,timed,spring,recover,progressive,unload,defaults:initialSettings,settings}=practiceMode(params)
 const Release=spring?SpringFlight:timed?TimedFlight:trial?FastFlight:ReleaseFlight
 const releaseName=progressive?'High bounce':recover?'Previous bounce':unload?'Early lift':spring?'Spring bed':timed?'Pose timing':trial?'Fast trial':'Release'
-const initialSettings=spring?springDefaults:releaseDefaults
-const modeSettings={hold:{...defaults},release:{...initialSettings}}
-if(spring&&params.get('stats')==='max')Object.assign(modeSettings.release,maxStats)
+const modeSettings={hold:{...defaults},release:settings}
 let controls=params.get('controls')==='hold'?'hold':'release'
 let prefs=modeSettings[controls]
 const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Release(unload?{...prefs,unload,recover,progressive}:prefs,meter,clips)
@@ -168,7 +162,8 @@ for(const b of controlModes)b.onclick=()=>{
 const stats=['jump','flip','twist']
 const maxed=settings=>stats.every(id=>settings[id]===1)
 function rememberMax(){
-  if(!spring||controls!=='release')return
+  // Leave the main address clean. Changes there last for this session.
+  if(!spring||controls!=='release'||!params.has('feel'))return
   // Keep the athlete choice scoped to this link. Other open practice tabs
   // (and the original unparameterized Spring bed) retain their own settings.
   const url=new URL(location.href)
@@ -284,10 +279,10 @@ function displayKeys(){
     $('comparePower').href='?start=1&feel=spring&stats=max'
     $('comparePower').textContent='Compare Spring bed with max stats ↗'
   }
-  document.querySelector('[data-controls="release"]').textContent=releaseName
+  document.querySelector('#controlModes button[data-controls="release"]').textContent=releaseName
   const compare=spring?'compareSpring':timed?'compareTiming':trial?'compareSpeed':null
   if(compare){
-    $(compare).href='?start=1'
+    $(compare).href='?start=1&feel=release'
     $(compare).textContent='Open standard Release in a new tab ↗'
   }
   $('controlName').textContent=release?releaseName:'Hold assist'

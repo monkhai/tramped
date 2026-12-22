@@ -33,7 +33,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const server=gameServer()
   server.listen(port,'127.0.0.1',async()=>{
     const origin='http://127.0.0.1:'+server.address().port
-    console.log('Free Play at '+origin+'/?start=1&feel=spring&bed=return&stats=max')
+    console.log('Free Play at '+origin+'/')
     for(const [slug,label] of events){
       const route='/'+slug+'/'
       const built=await access(routes.get(route)).then(()=>true,()=>false)

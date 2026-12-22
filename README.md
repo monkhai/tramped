@@ -13,7 +13,9 @@ For the three web games, run `npm ci`, `npm run build` and `npm run play` from t
 
 ## Play High Bounce
 
-Download the repository, open [the standalone game](web/index.html) in a WebGL 2 browser, then choose **Menu → Physics → Try High bounce with max stats**. The bundled HTML includes the game assets and works offline.
+Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play starts in **High Bounce** with jump, flip and twist power at **100%**. The bundled HTML includes the game assets and works offline.
+
+To try the original settings, choose **Menu → Physics → Open standard Release**.
 
 To start the same mode directly on a local server, run the following command from the repository root.
 
@@ -21,7 +23,7 @@ To start the same mode directly on a local server, run the following command fro
 npm run play
 ```
 
-[Open High Bounce with max stats](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max)
+[Open High Bounce with max stats](http://127.0.0.1:5280/)
 
 | Key | Action |
 | --- | --- |
@@ -93,4 +95,4 @@ Tag `high-bounce-v1` preserves the playable game, its source, the signed-off pos
 git worktree add --detach ../tramped-high-bounce high-bounce-v1
 ```
 
-Open `../tramped-high-bounce/studies/physics/index.html` and choose High Bounce as above.
+Open `../tramped-high-bounce/studies/physics/index.html` and choose **Menu → Physics → Try High bounce with max stats** in that older build.
