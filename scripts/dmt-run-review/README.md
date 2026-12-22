@@ -1,51 +1,62 @@
-# Double Mini run-up review · LYR-125
+# Double Mini entry study · LYR-125
 
-The proposal keeps the existing Mount replay and changes how the athlete runs into the hurdle. Review the planted foot first, then the arm sweep on the last step.
+The proposed change keeps the planted stride and the player's Jump timing. The runner opens the rear elbow and lets the arms drop before the final push. One knee drives up. The other heel stays back before the second knee comes through, the arms sweep wide and the feet reach ahead of the hips. The hands draw together overhead as the feet load the slope. This last redirection of the run into upward travel is the **block**.
 
-## Watch the two runs
+## Inspect the two movements
 
-From a checkout with Git history through `b6ee1e0`, run the following at the repository root.
+Use a checkout with Git history through `ca82af0`, the reviewed run.
 
 ```sh
 npm ci
-node scripts/dmt-run-review/build.mjs /tmp/Tramped-run-review.html
+node scripts/dmt-run-review/build.mjs /tmp/Tramped-Entry-Study.html
 node --import ./engine/enable.mjs scripts/dmt-run-review/measure.mjs
 ```
 
-Open the generated HTML in a WebGL 2 browser. The file includes the full athlete, gym, two renderers and a shared input replay. It needs no server. The comparison camera and archived animation stay out of the playable game.
+Open the HTML file in a browser with WebGL 2. Both views use the same Mount replay, the same athlete and the same camera. The comparison is self-contained. Only the optional broadcast links go online.
 
-- **Close-up** follows the hips from the side. **Game view** uses the regular follow camera.
-- Press Play, use the slider or move one 5 ms simulation tick with each arrow key. Playback at 1× uses the game's normal 0.732026 time scale. Use ¼× to study the feet.
-- **Start** shows the lean over a planted foot. **Plant** shows the ankle rolling over the sock. Step through frames 307–350 for the heel lift and **Drive** for the opposing arm swing.
-- **Hurdle** shows the lead knee rising as the arms sweep past the hips. Both athletes gather before the first bed **Contact** on frame 678.
+- **Side** shows the last step and the ankle position at first contact. **Front ¾** shows the arm sweep. **Rear ¾** shows how the feet meet the incline. **Game** shows the normal follow camera.
+- Use the slider or the left and right arrows to step through individual 5 ms simulation ticks. Try **Drive** at 581, **Gather** at 620, **Reach** at 657 and **Block** at 678. Keep stepping to 694 for the hands overhead.
+- **1×** uses the normal game clock. **Fast** previews the run at 1.43×, the hurdle at 2× and the block and lift at 1.65×. These multipliers affect only this comparison. Neither route changes the stored replay or the time available to press Jump in the game.
 
-## What changed
+## Movement references
 
-The original footstep clock determines every strike location. During support a two-bone leg solve holds the foot there, accounting for the rolling sole and slight pelvis rotation. The trailing heel folds higher before the knee comes through. The shoulders counter the hips, the hands close loosely and the torso leans farther during acceleration. At release, the current stride flows into the knee drive and both hands reopen. The ordinary two-foot entry takes over after 295 ms of simulation.
+I compared the last strides and first bed contact in three competition broadcasts of Mikhail Zalomin. The reproducible cues were the low arms before the push, the staggered rise of the knees, the wide arm circle, the forward reach of both feet and the late overhead finish.
 
-The gameplay controller, input window, speed, collision rig, bed, scoring and replay events are unchanged. Tumbling used to import this animation for its shorter approach. Its previous run-only path now lives in `web/tumbling/stride.js`, preserving the round-off timing and appearance.
+- [Tokyo 2019 individual final, 11:55](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=715s) shows the last strides and the change in body angle as the feet reach the slope. [The rear replay at 12:13](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=733s) makes the hand separation especially clear.
+- [Tokyo 2019 team final, 6:07](https://www.youtube.com/watch?v=IwCt2HzkAa4&t=367s) shows the trailing leg coming through after the lead knee. The arms finish overhead during compression.
+- [Baku 2018, 0:11](https://www.youtube.com/watch?v=z7tQmHSp74U&t=11s) gives a higher diagonal view of the feet coming forward together before the hands rise.
+
+From the Tokyo footage, late steps are about 0.24 seconds apart and the hurdle lasts roughly 0.4 seconds. These estimates are approximate because the broadcasts have 25 frames per second and the near pad hides the exact contact instant. In this example the game takes about 0.34 seconds per full-speed step and 0.83 seconds from Jump to contact at 1×. The faster preview illustrates that difference. All joint curves and angles are authored for the existing Tramped athlete. The comparison contains only game renders.
 
 ## Measurements
 
-These are measurements of the fitted display rig in the default Mount example. They describe animation quality, separate from gameplay physics.
+These measurements come from the fitted 3D athlete in the default Mount replay. Positive knee height is above the hip. Ankle lead is the horizontal distance from hip to ankle.
 
-| Measurement | Before | Proposed |
+| Measurement | Reviewed | Study |
 | --- | ---: | ---: |
-| First support, horizontal travel | 103.2 mm | 1.1 mm |
-| Largest slip across five complete full-speed supports | 33.4 mm | 4.4 mm |
-| Largest change at either knee in one running tick | 16.32° | 6.44° |
+| Largest slip across five full-speed supports | 4.4 mm | 4.4 mm |
+| Largest knee change per running tick | 6.44° | 6.44° |
+| Lead knee height at tick 620 | −41.3 cm | +7.1 cm |
+| Widest hand separation in the hurdle | 89.3 cm | 159.4 cm |
+| Ankle lead at first contact | 6.2 cm | 42.8 cm |
+| First bed contact | 678 | 678 |
 
-For each support, the measurement script samples the ankle while the rolling sole is within 6 mm of the track. It subtracts the distance travelled by the rolling sock from the world-space ankle position, then reports the range of the resulting horizontal coordinates. The last support is interrupted by the hurdle and excluded from the full-speed comparison. The indicated window contains 33 possible release ticks at default settings.
+The stride measurement subtracts the ankle motion from rolling over the curved sock. The last support is interrupted by Jump and excluded from the slip comparison.
 
-## Regression checks
+## Implementation and checks
+
+`web/dmt/stride.js` retains the step and sound clock. `entry.js` uses the current launch position, velocity and descent towards the slope to time the limb curves. It carries the last running pose into the hurdle and fades back to the original reach outside the takeoff window. The game controller decides whether and when the feet touch.
+
+On the initial bed contact, `replay.js` exposes the simulation's existing vertical contact coordinate. `entry-contact.js` uses both fitted socks and the incline to place the athlete. The webbing under the feet moves together and blends back to the flexing sheet outside the stance. The display reads the spring grid without writing to it. The normal airborne pose, inertia, scoring, collision decisions and input clock are unchanged.
 
 ```sh
 node --test web/dmt/stride.test.js
-npm run build
+npm run dmt
+npm run tumbling
 npm test
 npm run test:wasm
 npm run check:release
 npm run check:frames
 ```
 
-The frame check requires [Playwright and Chromium](../../engine/README.md#check-changes). The six intentionally changed run and hurdle samples compare the WebAssembly and JavaScript paths. Archive comparisons resume at tick 620 before first contact. The stride tests check both knees, fitted hand geometry after a direct seek, foot placement, step sound timing and every release tick in the takeoff window.
+The stride tests cover every Jump tick in the indicated window and check fitted soles near its start, middle and end. The release check compares the new height field against the archived physical body as well as comparing the original frame fields. The [browser frame check](../../engine/README.md#check-changes) compares 14 intentional approach and entry changes between the JavaScript and WebAssembly renderers. Exact archive comparisons resume at tick 713, before the first flight.

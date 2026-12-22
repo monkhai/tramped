@@ -1,12 +1,13 @@
 import {standing,bodyMeter} from '../flight.js'
 import {stepIndex,strikeX,runSpeed,acceleration,blend} from './approach.js'
+import {mountEntry} from './entry.js'
 import {footProfile} from './landing-motion.js'
 import {start,clamp,smooth} from './course.js'
 
 const rad=Math.PI/180,upper=.445,lower=.43
 const mix=(a,b,u)=>a+(b-a)*u
 // Build the profile once, outside the first playable frame.
-const sole=footProfile(bodyMeter())
+const meter=bodyMeter(),sole=footProfile(meter)
 const hipAtRest=upper+lower+sole(0).h,touch=.89,push=.898,dip=.129
 const steps=[]
 function step(i){
@@ -87,11 +88,15 @@ function run(x){
   const body=twist(x)/rad
   const u=phase(x)
   const arm=-Math.cos(Math.PI*(u+.305+.37*smooth(1-u*2)))
-  const lean=ready*mix(25,11.5,speed)
+  // The arms lengthen towards the back and relax at the sides before
+  // the hurdle. Keep the support leg on the original footstep clock.
+  const settle=smooth((x+6.8)/1.3)*(1-smooth((x+5.5)/1.85))
+  const lift=smooth((x+5.35)/1.9)*(1-smooth((x+3.15)/1.4))
+  const lean=ready*(mix(25,7,speed)-4*lift)
   const pose={...standing,lean,lumbar:3*ready,chest:-1.5*ready,neck:-lean*.89,
     leanTwist:body,lumbarTwist:-body*1.5,chestTwist:-body*1.7,neckTwist:body*1.7,
     chestSide:2*arm*ready,neckSide:-2*arm*ready,
-    shoulderTwist:-13*ready,wrist:-3*ready,spread:6}
+    shoulderTwist:-18*ready,wrist:-5*ready,spread:6+5*speed+4*lift}
   function side(near){
     const support=near===(s.i%2===0)
     let joints
@@ -106,16 +111,25 @@ function run(x){
     else joints=swing(support?s:step(s.i-1),x)
     const [hip,knee,ankle]=joints
     const swingArm=arm*(near?1:-1)
-    return {hip,knee,ankle,shoulder:mix(12,lean-3+mix(43,61,speed)*swingArm,ready),
-      elbow:mix(3,91+11*swingArm,ready)}
+    const front=(1+swingArm)/2
+    const shoulder=mix(lean-8+mix(34,49,speed)*swingArm,near?-15:-25,settle)
+    const elbow=mix(20+60*front,25,settle)
+    return {hip,knee,ankle,shoulder:mix(12,mix(shoulder,near?106:-23,lift),ready),
+      elbow:mix(3,mix(elbow,near?44:25,lift),ready)}
   }
-  return {weight:1,hipHeight,pose,grip:.78*ready,near:side(true),far:side(false)}
+  return {weight:1,hipHeight,pose,grip:.34*ready*(1-.58*lift),near:side(true),far:side(false)}
 }
+
+const entry=mountEntry(meter,sole,curve,run,ordinaryHurdle)
 
 export function stride(g){
   if(g.phase==='landed')return g.stance
   if(g.phase==='run')return run(g.x)
-  if(g.phase!=='hurdle'||g.t>=.295)return null
+  if(g.phase==='bed'||g.phase==='hurdle')return entry(g)
+  return null
+}
+
+function ordinaryHurdle(g){
   // Carry the released stride into a single-leg drive, then bring both
   // feet together for the actual pass's two-foot entry on the incline.
   const t=g.t,drive=smooth(t/.12),gather=smooth((t-.07)/.225)

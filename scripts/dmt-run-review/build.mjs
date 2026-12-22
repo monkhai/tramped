@@ -10,7 +10,7 @@ import {savedClips} from '../../transition/saved-clips.mjs'
 
 const here=dirname(fileURLToPath(import.meta.url))
 const root=join(here,'../..'),game=join(root,'web/dmt')
-const before='b6ee1e0a3321e58266fdc3c72c4a8efeee9631f5'
+const before='ca82af03736044374d4ac0f9f80fbd1aba50217e'
 const original=name=>execFileSync('git',['show',before+':web/dmt/'+name],{cwd:root,encoding:'utf8'})
 const target=process.argv[2]
 if(!target)throw Error('Pass a destination HTML file')
@@ -20,6 +20,7 @@ function pane(source){
   const call='view(camera,g,mode,focusX,y)'
   if(!source.includes(call))throw Error('Update the review camera adapter for arena.js')
   return source.replaceAll('innerWidth','canvas.clientWidth').replaceAll('innerHeight','canvas.clientHeight')
+    .replace('[-bayWidth,bayWidth]','[-bayWidth,bayWidth,-2*bayWidth,2*bayWidth]')
     .replace(call,'if(typeof mode==="function")mode(camera,g);else '+call)
 }
 const result=await build({
