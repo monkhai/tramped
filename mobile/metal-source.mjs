@@ -4,7 +4,7 @@ import {graphics} from './graphics-source.mjs'
 // Reuse the game's material expressions for markings, dye boundaries,
 // shadows and room light. Only the rasterizer and BRDF are Metal-specific.
 const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface},{Color}]=await Promise.all([
-  import(graphics+'/web/gym.js'),import(graphics+'/studies/trampoline/model.js'),
+  import('../web/gym.js'),import('../studies/trampoline/model.js'),
   import(graphics+'/pose/leotard.js'),import(graphics+'/web/visuals/skin.js'),import('three')
 ])
 const room=createGym(),tramp=createTrampoline()
@@ -25,13 +25,14 @@ function region(path,start,end){
   if(i<0||j<0)throw Error('Stale material extraction from '+path)
   return text.slice(i+start.length,j)
 }
-const pad=tramp.root.getObjectByName('16 upholstered rail pads').material
+const pad=tramp.pads.material
 const dye=k=>'float3('+new Color(homeKit[k]).toArray().map(n=>n.toFixed(8)).join(',')+')'
 const pieces={
   KIT:pass(mat,'map_fragment'),
   DYES:'const float3 clothColor='+dye('body')+',panelColor='+dye('accent')+',bindingColor='+dye('binding')+';',
-  FLOOR:pass(room.getObjectByName('Maple court').material,'opaque_fragment'),
+  FLOOR:pass(room.getObjectByName('Maple court').material,'opaque_fragment').replace('roomEye','cameraPosition'),
   WOOD:pass(room.getObjectByName('Seats, mats, doors and joinery').material,'opaque_fragment'),
+  REPEAT:'const float2 bedRepeat=float2('+tramp.bed.material.map.repeat.toArray().join(',')+');',
   BED:pass(tramp.bed.material,'map_fragment'),
   CUSHION:pass(pad,'color_fragment'),
   GLOSS:pass(pad,'opaque_fragment').replace('inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix)','reflect(-geometryViewDir,normal)'),

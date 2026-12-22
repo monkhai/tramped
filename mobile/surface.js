@@ -8,7 +8,7 @@ export const lighting=globalThis.metalLight=new Float32Array(32+30*4)
 export function surface(mesh){
   const a=mesh.geometry.attributes,mat=mesh.material
   const n=a.position.count
-  const bed=mat.name?.startsWith('Cotton tape')
+  const bed=mesh.name==='Jumping bed'
   const leg=mat.name?.startsWith('Silver')
   const sock=mat.name==='Rib knit socks'
   const mode=bed?2:a.bindPoint?3:leg?4:a.sew?5:a.shadeA?6:

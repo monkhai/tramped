@@ -24,10 +24,10 @@ function view(camera,g,mode,x,y){
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
     const f=Math.max(1,1.61/ratio)
-    const aim=new V(1.68,.6,0)
-    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-4.18,2.04,5.02)
+    const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
+    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)
     camera.position.copy(aim).addScaledVector(eye,f)
-    camera.fov=side?31:30
+    camera.fov=side?31:high?30:33
     camera.lookAt(aim)
   }else{
     const run=smooth((-x-2.2)/9)

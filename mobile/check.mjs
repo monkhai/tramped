@@ -19,6 +19,10 @@ function frame(...commands){
 }
 const first=frame()
 assert.equal(ctx.drawList.length,22)
+const pads=ctx.drawList.find(o=>o.mode===5)
+assert.ok(pads.rgb[2]>pads.rgb[1]&&pads.rgb[1]>pads.rgb[0],'Expected blue frame pads')
+assert.ok(ctx.drawList.find(o=>o.mode===2)?.dynamic,'The woven bed must deform')
+assert.equal(ctx.drawList.find(o=>o.instances.length>16).instances.length,118*16)
 const player=ctx.drawList.filter(o=>[3,4,6].includes(o.mode))
 assert.equal(player.length,9)
 assert.equal(player.find(o=>o.mode===3).pos.length,23675*3)

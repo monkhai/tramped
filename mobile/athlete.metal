@@ -140,8 +140,9 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
     const float3 vViewPosition=cameraPosition-roomPoint,geometryViewDir=safeUnit(vViewPosition);
     float3 normal=hasNormal?safeUnit(in.normal):float3(0);
     float4 diffuseColor=float4(in.rgb,1);
+    // @REPEAT
     if(mode==1 || mode==2 || mode==6 || mode==7)
-        diffuseColor*=tex.sample(repeated,in.uv*(mode==2?float2(52,26):float2(1)));
+        diffuseColor*=tex.sample(repeated,in.uv*(mode==2?bedRepeat:float2(1)));
     float3 outgoingLight=diffuseColor.rgb;
     if(mode==1)return float4(outgoingLight,1);
     if(mode==7){
