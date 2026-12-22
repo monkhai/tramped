@@ -7,7 +7,6 @@ export const homeFiles = [
 
 export const games = {
   'trampoline.html': '../index.html',
-  'tumbling/index.html': '../tumbling/index.html',
   'dmt/index.html': '../dmt/index.html',
   'dmt/touch.html': '../../mobile/dmt/build/DoubleMini.html'
 }
@@ -18,7 +17,6 @@ export const siteFiles = [...homeFiles, ...Object.keys(games), 'turntable.html']
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.
 export function hostedGame(page, route) {
   const event = route === 'trampoline.html' ? 'trampoline'
-    : route === 'tumbling/index.html' ? 'tumbling'
     : route === 'dmt/touch.html' ? 'touch' : 'mini'
   const brand = /<div class="brand"[^>]*>[^\n]*?<\/div>/
   if (!brand.test(page) || !page.includes('</style>')) {
@@ -30,7 +28,7 @@ export function hostedGame(page, route) {
       <source media="(max-width: 380px)" srcset="/assets/mark.svg">
       <img alt="Tramped" src="/assets/tramped.svg" draggable="false">
     </picture>
-    ${event === 'trampoline' ? '' : '<span>' + (event === 'tumbling' ? 'Power Tumbling' : 'Double Mini') + '</span>'}
+    ${event === 'trampoline' ? '' : '<span>Double Mini</span>'}
   </a>`
   return page.replace(brand, home).replace('</style>', `</style>
 <link rel="stylesheet" href="/return.css">

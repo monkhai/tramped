@@ -21,7 +21,6 @@ test('the home screen uses only published resources and links to both games', ()
 test('the hosted header replaces only the brand in each standalone game', () => {
   for (const [path, template] of Object.entries({
     'trampoline.html':'template.html',
-    'tumbling/index.html':'tumbling/template.html',
     'dmt/index.html':'dmt/template.html',
     'dmt/touch.html':'../mobile/dmt/template.html'
   })) {
@@ -42,12 +41,13 @@ test('the site server exposes only the release pages and their assets', async t 
   await once(server, 'listening')
   t.after(() => server.close())
   const request = (path, method = 'HEAD') => fetch('http://127.0.0.1:' + server.address().port + path, {method})
-  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling/game.js', '/mobile/App.js']) {
+  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js']) {
     assert.equal((await request(path)).status, 404, path)
   }
   assert.equal((await request('/', 'POST')).status, 405)
   if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
-  for (const path of ['/', '/dmt', '/dmt/', '/tumbling', '/tumbling/?arena=sochi-2021', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
+  assert.equal(existsSync(new URL('../dist/tumbling/index.html', import.meta.url)), false)
+  for (const path of ['/', '/dmt', '/dmt/', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
     assert.equal((await request(path)).status, 200, path)
   }
   assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')

@@ -1,4 +1,3 @@
-import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
 import {Pass,controls,windowX} from './pass.js'
 import {bodyMeter} from '../flight.js'
@@ -28,7 +27,6 @@ const held=new Map()
 let game=new Pass('hold',meter),review=null,record=[],camera=0,render
 let dirty=true,previous=null
 const capture=s=>record[s.tick]=frame(s)
-const arenas=arenaPicker('tumbling',()=>{clock.reset();previous=null;dirty=true})
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed),capture))
 const percent=v=>100*clamp(v)+'%'
 const nameOf=s=>s.phase==='run'?'Run-up':s.phase==='hurdle'?'Hurdle':
@@ -219,7 +217,7 @@ $('speed').onclick=()=>{
 function apply(key,down,time){
   if(!render||review)return
   if(game.outcome&&key==='Space'&&down)reset()
-  if(!arenas.open&&!$('guide').open)clock.at(time,true)
+  if(!$('guide').open)clock.at(time,true)
   game.input(key,down)
   capture(game)
   dirty=true
@@ -244,7 +242,6 @@ addEventListener('pointerup',releasePointer)
 addEventListener('pointercancel',releasePointer)
 addEventListener('lostpointercapture',releasePointer)
 addEventListener('keydown',e=>{
-  if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const k=e.code
   if(!render||e.metaKey||e.ctrlKey||e.altKey||(!controls.includes(k)&&!shortcuts.includes(k)))return
   if($('guide').open){
@@ -286,7 +283,7 @@ document.addEventListener('visibilitychange',()=>{previous=null;clock.reset();di
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||$('guide').open||document.hidden)return
+  if($('guide').open||document.hidden)return
   const dt=previous==null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -307,7 +304,7 @@ function loop(now){
   display(s)
   dirty=false
 }
-arena(document.querySelector('canvas'),arenas).then(draw=>{
+arena(document.querySelector('canvas')).then(draw=>{
   render=draw
   requestAnimationFrame(loop)
 }).catch(error=>{

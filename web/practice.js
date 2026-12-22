@@ -337,6 +337,7 @@ function press(action,timestamp){
   clock.at(timestamp,true)
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
+  if(action==='Space')run.jumpArena=arenas.current
   run.game.press(action)
   updated=true
 }
@@ -507,7 +508,11 @@ function advance(seconds){
     if(run.hold>.95)change(player)
     return false
   }
+  const before=s.count
   advanceSession(run,seconds)
+  // A rebound can be passive, or finish in a different arena if the
+  // player opened the picker while the bed was compressed.
+  if(!example&&s.count>before&&s.powered&&run.jumpArena===arenas.current)arenas.earn()
   return true
 }
 async function init(){

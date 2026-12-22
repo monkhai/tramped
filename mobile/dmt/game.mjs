@@ -43,7 +43,10 @@ function reset(){
 }
 function primary(at){
   if(!draw||review||arenas?.open||help.open||game.ended)return
-  if(activate(game,clock,at)){haptic('press');dirty=true}
+  if(activate(game,clock,at)){
+    if(game.phase==='hurdle')arenas?.earn()
+    haptic('press');dirty=true
+  }
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
 function send(key,down,at){

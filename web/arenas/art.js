@@ -1,5 +1,7 @@
 // Original field-of-play graphics. The picker and the arena use the same
 // artwork, drawn locally so the standalone pages never fetch an image.
+import {worlds} from './catalog.js'
+
 function path(c,color,points){
   c.fillStyle=color
   c.beginPath()
@@ -194,4 +196,40 @@ export function ribbon(c,w,h,entry){
   c.fillText(entry.city.toUpperCase()+' '+entry.year,154,83,478)
   c.font='bold 25px Arial'
   c.fillText(entry.series.toUpperCase(),674,75,330)
+}
+
+// The enamel uses the artwork on the field. Round medals for Worlds,
+// shields for Europeans, with the year struck into the bottom band.
+export function badge(entry){
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=200
+  const c=canvas.getContext('2d')
+  const rim=new Path2D(entry.series===worlds?
+    'M100 9a91 91 0 1 0 0 182a91 91 0 1 0 0-182':
+    'M100 8Q140 8 185 26L185 90Q185 151 100 193Q15 151 15 90L15 26Q60 8 100 8Z')
+  const gold=wash(c,['#d49741','#fff5bd','#f2bb4b','#fff3b9','#ce8630'],61,181)
+  c.save()
+  c.clip(rim)
+  c.fillStyle='#121f39'
+  c.fillRect(0,0,200,200)
+  c.save()
+  c.translate(100,79);c.scale(.81,.81);c.translate(-480,-100)
+  graphic(c,entry)
+  c.restore()
+  c.fillStyle=wash(c,['#ffffff50','#ffffff00','#00082c22'],35,118)
+  c.fillRect(0,0,200,130)
+  c.fillStyle='#0c1835'
+  c.fillRect(0,124,200,44)
+  c.fillStyle=gold
+  c.fillRect(0,124,200,3)
+  c.fillRect(0,165,200,3)
+  c.font='italic 900 33px Arial'
+  c.textAlign='center'
+  c.fillText(entry.year,99,158)
+  for(const x of [45,155])path(c,gold,[[x,139],[x+5,146],[x,153],[x-5,146]])
+  c.lineWidth=16;c.strokeStyle='#111c38';c.stroke(rim)
+  c.lineWidth=11;c.strokeStyle=gold;c.stroke(rim)
+  c.restore()
+  c.lineWidth=6;c.strokeStyle=gold;c.stroke(rim)
+  return canvas.toDataURL()
 }

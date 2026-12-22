@@ -23,39 +23,37 @@ function fabric(length,width,base,painter){
 }
 const strip=(c,x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)}
 const white='#f0f4fa',ink='#10346d'
-function runway(c,kit){
-  const line=kit?.stripe??white
-  for(const z of [.03,.94])strip(c,0,z,10,.03,line)
+function runway(c){
+  for(const z of [.03,.94])strip(c,0,z,10,.03,white)
   for(let i=1;i<=9;i++){
-    for(const z of [.06,.82])strip(c,i,z,.025,.12,line)
+    for(const z of [.06,.82])strip(c,i,z,.025,.12,white)
   }
   for(let i=0;i<3;i++){
     c.beginPath()
     c.moveTo(6.5+i*.28,.31)
     c.lineTo(6.61+i*.28,.5)
     c.lineTo(6.5+i*.28,.69)
-    c.strokeStyle=kit?line:'#a7c8ef'
+    c.strokeStyle='#a7c8ef'
     c.lineWidth=.044
     c.stroke()
   }
-  strip(c,9.90,0,.1,1,line)
+  strip(c,9.90,0,.1,1,white)
 }
-function carpet(c,kit){
-  const line=kit?.stripe??white
-  for(const z of [0,1.91])strip(c,0,z,trackEnd,.09,kit?.skirt??ink)
-  for(const z of [.09,1.86])strip(c,0,z,trackEnd,.05,line)
-  strip(c,0,.975,trackEnd,.05,line)
+function carpet(c){
+  for(const z of [0,1.91])strip(c,0,z,trackEnd,.09,ink)
+  for(const z of [.09,1.86])strip(c,0,z,trackEnd,.05,white)
+  strip(c,0,.975,trackEnd,.05,white)
   for(let i=0;i<21;i++){
     for(const z of [.145,1.77])strip(c,i*1.2,z,.022,.085,'#98c2f5')
   }
-  for(const dx of [0,.12])strip(c,trackEnd-.18+dx,0,.06,2,line)
-  for(const z of [0,1.91])strip(c,trackEnd-3.6,z,3.6,.09,kit?line:accent)
+  for(const dx of [0,.12])strip(c,trackEnd-.18+dx,0,.06,2,white)
+  for(const z of [0,1.91])strip(c,trackEnd-3.6,z,3.6,.09,accent)
 }
-function foam(c,kit){
+function foam(c){
   for(const y of [.16,2.79])strip(c,.17,y,5.66,.05,white)
   for(const x of [.17,5.78])strip(c,x,.16,.05,2.68,white)
-  for(const x of [.7,4.46])strip(c,x,.5,.04,2,kit?.line??accent)
-  for(const y of [.5,2.46])strip(c,.7,y,3.8,.04,kit?.line??accent)
+  for(const x of [.7,4.46])strip(c,x,.5,.04,2,accent)
+  for(const y of [.5,2.46])strip(c,.7,y,3.8,.04,accent)
   strip(c,2.37,1.47,.46,.06,white)
   strip(c,2.57,1.27,.06,.46,white)
   for(const x of [2,4])strip(c,x,0,.016,3,'#123b8388')
@@ -99,17 +97,15 @@ function panel(scene,material,x,y,z,w,h){
   const g=new T.PlaneGeometry(w,h).translate(x,y,z)
   geometry(scene,g,material,false)
 }
-export function track(scene,m,entry){
-  const kit=entry?.track
-  const {box,add,flush}=batch(scene)
-  const dark=satin(0x081b38),trim=satin(kit?kit.stripe??white:0xffb636)
-  const skirt=kit?satin(kit.skirt):m.blue
-  const run=fabric(10,1,kit?.track??'#295591',c=>runway(c,kit))
-  const deck=fabric(trackEnd,2,kit?.track??'#3679be',c=>carpet(c,kit))
-  const pad=fabric(6,3,kit?.landing??'#194883',c=>foam(c,kit))
+export function track(scene,m){
+  const {box,flush}=batch(scene)
+  const dark=satin(0x081b38),trim=satin(0xffb636)
+  const run=fabric(10,1,'#295591',runway)
+  const deck=fabric(trackEnd,2,'#3679be',carpet)
+  const pad=fabric(6,3,'#194883',foam)
   // Segmented approach blocks meet the carpet at the same height.
-  for(let i=0;i<5;i++)box(-9+2*i,.14,0,1.997,.276,.994,kit?skirt:m.navy,.014)
-  box(-5,.285,0,10,.029,1,kit?skirt:m.tape)
+  for(let i=0;i<5;i++)box(-9+2*i,.14,0,1.997,.276,.994,m.navy,.014)
+  box(-5,.285,0,10,.029,1,m.tape)
   geometry(scene,new T.PlaneGeometry(10,1).rotateX(-Math.PI/2).translate(-5,surface,0),run,false)
   box(-5,.037,.499,9.97,.035,.014,m.rubber)
   box(-5,.245,.5,9.96,.009,.01,m.seam)
@@ -119,14 +115,8 @@ export function track(scene,m,entry){
   box(trackEnd/2,.115,0,trackEnd,.10,1.88,dark)
   for(let i=0;i<21;i++){
     const x=.6+1.2*i
-    for(const sign of [-1,1])box(x,.238,sign*.967,1.198,.116,.061,skirt,.011)
-    if(kit?.arches){
-      for(const s of [-1,1]){
-        const arch=new T.RingGeometry(.84,1,20,1,0,Math.PI)
-        add(arch.scale(.60,.217,1).translate(x,0,s*.99),skirt)
-      }
-    }
-    box(x,.155,.964,1.194,.046,.051,kit?skirt:m.navy)
+    for(const sign of [-1,1])box(x,.238,sign*.967,1.198,.116,.061,m.blue,.011)
+    box(x,.155,.964,1.194,.046,.051,m.navy)
     box(x,.061,.964,1.195,.053,.047,m.aluminium)
     for(const s of [-1,1]){
       const pos=x+.52*s
@@ -141,8 +131,8 @@ export function track(scene,m,entry){
   }
   for(let i=0;i<3;i++){
     const x=trackEnd+1+i*2
-    box(x,.11,0,1.994,.217,2.998,kit?skirt:m.navy,.024)
-    for(const sign of [-1,1])box(x,.238,sign*1.453,1.994,.119,.092,kit?skirt:m.foam,.017)
+    box(x,.11,0,1.994,.217,2.998,m.navy,.024)
+    for(const sign of [-1,1])box(x,.238,sign*1.453,1.994,.119,.092,m.foam,.017)
     if(i!==1)box(x+i-1,.232,0,.03,.125,2.92,m.foam)
     for(const side of [-1,1]){
       box(x,.19,side*1.495,1.98,.017,.018,m.tape)

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import {arenas,championships,worlds,europeans,arenaById,arenaUrl,gym} from './arenas/catalog.js'
+import {badgeBook} from './arenas/badges.js'
 import {disposeRoom} from './arenas/field.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 
@@ -15,8 +16,7 @@ test('each championship has a distinct link and a complete competition floor',()
       assert.ok(entry.id.endsWith('-'+entry.year))
       assert.equal(arenaById(entry.id),entry)
       assert.ok(entry.city&&entry.venue&&entry.country&&entry.art)
-      const {track,landing,line,skirt}=entry.track
-      for(const color of [...entry.colors,...entry.seats,entry.floor,entry.pad,entry.mat,entry.runway,track,landing,line,skirt]){
+      for(const color of [...entry.colors,...entry.seats,entry.floor,entry.pad,entry.mat,entry.runway]){
         assert.match(color,/^#[a-f0-9]{6}$/i)
       }
     }
@@ -28,7 +28,7 @@ test('each championship has a distinct link and a complete competition floor',()
 })
 
 test('arena links round-trip without changing discipline, game settings or fragment',()=>{
-  for(const base of ['https://example.org/','https://example.org/dmt/','file:///web/tumbling/index.html']){
+  for(const base of ['https://example.org/','https://example.org/dmt/','file:///web/dmt/index.html']){
     const source=base+'?feel=spring&bed=return&stats=max#practice'
     let url=new URL(source)
     for(const entry of championships){
@@ -77,4 +77,34 @@ test('a replaced arena releases shared buffers, maps and instances exactly once'
   disposeRoom(room)
   assert.equal(world.children.length,0)
   assert.deepEqual([...counts.values()],[1,1,1,1])
+})
+
+test('badges are per championship and shared across games without lost writes',()=>{
+  const data=new Map()
+  const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)}
+  const first=badgeBook(storage),second=badgeBook(storage)
+  assert.equal(first.earn(gym),false)
+  assert.equal(first.earn({id:'unknown'}),false)
+  assert.equal(first.count,0)
+  const [world,european]=championships.filter(a=>a.city==='Baku')
+  assert.equal(first.earn(world),true)
+  assert.equal(first.earn(world),false)
+  assert.equal(second.earn(european),true)
+  first.sync()
+  assert.equal(first.count,2)
+  assert.ok(first.has(european))
+  for(const entry of championships)first.earn(entry)
+  const next=badgeBook(storage)
+  assert.equal(next.count,championships.length)
+  assert.equal(next.earn(world),false)
+  assert.ok(!next.has(gym))
+})
+
+test('badges still work in memory if storage is unavailable',()=>{
+  const denied=()=>{throw Error('Storage denied')}
+  const book=badgeBook({getItem:denied,setItem:denied})
+  assert.equal(book.earn(championships[0]),true)
+  book.sync()
+  assert.equal(book.earn(championships[0]),false)
+  assert.equal(book.count,1)
 })

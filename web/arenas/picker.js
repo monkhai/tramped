@@ -1,52 +1,79 @@
 import * as T from 'three'
 import {doubleMiniPath} from '../home/options.js'
-import {arenas,arenaById,arenaUrl,gym,worlds,europeans} from './catalog.js'
-import {ticket} from './art.js'
+import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './catalog.js'
+import {badge,ticket} from './art.js'
+import {badgeBook} from './badges.js'
 import {championship,disposeRoom} from './field.js'
 
 const name=entry=>entry===gym?entry.city:entry.city+' '+entry.year
-const sports={trampoline:'Trampoline',dmt:'Double Mini',tumbling:'Power Tumbling'}
+const svg=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
+const stadium=svg('<ellipse cx="12" cy="9" rx="10" ry="4"/><path d="m2 9 2 8q8 5 16 0l2-8M7 13l1 5m9-5-1 5M12 13v6"/>')
+const star=svg('<path fill="currentColor" d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z"/>')
+const check=svg('<path d="m4 12 5 5L20 6"/>')
+const sports=[
+  ['trampoline','Trampoline',svg('<rect x="2" y="7" width="20" height="6" rx="2"/><path d="m5 13-1 5m15-5 1 5M8 7v6m8-6v6"/>')],
+  ['dmt','Double Mini',svg('<path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/>')]
+]
 
 export function arenaPicker(sport,refresh){
   const home=document.querySelector('.games-link')
+  const book=badgeBook()
   const controls=document.createElement('div')
   controls.className='arena-controls'
   controls.setAttribute('role','group')
   controls.setAttribute('aria-label','Arenas')
   controls.innerHTML=`
-    <button aria-label="Previous arena" title="Previous arena"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+    <button aria-label="Previous arena" title="Previous arena">${svg('<path d="m15 6-6 6 6 6"/>')}</button>
     <button aria-haspopup="dialog" aria-controls="arenas">
-      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="10" ry="4"/><path d="m2 9 2 8q8 5 16 0l2-8M7 13l1 5m9-5-1 5M12 13v6"/></svg>
-      <strong aria-live="polite"></strong>
-      <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      <i class="arena-mark">${stadium}<img alt="">${star}</i>
+      <span class="arena-label"><small></small><strong></strong></span>
+      ${svg('<path d="m6 9 6 6 6-6"/>')}
     </button>
-    <button aria-label="Next arena" title="Next arena"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>`
-  const [prev,choose,next]=controls.children
+    <button aria-label="Next arena" title="Next arena">${svg('<path d="m9 6 6 6-6 6"/>')}</button>
+    <span role="status"></span>`
+  const [prev,choose,next,status]=controls.children
   const dialog=document.createElement('dialog')
   dialog.id='arenas'
   dialog.setAttribute('aria-labelledby','arenas-title')
   dialog.innerHTML=`
-    <div class="arena-top"><h2 id="arenas-title">Choose arena</h2>
-      <button aria-label="Close arenas"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    <div class="arena-top">
+      <h2 id="arenas-title">Choose arena</h2>
+      <button class="arena-book" aria-controls="arena-options">
+        ${svg('<path d="M10 9 6 2h4l2 4 2-4h4l-4 7"/><circle cx="12" cy="15" r="7"/><path d="m12 12 1 2 2 .3-1.5 1.4.4 2.2-1.9-1-1.9 1 .4-2.2L9 14.3l2-.3Z"/>')}
+        Badges <b></b>
+      </button>
+      <button class="arena-back">${svg('<path d="M20 12H4m7-7-7 7 7 7"/>')} Arenas</button>
+      <button aria-label="Close arenas">${svg('<path d="m6 6 12 12M6 18 18 6"/>')}</button>
     </div>
-    <div class="arena-grid"></div>
+    <div id="arena-options">
+      <div class="arena-progress"><span></span><progress aria-label="Badges collected" max="${championships.length}"></progress><b></b></div>
+      <div class="arena-grid"></div>
+    </div>
     <div class="arena-sports" role="group" aria-label="Practice in this arena"></div>`
   const grid=dialog.querySelector('.arena-grid'),links=dialog.querySelector('.arena-sports')
+  const shelf=dialog.querySelector('#arena-options')
+  const collect=dialog.querySelector('.arena-book'),back=dialog.querySelector('.arena-back')
   document.body.append(dialog)
 
   const room=new T.Group()
-  let selected=arenaById(new URLSearchParams(location.search).get('arena')),replace
+  let selected=arenaById(new URLSearchParams(location.search).get('arena')),replace,timer
   const options=new Map()
   function option(entry){
     const b=document.createElement('button')
     b.className='arena-option'
-    b.innerHTML='<canvas width="104" height="80" aria-hidden="true"></canvas><span><b></b><small></small></span><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>'
-    if(entry===gym)b.querySelector('canvas').remove()
-    else ticket(b.querySelector('canvas'),entry)
-    b.querySelector('b').textContent=name(entry)
+    const art=entry===gym?stadium:'<canvas width="104" height="80"></canvas><img alt="">'+star
+    b.innerHTML=`<i aria-hidden="true">${art}</i><span><b></b><small></small></span>${check}`
+    if(entry!==gym)ticket(b.querySelector('canvas'),entry)
+    const title=b.querySelector('b')
+    title.textContent=entry.city
+    if(entry.year){
+      const year=document.createElement('time')
+      year.textContent=entry.year
+      title.append(' ',year)
+    }
     b.querySelector('small').textContent=entry.venue
     b.title=entry===gym?name(entry):entry.venue+' · '+entry.country
-    b.onclick=()=>{select(entry);dialog.close()}
+    b.onclick=()=>{select(entry);dismiss()}
     options.set(entry,b)
     return b
   }
@@ -54,31 +81,67 @@ export function arenaPicker(sport,refresh){
     const column=document.createElement('div')
     const title=document.createElement('h3')
     title.textContent=series
-    column.append(title,...arenas.filter(e=>e.series===series).map(option))
+    column.append(title,...championships.filter(e=>e.series===series).map(option))
     grid.append(column)
   }
   grid.append(option(gym))
-  for(const [id,label] of Object.entries(sports)){
+  for(const [id,label,icon] of sports){
     const link=document.createElement('a')
-    link.textContent=label
+    link.innerHTML=icon+label
     link.dataset.sport=id
     if(sport===id)link.setAttribute('aria-current','page')
     links.append(link)
+  }
+
+  // Draw pins only when first shown, then reuse them in both views.
+  function pin(entry){
+    const image=options.get(entry).querySelector('img')
+    if(!image.src)image.src=badge(entry)
+    return image.src
+  }
+  function showBadges(album){
+    dialog.classList.toggle('album',album)
+    dialog.querySelector('h2').textContent=album?'My badges':'Choose arena'
+    if(album)championships.forEach(pin)
+    shelf.scrollTop=0
+    if(dialog.open)(album?back:collect).focus()
+  }
+  function updateBook(){
+    const total=championships.length
+    collect.querySelector('b').textContent=book.count+'/'+total
+    dialog.querySelector('.arena-progress b').textContent=book.count+' / '+total
+    dialog.querySelector('progress').value=book.count
+    dialog.querySelector('.arena-progress span').textContent=book.count===total?
+      'All badges collected!':'Jump in each arena to collect its badge.'
+    for(const entry of championships){
+      const button=options.get(entry),earned=book.has(entry)
+      button.classList.toggle('earned',earned)
+      button.setAttribute('aria-label',name(entry)+', '+entry.venue+(earned?', badge earned':', badge available'))
+    }
+    choose.classList.toggle('earned',book.has(selected))
+  }
+  function label(){
+    controls.classList.remove('awarded')
+    choose.querySelector('small').textContent=selected===gym?'Arenas':selected.series===worlds?'Worlds':'Europeans'
   }
   function reflect(){
     const url=arenaUrl(location.href,selected)
     if(url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}
     }
-    choose.querySelector('strong').textContent=selected===gym?'Arenas':name(selected)
+    clearTimeout(timer)
+    label()
+    choose.classList.toggle('gym',selected===gym)
+    choose.classList.toggle('earned',book.has(selected))
+    if(selected!==gym)choose.querySelector('img').src=pin(selected)
+    choose.querySelector('strong').textContent=name(selected)
     choose.title='Choose arena · '+name(selected)
     choose.setAttribute('aria-label','Choose arena, current arena '+name(selected))
+    status.textContent=name(selected)
     for(const [entry,button] of options)button.setAttribute('aria-pressed',entry===selected)
-    // Hosted pages return to the poster. Standalone builds keep using
-    // relative URLs so a downloaded set of games also works offline.
+    // Hosted pages return to the poster. Downloaded games use relative URLs.
     const base=new URL(sport==='trampoline'?'./':'../',url)
-    const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath(),tumbling:'/tumbling/'}:
-      {trampoline:'',dmt:'dmt/',tumbling:'tumbling/'}
+    const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
     if(home)home.href=arenaUrl(new URL('/',url),selected)
     for(const link of links.children){
       const id=link.dataset.sport
@@ -103,20 +166,43 @@ export function arenaPicker(sport,refresh){
   choose.onclick=e=>{
     if(e.detail)choose.blur()
     refresh()
+    book.sync()
+    updateBook()
+    showBadges(false)
     dialog.showModal()
-    if(selected===gym)dialog.scrollTop=0
-    else options.get(selected).focus()
+    if(selected!==gym)options.get(selected).focus()
   }
-  dialog.querySelector('.arena-top button').onclick=()=>dialog.close()
+  collect.onclick=()=>showBadges(true)
+  back.onclick=()=>showBadges(false)
+  // After Escape, a hidden option can keep focus until the next frame
+  // and swallow a quick Space press intended for the game.
+  function releaseFocus(){
+    if(dialog.contains(document.activeElement))document.activeElement.blur()
+  }
+  function dismiss(){
+    releaseFocus()
+    dialog.close()
+  }
+  dialog.oncancel=releaseFocus
+  dialog.querySelector('[aria-label="Close arenas"]').onclick=dismiss
   dialog.onclose=refresh
   dialog.addEventListener('click',e=>{
     if(e.target!==dialog)return
     const r=dialog.getBoundingClientRect()
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()
   })
   return {
     get open(){return dialog.open},
+    get current(){return selected},
     get competing(){return selected!==gym},
+    earn(){
+      if(!book.earn(selected))return
+      choose.classList.add('earned')
+      controls.classList.add('awarded')
+      choose.querySelector('small').textContent='Badge earned!'
+      status.textContent=name(selected)+' badge earned!'
+      timer=setTimeout(label,2500)
+    },
     mount(training,install){
       replace=entry=>{
         const competition=entry!==gym

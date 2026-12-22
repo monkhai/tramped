@@ -219,7 +219,10 @@ function bind(id,fn){
 function primary(time){
   if(!ready||review||$('guide').open)return
   if(game.ended)reset()
-  if(activate(game,clock,time))dirty=true
+  if(activate(game,clock,time)){
+    if(game.phase==='hurdle')arenas.earn()
+    dirty=true
+  }
 }
 onPress($('action'),primary)
 bind('camera',switchCamera)

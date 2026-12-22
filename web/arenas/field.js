@@ -190,7 +190,7 @@ function surround(f,entry,x,z,shared=false){
 export function championship(entry,sport){
   const root=new T.Group(),f=fixtures(root,entry)
   root.name=entry.venue+' · '+entry.year
-  const centre=sport==='tumbling'?10:sport==='dmt'?-4:0
+  const centre=sport==='dmt'?-4:0
   const z=sport==='trampoline'?-5.1:-6.5
   carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z])
   stands(f,entry,centre)
