@@ -52,6 +52,7 @@ export function frame(g,copy=true){
     footfalls:g.footfalls,stance:g.stance,landingLoad:g.landing?.load,landingX:g.landing?.x,
     arrival:g.landing?g.impact:null,stepTravel:g.landing?g.matX-g.landing.support:0,
     hullY:g.phase==='bed'?g.bodyHeight-contactPlane:0,
+    ...(g.flatStroke?{flatStroke:true,footLevel:g.footLevel}:null),
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.charge,armed:g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
     halfOut:halfOutCue(g),turning:!!g.turns.length,

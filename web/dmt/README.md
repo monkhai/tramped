@@ -1,5 +1,7 @@
 # Double Mini practice
 
+The [flat bed preview](flat-bed.md) compares the live spring response with two deeper settings. It includes the championship timings, the measured pass and instructions for trying the same contact at quarter speed.
+
 Build from the repository root with Node 22.18 or later.
 
 ```sh

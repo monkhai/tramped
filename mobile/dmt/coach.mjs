@@ -5,8 +5,8 @@ import {pads} from './pads.mjs'
 // One thumb taps Run, Jump and Lift and holds a pike. The other charges a
 // flip and taps a half twist. All events use the same pad and primary action
 // as live play. The lesson is already on the target physics tick.
-export function lesson(meter,clips){
-  const game=new Pass({},meter,clips)
+export function lesson(meter,clips,options){
+  const game=new Pass(options,meter,clips)
   const pad=pads((key,down)=>down?game.press(key):game.release(key))
   const currentTick={at(){},release:(game,key)=>game.release(key)}
   const tap=()=>activate(game,currentTick,game.total*1000/game.timeScale)

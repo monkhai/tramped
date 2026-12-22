@@ -90,12 +90,13 @@ export class SpringBed {
   // spring graph lazily if a delayed keyup actually needs to be replayed.
   checkpoint(storage){
     if(this.solver)return this.solver.checkpoint(storage)
-    const nodes=this.grid.snapshot(),b=this.athlete
+    const nodes=this.grid.snapshot(),scale=this.grid.springScale,b=this.athlete
     const values={pos:b.pos.slice(),vel:b.vel.slice(),q:b.q.slice(),omega:b.omega.slice(),inertia:b.inertia.slice()}
     const form=this.form.slice(),options=this.options
     return ()=>{
       const next=new this.constructor(options,null)
       next.grid.restore(nodes)
+      next.grid.springScale=scale
       Object.assign(next.athlete,values,{pos:values.pos.slice(),vel:values.vel.slice(),omega:values.omega.slice()})
       next.form=form.slice()
       next.readSurface()

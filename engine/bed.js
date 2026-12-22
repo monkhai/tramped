@@ -32,6 +32,7 @@ function writeBody(d,k,body){
 }
 function writeAthlete(d,b){
   d.set(b.athlete.inertia,8);d.set(b.form,11)
+  d[26]=b.grid.springScale
   writeBody(d,player,b.athlete)
 }
 
@@ -54,6 +55,9 @@ export function encodeBed(b,pad){
 export function encodeStep(d,b,dt,angle,rate,locked){
   const a=b.athlete,k=player
   d[0]=dt;d[2]=!!locked;d[3]=!!b.options.unload&&!locked&&a.vel[1]>0
+  // DMT selects tension at impact. The packet, including a late-input
+  // checkpoint made at that boundary, must carry the current value.
+  d[26]=b.grid.springScale
   d.set(a.inertia,8);d.set(b.form,11)
   d.set(a.pos,k);d.set(a.vel,k+3);d.set(a.omega,k+6)
   d[k+8]=locked?0:rate
@@ -122,6 +126,7 @@ class Solver {
   restore(snap){
     this.state.set(snap)
     const b=this.bed
+    b.grid.springScale=snap[26]
     for(let i=0;i<3;i++)b.athlete.inertia[i]=snap[8+i]
     for(let i=0;i<5;i++)b.form[i]=snap[11+i]
     this.publish()

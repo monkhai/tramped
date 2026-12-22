@@ -7,6 +7,7 @@ import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,stepFrame} from './replay.js'
 import {activate,onPress,primaryAction} from './action.js'
+import {bedPreview,dipReading} from './bed-preview.js'
 
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -16,7 +17,11 @@ const meter=bodyMeter(),sound=gymSound(),clips=session(poses,__CLIPS__).clips
 const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
 const badges=[...document.querySelectorAll('#live kbd')]
-let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+const bed=bedPreview(meter,clips,frame,frames=>{
+  reset()
+  if(frames)startReplay(frames,true,true)
+},()=>{clock.reset();previous=null;dirty=true})
+let game=new Pass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
 const replayKeys=badges.map(b=>{
@@ -141,22 +146,23 @@ function display(s){
   const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
   const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
     Math.round(s.roll)+'°  ·  '+count(s.twist)+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
-  text('stage',part)
-  text('metrics',info)
+  const dip=review?.dip&&dipReading(s)
+  text('stage',dip?dip.action:part)
+  text('metrics',dip?dip.motion+'  ·  '+dip.time:info)
   if(review){
     const i=Math.floor(review.i)
     $('seek').value=i
     text('play',review.play?'Ⅱ':'▶')
     $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
-    text('source',review.demo?'Example':'Your pass')
-    text('time',(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
+    text('source',review.dip?'Flat bed':review.demo?'Example':'Your pass')
+    text('time',review.dip?'Game time · Frame '+i:(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
     for(const b of replayKeys)b.classList.toggle('active',s.keys.has(b.dataset.key))
   }else if(!s.ended)live(s)
 }
 function reset(){
   review=null
-  game=new Pass({},meter,clips)
+  game=new Pass(bed.settings,meter,clips)
   clock.reset()
   dirty=true
   previous=null
@@ -181,7 +187,10 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   const frames=replay(game.settings,meter,demo?null:game.inputs,clips)
-  review={frames,play:true,i:0,speed:1,demo}
+  startReplay(frames,demo)
+}
+function startReplay(frames,demo,dip=false){
+  review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
@@ -237,7 +246,7 @@ $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
   const key=e.code
-  if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
+  if(!ready||bed.open||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
     if(!e.repeat&&(key==='KeyH'||key==='Slash'))guide()
     return
@@ -287,7 +296,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if($('guide').open||document.hidden)return
+  if($('guide').open||bed.open||document.hidden)return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -306,13 +315,14 @@ function loop(now){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(s,camera)
+  render(s,camera,review?.dip)
   display(s)
   dirty=false
 }
 arena(document.querySelector('canvas'),game.window).then(draw=>{
   render=draw
   ready=true
+  bed.start?.()
   requestAnimationFrame(loop)
 }).catch(error=>{
   text('load','Could not start 3D. Reload with WebGL 2 enabled.')

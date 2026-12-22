@@ -6,6 +6,7 @@ import {standing,poses,signed,bodyMeter} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
 import {MiniBed,block,transfer,contactPlane,displacement,ringTime} from './rebound.js'
+import {tunedBed,flatTension,flatPose,flatLevel} from './flat-bed.js'
 import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,mountArea,returnArea,zone,clamp,smooth} from './course.js'
 import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
 
@@ -61,6 +62,9 @@ export class Pass extends SpringFlight{
     this.steps=[]
     this.contacts=[]
     this.plant=this.ring=this.matDent=this.maxDepth=0
+    this.flatStroke=false
+    this.footLevel=0
+    this.blockAngle=0
     this.fromBottom=null
     this.impact=null
     this.outcome=null
@@ -274,6 +278,9 @@ export class Pass extends SpringFlight{
     this.v=initial?block(this.incomingVX,this.v):this.v
     this.entrySpeed=this.v
     this.impactEnergy=.5*this.v**2
+    this.flatStroke=this.nextLeg==='Dismount'&&tunedBed(this.settings.flatBed)
+    if(this.flatStroke)this.dynamics.grid.springScale=flatTension(x)
+    this.footLevel=0
     this.dynamics.plant(x,this.v)
     this.touching=true
     this.ring=0
@@ -294,6 +301,10 @@ export class Pass extends SpringFlight{
   // based on the live sheet depth, available after the load step below.
   bedPose(){}
   contactPose(){
+    if(this.flatStroke){
+      this.basePose=this.pose=flatPose(this.touch,this.t,this.depth,this.maxDepth)
+      return
+    }
     const u=clamp(this.maxDepth/(this.count?.34:.36))
     if(this.status==='compression'){
       this.pose=blend(this.touch,this.count?bend:blockBend,smooth(u))
@@ -309,17 +320,26 @@ export class Pass extends SpringFlight{
       this.touching=this.dynamics.load(dt,this.status==='rebound')
       this.v=this.dynamics.athlete.vel[1]
       const sheet=displacement(this.surface,along(this.plant),0)
-      this.depth=Math.max(0,-sheet)
+      const hull=this.bodyHeight-contactPlane
+      this.footLevel=this.flatStroke?flatLevel(hull,sheet):sheet
+      this.depth=Math.max(0,-this.footLevel)
       this.maxDepth=Math.max(this.depth,this.maxDepth||0)
       this.contactLow=Math.min(this.contactLow,this.bodyHeight)
-      this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)
+      if(this.flatStroke&&this.settings.flatBed==='worlds'&&this.armed&&this.v>0){
+        // A charged dismount begins to turn as the legs extend. Ramp to
+        // the open-body rate at release. A late command earns only the
+        // remaining portion of the stroke, in either direction.
+        const extension=1-this.depth/Math.max(.01,this.maxDepth)
+        this.blockAngle+=this.armed*this.fullSpin*this.rates.neutral*smooth(extension)*dt
+      }
+      this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)+this.blockAngle
       this.jointAngle=this.angle
       this.contactPose()
       const sole=this.sole
       this.x=this.plant-sole.dx
       // The sheet overshoots its rest height. Keep moving with it, then
       // follow the unloaded athlete while the contact filter confirms lift.
-      const rise=this.status==='rebound'&&!this.touching?Math.max(sheet,this.bodyHeight-contactPlane):sheet
+      const rise=this.status==='rebound'&&!this.touching?Math.max(this.footLevel,hull):this.footLevel
       this.airY=bed(this.plant)+rise+sole.height
       if(this.t>.40)return this.crash('Rebound stalled')
       return
@@ -349,7 +369,10 @@ export class Pass extends SpringFlight{
     // The compact bed dissipates more work and gives a shorter stroke.
     const launch=highBounceLaunch(this.v,y,this.impactEnergy/this.gravity,
       this.pushWork,this.tuckExtension,this.gravity)
-    const retained=launch*(this.count?.929:.943)
+    // Separate the shorter competition flight from the feel of the bed.
+    // No rotation multiplier or correction to a requested landing angle.
+    const worlds=this.flatStroke&&this.settings.flatBed==='worlds'
+    const retained=launch*(worlds ? .80 : this.count ? .929 : .943)
     this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness)
     this.v=this.exit.v
     this.leg=this.nextLeg

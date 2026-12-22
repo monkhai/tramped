@@ -20,7 +20,7 @@ function venue(scene){
     scene.add(extension)
   }
 }
-function view(camera,g,mode,x,y){
+function view(camera,g,mode,x,y,detail){
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
     const f=Math.max(1,1.61/ratio)
@@ -37,13 +37,16 @@ function view(camera,g,mode,x,y){
     // rolling from heel to toe should not pull the whole room sideways.
     const bedAim=1.48+.19*(x-1.25)
     const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
-    const aim=lerp(x+1.44,next,smooth((x+4.6)/4.9))
+    // Only the slow-motion contact study comes in close. Hold the bed
+    // steady during loading and ease back out as the gymnast leaves it.
+    const zoom=detail?smooth((3.75-y)/1.65)*(1-smooth((x-2.4)/1.1)):0
+    const aim=lerp(lerp(x+1.44,next,smooth((x+4.6)/4.9)),1.92,zoom)
     const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
     const follow=smooth((y-2.0)/2.8)
-    const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow
+    const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow-.39*zoom
     const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
     const distance=10.4
-    const span=Math.max(wide,7.25/ratio)
+    const span=lerp(Math.max(wide,7.25/ratio),Math.max(ratio<1?3.6:4.2,3.28/ratio),zoom)
     camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
     if(high){
       // See past the near pad at full compression and keep the foot patch
@@ -72,7 +75,7 @@ export async function arena(canvas,window,{embedded=false}={}){
   scene.add(person)
   const shadow=decal(scene,m.shadow,1.17,.42,0,0,0)
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
-  return (g,mode=0)=>{
+  return (g,mode=0,detail=false)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
@@ -105,6 +108,9 @@ export async function arena(canvas,window,{embedded=false}={}){
     }
     let y=motion.y??g.airY
     let anchor=x,patch
+    if(g.phase==='bed'&&g.flatStroke){
+      patch={level:g.footLevel,strength:smooth(g.depth/.08)}
+    }
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)
       anchor=at.x
@@ -138,7 +144,7 @@ export async function arena(canvas,window,{embedded=false}={}){
     // a recovery step are visible against the original touchdown point.
     const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
-    view(camera,g,mode,focusX,y)
+    view(camera,g,mode,focusX,y,detail)
     renderer.render(scene,camera)
   }
 }
