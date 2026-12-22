@@ -5,6 +5,7 @@ import {flatReach,seatReach} from '../spring-bed.js'
 import {blendTime} from '../release-flight.js'
 import {armReach,feetPose,flatPose} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
+import {advanceView} from './camera.js'
 
 const {clamp,lerp}=MathUtils
 
@@ -58,6 +59,7 @@ function opensOnSeat(state){
 // mutable spring array under a replay. Pose objects are already immutable.
 export class PlayableSpring extends SpringFlight {
   get fraction(){return clamp(this.buffer/this.stepSize,0,1)}
+  get cameraDrop(){return lerp(this.lastDrop,this.dropView,this.fraction)}
   get displayHeight(){
     return this.previousFrame&&!this.fall?lerp(this.previousFrame.h,this.h,this.fraction):this.h
   }
@@ -65,6 +67,7 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.previousFrame=null
     this.openingToSeat=false
+    this.dropTarget=this.lastDrop=this.dropView=0
   }
   step(dt){
     if(this.phase!=='ready'&&!this.fall){
@@ -73,7 +76,9 @@ export class PlayableSpring extends SpringFlight {
       this.previousFrame=frame
     }
     const wasPike=this.nextShape==='pike'
+    this.lastDrop=this.dropView
     super.step(dt)
+    advanceView(this,dt??this.stepSize)
     if(this.phase!=='air'||this.activeShape!=='pike'||this.nextShape!=='open')this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)
   }
@@ -109,5 +114,5 @@ export function springFrame(game){
     frame.surface={...frame.surface,heights}
   }
   const {support,action,activeShape,nextShape,turns,liftoffSupport,curve}=game
-  return Object.assign(frame,{support,action,activeShape,nextShape,turns,liftoffSupport,curve})
+  return Object.assign(frame,{support,action,activeShape,nextShape,turns,liftoffSupport,curve,cameraDrop:game.cameraDrop})
 }

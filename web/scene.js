@@ -2,6 +2,7 @@ import * as T from 'three'
 import {performanceAthlete,lighting} from './visuals/athlete.js'
 import {contactSheet,soleSupport,springPlacement} from './visuals/contact.js'
 import {springFrame} from './visuals/spring-frame.js'
+import {springCamera} from './visuals/camera.js'
 import {seatView} from './visuals/seat.js'
 import {contactLight} from './visuals/contact-light.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
@@ -128,10 +129,16 @@ export async function stage(canvas,exporting=false){
     person.updateMatrixWorld(true)
     shadows()
     const x=person.position.x
-    const a=canvas.width/canvas.height
-    camera.aspect=a
-    // A body or seat landing sinks behind the front pad. Ease toward the
-    // higher view on the way in and retrace that path on the rebound.
+    camera.aspect=canvas.width/canvas.height
+    if(!shot&&state.cameraDrop!=null)springCamera(camera,state,azimuth,zoom,canvas.magnification)
+    else frameStudy(state,motion,pose,x,azimuth,zoom,shot)
+    renderer.render(scene,camera)
+    return {com:person.position.y,depth:-trampoline.heightAt(bedX??x,0),x,footX:x+dx,bedX,angle:motion.angle}
+  }
+  // Authored shots, single-pose studies and the older practice modes
+  // have no replayable camera track. Preserve their original framing.
+  function frameStudy(state,motion,pose,x,azimuth,zoom,shot){
+    const a=camera.aspect
     const flat=T.MathUtils.smoothstep(Math.abs(Math.sin(motion.angle)),.55,.86)
     const sitting=Math.max(fitted.sit,T.MathUtils.smoothstep(pose.hip,50,85)*
       (1-T.MathUtils.smoothstep(pose.knee,30,70)))
@@ -162,8 +169,6 @@ export async function stage(canvas,exporting=false){
     if(zoom>1)camera.position.x+=x
     camera.lookAt(zoom>1?x:0,focus,0)
     camera.updateProjectionMatrix()
-    renderer.render(scene,camera)
-    return {com:person.position.y,depth:-trampoline.heightAt(bedX??x,0),x,footX:x+dx,bedX,angle:motion.angle}
   }
   return {render,resize(w,h){renderer.setSize(w,h,false)}}
 }

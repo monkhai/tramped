@@ -88,7 +88,6 @@ const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
 const world=stage(canvas)
 globalThis.metalReady=true
 const hud=new Float64Array(5)
-const portraitShot={span:9.5,focus:2.75,lift:1.5}
 // Reproducible real-time stress run for a diagnostic launch. The very first
 // physical input cancels it. Ordinary launches never schedule any commands.
 let benchmark=!!globalThis.profileMotion,testStart=-1,held=0,twisting=false,rotating=false
@@ -145,7 +144,7 @@ globalThis.tick=(now,aspect,magnification=1)=>{
     lastAspect!==aspect||lastZoom!==canvas.magnification){
     needsPose=false;lastStep=game.total;lastBuffer=game.buffer
     lastAspect=aspect;lastZoom=canvas.magnification
-    drawWorld(aspect)
+    world.render(game)
   }
   const p=game.releaseTiming&&game.hand?game.charge*game.hand:game.armed||game.charge*game.hand
   const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
@@ -159,17 +158,6 @@ globalThis.tick=(now,aspect,magnification=1)=>{
     costs[6]=game.total
   }
   return hud
-}
-function drawWorld(aspect){
-  if(aspect<1){
-    // Frame the full bed, leaving headroom at the apex.
-    const span=Math.max(8.8,6.18/aspect)
-    const rise=game.displayHeight-(span*.8-5)
-    const lift=rise>.55?rise:Math.max(0,rise+.55)**2/2.2
-    portraitShot.span=span
-    portraitShot.focus=span*.5-1.98+lift
-    world.render(game,0,1,portraitShot)
-  }else world.render(game)
 }
 globalThis.drawList=meshes
 globalThis.viewProjection=camera

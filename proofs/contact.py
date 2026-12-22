@@ -17,10 +17,11 @@ import z3 as z
 source = subprocess.check_output(["node", "--input-type=module", "-e", """
   import {MathUtils} from 'three'
   import * as contact from './web/visuals/contact.js'
+  import * as camera from './web/visuals/camera.js'
   const names=['contactLevel','patchRadiusSquared','sheetWeight','projectNode',
     'releaseHeight','armRise','smoothstep','clamp','lerp','triangleHeight','soleClearance',
-    'localClearance']
-  console.log(JSON.stringify(names.map(k=>(contact[k]??MathUtils[k]).toString())))
+    'localClearance','followHeight','panHeight']
+  console.log(JSON.stringify(names.map(k=>(contact[k]??camera[k]??MathUtils[k]).toString())))
 """], cwd=Path(__file__).resolve().parents[1])
 functions = {}
 for text in json.loads(source):
@@ -165,10 +166,13 @@ prove('switching supporting vertices cannot magnify their largest change',
 # In the central two rows both bracketing corners equal the contact level.
 # One constant cubic along each row, then one across, gives exactly that
 # level. The next theorem connects the hull to the support over two ticks.
+def loaded_bound(lo, hi, raw_lo, raw_hi):
+    delta = project(raw_hi, level(hi), zero)-project(raw_lo, level(lo), zero)
+    return z.And(0 <= delta, delta <= hi-lo)
+
+
 prove('two loaded samples cannot reverse course or outrun a rising hull',
-      [a <= b, level(b) <= R('-.20')],
-      z.And(0 <= project(y, level(b), zero)-project(x, level(a), zero),
-            project(y, level(b), zero)-project(x, level(a), zero) <= b-a))
+      [a <= b, level(b) <= R('-.20')], loaded_bound(a, b, x, y))
 
 # Use a more general interval and weight for the non-expansion lemma.
 def projection(t):
@@ -212,9 +216,16 @@ def loaded(raw, start, end, phase):
     return project(raw, level(js('lerp', start, end, phase)), zero)
 
 
+# Prove the premises for the already checked two-sample lemma separately.
+# This avoids expanding two rational projections inside a quartic search.
+left, right = js('lerp', x, y, u), js('lerp', x, y, v)
+interval = [x <= y, level(y) <= R('-.20'), inside(u), inside(v), u <= v]
+premises = z.And(left <= right, level(right) <= R('-.20'), right-left == (v-u)*(y-x))
+prove('ordered subframes remain loaded with exactly proportional hull travel',
+      interval, premises)
 travel = loaded(b, x, y, v) - loaded(a, x, y, u)
 prove('arbitrary subframes respect the loaded hull travel bound',
-      [x <= y, level(y) <= R('-.20'), inside(u), inside(v), u <= v],
+      [premises, loaded_bound(left, right, a, b)],
       z.And(0 <= travel, travel <= (v-u)*(y-x)))
 prove('adjacent loaded intervals meet despite arbitrary raw patches',
       [level(y) <= R('-.20')],
@@ -231,6 +242,30 @@ prove('free flight differs from its endpoint parabola by at most 0.030625 mm',
       [inside(u)], z.And(error >= 0, error <= R('.000030625')))
 prove('the free flight bound is attained halfway through a tick',
       [u == R('.5')], error == R('.000030625'))
+
+# The browser side camera has a fixed radius, pitch and field of view on
+# a straight bounce. No filtering or assumptions about frame cadence.
+pan = lambda height: js('panHeight', height, R('5.24'))
+prove('the regular camera is stationary under 60 cm', [y <= R('.6')],
+      pan(y) == R('1.5'))
+prove('the regular camera travels at most 92 percent of any vertical interval',
+      [x <= y], z.And(0 <= pan(y)-pan(x), pan(y)-pan(x) <= R('.92')*(y-x)))
+prove('above 3.2 m at least eight percent of the rise remains relative to the target',
+      [R('3.2') <= x, x <= y], (y-pan(y))-(x-pan(x)) == R('.08')*(y-x))
+
+# The centre at (x, y, 0) has this signed vertical image coordinate,
+# up to a fixed positive multiplier. The camera looks along -Z at a
+# downward pitch with horizontal distance D and vertical offset P.
+def projected(offset):
+    d, p = R('10.4'), R('1.74')
+    return d*offset/(d*d + p*p - p*offset)
+
+
+prove('the physical centre remains in front of the regular lens',
+      [R('-1.3525') <= y, y <= R('7.1655')],
+      z.And(-3 < y-pan(y), y-pan(y) < 2))
+prove('a rising centre relative to the target cannot move down on screen',
+      [-3 <= x, x < y, y <= 2], projected(x) < projected(y))
 
 # Replay the control run and the four isolated interventions. Bound the
 # one-axis update in engine/springs.hpp with ±0.001 N of measurement

@@ -87,6 +87,25 @@ The iOS Release test drives the packed JavaScriptCore program and reads actual [
 
 In a separate 90 s Simulator exercise, 2 of 5,400 submission intervals exceeded 24 ms, both in the first 120 intervals. That is a single run on the host Mac. Device presentation and touch latency need physical-device measurements.
 
+## Vertical jolts in the side view
+
+After the contact fix in `470ce26`, holding Space still made the gymnast move **down on screen while rising in the gym**. During ascent the old camera began to match the gymnast's vertical speed while the visible span at the target expanded from 4.22 to 5.26 m. That zoom pulled the gymnast back towards the screen centre. When the zoom stopped, the camera kept matching his speed, making him look stationary while the gym continued to move.
+
+In a pair of live Chromium recordings the canvas stayed at 1,350 × 747 and the largest gap between animation frames was 16.8 ms. The measurements below use the fitted centre projected through the actual WebGL view and projection matrices. Pixel distances are scaled to a common canvas height of 1,080 px. Each reversal is the largest displacement against the direction of travel between any two samples on the same half of a jump.
+
+| Measured with Space held | `470ce26` | Updated camera |
+| --- | ---: | ---: |
+| Complete jumps with a reversal over 1 px | 9 of 9 | 0 of 9 |
+| Worst reversal while rising | 23.09 px | 0.00 px |
+| Sixth jump, continuous time within 0.1 px of the position at the apex | 1.37 s | 0.08 s |
+| Largest change in vertical speed of a fixed point on the back wall | 1.60 px/frame² | 0.57 px/frame² |
+
+The [side camera](../web/visuals/camera.js) now uses the interpolated physical centre above the unloaded bed. This signal continues through contact. On the regular landscape view the camera holds a 5.24 m span at the target, so the bed looks slightly smaller at contact. The camera stays still below 0.60 m. Between 0.60 and 3.20 m the tracking speed follows a smoothstep from zero to 92% of the gymnast's vertical speed. Integrating that curve gives continuous first and second derivatives at both joins. The other views adjust their span for aspect ratio and manual zoom.
+
+Body and seat landings need extra tilt to clear the front pad. The approach drives two successive smoothing stages once per simulation tick. The input history includes both stages, and the renderer samples their output at the same fraction as the pose. A missed pike used to change the angle by 39.21° on one tick. The largest step during the same replay is now 0.34°. Straight jumps keep a fixed angle throughout.
+
+The [camera tests](../web/camera.test.js) cover a sweep of heights, close views, a missed pike, a seat drop, a triple tuck and repeated or skipped draws. The [browser test](../engine/frame-check.mjs) checks the offline game at 40 points on jump seven. The [native test](../mobile/render-check.mm) projects the torso using the actual Metal input buffers at the same times in both orientations.
+
 ## Proof boundary
 
 [contact.py](contact.py) reads the JavaScript functions through Node and parses their arithmetic syntax, including Three.js interpolation and the bed's private Hermite sampler. Each obligation first checks that its assumptions are satisfiable, then asks Z3 for a counterexample using exact real arithmetic. Only an unsatisfiable negation passes. Unsupported syntax, timeouts and unknown results fail the check.
@@ -97,6 +116,7 @@ In a separate 90 s Simulator exercise, 2 of 5,400 submission intervals exceeded 
 - Placement is planted at zero effective gap and does not penetrate its computed support. The proof also covers the full upright clearance correction, fixed 220° arm sweep, interpolation bounds, time identity and the force witness.
 - At any two fractions of a loaded interval the centre follows the direction of the hull, even with unrelated patch heights. At the shared endpoint of adjacent loaded intervals the centre levels agree. These claims concern the central sheet. The full character and camera are tested separately.
 - For a free-flight segment with the same endpoints and gravity 9.8 m/s², the distance between the interpolated chord and the corresponding parabola is `g h² u (1 − u) / 2`. At 5 ms it reaches at most 0.030625 mm, with equality exactly halfway through the step. This bound isolates interpolation and excludes accumulated integration error, contact forces and the display buffer's time offset.
+- For an ordinary side view at a 5.24 m span, any rise `d` of the physical centre moves the camera target by between zero and `0.92 d`. At least `0.08 d` of the rise remains visible relative to the target. With fixed pitch, a point in the centre plane at height `q` relative to the target projects to `D q / (D² + P² − P q)` times a positive lens scale, where `D = 10.4` m and `P = 1.74` m. The projection increases strictly over the proved range of offsets for centre heights from −1.3525 to 7.1655 m. Reversing the endpoints gives the descending case. This covers the physical centre, with no body-drop tilt. Pose adjustments and the final mesh are checked by replay.
 
 These are conditional scalar proofs. They do not certify the entire coupled solver, arbitrary user inputs, all mesh vertices through time, floating-point rounding, device scheduling or human perception. The witness uses the measured single-axis equation and the support reduction uses an explicit maximum lemma. JavaScript, WebAssembly, native replay and WebGL tests cover implementation behavior separately.
 

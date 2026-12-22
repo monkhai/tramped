@@ -64,17 +64,44 @@ static double difference(JSValue* a,JSValue* b,int limit=-1){
   }
   return peak;
 }
-static std::array<double,5> tick(JSContext* ctx,double t,int* keys,int count,double zoom=1.2){
+static std::array<double,5> tick(JSContext* ctx,double t,int* keys,int count,double zoom=1.2,
+                                 double aspect=1170./1860.){
   size_t n;
   auto input=(double*)bytes(ctx[@"inputs"],n);
   input[0]=count;
   for(int i=0;i<count;i++){input[2*i+1]=keys[i];input[2*i+2]=t;}
-  auto hud=[ctx[@"tick"] callWithArguments:@[@(t),@(1170./1860.),@(zoom)]];
+  auto hud=[ctx[@"tick"] callWithArguments:@[@(t),@(aspect),@(zoom)]];
   std::array<double,5> result;
   auto ptr=bytes(hud,n);
   require(n==sizeof(result),"HUD size changed");
   memcpy(result.data(),ptr,n);
   return result;
+}
+// Reproject the same torso through both orientations on jump seven.
+// Keep the last world and screen samples separate for each orientation.
+static void checkCamera(JSContext* ctx,JSValue* torso){
+  struct View {double aspect,world=0,screen=0,lens=0;int up=0,down=0;};
+  View views[]={{1170./1860.},{2.16}};
+  for(int i=2740;i<=3130;i+=10)for(auto& view:views)@autoreleasepool{
+    tick(ctx,i*5./.732026+.0001,nullptr,0,1,view.aspect);
+    size_t n;
+    auto world=(float*)bytes(torso,n);
+    double x=world[12],y=world[13],z=world[14];
+    auto m=(float*)bytes(ctx[@"viewProjection"],n);
+    require(n==16*sizeof(float),"Missing camera transform");
+    double screen=(m[1]*x+m[5]*y+m[9]*z+m[13])/(m[3]*x+m[7]*y+m[11]*z+m[15]);
+    require(std::abs(screen)<1,"Lost the gymnast during a straight jump");
+    if(i>2740){
+      require(std::abs(m[5]-view.lens)<1.e-5,"Pitch or lens changed on a straight jump");
+      if(std::abs(y-view.world)>.001){
+        require((screen-view.screen)*(y-view.world)>0,"Metal camera overtook the torso");
+        if(y>view.world)view.up++;else view.down++;
+      }
+    }
+    view.world=y;view.screen=screen;view.lens=m[5];
+  }
+  for(const auto& view:views)require(view.up>=18&&view.down>=18,"Missing part of the jump");
+  printf("Metal side camera followed the torso in both orientations through jump 7\n");
 }
 // Read the actual buffers submitted to Metal. The raw HUD and the rigid
 // body's motion can agree even when a single cloth node kicks the mesh.
@@ -115,6 +142,7 @@ static void checkLanding(JSContext* ctx){
   require(deepest<-.85,"Replay missed the deep landing");
   require(maxBed<.035&&maxTorso<.035,"Discontinuous bed or athlete on the sixth landing");
   require(halfStep>.001,"Metal reused stale geometry between solver ticks");
+  checkCamera(ctx,torso);
 }
 // After a seat drop the next landing is feet first. Sample either side
 // of the exact tick where the controller confirms this change of support.

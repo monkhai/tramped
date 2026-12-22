@@ -76,13 +76,6 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
     ['joints[i].set(x,z,gap,r)','joints[i].set(x,z,gap,r).toArray(globalThis.metalLight,32+4*i)']
   ]))
   b.onLoad({filter:/web\/scene\.js$/},({path})=>transform(path,[
-    ['const focus=shot?.focus', 'let focus=shot?.focus'],
-    ['const distance=shot?.distance',`const follow=1-1/(canvas.magnification*canvas.magnification)
-    camera.zoom=canvas.magnification
-    focus+=(person.position.y-focus)*follow
-    const distance=shot?.distance`],
-    ['if(zoom>1)camera.position.x+=x','camera.position.x+=x*follow'],
-    ['camera.lookAt(zoom>1?x:0,focus,0)','camera.lookAt(x*follow,focus,0)'],
     ['async function stage','function stage'],
     [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
     ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],

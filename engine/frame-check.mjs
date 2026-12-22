@@ -83,15 +83,16 @@ async function capture(browser,directory,game,samples,fallback=false){
 // Same wall timestamps and input for the archived High Bounce link and
 // current Free Play. The old canvas really did show the opposite motion
 // even when both controllers returned the same landing and bounce.
-async function contactSamples(browser,directory,seat=false){
+async function contactSamples(browser,directory,mode='bed'){
   const page=await browser.newPage({viewport:{width:900,height:550}})
   try{
     await page.addInitScript(clock)
+    if(mode==='camera')await page.addInitScript(trackCamera)
     const url=pathToFileURL(join(directory,'web/index.html')).href
     await page.goto(url+(directory===root?'':'?start=1&feel=spring&bed=return&stats=max'))
     await page.waitForFunction(()=>window.readyToDraw()&&document.querySelector('canvas')?.dataset.phase==='ready',
       null,{timeout:45000,polling:80})
-    const values=await page.evaluate(seat=>{
+    const values=await page.evaluate(mode=>{
       function key(code,down=true){
         const e=new KeyboardEvent(down?'keydown':'keyup',{code,bubbles:true})
         Object.defineProperty(e,'timeStamp',{value:performance.now()})
@@ -104,19 +105,37 @@ async function contactSamples(browser,directory,seat=false){
         while(ms-previous>650){window.draw(650);previous+=650}
         window.draw(ms-previous)
         previous=ms
-        const {bounce,phase,feel,support,centerY}=canvas.dataset
-        return {bounce,phase,feel,support,y:Number(centerY)}
+        const {bounce,phase,feel,support,centerX,centerY}=canvas.dataset
+        return {bounce,phase,feel,support,y:Number(centerY),...window.projectCentre?.(+centerX,+centerY)}
       }
       window.draw(0)
       key('Space')
-      if(!seat)return [2700,2700.5,2701,2702].map(sample)
+      if(mode==='camera')return Array.from({length:40},(_,i)=>sample(2740+i*10))
+      if(mode==='bed')return [2700,2700.5,2701,2702].map(sample)
       sample(965)
       key('KeyD')
       const landing=sample(1312)
       key('KeyD',false)
       return [landing,...[1697.999,1698,1698.25,1698.5,1698.75,1699].map(sample)]
-    },seat)
-    if(seat){
+    },mode)
+    if(mode==='camera'){
+      let rising=0,falling=0
+      for(const [i,{bounce,phase,y,screen,lens}] of values.entries()){
+        assert.equal(bounce,'7')
+        assert.equal(phase,'air')
+        assert.ok(Number.isFinite(screen)&&Math.abs(screen)<1)
+        assert.equal(lens,values[0].lens,'Zoom changed during an ordinary bounce')
+        if(!i)continue
+        const prev=values[i-1],dy=y-prev.y
+        if(Math.abs(dy)<.001)continue
+        assert.ok((screen-prev.screen)*dy>0,'Camera overtook the body near step '+(2740+10*i))
+        if(dy>0)rising++
+        else falling++
+      }
+      assert.ok(rising>=18&&falling>=18)
+      return
+    }
+    if(mode==='seat'){
       assert.equal(values.shift().support,'seat')
       assert.equal(values[0].phase,'air')
       assert.ok(values[0].y>.85)
@@ -138,6 +157,33 @@ async function contactSamples(browser,directory,seat=false){
   }finally{await page.close()}
 }
 
+// Read the matrices actually submitted by the offline game. Shadow passes
+// use an orthographic projection. Three caches uniforms by shader program.
+function trackCamera(){
+  const gl=WebGL2RenderingContext.prototype
+  const locate=gl.getUniformLocation,upload=gl.uniformMatrix4fv
+  const uniforms=new WeakMap(),lenses=new WeakMap()
+  let v,p
+  gl.getUniformLocation=function(program,name){
+    const loc=locate.apply(this,arguments)
+    if(loc&&(name==='viewMatrix'||name==='projectionMatrix'))uniforms.set(loc,{program,name})
+    return loc
+  }
+  gl.uniformMatrix4fv=function(loc,transpose,data){
+    const u=uniforms.get(loc)
+    if(u?.name==='projectionMatrix')lenses.set(u.program,data.slice())
+    if(u?.name==='viewMatrix'&&lenses.get(u.program)?.[11]===-1){
+      v=data.slice()
+      p=lenses.get(u.program)
+    }
+    return upload.apply(this,arguments)
+  }
+  window.projectCentre=(x,y)=>{
+    const height=v[1]*x+v[5]*y+v[13],depth=v[2]*x+v[6]*y+v[14]
+    return {screen:-p[5]*height/depth-p[9],lens:p[5]}
+  }
+}
+
 await withRelease(async directory=>{
   // Trampoline ships prebuilt. Compile the other two offline pages using
   // their original scripts and the same Three.js version as the new game.
@@ -152,8 +198,10 @@ await withRelease(async directory=>{
     assert.ok(b[2]-b[0]<.025&&b[3]-b[2]<.025,'Contact moved too far in one step')
     const cm=ys=>((ys[2]-ys[0])*100).toFixed(2)
     console.log('High Bounce · contact step 2701 · '+cm(a)+' cm archived, '+cm(b)+' cm fixed')
-    await contactSamples(browser,root,true)
+    await contactSamples(browser,root,'seat')
     console.log('Seat drop · continuous return to feet across step 1698')
+    await contactSamples(browser,root,'camera')
+    console.log('Side camera · one lens, matching world and screen motion through jump 7')
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'
       const a=await capture(browser,spring?root:directory,game,samples,spring)
