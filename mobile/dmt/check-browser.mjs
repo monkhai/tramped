@@ -51,6 +51,7 @@ async function exercise(mobile,keyboard=false){
       if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
+    if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
     await tick(0)
     assert.doesNotMatch(await page.locator('body').innerText(),/Spotter/i)
     assert.equal(await actionName(),'Run')
