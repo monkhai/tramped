@@ -1,0 +1,56 @@
+/* Shared only by the hosted games. The arrow and logo are a single target. */
+.games-link{
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;flex-shrink:0;
+  text-decoration:none;color:#fff9eb;touch-action:manipulation;
+  border-radius:9px;-webkit-tap-highlight-color:transparent
+}
+.games-link:hover{background:#10223d66}
+.games-link:focus-visible{outline:3px solid #ffb548;outline-offset:2px}
+.games-link:active{opacity:.7}
+.games-link svg{height:20px;width:20px;stroke:currentColor;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.games-link img{display:block;height:26px;width:auto}
+.games-link span{font-size:15px;font-weight:650;padding-left:14px;margin-left:8px;border-left:1px solid #fff8}
+.games-link.touch img{height:21px}
+@media(max-width:920px){
+  .games-link span{display:none}
+  .games-link img{height:21px}
+}
+@media(max-width:560px){
+  .games-link{gap:2px}
+  .games-link img,.games-link.touch img{height:18px}
+  .games-link svg{width:16px}
+}
+@media(max-width:380px){
+  .games-link img,.games-link.touch img{width:26px;height:26px}
+}
+@media(orientation:landscape){
+  /* The touch game's flight badge occupies the logo's normal position. */
+  body:is([data-view=demo],[data-view=replay],[data-view=live]) .games-link.touch{
+    width:44px;background:#10223dee;justify-content:center
+  }
+  body:is([data-view=demo],[data-view=replay],[data-view=live]) .games-link.touch :is(picture,span){display:none}
+  header:has(.games-link.touch) + #court #badge{left:calc(var(--safeL) + 50px)}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .games-link.trampoline{min-height:34px}
+}
+/* Leave the run-up and replay readouts clear of the hosted navigation. */
+body:is([data-view=live],[data-view=replay]) .games-link.tumbling{
+  width:44px;background:#10223dee;justify-content:center
+}
+body:is([data-view=live],[data-view=replay]) .games-link.tumbling :is(picture,span){display:none}
+header:has(.games-link.tumbling) ~ #live #progress{left:calc(var(--gutter) + 50px)}
+@media(orientation:landscape) and (min-width:520px){
+  body:is([data-view=live],[data-view=replay],[data-view=demo]) .tools .arena-controls :is(strong,button:not([aria-haspopup])){display:none}
+}
+@media(orientation:landscape) and (min-width:520px) and (max-width:920px){
+  header:has(.games-link.touch) + #court #badge{
+    max-width:calc(29vw - var(--safeL) - 56px);
+    flex-direction:column;align-items:flex-start;gap:2px;padding:6px 8px
+  }
+  .tools .arena-controls button[aria-haspopup] svg:last-child{display:none}
+  .tools{gap:4px}
+}
+@media(max-width:800px) and (orientation:landscape){
+  body:is([data-view=live],[data-view=replay],[data-view=demo]) .tools #lens{display:none}
+}

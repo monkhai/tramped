@@ -34,6 +34,6 @@ The field uses a common layout to keep the athlete in view. Only the active appa
 
 ## Checking a build
 
-Run `npm run site` to generate the standalone pages and stage them in `dist/` for Vercel. The training gym is the default. The `arena` query accepts a city and year from the table, for example `/dmt/?arena=baku-2021`. The picker updates the current URL and links to the same arena in the other games.
+Run `npm run build:site` to generate the standalone pages and stage them in `dist/` for Vercel. The training gym is the default. The `arena` query accepts a city and year from the table, for example `/dmt/?arena=baku-2021`. The picker updates the current URL and links to the same arena in the other games. On the hosted site, the poster carries the venue to both games and honours the Double Mini input setting.
 
 Run `node --test web/arenas.test.js` for catalogue, URL, bed and resource disposal checks. With [the optional Chromium renderer](../../README.md#develop) installed, run `node scripts/check-arenas.mjs` after the build. It starts a temporary loopback server and tests the games in WebGL. Set `CHROMIUM_PATH` to use an existing Chromium executable.

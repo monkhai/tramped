@@ -1,5 +1,5 @@
-// Optional end-to-end check. Run after npm run site with playwright-core
-// and its Chromium runtime installed. Use the same routes as Free Play.
+// Optional end-to-end check. Run after npm run build:site with playwright-core
+// and its Chromium runtime installed. Exercise the published site routes.
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {gameServer} from '../web/serve.mjs'
@@ -8,7 +8,7 @@ import {arenas,championships,gym} from '../web/arenas/catalog.js'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
   args:['--enable-unsafe-swiftshader']})
-const server=gameServer()
+const server=gameServer({site:true})
 try{
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
@@ -34,7 +34,7 @@ try{
     await choice(entry).click()
     await verify(entry)
   }
-  await page.goto(base+'/?stats=max&arena=invalid#practice')
+  await page.goto(base+'/trampoline.html?stats=max&arena=invalid#practice')
   await ready()
   await verify(gym)
   await toggle.click()
@@ -96,6 +96,35 @@ try{
     await page.setViewportSize({width:1160,height:720})
     console.log(sport+' · cross-game link, camera, paused replay, portrait selection')
   }
+  // The hosted poster also has a separate Double Mini layout for touch.
+  await page.setViewportSize({width:390,height:844})
+  await page.locator('.games-link').click()
+  const suffix='?arena='+championships[6].id
+  await page.locator('.poster').first().waitFor()
+  assert.equal(new URL(page.url()).search,suffix)
+  assert.equal(await page.locator('.trampoline').getAttribute('href'),'/trampoline.html'+suffix)
+  await page.locator('#settings').click()
+  await page.locator('input[value=touch]').click()
+  await page.locator('.done').click()
+  assert.equal(await page.locator('.mini').getAttribute('href'),'/dmt/touch.html'+suffix)
+  await page.locator('.mini').click()
+  await ready()
+  await verify(championships[6])
+  await page.locator('#watch').click()
+  await page.locator('body[data-view=demo]').waitFor()
+  await page.locator('#playback').click()
+  const paused=await page.locator('#seek').inputValue()
+  await page.setViewportSize({width:852,height:393})
+  await pick(championships[1])
+  assert.equal(await page.locator('#seek').inputValue(),paused)
+  await toggle.click()
+  await modal.locator('[data-sport=trampoline]').click()
+  await ready()
+  assert.equal(new URL(page.url()).pathname,'/trampoline.html')
+  await verify(championships[1])
+  await toggle.click()
+  assert.equal(new URL(await modal.locator('[data-sport=dmt]').getAttribute('href')).pathname,'/dmt/touch.html')
+  console.log('Poster · selected venue, touch controls, landscape replay, return to Trampoline')
   assert.deepEqual(errors,[])
 }finally{
   server.close()

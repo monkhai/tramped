@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 42">
+  <title>TRAMPOLINE</title>
+  <g fill="#fff9eb" fill-rule="evenodd" transform="translate(7 1) skewX(-9)">
+    <path transform="translate(0.0 0)" d="M0 0H26V10H19V40H7V10H0Z"/>
+    <path transform="translate(28.4 0)" d="M0 0H15Q30 0 30 13Q30 21 24 24L31 40H18L13 26H12V40H0ZM12 9V18H13Q18 18 18 13.5T13 9Z"/>
+    <path transform="translate(61.5 0)" d="M0 40L9 0H25L34 40H21.5L20.5 34H13L12 40ZM14 25H19.5L17 10H16.6Z"/>
+    <path transform="translate(96.9 0)" d="M0 0H15L20.9 21H21.2L27 0H42V40H31L31.4 17H31L25.5 40H16.5L11 17H10.6L11 40H0Z"/>
+    <path transform="translate(142.1 0)" d="M0 40V0H15Q30 0 30 13.5Q30 27 16 27H12V40ZM12 9V18H13.5Q18 18 18 13.5T13.5 9Z"/>
+    <path transform="translate(173.8 0)" d="M17 -1C28 -1 34 7 34 20S28 41 17 41 0 33 0 20 6 -1 17 -1ZM17 9.5C14 9.5 12.5 13 12.5 20S14 30.5 17 30.5 21.5 27 21.5 20 20 9.5 17 9.5Z"/>
+    <path transform="translate(210.1 0)" d="M0 0H12V29H23.5V40H0Z"/>
+    <path transform="translate(235.8 0)" d="M0 0H12V40H0Z"/>
+    <path transform="translate(251.0 0)" d="M0 0H13L22 21H22.2L21.5 0H33V40H20L11 19H10.8L11.5 40H0Z"/>
+    <path transform="translate(287.2 0)" d="M0 0H24V10H11.5V15H23V24.5H11.5V30H24V40H0Z"/>
+  </g>
+</svg>

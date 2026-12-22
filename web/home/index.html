@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3795">
+  <title>Tramped · Choose a game</title>
+  <meta name="description" content="Play Trampoline or Double Mini. Link flips and twists in Free Play or time a run, jump and dismount.">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script>
+    // The original site served Free Play at /. Keep shared runs and comparison links working.
+    const params = new URLSearchParams(location.search)
+    if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
+      location.replace('/trampoline.html' + location.search + location.hash)
+    }
+  </script>
+  <link rel="stylesheet" href="/home.css">
+  <script type="module" src="/home.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.9c0-1.25 1.38-2.02 2.43-1.37l11.18 7.1a1.61 1.61 0 0 1 0 2.74l-11.18 7.1A1.6 1.6 0 0 1 7 19.1z" stroke="none" fill="currentColor"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3.3 9H6l5.4-4.7v15.4L6 15H3.3Z" fill="currentColor" stroke-width="1.2"/><path d="M15 8a5.7 5.7 0 010 8m3.2-11.2a10 10 0 010 14.4"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M3.3 9H6l5.4-4.7v15.4L6 15H3.3Z" fill="currentColor" stroke-width="1.2"/><path d="m15.5 9.5 5 5m0-5-5 5"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24"><path d="M10 2.35a1 1 0 0 1 1-.8h2a1 1 0 0 1 1 .8l.35 1.66 1.86.79 1.46-.94a1.1 1.1 0 0 1 1.31.15l1.32 1.32c.38.38.44.9.15 1.32l-.94 1.46.77 1.87 1.7.37c.46.1.8.5.8 1v1.95c0 .48-.34.91-.8 1l-1.7.38-.77 1.82.94 1.48c.27.4.24.94-.15 1.32l-1.32 1.31c-.36.37-.92.42-1.31.16l-1.46-.94-1.86.78-.35 1.67a1 1 0 0 1-1 .8h-2a1 1 0 0 1-1-.8l-.35-1.67-1.86-.78-1.46.94a1.1 1.1 0 0 1-1.31-.16L3.7 18.3a1.1 1.1 0 0 1-.15-1.32l.94-1.48-.77-1.85-1.7-.35a1 1 0 0 1-.8-1v-1.95c0-.5.34-.9.8-1l1.7-.37.77-1.87-.94-1.46a1.1 1.1 0 0 1 .15-1.32L5.02 4a1.1 1.1 0 0 1 1.31-.15l1.46.94 1.86-.79Z" transform="translate(1.2 1) scale(.9)"/><circle cx="12" cy="12" r="3.14"/></symbol>
+  </svg>
+  <header>
+    <img class="wordmark" src="/assets/tramped.svg" alt="Tramped" draggable="false">
+    <button id="sound" type="button" aria-label="Menu sounds" aria-pressed="true" title="Menu sounds">
+      <svg aria-hidden="true"><use href="#speaker"/></svg>
+    </button>
+    <button id="settings" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="preferences" title="Settings">
+      <svg aria-hidden="true"><use href="#gear"/></svg>
+    </button>
+  </header>
+  <main aria-label="Choose a game">
+    <a class="poster trampoline" href="/trampoline.html" aria-label="Play Trampoline" draggable="false">
+      <span class="dots"></span>
+      <img class="lines" src="/assets/orbit.svg" alt="" draggable="false">
+      <img class="athlete" src="/assets/tuck.webp" alt="" draggable="false" fetchpriority="high">
+      <span class="caption">
+        <img class="title" src="/assets/trampoline.svg" alt="Trampoline" draggable="false">
+        <span class="go"><svg aria-hidden="true"><use href="#play"/></svg></span>
+      </span>
+    </a>
+    <a class="poster mini" href="/dmt/" aria-label="Play Double Mini" draggable="false">
+      <span class="dots"></span>
+      <img class="lines" src="/assets/track.svg" alt="" draggable="false">
+      <img class="athlete" src="/assets/entry.webp" alt="" draggable="false" fetchpriority="high">
+      <span class="caption">
+        <img class="title" src="/assets/double-mini.svg" alt="Double Mini" draggable="false">
+        <span class="go"><svg aria-hidden="true"><use href="#play"/></svg></span>
+      </span>
+    </a>
+  </main>
+  <dialog id="preferences" aria-labelledby="settings-title">
+    <form method="dialog">
+      <div class="row">
+        <h1 id="settings-title">Settings</h1>
+        <button class="close" aria-label="Close settings" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <fieldset>
+        <legend>Double Mini controls</legend>
+        <div class="choices">
+          <label><input type="radio" name="controls" value="auto" checked><span>Auto</span></label>
+          <label><input type="radio" name="controls" value="touch"><span>Touch</span></label>
+          <label><input type="radio" name="controls" value="keyboard"><span>Keyboard</span></label>
+        </div>
+        <p id="controls-note" aria-live="polite"></p>
+      </fieldset>
+      <label class="row toggle">Menu sounds<input type="checkbox" id="audio" role="switch" checked></label>
+      <label class="row toggle">Reduce menu motion<input type="checkbox" id="reduce" role="switch"></label>
+      <button class="done">Done</button>
+    </form>
+  </dialog>
+</body>
+</html>

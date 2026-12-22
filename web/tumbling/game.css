@@ -166,6 +166,7 @@ body[data-view=replay] #badge{width:140px}
   .modes button{padding:0 5px}
   header{gap:5px}
   #badge,body[data-view=replay] #badge{min-width:110px}
+  body[data-view=replay] #badge{width:121px}
   #badge strong{font-size:13px}
 }
 @media(max-height:610px) and (orientation:landscape){

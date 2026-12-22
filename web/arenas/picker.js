@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {doubleMiniPath} from '../home/options.js'
 import {arenas,arenaById,arenaUrl,gym,worlds,europeans} from './catalog.js'
 import {ticket} from './art.js'
 import {championship,disposeRoom} from './field.js'
@@ -7,6 +8,7 @@ const name=entry=>entry===gym?entry.city:entry.city+' '+entry.year
 const sports={trampoline:'Trampoline',dmt:'Double Mini',tumbling:'Power Tumbling'}
 
 export function arenaPicker(sport,refresh){
+  const home=document.querySelector('.games-link')
   const controls=document.createElement('div')
   controls.className='arena-controls'
   controls.setAttribute('role','group')
@@ -72,14 +74,17 @@ export function arenaPicker(sport,refresh){
     choose.title='Choose arena · '+name(selected)
     choose.setAttribute('aria-label','Choose arena, current arena '+name(selected))
     for(const [entry,button] of options)button.setAttribute('aria-pressed',entry===selected)
-    const base=new URL(location.href)
-    base.pathname=base.pathname.replace(/(?:dmt|tumbling)\/?(?:index\.html)?$|index\.html$/,'')
+    // Hosted pages return to the poster. Standalone builds keep using
+    // relative URLs so a downloaded set of games also works offline.
+    const base=new URL(sport==='trampoline'?'./':'../',url)
+    const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath(),tumbling:'/tumbling/'}:
+      {trampoline:'',dmt:'dmt/',tumbling:'tumbling/'}
+    if(home)home.href=arenaUrl(new URL('/',url),selected)
     for(const link of links.children){
       const id=link.dataset.sport
       if(id===sport)continue
-      const path=id==='trampoline'?'':id+'/'
-      const file=base.protocol==='file:'?'index.html':''
-      link.href=arenaUrl(new URL('./'+path+file,base),selected)
+      const file=url.protocol==='file:'?'index.html':''
+      link.href=arenaUrl(new URL(paths[id]+file,base),selected)
     }
   }
   function select(entry){
@@ -122,7 +127,7 @@ export function arenaPicker(sport,refresh){
       }
       replace(selected)
       reflect()
-      document.querySelector('header nav').prepend(controls)
+      document.querySelector('header nav, header .tools').prepend(controls)
       return room
     }
   }

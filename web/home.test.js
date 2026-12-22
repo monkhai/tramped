@@ -1,0 +1,55 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {existsSync, readFileSync} from 'node:fs'
+import {gameServer} from './serve.mjs'
+import {games, homeFiles, hostedGame, siteFiles} from './home/site.mjs'
+
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+test('the home screen uses only published resources and links to both games', () => {
+  for (const file of homeFiles) assert.ok(existsSync(new URL('home/' + file, import.meta.url)), file)
+  const html = read('home/index.html')
+  for (const [, src] of html.matchAll(/(?:src|href)="\/([^"]+)"/g)) {
+    assert.ok(siteFiles.includes(src) || siteFiles.includes(src + 'index.html'), src)
+  }
+  assert.match(html, /href="\/trampoline\.html" aria-label="Play Trampoline"/)
+  assert.match(html, /href="\/dmt\/" aria-label="Play Double Mini"/)
+  assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
+})
+
+test('the hosted header replaces only the brand in each standalone game', () => {
+  for (const [path, template] of Object.entries({
+    'trampoline.html':'template.html',
+    'tumbling/index.html':'tumbling/template.html',
+    'dmt/index.html':'dmt/template.html',
+    'dmt/touch.html':'../mobile/dmt/template.html'
+  })) {
+    assert.ok(path in games)
+    const standalone = read(template)
+    const hosted = hostedGame(standalone, path)
+    assert.match(standalone, /<div class="brand"/)
+    assert.doesNotMatch(hosted, /<div class="brand"/)
+    assert.equal(hosted.match(/aria-label="Back to games"/g)?.length, 1)
+    assert.match(hosted, /href="\/" aria-label="Back to games"/)
+    assert.equal(hosted.slice(hosted.indexOf('</header>')), standalone.slice(standalone.indexOf('</header>')))
+  }
+  assert.throws(() => hostedGame('<header></header>', 'broken'), /Missing game header/)
+})
+
+test('the site server exposes only the release pages and their assets', async t => {
+  const server = gameServer({site:true}).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const request = (path, method = 'HEAD') => fetch('http://127.0.0.1:' + server.address().port + path, {method})
+  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling/game.js', '/mobile/App.js']) {
+    assert.equal((await request(path)).status, 404, path)
+  }
+  assert.equal((await request('/', 'POST')).status, 405)
+  if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
+  for (const path of ['/', '/dmt', '/dmt/', '/tumbling', '/tumbling/?arena=sochi-2021', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
+    assert.equal((await request(path)).status, 200, path)
+  }
+  assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')
+  assert.equal((await request('/assets/orbit.svg')).headers.get('content-type'), 'image/svg+xml')
+})
