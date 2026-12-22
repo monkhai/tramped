@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {TimedFlight} from './timed-flight.js'
-import {releaseTick} from './release-flight.js'
-import {bodyMeter} from './flight.js'
+import {blendTime,releaseTick} from './release-flight.js'
+import {bodyMeter,poses} from './flight.js'
+import {sample} from '../transition/motion.js'
 
 const meter=bodyMeter()
 const speed=g=>Math.abs(g.rotation)*180/Math.PI
@@ -33,6 +34,52 @@ function tap(g){
   g.press('ArrowUp')
   g.release('ArrowUp')
 }
+
+for(const opening of [false,true]){
+  test('pike keeps its full fold on every tick while '+(opening?'releasing':'entering')+' layout',()=>{
+    const ticks=Math.round(blendTime/releaseTick)
+    for(let delay=1;delay<=ticks;delay++){
+      const g=start()
+      g.press('KeyF')
+      if(opening){
+        step(g,ticks)
+        g.release('KeyF')
+      }
+      step(g,delay)
+      const kicks=g.kicks,clip=g.clips['straight-pike']
+      g.press('KeyD')
+      for(let i=1;i<=ticks;i++){
+        const before=g.pose
+        step(g,1)
+        near(g.pose.hip,sample(clip,clip.frames*i/ticks).hip)
+        assert.equal(g.pose.knee,0)
+        for(const joint of ['shoulder','elbow','wristTwist'])
+          assert.ok(Math.abs(g.pose[joint]-before[joint])<12,joint+' jumped at delay '+delay)
+        assert.equal(g.kicks,kicks+Number(i===ticks))
+      }
+      assert.deepEqual(g.pose,poses.pike)
+      assert.equal(g.activeShape,'pike')
+    }
+  })
+}
+
+test('returning to a held layout during the last step of a pike opens from the current pose',()=>{
+  const g=start()
+  g.press('KeyF')
+  step(g,19)
+  g.press('KeyD')
+  step(g,19)
+  assert.ok(g.pose.hip>100)
+  assert.equal(g.kicks,0)
+  g.release('KeyD')
+  for(let i=0;i<20;i++){
+    const {hip}=g.pose
+    step(g,1)
+    assert.ok(g.pose.hip<hip&&hip-g.pose.hip<10)
+  }
+  assert.deepEqual(g.pose,poses.straight)
+  assert.equal(g.kicks,1)
+})
 
 // Reproduce the input intervals from two jumps in 12_04 at equal stats.
 // Compare angular velocity only. The bed and body contacts are Tramped's.

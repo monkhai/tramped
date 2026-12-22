@@ -86,14 +86,15 @@ export class TimedFlight extends ReleaseFlight {
     const desired=this.impulseShape
     if(desired!==this.nextShape){
       const blending=this.activeShape!==this.nextShape
-      // Redirect an in-progress blend without starting a second clock.
-      // In 19_02 a tap 25 ms into opening leaves 75 ms to prepare.
       // Let go while returning from a turn and open from the pose on
       // screen. Finishing the old fold first would re-tuck with no key
       // held and could apply another unwanted flip impulse.
       const cancelFold=this.activeShape==='twist'&&desired==='open'
       if(!blending||cancelFold||desired==='twist'||(desired!=='open'&&desired!==this.activeShape)){
-        if(cancelFold)this.blendElapsed=0
+        // A pike requested 95 ms into layout still has the entire fold
+        // ahead. Give a redirect out of that fold the same full blend.
+        if(cancelFold||desired==='pike'||this.nextShape==='pike')this.blendElapsed=0
+        // A twist can credit time already spent opening (19_02).
         if(desired==='twist'&&desired!==this.activeShape)this.blendElapsed=blendTime-this.turns[0].delay
         this.motionDuration=blendTime-this.blendElapsed
         this.nextShape=desired

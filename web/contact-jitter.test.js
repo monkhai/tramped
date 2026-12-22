@@ -210,6 +210,34 @@ test('late pike entry and release use the same contact verdict without snapping 
   }
 })
 
+test('a last-moment layout to pike keeps folding through a brief loss of contact',()=>{
+  const game=jump()
+  const bed=createBed(TRAMPOLINE),fit=contactSheet(bed,TRAMPOLINE.height)
+  let hip=0,separated=false
+  for(let tick=1;tick<=560&&game.count<2;tick++){
+    if(tick===417)game.press('KeyF')
+    if(tick===436){
+      game.release('KeyF')
+      game.press('KeyD')
+    }
+    game.step()
+    if(tick<436)continue
+    if(game.phase==='bed'){
+      assert.equal(game.support,'seat')
+      if(game.stage==='fall')separated=true
+    }
+    const frame=springFrame(game)
+    Object.assign(frame,fit(frame))
+    const current=seatView(frame,bed.heightAt).hip
+    assert.ok(Math.abs(current-hip)<12,'Hip jumped at '+tick)
+    hip=current
+  }
+  assert.ok(separated)
+  assert.equal(game.count,2)
+  assert.equal(game.liftoffSupport,'seat')
+  assert.ok(hip>90)
+})
+
 test('a coasting athlete never performs a full arm swing on a momentary separation',()=>{
   const game=jump()
   let prev,short=0

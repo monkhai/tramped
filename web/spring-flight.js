@@ -248,9 +248,12 @@ export class SpringFlight extends TimedFlight {
     const remaining=this.turns.length?(this.twistGoal-this.twist)*360:0
     const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
       this.twistShape==='straight'&&!this.heldShape
-    const verdict=landingSurface(a,orientation,this.activeShape,opening?'open':this.nextShape,remaining)
-    if(verdict.reason)return this.crash(verdict.reason)
     const arrived=this.phase==='air'
+    // Touchdown resets the airborne shapes. If the feet briefly lose
+    // contact during a late fold, the same seat drop is still in progress.
+    const current=!arrived&&this.stroke?.foldStart!=null?this.stroke.support:this.activeShape
+    const verdict=landingSurface(a,orientation,current,opening?'open':this.nextShape,remaining)
+    if(verdict.reason)return this.crash(verdict.reason)
     if(arrived&&this.count){
       this.lastTurn=(this.angle-this.startAngle)/(2*Math.PI)
       this.pendingLanding=this.result(verdict.to)
@@ -363,7 +366,9 @@ export class SpringFlight extends TimedFlight {
   }
   bedPose(){
     const target=contactPose(this.support)
-    if(this.stage==='compression'){
+    // A late pike can lift the feet clear while still falling. Continue
+    // the fold until rebound instead of using the previous turnaround.
+    if(this.stage!=='rebound'){
       this.pose=mixPose(this.touch,target,ease(this.t/.16))
     }else{
       const top=this.support==='feet'?poses.takeoff:impactPose(this.support)
@@ -389,9 +394,13 @@ export class SpringFlight extends TimedFlight {
   updateForm(dt){
     const name=this.collisionForm()
     if(this.formName!==name){
+      // Match the full pike blend in either direction, keeping the bed
+      // contact and twist clocks independent of airborne shape changes.
+      const pikeChange=name==='pike'||(this.formName==='pike'&&name===this.motionShape)
       this.formName=name
       this.formDirection=Math.cos(this.yaw)>=0?1:-1
-      if(this.formTime<=0||this.activeShape==='twist'&&this.nextShape==='open')this.formTime=blendTime
+      if(this.formTime<=0||pikeChange||this.activeShape==='twist'&&this.nextShape==='open')
+        this.formTime=blendTime
       if(name==='twist')this.formTime=Math.max(this.formTime,this.turns[0]?.delay??0)
     }
     if(this.formTime>0){

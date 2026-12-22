@@ -220,6 +220,20 @@ test('one arrow impulse survives folding before release, with the same rate in e
     near(Math.abs(early.spin),peak,.002)
   }
 })
+test('a late layout-to-pike change eases the mount rotation through the whole fold',()=>{
+  const g=mount('KeyF')
+  g.release('KeyF')
+  for(let i=0;i<19;i++)g.step()
+  g.press('KeyD')
+  const start=g.gain
+  for(let i=1;i<=20;i++){
+    const {gain,pose}=g
+    g.step()
+    assert.ok(g.gain>gain&&g.gain-gain<(g.rates.pike-start)*.1)
+    assert.ok(g.pose.hip>pose.hip&&g.pose.hip-pose.hip<10)
+  }
+  near(g.gain,g.rates.pike)
+})
 test('releasing a shape before starting a flip cannot spend its momentum',()=>{
   const g=hurdle()
   g.press('ArrowRight')
