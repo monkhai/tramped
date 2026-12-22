@@ -31,7 +31,7 @@ function webbing(){
   function tile(data){
     const map=new T.DataTexture(data,size,size)
     map.wrapS=map.wrapT=T.RepeatWrapping
-    map.repeat.set(52,26)
+    map.repeat.set(133,66.5)
     map.generateMipmaps=true
     map.minFilter=T.LinearMipmapLinearFilter
     map.magFilter=T.LinearFilter
@@ -49,7 +49,7 @@ function createFabric(){
     ...webbing(),bumpScale:.0011,roughness:.90,transparent:true,
     side:T.DoubleSide,forceSinglePass:true
   })
-  m.name='Cotton tape · woven landing bed'
+  m.name='White nylon webbing · woven landing bed'
   m.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec2 bedRest;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','bedRest = position.xz;\n#include <begin_vertex>')
@@ -57,23 +57,26 @@ function createFabric(){
       .replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 local=abs(bedRest);
-        vec2 delta=local-vec2(1.49,.741);
-        float rect=abs(max(delta.x,delta.y))-.014;
+        vec2 delta=local-vec2(1.075,.54);
+        // The red jumping-zone sidelines continue to the ends of the bed.
+        float sidelines=abs(delta.y)-.009;
+        float ends=max(abs(delta.x)-.009,delta.y);
+        float centerSquare=max(abs(local.x-.54)-.009,delta.y);
         float plus=max(min(local.x,local.y)-.016,max(local.x,local.y)-.142);
-        float edge=min(rect,plus);
+        float edge=min(min(sidelines,ends),min(centerSquare,plus));
         float feather=max(.0005,.56*fwidth(edge));
-        float blue=1.-smoothstep(-feather,feather,edge);
+        float ink=1.-smoothstep(-feather,feather,edge);
         float margin=min(2.13-local.x,1.065-local.y);
         float selvage=1.-smoothstep(.025,.028,margin);
         float hem=exp(-pow(abs(margin-.018)*560.,2.));
         float warp=cos(970.*(local.x+local.y));
         vec3 raw=mix(diffuseColor.rgb,vec3(.883,.847,.81)*(.99+.021*warp-.15*hem),selvage);
-        diffuseColor.rgb=raw*mix(vec3(1.),vec3(.029,.074,.285),blue);
+        diffuseColor.rgb=raw*mix(vec3(1.),vec3(.68,.055,.035),ink);
         // Occlusion under the doubled hems and the ends of the springs.
         float eyelet=cos((delta.x>delta.y?bedRest.y:bedRest.x)*59.);
         float tapeEnd=exp(-max(0.,margin)*52.)*pow(.5-.5*eyelet,3.);
         diffuseColor.rgb*=.63+.37*smoothstep(0.,.12,margin)-.18*tapeEnd;
-        diffuseColor.rgb*=vec3(.765,.777,.804);
+        diffuseColor.rgb*=vec3(.97,.974,.98);
         // A pair of wider reinforcement tapes support the centre mark.
         // Their edges still follow the ribbing underneath the printed ink.
         float band=1.-smoothstep(.013,.016,min(local.x,local.y));

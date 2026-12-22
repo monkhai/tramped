@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 const tau=2*Math.PI
-const half=.1425,radius=.34-half
+const half=.2025,radius=.34-half
 const cornerX=2.26,cornerZ=1.185
 const falloff=(x,r)=>Math.exp(-((x/r)**2))
 
@@ -24,7 +24,7 @@ function vinyl(){
   grain.magFilter=T.LinearFilter
   grain.generateMipmaps=true
   grain.needsUpdate=true
-  const mat=new T.MeshStandardMaterial({color:0x183c94,roughness:.45,bumpMap:grain,bumpScale:.00145})
+  const mat=new T.MeshStandardMaterial({color:0x1453ad,roughness:.45,bumpMap:grain,bumpScale:.00145})
   mat.name='Blue vinyl · twin needle seams'
   mat.customProgramCacheKey=()=> 'tramped-vinyl'
   mat.onBeforeCompile=shader=>{
@@ -46,7 +46,7 @@ function vinyl(){
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         float d=casing.x;
-        float lip=.1225-abs(casing.y);
+        float lip=.1825-abs(casing.y);
         float upper=smoothstep(.038,.06,casing.z);
         float groove=stroke(d,.0035)+.65*stroke(d-.008,.001);
         float piping=stroke(lip,.0016)*upper;
@@ -70,10 +70,10 @@ function vinyl(){
       `)
       .replace('#include <opaque_fragment>',`
         float grazing=1.-saturate(dot(normal,normalize(vViewPosition)));
-        float polish=stroke(abs(casing.y)-.133,.0025)*smoothstep(.044,.066,casing.z);
+        float polish=stroke(abs(casing.y)-.193,.0025)*smoothstep(.044,.066,casing.z);
         vec3 reflected=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
         float windowGlint=exp(-pow(abs(reflected.y-.58)*5.8,2.));
-        float roll=exp(-pow(abs(casing.y-.104)*43.,2.))*smoothstep(.048,.061,casing.z);
+        float roll=exp(-pow(abs(casing.y-.164)*43.,2.))*smoothstep(.048,.061,casing.z);
         float pane=.53+.47*cos(13.*cutUV.x+.35*sin(56.*cutUV.y));
         outgoingLight+=vec3(.032,.061,.134)*grazing*grazing+polish*vec3(.052,.096,.177)
           +vec3(.015,.024,.044)*windowGlint+vec3(.041,.073,.135)*roll*pane;
@@ -124,7 +124,7 @@ export function createPads(){
         const wrinkled=(Math.sin(u*204+phase+.23*Math.sin(t*55))+.53*Math.sin(u*391+phase*7+t*27))
         const crease=.0031*falloff(dist,.0031)-.00087*falloff(dist-.005,.003)
         const gather=.00104*wrinkled*falloff(dist,.047)+
-          .00053*Math.sin(78*t+9*u+phase)*falloff(Math.abs(u)-.092,.06)
+          .00053*Math.sin(78*t+9*u+phase)*falloff(Math.abs(u)-.152,.06)
         const width=u*(1-(crease+.0013*falloff(v,.029)+.0005)/half)
         const crown=.0023*(1-(u/half)**2)
         const high=.012+v+(crown+gather-.0005*(1+Math.sin(t*37+u*4)))*top-Math.sign(v)*crease
