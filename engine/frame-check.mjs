@@ -1,7 +1,7 @@
 // Compare the actual offline WebGL canvases, both rendered by the same
 // software GPU. No recorded video, reference PNG files or local server.
 import {execFileSync} from 'node:child_process'
-import {readFileSync,writeFileSync} from 'node:fs'
+import {copyFileSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -198,6 +198,13 @@ function rebuildReleaseScene(directory){
 }
 
 await withRelease(async directory=>{
+  // Keep the archived Double Mini controller, solver, course, pose and camera.
+  // Only give its temporary build the same equipment artwork as the current
+  // renderer. The geometry and suspension have independent dimension tests.
+  for(const name of ['apparatus','dimensions','frame','materials']){
+    const path='web/dmt/'+name+'.js'
+    copyFileSync(join(root,path),join(directory,path))
+  }
   // Trampoline ships prebuilt. Compile the other two offline pages using
   // their original scripts and the same Three.js version as the new game.
   for(const game of ['dmt','tumbling'])

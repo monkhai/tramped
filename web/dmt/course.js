@@ -1,4 +1,4 @@
-// World metres. x=0 is the start of the woven sheet, y=0 the gym floor.
+// World metres. x=0 is the outer edge of the first red marker, y=0 the gym floor.
 // FIG Apparatus Norms TRA 2, pp. 95–99. Bed measurements run ALONG the slope.
 export const runway=20, trackHeight=.025, mountHeight=.45, flatHeight=.70
 export const barHeight=.134
