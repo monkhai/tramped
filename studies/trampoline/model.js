@@ -3,10 +3,9 @@ import {createBed} from './bed.js'
 import {createPads} from './pads.js'
 import {createSuspension} from './springs.js'
 import {createSupports} from './supports.js'
+import {TRAMPOLINE} from './dimensions.js'
 
-export const TRAMPOLINE=Object.freeze({
-  length:5.2,width:3.05,height:1.15,bedLength:4.26,bedWidth:2.13,padTop:.067
-})
+export {TRAMPOLINE}
 
 // Local coordinates are metres. The origin is at the centre of the flat
 // bed. Positive input depth presses down toward the floor at Y = -1.15.

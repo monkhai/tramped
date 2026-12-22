@@ -1,6 +1,7 @@
 // Compare the actual offline WebGL canvases, both rendered by the same
 // software GPU. No recorded video, reference PNG files or local server.
 import {execFileSync} from 'node:child_process'
+import {readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -184,6 +185,18 @@ function trackCamera(){
   }
 }
 
+// The archived Release controller, pose and camera still provide the pixel
+// reference. Give its temporary scene the same apparatus and floor shadows
+// after the original prebuilt page has reproduced the High Bounce bug.
+function rebuildReleaseScene(directory){
+  const path=join(directory,'web/scene.js')
+  const scene=readFileSync(path,'utf8')
+    .replace("'../studies/trampoline/model.js'",JSON.stringify(join(root,'studies/trampoline/model.js')))
+    .replace("'./gym.js'",JSON.stringify(join(root,'web/gym.js')))
+  writeFileSync(path,scene)
+  execFileSync(process.execPath,['web/build.mjs'],{cwd:directory,stdio:'inherit'})
+}
+
 await withRelease(async directory=>{
   // Trampoline ships prebuilt. Compile the other two offline pages using
   // their original scripts and the same Three.js version as the new game.
@@ -210,6 +223,7 @@ await withRelease(async directory=>{
     run.forEach((tick,i)=>assert.ok(wasmRun[i].data.equals(fallbackRun[i].data),
       'Double Mini approach differs between Wasm and JS at '+tick))
     console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
+    rebuildReleaseScene(directory)
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'
       const a=await capture(browser,spring?root:directory,game,samples,spring)
@@ -222,5 +236,7 @@ await withRelease(async directory=>{
       console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
     }
   }finally{await browser.close()}
-},['web/index.html','web/*/build.mjs','web/*/template.html','web/*/game.css',
+},['web/index.html','web/build.mjs','web/template.html','web/hud.css',
+  'web/visuals/viewer.html','web/visuals/viewer.css','design/reference-turns/*.png',
+  'web/*/build.mjs','web/*/template.html','web/*/game.css',
   'web/visuals/*.png','web/visuals/*.bin','transition/saved-clips.mjs','design/transitions/*.json'])

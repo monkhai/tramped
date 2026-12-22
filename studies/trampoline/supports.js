@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {TRAMPOLINE} from './dimensions.js'
 
 const point=(x,y,z)=>new T.Vector3(x,y,z)
 const X=point(1,0,0),Y=point(0,1,0),Z=point(0,0,1)
@@ -40,16 +41,18 @@ function steel(name,color,roughness,polish){
   return mat
 }
 
-// Dimensions in metres. The upper pivots wrap the underside of the long
-// frame rails. The two base ties stop the feet spreading during a landing.
+// Two nested, bent tubes make up each folding leg. Keep the metal, zinc
+// fittings, floor protectors and blue locking sleeves in four draw calls.
 export function createSupports(){
   const root=new T.Group()
   root.name='Folding support frames'
-  const tubes=steel('Brushed steel tubes',0xa5a4a0,.39,.72)
-  const hardware=steel('Satin zinc fittings',0xccc5b7,.34,.84)
-  const washers=steel('Gunmetal washers',0x494543,.48,.16)
-  const rubber=new T.MeshStandardMaterial({name:'Non-marking rubber',color:0x363435,roughness:.84})
-  const batches=new Map([[tubes,[]],[hardware,[]],[washers,[]],[rubber,[]]])
+  const tubes=steel('Galvanized tubes',0xc1cad2,.38,.84)
+  const hardware=steel('Satin zinc fittings',0xd5dbdf,.34,.91)
+  const rubber=new T.MeshStandardMaterial({name:'Floor protectors and plugs',color:0x303944,roughness:.84})
+  const blue=new T.MeshStandardMaterial({name:'Locking sleeves',color:0x1452aa,roughness:.38})
+  const batches=new Map([[tubes,[]],[hardware,[]],[rubber,[]],[blue,[]]])
+  const {height,footX,footZ,hingeX,hingeZ,railX,railZ}=TRAMPOLINE
+  const pivotY=-.049,barY=pivotY-.038
 
   function add(geometry,material,center,direction){
     if(direction)geometry.applyQuaternion(new T.Quaternion().setFromUnitVectors(Y,direction))
@@ -57,97 +60,109 @@ export function createSupports(){
     if(!geometry.index)geometry.setIndex(Array.from({length:geometry.attributes.position.count},(_,i)=>i))
     batches.get(material).push(geometry)
   }
-  function rod(a,b,r,mat=tubes,segments=16){
+  function rod(a,b,r,mat=tubes,segments=12){
     const geometry=new T.CylinderGeometry(r,r,a.distanceTo(b),segments)
     add(geometry,mat,a.clone().lerp(b,.5),axis(a,b))
   }
-  // Turn a radial profile around the part's own axis. Small rolled edges
-  // pick up light along the ends of the collars and the soles of the feet.
-  function turn(p,dir,profile,mat,segments=20){
-    const shape=profile.map(([h,r])=>new T.Vector2(r,h))
-    add(new T.LatheGeometry(shape,segments),mat,p,dir)
+  function sleeve(p,dir,length,r,mat=hardware){
+    rod(offset(p,dir,-length/2),offset(p,dir,length/2),r,mat,20)
   }
-  function sleeve(p,dir,length,r,inner,material=hardware){
-    const h=length*.5,f=Math.min(.0024,(r-inner)*.55)
-    turn(p,dir,[[-h,inner],[-h,r-f],[f-h,r],[h-f,r],[h,r-f],[h,inner]],material)
+  function block(center,w,h,d,material){
+    add(new T.BoxGeometry(w,h,d),material,center)
   }
-  function bolt(p,dir,r){
-    // Captive hex head, socket, and a dark washer behind it.
-    const cap=(h,a,b,len,mat,n)=>add(new T.CylinderGeometry(a,b,len,n),mat,offset(p,dir,h),dir)
-    cap(.001,r*1.38,r*1.38,.003, washers,16)
-    cap(.0055,r*.95,r,.007,hardware,6)
-    cap(.0091,r*.43,r*.43,.0004,washers,6)
+  function link(center,dir){
+    const ring=new T.TorusGeometry(.009,.0026,5,14).scale(1,1.8,1)
+    add(ring,hardware,center,dir)
   }
-  function plate(a,b,r){
-    const dx=b.x-a.x,dy=b.y-a.y
-    const shape=new T.Shape()
-    const l=Math.hypot(dx,dy)
-    shape.absarc(0,0,r,Math.PI/2,Math.PI*1.5,false)
-    shape.absarc(l,0,r,Math.PI*1.5,Math.PI*2.5,false)
-    shape.closePath()
-    const geometry=new T.ExtrudeGeometry(shape,{depth:.006,curveSegments:4,
-      bevelEnabled:true,bevelSize:.001,bevelThickness:.001,bevelSegments:1})
-    geometry.rotateZ(Math.atan2(dy,dx)).translate(a.x,a.y,a.z-.003)
-    add(geometry,hardware)
-  }
-  function pivot(x,side,r){
-    const saddle=point(x,-.077,side*1.446)
-    const pin=offset(saddle,Y,-.079)
-    sleeve(saddle,X,.114,.041,.031)
-    rod(offset(pin,Z,-r),offset(pin,Z,r),.018,washers)
+  function tie(end,side,hinge,corner){
+    const a=point(end*.462,barY-.016,side*railZ)
+    const b=hinge.clone().lerp(corner,.38)
+    const dir=axis(a,b)
+    const at=t=>a.clone().lerp(b,t)
+    rod(a,b,.0035,hardware,8)
+    for(const t of [.018,.108,.32,.37,.88,.94,.985])link(at(t),dir)
+    for(const t of [.14,.30,.41,.84])sleeve(at(t),dir,.028,.0075)
     for(const sign of [-1,1]){
-      const dir=point(0,0,sign),tab=offset(pin,dir,r)
-      plate(offset(saddle,dir,r),tab,.027)
-      bolt(offset(tab,dir,.004),dir,.012)
+      const shift=point(-dir.y,dir.x,0).multiplyScalar(.008*sign)
+      rod(at(.14).add(shift),at(.30).add(shift),.003,hardware,8)
     }
-    return pin
-  }
-  function leg(end,side){
-    const floor=point(end*2.14,-1.15,side*1.315)
-    const heel=offset(floor,Y,.157)
-    const hinge=pivot(end*1.49,side,.041)
-    const legAxis=axis(heel,hinge)
-    const bent=offset(heel,legAxis,.074)
-    const straight=offset(heel,Y,-.055)
-    const ankle=offset(floor,Y,.035)
-    // A shallow tread break and a rolled rim above the flat rubber foot.
-    turn(floor,Y,[[0,0],[0,.078],[.003,.083],[.008,.084],[.015,.084],
-      [.017,.082],[.020,.084],[.048,.083],[.055,.080],[.058,.074],
-      [.058,.052],[.062,.047],[.062,.039]],rubber,28)
-    sleeve(offset(floor,Y,.065),Y,.012,.047,.039,washers)
-    rod(ankle,straight,.040,tubes,24)
-    const elbow=new T.QuadraticBezierCurve3(straight,heel,bent)
-    add(new T.TubeGeometry(elbow,8,.040,24,false),tubes)
-    rod(bent,hinge,.040,tubes,24)
-    sleeve(offset(hinge,legAxis,-.044),legAxis,.034,.044,.039,tubes)
-    // Outboard brace returns from the end of the frame to the lower leg.
-    const outboard=pivot(end*2.225,side,.027)
-    const weld=heel.clone().lerp(hinge,.217)
-    rod(weld,outboard,.025)
-    sleeve(offset(weld,axis(weld,outboard),.048),axis(weld,outboard),.010,.027,.024,tubes)
-    // The lighter stay locks into two rounded clevis plates on a sleeve.
-    const clamp=heel.clone().lerp(hinge,.414)
-    const inboard=pivot(end*.986,side,.022)
-    const lug=point(clamp.x-end*.069,clamp.y-.047,clamp.z)
-    rod(lug,inboard,.017)
-    sleeve(clamp,legAxis,.125,.051,.039)
-    for(const sign of [-1,1]){
-      const dir=point(0,0,sign)
-      plate(offset(clamp,dir,.035),offset(lug,dir,.035),.027)
-      bolt(offset(clamp,dir,.051),dir,.010)
-      bolt(offset(lug,dir,.039),dir,.011)
-    }
-    rod(offset(lug,Z,-.035),offset(lug,Z,.035),.015,hardware)
-    const tie=offset(floor,Y,.119)
-    sleeve(offset(tie,Z,-side*.046),Z,.021,.036,.030,tubes)
-    return tie
   }
 
-  for(const end of [-1,1])rod(leg(end,-1),leg(end,1),.031,tubes,20)
-  // One draw per finish across all four assemblies, including fasteners.
+  // A straight side, a rolled corner and a cross tube form half a U.
+  function bend(top,corner,base,r,turn){
+    const u=offset(corner,axis(corner,top),turn)
+    const v=offset(corner,axis(corner,base),turn)
+    rod(top,u,r)
+    add(new T.TubeGeometry(new T.QuadraticBezierCurve3(u,corner,v),12,r,14,false),tubes)
+    rod(v,base,r)
+  }
+  function gusset(end,side,bottom){
+    // The lock socket is welded to the plate between the two tubes.
+    const shape=new T.Shape()
+    shape.moveTo(.975,0)
+    shape.lineTo(1.036,.105)
+    shape.lineTo(1.173,.173)
+    shape.lineTo(1.271,.078)
+    shape.lineTo(1.313,0)
+    shape.lineTo(1.19,0)
+    shape.lineTo(1.126,.067)
+    shape.lineTo(1.064,.067)
+    shape.lineTo(1.026,0)
+    shape.closePath()
+    const plate=new T.ExtrudeGeometry(shape,{depth:.008,bevelEnabled:false})
+    plate.rotateY(-side*Math.PI/2)
+    const vertices=plate.attributes.position
+    for(let i=0;i<vertices.count;i++){
+      vertices.setX(i,vertices.getX(i)-end*vertices.getY(i)*.66)
+    }
+    plate.computeVertexNormals()
+    add(plate,hardware,point(end*footX,bottom,0))
+  }
+  function foot(end,side){
+    const at=(x,y,z)=>point(end*x,y,side*z)
+    const bottom=-height+.04
+    const hinge=at(hingeX,pivotY,hingeZ)
+    const corner=at(footX,bottom,hingeZ)
+    bend(hinge,corner,at(footX,bottom,0),.025,.17)
+    const braceTop=corner.clone().lerp(hinge,.64)
+    const braceBase=at(footX-.081,bottom+.123,0)
+    bend(braceTop,at(footX-.081,braceBase.y,1.155),braceBase,.021,.126)
+    const sole=at(footX,-height+.0075,footZ)
+    block(sole,.055,.015,.104,rubber)
+    block(offset(sole,Y,.009),.054,.005,.10,hardware)
+    rod(at(footX,bottom,.84),at(footX-.081,braceBase.y,.805),.014,hardware)
+    gusset(end,side,bottom)
+    // Forked end brace and its blue quick-lock collar.
+    const pin=at(footX-.05,bottom+.072,footZ)
+    const outer=at(railX,-.043,.87),inner=at(railX,-.043,.29)
+    const dir=axis(pin,outer)
+    rod(at(footX,bottom,footZ),pin,.019,hardware)
+    sleeve(pin,Z,.067,.014)
+    rod(pin,outer,.0135)
+    const fork=offset(pin,dir,.15)
+    rod(fork,inner,.008)
+    sleeve(offset(pin,dir,.067),dir,.093,.020,blue)
+    sleeve(offset(pin,dir,.125),dir,.029,.022)
+    sleeve(offset(outer,dir,-.054),dir,.10,.0175)
+    for(const mount of [outer,inner])sleeve(mount,Z,.054,.019)
+    // The hinge pin sits between the two rails of the centre section.
+    const pivot=at(hingeX,hinge.y,railZ)
+    rod(at(hingeX,hinge.y,hingeZ-.04),at(hingeX,hinge.y,railZ+.027),.03,hardware,24)
+    sleeve(at(hingeX,hinge.y,railZ+.028),Z,.004,.0175,rubber)
+    block(offset(pivot,Y,.021),.063,.033,.044,hardware)
+    block(offset(pivot,Y,-.018),.048,.029,.034,hardware)
+    tie(end,side,hinge,corner)
+  }
+  for(const side of [-1,1]){
+    const centre=point(0,barY,railZ*side)
+    rod(offset(centre,X,-.99),offset(centre,X,.99),.0175)
+    for(const end of [-1,1])sleeve(offset(centre,X,end*.991),X,.008,.0175,rubber)
+    sleeve(offset(centre,Y,pivotY-barY),Z,.059,.028)
+    sleeve(point(0,pivotY,(railZ+.03)*side),Z,.003,.0175,rubber)
+    for(const end of [-1,1])foot(end,side)
+  }
   for(const [mat,parts] of batches){
-    const geometry=mergeGeometries(parts)
-    const mesh=new T.Mesh(geometry,mat)
+    const mesh=new T.Mesh(mergeGeometries(parts),mat)
     mesh.name=mat.name
     mesh.castShadow=mesh.receiveShadow=true
     root.add(mesh)

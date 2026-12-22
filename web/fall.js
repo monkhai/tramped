@@ -2,7 +2,7 @@
 // and velocities to an articulated body in the athlete's flip plane.
 // Paired limbs share a hinge, matching the 3D rig. Units: m, s, radians,
 // with mass measured in athletes. The final coordinate is bed height.
-import {TRAMPOLINE} from '../studies/trampoline/model.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {bedProfile} from '../studies/trampoline/bed.js'
 import {feetHeight} from './drops.js'
 
@@ -94,7 +94,7 @@ function padContact(c,radius,contacts){
   const side=Math.sign(c.x),x=Math.abs(c.x),end=TRAMPOLINE.length/2
   if(x<half-radius-.1||x>end+radius+.1)return
   const inside=x<(half+end)/2
-  const dx=inside?half-x:x-end,dy=c.y-TRAMPOLINE.padTop
+  const dx=inside?half-x:x-end,dy=c.y-TRAMPOLINE.endPadTop
   const distance=dx>0&&dy>0?Math.hypot(dx,dy):Math.max(dx,dy)
   if(distance>radius+.1)return
   const horizontal=dx>0&&dy>0?dx/distance:Number(dx>dy)

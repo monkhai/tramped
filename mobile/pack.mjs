@@ -36,11 +36,9 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
  plugins:[{name:'metal',setup(b){
   if(cache)installRuntime(b,graphics,transform)
   b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
-  // Share the live scene, contact constraints and camera with the browser.
-  // Only its artwork comes from the pinned tree. Imports within that tree
-  // remain relative to the approved graphics revision.
-  const art=new Set(['./visuals/athlete.js','./visuals/contact-light.js',
-    './gym.js','../studies/trampoline/model.js'])
+  // Keep the athlete pinned. Both builds use the live trampoline, its
+  // floor contact shadows and the same bed and suspension geometry.
+  const art=new Set(['./visuals/athlete.js','./visuals/contact-light.js'])
   b.onResolve({filter:/^\./},({importer,path})=>
     importer===resolve('../web/scene.js')&&art.has(path)?
       {path:resolve(graphics,'web',path)}:undefined)

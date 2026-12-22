@@ -1,9 +1,8 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {TRAMPOLINE} from './dimensions.js'
 
 const tau=2*Math.PI
-const half=.2025,radius=.34-half
-const cornerX=2.26,cornerZ=1.185
-const falloff=(x,r)=>Math.exp(-((x/r)**2))
 
 // The vinyl is pebbled, with the finer grain running along its cut.
 function vinyl(){
@@ -24,7 +23,7 @@ function vinyl(){
   grain.magFilter=T.LinearFilter
   grain.generateMipmaps=true
   grain.needsUpdate=true
-  const mat=new T.MeshStandardMaterial({color:0x1453ad,roughness:.45,bumpMap:grain,bumpScale:.00145})
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,bumpMap:grain,bumpScale:.00145})
   mat.name='Blue vinyl · twin needle seams'
   mat.customProgramCacheKey=()=> 'tramped-vinyl'
   mat.onBeforeCompile=shader=>{
@@ -45,9 +44,11 @@ function vinyl(){
     `+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
-        float d=casing.x;
-        float lip=.1825-abs(casing.y);
-        float upper=smoothstep(.038,.06,casing.z);
+        float d=max(0.,casing.x-abs(cutUV.x));
+        float across=cutUV.y-casing.z;
+        float border=min(across,casing.y-across);
+        float lip=border-.012;
+        float upper=smoothstep(.018,.045,casing.z);
         float groove=stroke(d,.0035)+.65*stroke(d-.008,.001);
         float piping=stroke(lip,.0016)*upper;
         float thread=stroke(d-.0125,.00085)*dash(cutUV.y)+stroke(lip-.0045,.00074)*dash(cutUV.x)*upper;
@@ -58,117 +59,154 @@ function vinyl(){
         float fabricDust=sin(cutUV.x*39.+1.4*sin(51.*cutUV.y))*.021
                          +sin(cutUV.x*20.+cutUV.y*19.)*.017
                          +wear*.174*(1.-smoothstep(.001,.006,length(fwidth(cutUV))))
-                         +wrinkles*(.054+.111*exp(-14.*d));
+                         +wrinkles*(.026+.078*exp(-14.*d));
         float pull=exp(-max(0.,lip)*42.)*upper;
         float stretch=sin(123.*cutUV.x+sin(25.*cutUV.y)+.63*sin(86.*cutUV.x));
         float cushion=1.-.24*(1.-smoothstep(-.028,.054,casing.z));
         cushion+=pull*(.089*stretch-.054)+.028*sin(cutUV.x*12.+.07*sin(cutUV.y*52.));
+        vec3 original=diffuseColor.rgb;
         diffuseColor.rgb*=cushion;
         float emboss=.21*stroke(d-.006,.0026)+.19*stroke(lip+.0026,.0016)*upper;
         diffuseColor.rgb*=1.-.64*groove-.37*piping+emboss+fabricDust;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.43,.82),min(1.,thread)*.84);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.30,.55),min(1.,thread)*.66);
+        if(casing.y==0.)diffuseColor.rgb=original;
       `)
       .replace('#include <opaque_fragment>',`
         float grazing=1.-saturate(dot(normal,normalize(vViewPosition)));
-        float polish=stroke(abs(casing.y)-.193,.0025)*smoothstep(.044,.066,casing.z);
+        float polish=stroke(border-.005,.0025)*upper;
         vec3 reflected=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
         float windowGlint=exp(-pow(abs(reflected.y-.58)*5.8,2.));
-        float roll=exp(-pow(abs(casing.y-.164)*43.,2.))*smoothstep(.048,.061,casing.z);
+        float roll=exp(-pow(abs(border-.032)*43.,2.))*upper;
         float pane=.53+.47*cos(13.*cutUV.x+.35*sin(56.*cutUV.y));
-        outgoingLight+=vec3(.032,.061,.134)*grazing*grazing+polish*vec3(.052,.096,.177)
-          +vec3(.015,.024,.044)*windowGlint+vec3(.041,.073,.135)*roll*pane;
+        outgoingLight+=vec3(.005,.021,.060)*grazing*grazing+polish*vec3(.052,.096,.177)
+          +vec3(.006,.012,.024)*windowGlint+vec3(.021,.047,.093)*roll*pane;
+        // Keep the dyed vinyl blue at grazing angles under the bright gym lights.
+        if(casing.y>0.)outgoingLight*=vec3(.55,.92,1.);
         #include <opaque_fragment>
       `)
   }
   return mat
 }
 
-// Sweep a soft rectangular section around individual straight panels
-// and the curved, diagonally joined pieces at all four corners.
-export function createPads(){
-  const xyz=[],uv=[],sew=[],faces=[]
-  const profile=[]
-  const rounding=.016
-  const heights=.052
-  for(let j=0;j<4;j++){
-    const u=(j===0||j===3?1:-1)*(half-rounding)
-    const v=(j<2?1:-1)*(heights-rounding)
-    for(let k=0;k<=5;k++){
-      const a=(j+k/5)*tau/4
-      profile.push([u+rounding*Math.cos(a),v+rounding*Math.sin(a)])
+// The end pieces are single slabs with a straight inner edge and two
+// radiused outer corners. Only the long pads fold at the centre.
+function endPad(){
+  const {length,width,endJoint,endPadTop,padBase}=TRAMPOLINE
+  const outer=length/2,extent=width/2-.026,r=.46,bevel=.006
+  const shape=new T.Shape()
+  shape.moveTo(endJoint+bevel,-extent+bevel)
+  shape.lineTo(outer-r,-extent+bevel)
+  shape.absarc(outer-r,-extent+r,r-bevel,-Math.PI/2,0)
+  shape.lineTo(outer-bevel,extent-r)
+  shape.absarc(outer-r,extent-r,r-bevel,0,Math.PI/2)
+  shape.lineTo(endJoint+bevel,extent-bevel)
+  shape.closePath()
+  return new T.ExtrudeGeometry(shape,{
+    depth:endPadTop-padBase-2*bevel,bevelSize:bevel,bevelThickness:bevel,bevelSegments:4,curveSegments:16
+  }).rotateX(-Math.PI/2).translate(0,padBase+bevel,0)
+}
+
+// Section through the 80 mm outside shoulder, tapering to a 30 mm lip
+// above the springs. The lower vinyl skirt wraps the outside frame tube.
+const cover=.003
+const shoulder=TRAMPOLINE.width/2-cover-.125
+function sidePad(sleeve){
+  const {width,endJoint,sideLip,padBase}=TRAMPOLINE
+  const outer=width/2-cover,bevel=.004
+  const shape=new T.Shape()
+  shape.moveTo(sideLip+bevel,padBase+bevel)
+  shape.lineTo(sideLip+bevel,padBase+.030-bevel)
+  shape.lineTo(shoulder,padBase+.080-bevel)
+  shape.lineTo(outer-.024,padBase+.080-bevel)
+  shape.quadraticCurveTo(outer-bevel,padBase+.080-bevel,outer-bevel,padBase+.060)
+  shape.lineTo(outer-bevel,-.027)
+  shape.lineTo(outer-.012,-.027)
+  shape.lineTo(outer-.012,padBase+bevel)
+  shape.closePath()
+  const half=sleeve?.30:endJoint-.002
+  const geometry=new T.ExtrudeGeometry(shape,{
+    depth:2*(half-bevel),bevelSize:bevel,bevelThickness:bevel,bevelSegments:4,curveSegments:6
+  }).rotateY(-Math.PI/2).translate(half,0,0)
+  if(sleeve){
+    // A lapped trapezoidal cover bridges the two halves of the pad.
+    const p=geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+      const t=(p.getZ(i)-sideLip)/(outer-sideLip)
+      p.setXYZ(i,p.getX(i)*(.60+.40*t),p.getY(i)+cover,p.getZ(i)+cover*(2*t-1))
     }
-    const d=j%2?4:20
-    for(let k=1;k<d;k++){
-      if(j===0||j===2)profile.push([u*(1-2*k/d),Math.sign(v)*heights])
-      else profile.push([Math.sign(u)*half,v*(1-2*k/d)])
-    }
+    geometry.computeVertexNormals()
   }
-  let phase=0
-  function panel(length,frame){
-    const n=profile.length,steps=Math.ceil(length/.046)
-    const ramp=[.0007,.0018,.003,.0048,.006,.008,.012,.016,.026]
-    const mid=Array.from({length:steps-1},(_,i)=>(i+1)*length/steps).filter(d=>d>.027&&d<length-.027)
-    const along=[...ramp,...mid,...ramp.map(d=>length-d).reverse()]
-    const at=xyz.length/3
-    for(const [i,t] of along.entries()){
-      const [x,z,nx,nz]=frame(t)
-      const dist=Math.min(t,length-t)
-      let around=0
-      for(let j=0;j<=n;j++){
-        const [u,v]=profile[j%n]
-        if(j){
-          const [a,b]=profile[j-1]
-          around+=Math.hypot(u-a,v-b)
-        }
-        const top=T.MathUtils.smoothstep(v,.033,.052)
-        const wrinkled=(Math.sin(u*204+phase+.23*Math.sin(t*55))+.53*Math.sin(u*391+phase*7+t*27))
-        const crease=.0031*falloff(dist,.0031)-.00087*falloff(dist-.005,.003)
-        const gather=.00104*wrinkled*falloff(dist,.047)+
-          .00053*Math.sin(78*t+9*u+phase)*falloff(Math.abs(u)-.152,.06)
-        const width=u*(1-(crease+.0013*falloff(v,.029)+.0005)/half)
-        const crown=.0023*(1-(u/half)**2)
-        const high=.012+v+(crown+gather-.0005*(1+Math.sin(t*37+u*4)))*top-Math.sign(v)*crease
-        // The fixed pad top limits the height of the gathered fabric.
-        const y=high>.065?.067-.00037*Math.log1p(Math.exp((.067-high)/.00037)):high
-        xyz.push(x+nx*width,y,z+nz*width)
-        uv.push(phase+t,around)
-        sew.push(dist,u,y)
-        if(i>0&&j<n){
-          const b=at+i*(n+1)+j,a=b-n-1
-          faces.push(a,b,a+1,a+1,b,b+1)
-        }
-      }
-    }
-    // Close both panel ends, including the internal sides of each welt.
-    for(const side of [0,1]){
-      const row=at+side*(along.length-1)*(n+1)
-      const [x,z]=frame(side?length-ramp[0]:ramp[0])
-      const mid=xyz.length/3
-      xyz.push(x,.012,z);uv.push(0,0);sew.push(0,0,0)
-      for(let i=0;i<n;i++)faces.push(mid,row+i+side,row+i+1-side)
-    }
-    phase+=length+.212
-  }
-  for(const s of [-1,1]){
-    for(const [a,b] of [[-cornerX,-1.4],[-1.4,1.4],[1.4,cornerX]])
-      panel(b-a,t=>[s*(a+t),s*(cornerZ+radius),0,s])
-    panel(2*cornerZ,t=>[s*(cornerX+radius),s*(cornerZ-t),s,0])
-  }
-  for(let i=0;i<8;i++){
-    panel(tau*radius/8,t=>{
-      const a=tau*i/8+t/radius
-      const nx=Math.sin(a),nz=Math.cos(a)
-      return [Math.sign(nx)*cornerX+nx*radius,Math.sign(nz)*cornerZ+nz*radius,nx,nz]
+  return geometry
+}
+
+function tint(geometry,hex){
+  const color=new T.Color(hex)
+  const rgb=new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3)
+  for(let i=0;i<rgb.count;i++)rgb.setXYZ(i,color.r,color.g,color.b)
+  return geometry.setAttribute('color',rgb)
+}
+
+// The yellow Tramped badge faces the bed. Outlines keep the print in
+// the same draw call on the web and on Metal without loading a font.
+function sleeveLabel(){
+  const glyphs=[
+    ['0,10 8,10 8,8 5,8 5,0 3,0 3,8 0,8'],
+    ['0,0 0,10 6,10 8,8 8,5 6,4 8,0 5.5,0 3.5,4 2,4 2,0','2,6 5.5,6 5.5,8 2,8'],
+    ['0,0 2.5,10 5.5,10 8,0 5.6,0 5,2 3,2 2.4,0','3,4 5,4 4,8'],
+    ['0,0 0,10 2,10 4,6 6,10 8,10 8,0 6,0 6,6 4,2 2,6 2,0'],
+    ['0,0 0,10 6,10 8,8 8,5 6,3 2,3 2,0','2,5 5.5,5 5.5,8 2,8'],
+    ['0,0 0,10 8,10 8,8 2,8 2,6 7,6 7,4 2,4 2,2 8,2 8,0'],
+    ['0,0 0,10 5.5,10 8,7.5 8,2.5 5.5,0','2,2 5,2 6,3 6,7 5,8 2,8']
+  ]
+  const letters=glyphs.map(([outline,hole],index)=>{
+    const points=path=>path.split(' ').map(pair=>{
+      const [x,y]=pair.split(',').map(Number)
+      return new T.Vector2((index*9+x+.18*y-32)*.005,(y-5)*.005)
     })
+    const shape=new T.Shape(points(outline))
+    if(hole)shape.holes.push(new T.Path(points(hole)))
+    return shape
+  })
+  const patch=new T.PlaneGeometry(.36,.093).toNonIndexed()
+  const ink=new T.ShapeGeometry(letters).toNonIndexed().translate(0,0,.0006)
+  const label=mergeGeometries([tint(patch,0xffbc27),tint(ink,0x0b1935)])
+  const positions=label.attributes.position
+  label.rotateZ(Math.PI).rotateX(-Math.PI/2)
+  const slope=.050/(shoulder-TRAMPOLINE.sideLip)
+  for(let i=0;i<positions.count;i++){
+    const z=positions.getZ(i)+1.329
+    const y=TRAMPOLINE.padTop+.001-slope*(shoulder-z)
+    positions.setXYZ(i,positions.getX(i),positions.getY(i)+y,z)
   }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geo.setAttribute('sew',new T.Float32BufferAttribute(sew,3))
-  geo.setIndex(faces)
-  geo.computeVertexNormals()
-  const pads=new T.Mesh(geo,vinyl())
-  pads.name='16 upholstered rail pads'
+  label.computeVertexNormals()
+  label.setAttribute('sew',new T.BufferAttribute(new Float32Array(positions.count*3),3))
+  return label
+}
+
+export function createPads(){
+  const {width,length,endJoint,sideLip}=TRAMPOLINE
+  const parts=[]
+  function panel(piece,edge,span,end=false){
+    const {position:p,uv}=piece.attributes
+    const sew=new T.BufferAttribute(new Float32Array(p.count*3),3)
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const u=end?z:x,v=end?x-endJoint:z-sideLip
+      uv.setXY(i,u,v+y)
+      sew.setXYZ(i,edge(v),span,y)
+    }
+    tint(piece,0x0c479a)
+    piece.setAttribute('sew',sew)
+    parts.push(piece,piece.clone().rotateY(Math.PI))
+  }
+  const span=width/2-sideLip
+  panel(endPad(),()=>width/2-.026,length/2-endJoint,true)
+  panel(sidePad(false),()=>endJoint,span)
+  panel(sidePad(true),v=>.18+.12*v/span,span)
+  const label=sleeveLabel()
+  parts.push(label,label.clone().rotateY(Math.PI))
+  const pads=new T.Mesh(mergeGeometries(parts),vinyl())
+  pads.name='Competition frame pads'
   pads.receiveShadow=pads.castShadow=true
   return pads
 }

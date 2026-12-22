@@ -14,7 +14,7 @@ The three browser games and the iPhone app use one C++17 library. A spring step 
 
 Run `npm ci` and `npm run build` at the repository root. The checked-in `tramped.wasm` is embedded in each game and works when opening the HTML from disk. The ordinary web build needs no compiler. It checks the source stamp before bundling. Browsers that lack WebAssembly or block compilation can use the JavaScript implementation. Custom bed configurations outside the supported spring layouts also keep the JavaScript solver.
 
-For iOS, follow the [Metal build instructions](../mobile/README.md). CocoaPods compiles [engine.cpp](engine.cpp) through a small include in the Arena module. Its JavaScriptCore bridge operates on the same buffers directly. The app keeps its original art revision and Metal renderer.
+For iOS, follow the [Metal build instructions](../mobile/README.md). CocoaPods compiles [engine.cpp](engine.cpp) through a small include in the Arena module. Its JavaScriptCore bridge operates on the same buffers directly. The Metal renderer uses the pinned athlete artwork and the current trampoline and gym.
 
 ## Change or reuse the library
 
@@ -69,7 +69,7 @@ All calls are synchronous and use caller-owned memory. Use the encoders for vari
 | `npm test` | Existing games and studios, exact JS and Wasm comparisons for beds, contacts, poses, transitions and surface geometry |
 | `npm run test:wasm` | Game and apparatus tests with the browser engine selected at startup |
 | `npm run check:release` | Both browser paths against [the pre-extraction release](https://github.com/monkhai/tramped/commit/d342b22206fda02f4eb14158e6411698fec8fc89), including delayed releases from 25 to 480 Hz |
-| `npm run check:frames` | The sixth landing before and after, the return from a seat drop, screen motion through jump seven, 10 spring and 14 Double Mini approach and entry frames against the JS fallback, and 27 archived Release, Double Mini and Tumbling frames |
+| `npm run check:frames` | The sixth landing before and after, the return from a seat drop, screen motion through jump seven, 10 spring and 14 Double Mini approach and entry frames against the JS fallback, 10 archived Release frames rendered with the current trampoline and gym, and 17 archived Double Mini and Tumbling frames |
 | `npm run check:contact` | Movement of the fitted 3D gymnast through eight landing sequences and flight sampling at 13 display cadences |
 | `npm run check:contact -- --sweep` | Also sample contact every 1 ms, test both sides of each tick, and compare 64 pike timings and 600 flip holds with the archived controller |
 | `npm run proof:contact` | Machine-checked bounds on landing and side camera motion. See [setup, results and assumptions](../proofs/README.md) |
