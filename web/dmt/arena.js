@@ -5,6 +5,7 @@ import {measure} from '../anatomy.js'
 import {apparatus} from './apparatus.js'
 import {materials,decal,V} from './materials.js'
 import {stride} from './stride.js'
+import {entryAnchor} from './entry-contact.js'
 import {launchHeight} from './approach.js'
 import {smooth,trackHeight,floor,mat} from './course.js'
 
@@ -95,23 +96,29 @@ export async function arena(canvas,window,{embedded=false}={}){
     // A held shape only changes the world pivot. Strides and recovery
     // override the paired legs, even when the base pose is unchanged.
     if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
-      rig.applyPose(pose,false,wrap,legs)
-      body=measure(rig,legs&&g.phase!=='landed'?undefined:'center')
+      // After the feet gather, use the normal overhead hand and shoulder fit.
+      rig.applyPose(legs?.pose??pose,false,wrap,legs?.placement?.contact?null:legs)
+      body=measure(rig,g.phase==='run'?undefined:'center')
       lastPose=pose
       lastLegs=legs
       lastWrap=wrap
     }
     let y=motion.y??g.airY
-    let anchor=x
-    if(legs&&g.phase!=='landed'){
+    let anchor=x,patch
+    if(legs?.placement){
+      const at=entryAnchor(g,rig,body.center,legs.placement)
+      anchor=at.x
+      y=at.y
+      patch=at.patch
+    }else if(legs&&g.phase!=='landed'){
       if(g.phase==='run'){
         const planted=body.center.y-body.minY+trackHeight
         y=lerp(planted,Math.max(planted,trackHeight+legs.hipHeight+body.center.y),legs.weight)
       }else{
-        // Starting the hurdle on a heel strike or between strides must
-        // not teleport the hips to the neutral launch pose.
+        // Carry the hips from the release. Once airborne, extending the
+        // trailing foot must not push the athlete up a second time.
         const lift=g.airY-launchHeight
-        const planted=Math.max(body.center.y-body.minY,legs.hipHeight+body.center.y)+trackHeight
+        const planted=legs.hipHeight+body.center.y+trackHeight
         y=lerp(y,planted+lift,legs.weight)
       }
       anchor+=legs.weight*body.center.x
@@ -119,7 +126,7 @@ export async function arena(canvas,window,{embedded=false}={}){
     if(!g.stance)rig.root.position.copy(body.center).negate()
     person.rotation.set(0,yaw,angle,'ZYX')
     person.position.set(g.stance?.hipX??anchor,g.stance?.hipY??y,0)
-    update(g)
+    update(g,patch)
     const contact=g.phase==='bed',sx=contact?g.plant:anchor
     const shadowY=floor(sx)-(contact?g.depth:0)
     shadow.position.set(sx,shadowY+.008,0)

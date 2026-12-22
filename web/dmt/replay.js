@@ -1,6 +1,7 @@
 import {Pass} from './pass.js'
 import {halfOutCue} from './rotation.js'
 import {releaseTick} from '../release-flight.js'
+import {contactPlane} from './rebound.js'
 import {missFeedback} from '../practice-controls.js'
 
 // Keep every physics tick. Playback can then present the most recent tick
@@ -50,6 +51,7 @@ export function frame(g,copy=true){
     window:g.window,releaseX:g.releaseX,ring:g.ring,depth:g.depth,plant:g.plant,matDent:g.matDent,matX:g.matX,
     footfalls:g.footfalls,stance:g.stance,landingLoad:g.landing?.load,landingX:g.landing?.x,
     arrival:g.landing?g.impact:null,stepTravel:g.landing?g.matX-g.landing.support:0,
+    hullY:g.phase==='bed'?g.bodyHeight-contactPlane:0,
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.charge,armed:g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
     halfOut:halfOutCue(g),turning:!!g.turns.length,

@@ -10,10 +10,10 @@ import {PlayableSpring,springFrame} from '../web/visuals/spring-frame.js'
 
 async function load(path){
   const names=['flight','spring-flight','spring-demo','dmt/pass','dmt/replay',
-    'tumbling/replay','input-clock','release-flight']
+    'tumbling/replay','input-clock','release-flight','dmt/rebound']
   const modules=await Promise.all(names.map(f=>import(pathToFileURL(join(path,'web',f+'.js')))))
-  const [flight,spring,demo,dmt,dReplay,tReplay,clock,timing]=modules
-  return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing}
+  const [flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound]=modules
+  return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound}
 }
 const fields=['phase','stage','count','t','total','angle','spin','yaw','twist','x','v','vx',
   'airY','h','depth','peak','support','shape','twisting','turns','pendingLanding','lastLanding',
@@ -49,7 +49,10 @@ function simulate(a,b,backend){
     for(let i=0;i<3500&&!x.ended;i++){
       a.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
       compare(x,y)
-      assert.deepEqual(b.dReplay.frame(y),a.dReplay.frame(x))
+      // The display now needs the vertical contact coordinate already
+      // present on the archived body. Compare it with the original too.
+      const hullY=x.phase==='bed'?x.bodyHeight-a.rebound.contactPlane:0
+      assert.deepEqual(b.dReplay.frame(y),{...a.dReplay.frame(x),hullY})
     }
     assert.ok(x.outcome?.ok)
   }

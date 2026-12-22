@@ -1,0 +1,174 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createAthlete} from '../../pose/athlete.js'
+import {bodyMeter} from '../flight.js'
+import {displayRig} from '../visuals/rig.js'
+import {measure} from '../anatomy.js'
+import {Pass} from './pass.js'
+import {frame,replay,stepFrame} from './replay.js'
+import {impact} from './sound.js'
+import {footProfile} from './landing-motion.js'
+import {stepIndex,strikeX,runPhase} from './approach.js'
+import {stride} from './stride.js'
+import {entryAnchor} from './entry-contact.js'
+import {along,bed} from './course.js'
+import {offsetAt} from './apparatus.js'
+
+const meter=bodyMeter(),profile=footProfile(meter)
+const near=(a,b,eps=1e-9)=>assert.ok(Math.abs(a-b)<eps,a+' ≠ '+b)
+const deg=180/Math.PI
+
+test('a planted foot changes sides on the same tick as the existing step sound',()=>{
+  for(let i=1;i<=12;i++){
+    const x=strikeX(i)
+    near(2*(runPhase(x)+.005),i)
+    assert.equal(stepIndex(x-.000001),i-1)
+    assert.equal(stepIndex(x+.000001),i)
+    const state={phase:'run',run:true,vx:7}
+    const event=impact({...state,total:0,x:x-.000001},{...state,total:stepFrame,x:x+.000001})
+    assert.equal(event[0],'step')
+  }
+})
+
+test('the fitted runner rolls through support with under 5 mm of slip and no knee pop',()=>{
+  const rig=displayRig(),plants=[]
+  let previous
+  for(const f of replay({},meter)){
+    if(!f.run)break
+    const legs=stride(f)
+    rig.applyPose(legs.pose,false,0,legs)
+    const y=Math.max(legs.hipHeight,-measure(rig).minY)
+    near(y,legs.hipHeight,.0005)
+    const knees=rig.sides.map(side=>-side.knee.rotation.z*deg)
+    if(previous)knees.forEach((a,i)=>near(a,previous[i],7))
+    previous=knees
+    // Measure the fitted ankle in world space. Subtract the distance
+    // travelled by rolling over the curved sock, which is not slippage.
+    const i=stepIndex(f.x),side=rig.sides[i%2],m=side.ankle.matrixWorld.elements
+    const pitch=(side.thigh.rotation.z+side.knee.rotation.z+side.ankle.rotation.z)*deg-legs.pose.lean
+    const sole=profile(pitch)
+    if(Math.abs(m[13]+y-sole.h)<.006)(plants[i]??=[]).push(f.x+m[12]-sole.dx)
+  }
+  assert.equal(plants.length,10)
+  for(const samples of plants){
+    assert.ok(samples.length>=20)
+    assert.ok(Math.max(...samples)-Math.min(...samples)<.005)
+  }
+})
+
+test('all 33 jump timings preserve the last stride, knee drive, gather and overhead block',()=>{
+  const rig=createAthlete({contactsOnly:true})
+  const runner=new Pass({},meter)
+  runner.press('Space')
+  let count=0
+  for(let tick=0;runner.phase==='run'&&runner.x<=runner.window.late;tick++,runner.step()){
+    if(runner.x<runner.window.early)continue
+    const g=new Pass({},meter)
+    g.press('Space')
+    for(let j=0;j<tick;j++)g.step()
+    const running=stride(g)
+    g.release('Space')
+    const release=stride(g)
+    near(running.hipHeight,release.hipHeight)
+    for(const part of ['near','far','pose']){
+      for(const key in running[part])near(running[part][key],release[part][key])
+    }
+    let previous,drive=false,wide=false,block=false,reach=false
+    for(let n=0;n<200&&g.phase!=='air';n++,g.step()){
+      const s=frame(g,false),legs=stride(s)
+      const paired=legs?.placement?.contact
+      rig.applyPose(legs?.pose??g.pose,true,0,paired?null:legs)
+      const angles=rig.sides.flatMap(side=>
+        ['thigh','knee','ankle','shoulder','elbow'].map(j=>side[j].rotation.z*deg))
+      // Even during the roll from a flat foot to fully pointed toes,
+      // no joint needs a one-tick correction to the takeoff pose.
+      if(previous)angles.forEach((a,i)=>near(a,previous[i],i%5===2?9:7))
+      previous=angles
+      if(s.phase==='hurdle'){
+        assert.ok(legs?.placement)
+        if(legs.near.hip>85&&legs.far.hip<20&&legs.near.shoulder>135)drive=true
+        if(drive&&legs.pose.spread>55&&legs.far.knee>105)wide=true
+      }else if(paired){
+        if(!s.t){
+          for(const {ankle} of rig.sides){
+            const m=ankle.matrixWorld.elements
+            assert.ok(m[12]>.4&&m[12]<.46)
+            assert.ok(Math.abs(m[14])>.10)
+          }
+          reach=true
+        }
+        if(s.depth>.24&&legs.pose.shoulder>160)block=true
+      }
+    }
+    assert.deepEqual([drive,wide,reach,block],[true,true,true,true])
+    assert.equal(g.phase,'air')
+    assert.equal(stride(frame(g,false)),null)
+    count++
+  }
+  assert.equal(count,33)
+})
+
+test('the running grip opens during the hurdle and cannot leak into the next pose on a seek',()=>{
+  const rig=displayRig(),frames=replay({},meter)
+  const mesh=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  function surface(pose,legs){
+    rig.applyPose(pose,false,0,legs)
+    return mesh.geometry.attributes.position.array.slice()
+  }
+  const bed=frames.find(f=>f.phase==='bed')
+  const contact=stride(bed)
+  const entry=surface(contact.pose,null)
+  const arms=stride(frames.find(f=>f.run&&f.vx>7))
+  const open=surface(arms.pose,{...arms,grip:0})
+  const curled=surface(arms.pose,arms)
+  assert.ok(curled.some((v,i)=>Math.abs(v-open[i])>.025))
+  assert.deepEqual(surface(stride(bed).pose,null),entry)
+  const launch=frames.findIndex(f=>f.phase==='hurdle')
+  let last=arms.grip
+  for(const f of frames.slice(launch,launch+26)){
+    const legs=stride(f)
+    assert.ok(legs.grip>=0&&legs.grip<=last)
+    last=legs.grip
+  }
+  assert.equal(last,0)
+})
+
+test('both fitted soles load the incline together through compression and extension',()=>{
+  const rig=displayRig(),socks=[]
+  for(const {ankle} of rig.sides)ankle.traverse(m=>{
+    if(m.material?.name==='Rib knit socks')socks.push(m)
+  })
+  assert.equal(socks.length,2)
+  for(const tick of [541,556,573]){
+    const g=new Pass({},meter)
+    g.press('Space')
+    let loaded=0
+    for(let i=0;i<tick+180&&g.phase!=='air';i++,g.step()){
+      if(i===tick)g.release('Space')
+      if(g.phase!=='bed')continue
+      const f=frame(g),legs=stride(f)
+      if(f.hullY>0)continue
+      assert.ok(legs.placement.contact)
+      rig.applyPose(legs.pose)
+      const {center}=measure(rig,'center')
+      const at=entryAnchor(f,rig,center,legs.placement)
+      const x=at.x-center.x,y=at.y-center.y
+      for(const sock of socks){
+        const m=sock.matrixWorld.elements,p=sock.geometry.attributes.position.array
+        let gap=Infinity
+        for(let k=0;k<p.length;k+=3){
+          const a=p[k],b=p[k+1],c=p[k+2]
+          const u=x+m[12]+m[0]*a+m[4]*b+m[8]*c
+          const h=y+m[13]+m[1]*a+m[5]*b+m[9]*c
+          const z=m[14]+m[2]*a+m[6]*b+m[10]*c
+          const v=z/(1-.10*Math.abs(at.patch.level))
+          gap=Math.min(gap,h-bed(u)-offsetAt(f,along(u),u,v,at.patch))
+        }
+        near(gap,0,.001)
+      }
+      assert.deepEqual(f.surface.heights,g.surface.heights)
+      loaded++
+    }
+    assert.ok(loaded>=28)
+  }
+})

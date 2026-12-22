@@ -11,7 +11,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const frames={
   trampoline:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
   release:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
-  dmt:[120,520,650,808,964,1192,1378,1585],
+  dmt:[713,715,725,808,964,1192,1378,1585],
   tumbling:[150,350,536,795,880,1125,1429,1554,1694]
 }
 
@@ -202,6 +202,14 @@ await withRelease(async directory=>{
     console.log('Seat drop · continuous return to feet across step 1698')
     await contactSamples(browser,root,'camera')
     console.log('Side camera · one lens, matching world and screen motion through jump 7')
+    // The new run, hurdle and first block use the same replay in both
+    // renderers. Compare with the archive again as the bed unloads.
+    const run=[120,284,354,520,567,596,620,650,674,678,680,692,704,709]
+    const wasmRun=await capture(browser,root,'dmt',run)
+    const fallbackRun=await capture(browser,root,'dmt',run,true)
+    run.forEach((tick,i)=>assert.ok(wasmRun[i].data.equals(fallbackRun[i].data),
+      'Double Mini approach differs between Wasm and JS at '+tick))
+    console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'
       const a=await capture(browser,spring?root:directory,game,samples,spring)

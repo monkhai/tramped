@@ -1,4 +1,4 @@
-import {runPhase,runSpeed} from './approach.js'
+import {stepIndex,runSpeed} from './approach.js'
 import {clamp} from './course.js'
 
 // Short original impact sounds. Synthesize each one once, on opt-in, so no
@@ -53,7 +53,6 @@ export function sample(kind,rate){
   return data
 }
 
-const stepIndex=x=>Math.floor(2*(runPhase(x)+.005))
 // Trigger at a stride crossing or change of physical state. Scrubbing a
 // timeline, resetting or dropping frames never queues a burst of old sounds.
 export function impact(previous,s){

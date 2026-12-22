@@ -1,7 +1,7 @@
 import {standing,poses} from '../flight.js'
 import {stillPose} from '../visuals/stills.js'
 import {blend,drive} from '../dmt/approach.js'
-import {stride} from '../dmt/stride.js'
+import {stride} from './stride.js'
 import {matHeight,clamp,smooth} from '../dmt/course.js'
 import {soleCenter} from '../dmt/landing.js'
 
@@ -17,7 +17,7 @@ export const set={...poses.takeoff,ankle:55,shoulder:176,spread:4}
 export const arch={...standing,hip:-5,knee:7,ankle:54,lean:-11,lumbar:-6,chest:-5,neck:-8,shoulder:163,spread:7,elbow:4}
 export const bend={...standing,hip:19,knee:34,ankle:-11,lean:11,lumbar:4,neck:-11,shoulder:131,spread:9,elbow:5}
 export const twist=stillPose('twist')
-export const laneStride=(x,t)=>stride({x:x-10,t,phase:'run'})
+export const laneStride=(x,t)=>stride(x-10,t)
 export const running=t=>blend(standing,drive,smooth(t/.24))
 
 // All world distances refer to the centre of mass. The display rig is

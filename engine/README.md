@@ -69,7 +69,7 @@ All calls are synchronous and use caller-owned memory. Use the encoders for vari
 | `npm test` | Existing games and studios, exact JS and Wasm comparisons for beds, contacts, poses, transitions and surface geometry |
 | `npm run test:wasm` | Game and apparatus tests with the browser engine selected at startup |
 | `npm run check:release` | Both browser paths against [the pre-extraction release](https://github.com/monkhai/tramped/commit/d342b22206fda02f4eb14158e6411698fec8fc89), including delayed releases from 25 to 480 Hz |
-| `npm run check:frames` | The sixth landing before and after, the return from a seat drop, screen motion through jump seven, 10 spring frames against the JS fallback, and 27 archived Release, Double Mini and Tumbling frames |
+| `npm run check:frames` | The sixth landing before and after, the return from a seat drop, screen motion through jump seven, 10 spring and 14 Double Mini approach and entry frames against the JS fallback, and 27 archived Release, Double Mini and Tumbling frames |
 | `npm run check:contact` | Movement of the fitted 3D gymnast through eight landing sequences and flight sampling at 13 display cadences |
 | `npm run check:contact -- --sweep` | Also sample contact every 1 ms, test both sides of each tick, and compare 64 pike timings and 600 flip holds with the archived controller |
 | `npm run proof:contact` | Machine-checked bounds on landing and side camera motion. See [setup, results and assumptions](../proofs/README.md) |

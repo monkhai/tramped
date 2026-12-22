@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {batch,geometry,satin,decal,V,weave,paint} from './materials.js'
-import {barHeight,bed,corner,clamp,fromBed,bedLength,bedWidth,flatHeight,incline,mat,matLength,matHeight,matWidth,runway,trackHeight} from './course.js'
+import {barHeight,bed,corner,clamp,fromBed,bedLength,bedWidth,flatHeight,incline,mat,matLength,matHeight,matWidth,runway,trackHeight,smooth} from './course.js'
 import {displacement} from './rebound.js'
 
 function frame(root,m){
@@ -119,11 +119,16 @@ function hardware(root,m){
   }
 }
 
-function offsetAt(g,s,x,z){
+export function offsetAt(g,s,x,z,patch){
   const edge=2*z/bedWidth
   const offset=g.fall?-g.fall.depth*g.fall.terrain.profile(x):
     g.surface?displacement(g.surface,s,z)*(g.ring?Math.min(1,g.ring/.1):1):0
-  return offset*(1-.55*edge**4)
+  const raw=offset*(1-.55*edge**4)
+  if(!patch)return raw
+  // The two socks press one strip of the incline. Blend smoothly back
+  // to the independent material points before reaching the side springs.
+  const cover=(1-smooth((Math.abs(x-g.plant)-.18)/.32))*(1-smooth((Math.abs(z)-.20)/.25))
+  return raw+(patch.level-raw)*patch.strength*cover
 }
 function sheet(root,m){
   const updateHardware=hardware(root,m)
@@ -145,7 +150,7 @@ function sheet(root,m){
     Z[i]=-p.getY(i)
   }
   let active=true
-  return g=>{
+  return (g,patch)=>{
     const moving=g.phase==='bed'||g.ring>0||!!g.fall
     if(!active&&!moving)return
     active=moving
@@ -154,7 +159,7 @@ function sheet(root,m){
     const occlusion=contact?.29:g.fall?.15:0
     for(let i=0;i<n;i++){
       const s=S[i],z=Z[i],x=fromBed(s)
-      const offset=offsetAt(g,s,x,z)
+      const offset=offsetAt(g,s,x,z,patch)
       p.setXYZ(i,x,bed(x)+offset,z*(1-.10*Math.abs(offset)))
       // Indirect light falls off inside the trough and directly under
       // the socks. Attenuate the woven fibres, leaving the holes clear.
@@ -306,5 +311,5 @@ export function apparatus(scene,m,window){
   frame(root,m)
   track(root,m,window)
   const updateWebbing=sheet(root,m),updateMat=cushions(root,m)
-  return g=>{updateWebbing(g);updateMat(g)}
+  return (g,patch)=>{updateWebbing(g,patch);updateMat(g)}
 }

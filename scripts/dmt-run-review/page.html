@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1725">
+<title>Tramped · Entry study</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#0c1725;--paper:#f8f9fc;--line:#304154;--muted:#aabbd0;--old:#ff9d7c;--new:#69e3bc;--accent:#ffc360;--panel:#18293c;--gutter:clamp(12px,3vw,42px)}
+body{margin:0;background:var(--ink);color:var(--paper);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(1440px,100%);margin:auto;padding:max(env(safe-area-inset-top),18px) var(--gutter) max(env(safe-area-inset-bottom),18px)}
+header,.headline,.transport,.cluster,.data,button,.split{display:flex;align-items:center}
+header,.headline,.split{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:15px;gap:10px}
+.brand{font:bold italic 23px Arial,sans-serif;color:var(--accent);letter-spacing:-1.1px}
+.kind,header small,figcaption,.data{font:700 11px/1.3 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:1.5px;text-transform:uppercase}
+.kind,header small{color:var(--muted)}.kind{margin-left:14px;border-left:1px solid var(--line);padding-left:14px}
+.headline{margin:22px 0 16px;gap:12px}
+h1{font-size:clamp(26px,3.5vw,46px);letter-spacing:-.045em;line-height:1.15;margin:0;font-weight:740}
+.cluster{gap:7px}.cluster[role=group]{background:var(--panel);border-radius:12px;padding:4px;gap:0}
+button,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button{border:0;background:transparent;justify-content:center;gap:5px;font-size:14px;font-weight:650;white-space:nowrap;min-height:38px;min-width:40px;padding:0 12px;border-radius:9px}
+button:hover{background:#ffffff10}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+[aria-pressed=true]{background:#e9f2fc;color:#112132}button[aria-pressed=true]:hover{background:white}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+figure{margin:0;position:relative;border-radius:16px;overflow:hidden;background:#263747;height:clamp(270px,min(33vw,51vh),500px)}
+canvas{width:100%;height:100%;display:block}
+figcaption{position:absolute;left:14px;top:14px;border-radius:7px;background:#0b1728ed;display:flex;align-items:center;gap:7px;padding:9px 11px;letter-spacing:1px;color:var(--old)}
+figcaption:before{content:"";background:currentColor;width:7px;height:7px;border-radius:100%}
+figure+figure figcaption{color:var(--new)}
+.transport{padding:18px 0;gap:16px}
+.icon{width:36px;padding:0}.icon svg{width:20px;height:20px;fill:currentColor}
+#play{background:var(--accent);color:var(--ink);height:44px;width:44px;border-radius:50%}
+#play[aria-label=Play] path+path,#play[aria-label=Pause] path:first-child{display:none}
+#seek{flex:1;min-width:65px;height:35px;appearance:none;background:transparent;touch-action:pan-y;margin:0}
+#seek::-webkit-slider-runnable-track{height:5px;background:linear-gradient(90deg,var(--new) var(--progress),var(--line) var(--progress));border-radius:3px}
+#seek::-webkit-slider-thumb{appearance:none;margin-top:-6px;width:17px;height:17px;background:var(--paper);border-radius:50%}
+#seek::-moz-range-track{height:5px;background:var(--line)}
+#seek::-moz-range-progress{height:5px;background:var(--new)}
+#seek::-moz-range-thumb{width:17px;height:17px;background:var(--paper);border:0}
+.data{font-size:12px;letter-spacing:.1px;font-variant-numeric:tabular-nums;text-transform:none;white-space:nowrap;gap:9px}
+.data span{color:var(--muted)}
+.rate button{min-width:47px}
+.markers{display:flex;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.markers button{border-radius:0;flex:1;padding:0 4px;gap:9px;color:var(--muted);height:49px;position:relative}
+.markers button span{font-size:11px;font-weight:500}
+.markers [aria-current=true]{color:var(--new)}
+.markers [aria-current=true]:before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:var(--new)}
+.split{margin-top:17px;gap:12px;align-items:baseline}
+p{margin:0;color:var(--muted)}strong{color:var(--paper)}
+#readout{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#load{position:fixed;inset:0;display:grid;place-content:center;z-index:3;background:var(--ink);text-align:center;padding:24px}
+#load b{margin-bottom:12px}
+@media(max-width:700px) and (orientation:portrait){
+  main{padding-top:max(env(safe-area-inset-top),12px)}header{padding-bottom:10px}.brand{font-size:20px}.kind{margin-left:10px;padding-left:10px}
+  header small,.kind{font-size:10px}.headline{margin:12px 0}button{font-size:13px;padding:0 10px}
+  .pair{grid-template-columns:1fr;gap:8px}figure{height:clamp(156px,min(58vw,28svh),350px);border-radius:11px}
+  figcaption{top:8px;left:8px;padding:7px 9px;font-size:10px;letter-spacing:.6px}
+  .transport{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;padding:5px 0 10px}
+  #seek{grid-row:1;grid-column:1/4;width:100%}.transport>.cluster{gap:0}
+  .icon{min-width:34px;width:34px}#play{width:42px;height:42px}.rate button{min-width:33px;padding:0 7px;font-size:13px}
+  .data{justify-self:center;gap:4px;font-size:12px}.markers button{min-width:0;font-size:12px;height:43px}
+  .markers span,#readout{display:none}.split{margin-top:12px;font-size:14px}
+}
+@media(max-width:368px) and (orientation:portrait){
+  .kind{display:none}.headline{gap:6px}h1{font-size:21px}
+  .headline button{padding:0 7px;font-size:12px}
+  .transport{gap:3px}.markers button{font-size:11px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  header,.split{display:none}.headline{margin:0 0 8px}main{padding:8px max(16px,env(safe-area-inset-left))}
+  h1{font-size:23px}.pair{gap:10px}figure{height:calc(100svh - 175px);min-height:152px}
+  .transport{padding:7px 0}.markers button{height:37px}.markers span{display:none}figcaption{left:9px;top:9px;padding:6px 8px;font-size:9px}
+  button{font-size:12px;min-height:32px}
+}
+@media(max-width:580px) and (orientation:portrait){
+ .headline{margin:8px 0}.headline button{min-width:32px;padding:0 7px;min-height:35px;font-size:12px}.headline h1{font-size:21px}
+ .markers button{padding:0 4px}.data #length{display:none}.rate button{padding:0 5px;min-width:30px}
+}
+@media(max-width:360px){.headline h1{font-size:18px}.headline button{font-size:11px;padding:0 5px}.transport{gap:3px}.icon{min-width:31px;width:31px}.rate button{min-width:28px}}
+.sources{font-size:13px;display:flex;gap:7px 18px;flex-wrap:wrap;align-items:baseline;margin-top:13px;color:var(--muted)}
+#tempo{font-size:13px;margin-top:8px}
+@media(max-height:520px) and (orientation:landscape){.sources{margin-top:23px}.pair{margin-bottom:2px}}
+a{color:var(--new);text-underline-offset:4px;text-decoration-color:#69e3bc66}a:hover{text-decoration-color:currentColor}
+@media(max-width:700px){.sources{gap:6px 14px;font-size:12px}.sources span{width:100%}}
+</style>
+<body>
+<main>
+  <header><div class="cluster"><b class="brand">TRAMPED</b><span class="kind">Double Mini</span></div><small>Mount · LYR-125</small></header>
+  <div class="headline">
+    <h1>Entry study</h1>
+    <div class="cluster" role="group" aria-label="Camera">
+      <button id="profile" aria-pressed="true">Side</button><button id="angle" aria-pressed="false">Front ¾</button><button id="rear" aria-pressed="false">Rear ¾</button><button id="follow" aria-pressed="false">Game</button>
+    </div>
+  </div>
+  <div class="pair">
+    <figure><canvas id="before" aria-label="Original run"></canvas><figcaption>Reviewed</figcaption></figure>
+    <figure><canvas id="after" aria-label="Proposed run"></canvas><figcaption>New entry</figcaption></figure>
+  </div>
+  <div class="transport">
+    <div class="cluster">
+      <button class="icon" id="prev" aria-label="Previous frame" title="Previous frame (←)"><svg viewBox="0 0 24 24"><path d="M4 4h2v16H4zm15 1L8 12l11 7z"/></svg></button>
+      <button class="icon" id="play" aria-label="Play" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+      <button class="icon" id="next" aria-label="Next frame" title="Next frame (→)"><svg viewBox="0 0 24 24"><path d="M18 4h2v16h-2zM5 5l11 7-11 7z"/></svg></button>
+    </div>
+    <input id="seek" type="range" aria-label="Simulation frame" min="0" max="721" value="0" step="1">
+    <output class="data" for="seek"><b id="index">000</b> <span id="length">/ 721</span></output>
+    <div class="cluster rate" role="group" aria-label="Playback speed">
+      <button data-rate=".25" aria-pressed="false">¼×</button>
+      <button data-rate=".5" aria-pressed="false">½×</button>
+      <button data-rate="1" aria-pressed="true">1×</button>
+      <button data-rate="quick" aria-pressed="false" aria-describedby="tempo">Fast</button>
+    </div>
+  </div>
+  <nav class="markers" aria-label="Inspect one part of the approach">
+    <button data-tick="400"><span>01</span>Run</button>
+    <button data-tick="581"><span>02</span>Drive</button>
+    <button data-tick="620"><span>03</span>Gather</button>
+    <button data-tick="657"><span>04</span>Reach</button>
+    <button data-tick="678"><span>05</span>Block</button>
+  </nav>
+  <div class="split"><p id="note"></p><span id="readout"></span></div>
+  <p id="tempo" hidden>Fast previews a quicker rhythm. The run plays at 1.43×, the hurdle at 2× and the push at 1.65×. Gameplay stays at 1×.</p>
+  <div class="sources">
+    <span>Watch Zalomin’s approach</span>
+    <a href="https://www.youtube.com/watch?v=PlnQHYwuK_I&amp;t=715s" target="_blank" rel="noopener">Tokyo · Side</a>
+    <a href="https://www.youtube.com/watch?v=PlnQHYwuK_I&amp;t=733s" target="_blank" rel="noopener">Tokyo · Rear</a>
+    <a href="https://www.youtube.com/watch?v=IwCt2HzkAa4&amp;t=367s" target="_blank" rel="noopener">Team final</a>
+    <a href="https://www.youtube.com/watch?v=z7tQmHSp74U&amp;t=11s" target="_blank" rel="noopener">Baku</a>
+  </div>
+</main>
+<div id="load" role="status"><b class="brand">TRAMPED</b><span id="status">Loading both runs…</span></div>
+<!--/* LICENSE */-->
+<script>/* REVIEW */</script>
+</body></html>
