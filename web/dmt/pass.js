@@ -51,7 +51,9 @@ export class Pass extends SpringFlight{
   constructor(options={},meter=bodyMeter(),clips){
     // Run the whole Worlds pass in real time, including the runway.
     if(options.flatBed==='worlds')options={speed:1,...options}
-    super({...maxStats,unload:true,...options,auto:false,recover:false,progressive:false},meter,clips)
+    // Pass.step keeps Run and Jump manual. Once on the apparatus, use
+    // the spring's regular powered stroke on every return to the bed.
+    super({...maxStats,unload:true,auto:true,...options,recover:false,progressive:false},meter,clips)
   }
   createDynamics(){return new MiniBed()}
   reset(){
@@ -447,8 +449,7 @@ export class Pass extends SpringFlight{
     this.vx=0
     this.touch=this.pose
     this.depth=0
-    // The first push belongs to the run. Space powers subsequent contacts
-    // exactly as in the main game. Without it the bed returns stored energy.
+    // The run supplies the first punch. SpringFlight handles later pushes.
     if(initial)this.power()
   }
   power(){

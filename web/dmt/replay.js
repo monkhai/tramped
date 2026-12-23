@@ -37,7 +37,6 @@ export function example(g){
     g.press(trick.shape)
   }
   if(g.phase!=='air')return
-  if(!g.keys.has('Space'))g.press('Space')
   // A double needs less momentum than a triple. Start its charge later
   // on the descent so the pike can stay closed past the top of the arc.
   const chargeAt=g.worlds&&g.leg==='Entry'?1345:0
@@ -89,6 +88,9 @@ export function replay(options,meter,events,clips,capture=frame){
 // Scrubbing and run files use the same clock and event order. A diagnostic
 // can inspect the charge just before key-up, without saving the mesh per tick.
 export function visitPass(options,meter,events,clips,onTick,beforeInput){
+  // Earlier JSONL files used manual Lift and omitted the auto setting.
+  // Live input arrays have no row type and follow the current defaults.
+  if(events?.[0]?.type==='input'&&options?.auto===undefined)options={...options,auto:false}
   const g=new Pass(options,meter,clips)
   g.recording=false
   let index=0

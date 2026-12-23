@@ -50,6 +50,8 @@ test('the saved quad records the two charges, both reversals and each kick-out a
   assert.equal(rows[0].layout,options.layout)
   assert.equal(rows[0].settings.unrelated,undefined)
   assert.equal(rows[0].settings.routine,undefined)
+  assert.equal(rows[0].settings.auto,true)
+  assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),['Run','Jump'])
   assert.deepEqual(rows.filter(r=>r.chargePct!==undefined).map(r=>[r.control,r.chargePct,r.effectiveChargePct,r.canRelease]),
     [['Front',100,100,true],['Back',100,100,true]])
   assert.equal(rows.find(r=>r.control==='Jump').inGreen,true)
@@ -125,11 +127,14 @@ test('a saved late release distinguishes the held charge from the impulse used o
   assert.equal(release.effectiveChargePct,Math.round(strength*10000)/100)
 })
 
-test('missing Lift shows an unpowered second takeoff and an unfinished dismount',()=>{
-  const g=play(worlds,g=>{
-    if(g.phase!=='air'||g.leg!=='Mount'||Math.round(g.t*1000)!==400)example(g)
-  })
+test('a run saved before automatic rebound keeps its original unpowered dismount',()=>{
+  const g=play({...worlds,auto:false})
   const rows=saved(g)
+  const {auto,...legacy}=rows[0].settings
+  assert.equal(auto,false)
+  const end=replay(legacy,meter,rows.filter(r=>r.type==='input'),clips).at(-1)
+  assert.deepEqual(end.result,g.outcome)
+  assert.deepEqual(end.steps,g.steps)
   assert.equal(rows.filter(r=>r.type==='takeoff').at(-1).powered,false)
   assert.equal(rows.at(-1).leg,'Dismount')
   assert.equal(rows.at(-1).message,'Rotation unfinished')
@@ -140,6 +145,7 @@ test('input rows alone reproduce other bed settings, a spotter entry and both ha
   for(const options of [{flatBed:'current'},{flatBed:'deep'},{...worlds,spotter:true},{...worlds,routine:'split'}]){
     const rows=saved(play(options))
     assert.equal(rows[0].settings.flatBed,options.flatBed)
+    assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),['Run','Jump'])
     assert.equal(rows.filter(r=>r.type==='takeoff').length,options.spotter?3:2)
     if(options.routine==='split')assert.equal(rows.at(-1).skills[1].name,'3× Back pike ½ in ½ out')
   }

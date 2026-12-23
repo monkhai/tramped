@@ -25,11 +25,11 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 
 1. Tap **Run** and lift your thumb. The athlete keeps running.
 2. Tap the same button, now **Jump**, as the gymnast crosses the green stripe on the runway. That takes about 2.8 seconds on Worlds and 3.8 on Current or Deeper.
-3. For a straight pass, tap **Lift** in the first flight to power the flat bed. Leave the other buttons alone and aim for Zone A.
+3. The bed rebounds automatically. For a straight pass, leave the controls alone after Jump. An extra **Lift** tap adds no height.
 
 **Watch pass** on Current shows a double front pike half-out and a straight dismount. On Worlds, choose this lesson or a triple front pike half-out into one of five [dismounts](../../web/dmt/README.md#half-outs-from-the-incline). The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
 
-For the **Worlds triple into quad**, hold Front during the run. Jump on the stripe, hold Pike and release Front as the incline loads. Just after two somersaults, tap ½ Twist with your right thumb and lift your left thumb off Pike. Hold Back on the same side as the original Front button and tap Lift with your free thumb. Release Back as the flat bed loads, hold Tuck and let go after three somersaults. Check the last inversion in replay. The legs should already be straight as the feet point up.
+For the **Worlds triple into quad**, hold Front during the run. Jump on the stripe, hold Pike and release Front as the incline loads. Just after two somersaults, tap ½ Twist with your right thumb and lift your left thumb off Pike. Hold Back on the same side as the original Front button. Release Back as the flat bed loads, hold Tuck and let go after three somersaults. Check the last inversion in replay. The legs should already be straight as the feet point up.
 
 The percentage on the direction button shows your charge. Both beds keep the full amount through compression and early rebound. It fades on a later release. Only your own presses and the result trigger haptics.
 
@@ -37,9 +37,9 @@ The percentage on the direction button shows your charge. Both beds keep the ful
 | --- | --- |
 | Tap Run, then Jump. | Hold Front or Back during the approach or hurdle. Release as the feet load the slope. |
 | Hold Tuck, Pike or Layout. Slide between shapes. | Tap ½ Twist once per half turn. |
-| Release the shape to open. Tap Lift before the next bed contact. | Charge and release another flip if you want a rotating dismount. |
+| Release the shape to open. | Charge and release another flip if you want a rotating dismount. |
 
-The desktop [Double Mini game](../../web/dmt/README.md) uses the same Run, Jump and Lift sequence. In both players the action is triggered on press. Only the second press ends the logical run hold, so the recorded inputs and hurdle solver keep their original timing.
+The desktop [Double Mini game](../../web/dmt/README.md) uses the same two taps for Run and Jump. In both players the action is triggered on press. Only the second press ends the logical run hold, so the recorded inputs and hurdle solver keep their original timing.
 
 ## Share an attempt
 

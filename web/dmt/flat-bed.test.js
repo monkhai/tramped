@@ -18,13 +18,12 @@ const until=(g,stop,act=()=>{})=>{
   assert.ok(stop(g),g.notice||g.phase)
   return g
 }
-function approach(flatBed='worlds',key,power=true){
-  const g=new Pass({flatBed},meter)
+function approach(flatBed='worlds',key,auto=true){
+  const g=new Pass({flatBed,auto},meter)
   g.press('Space')
   until(g,g=>g.x>=-3.85)
   g.release('Space')
   until(g,g=>g.phase==='air'&&g.v<0)
-  if(power)g.press('Space')
   if(key)g.press(key)
   return until(g,g=>g.phase==='bed')
 }
@@ -122,7 +121,6 @@ test('every green jump timing keeps the flat bed deep and the powered dismount h
     for(let n=0;n<i;n++)g.step()
     g.release('Space')
     until(g,s=>s.phase==='air')
-    g.press('Space')
     let previous=0,rising=false
     until(g,s=>s.ended,s=>{
       if(!s.flatStroke||s.phase!=='bed')return
@@ -138,6 +136,7 @@ test('every green jump timing keeps the flat bed deep and the powered dismount h
     assert.ok(rising)
     assert.equal(g.outcome.zone,'A',String(i))
     const [mount,flat]=g.contacts
+    assert.ok(mount.power&&flat.power)
     near(mount.duration,.155,.011)
     near(flat.duration,.185,.011)
     near(flat.depth,.52,.02)
@@ -285,9 +284,9 @@ test('the open exit and the join stay clear of the floor on hard returns',()=>{
   }
 })
 
-test('Lift adds energy and a coasting rebound creates no rotation',()=>{
+test('automatic rebound adds energy without initiating rotation',()=>{
   for(const mode of ['deep','worlds']){
-    const jumps=[false,true].map(power=>until(approach(mode,null,power),s=>s.ended))
+    const jumps=[false,true].map(auto=>until(approach(mode,null,auto),s=>s.ended))
     for(const g of jumps){
       assert.equal(g.outcome.ok,true)
       near(g.angle,0)

@@ -3,7 +3,7 @@ import {activate} from '../../web/dmt/action.js'
 import {inputClock} from '../../web/input-clock.js'
 import {pads} from './pads.mjs'
 
-// One thumb taps Run, Jump and Lift and holds a pike. The other charges a
+// One thumb taps Run and Jump and holds a pike. The other charges a
 // flip and taps a half twist. All events use the same pad and primary action
 // as live play. The lesson is already on the target physics tick.
 export function lesson(meter,clips,options){
@@ -25,7 +25,6 @@ export function lesson(meter,clips,options){
       if(t===half)pad.down(1,'ArrowUp')
       if(t===half+45)pad.up(0)
       if(t===half+65)pad.up(1)
-      if(game.v<0&&!game.keys.has('Space'))tap()
     }
     game.step()
   }

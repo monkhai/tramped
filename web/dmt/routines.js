@@ -25,7 +25,6 @@ export function worldsExample(g){
     if(skill.entry&&t===115)g.press('ArrowUp')
     if(skill.entry&&t===165)g.release('ArrowUp')
   }else if(g.phase==='air'){
-    if(!dismount&&t===400)g.press('Space')
     if(!dismount&&t===(exit.chargeAt??1195))g.press('ArrowRight')
     if(skill.entry===2&&t===75)g.press('ArrowUp')
     if(skill.entry===2&&t===130)g.release('ArrowUp')

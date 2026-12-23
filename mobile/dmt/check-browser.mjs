@@ -30,7 +30,7 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={}){
+async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,tapLift=false}={}){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
@@ -164,8 +164,10 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     await tick(combo?945:worlds?942:859)
     if(keyboard)assert.equal(await page.locator(primary).isVisible(),false)
     else assert.equal(await actionName(),'Lift')
-    await press()
-    await release()
+    if(tapLift){
+      await press()
+      await release()
+    }
     if(combo){
       const tuck=combo==='quad'||combo==='puck'||combo==='single'
       const shape=tuck?'KeyS':'KeyD',key=tuck?'s':'d'
@@ -174,7 +176,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       else await touch(await centre('[data-key=ArrowRight]',1))
       if(combo==='quad'){
         await tick(1000)
-        assert.equal(await liftLit(),1)
+        assert.equal(await liftLit(),Number(tapLift))
       }
       await tick(1052)
       const hold=mobile&&await centre('[data-key='+shape+']')
@@ -238,6 +240,10 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       const rows=text.trimEnd().split('\n').map(JSON.parse)
       assert.equal(rows[0].layout,mobile?'touch':'desktop')
       assert.equal(rows[0].settings.flatBed,'worlds')
+      assert.equal(rows[0].settings.auto,true)
+      assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),
+        tapLift?['Run','Jump','Lift']:['Run','Jump'])
+      assert.deepEqual(rows.filter(r=>r.type==='takeoff').map(r=>r.powered),[true,true])
       assert.ok(rows.some(r=>r.type==='ignored'&&r.key==='KeyD'&&r.phase==='run'))
       assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='KeyD').map(r=>r.at),[690,941])
       assert.deepEqual(rows.at(-1).skills.map(s=>s.name),['3× Front pike ½ out','4× Back tuck'])
@@ -245,7 +251,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await tick(1671)
       assert.equal(await download('#saveReplay'),text)
       let now=1671
-      for(const [at,lit] of [[1100,0],[1000,1],[1100,0]]){
+      for(const [at,lit] of [[1100,0],[1000,Number(tapLift)],[1100,0]]){
         await scrub(at)
         await tick(++now)
         assert.equal(await liftLit(true),lit,'replay Lift at '+at)
@@ -278,4 +284,6 @@ try{
     await exercise({mobile:true,worlds:true,combo})
     await exercise({keyboard:true,worlds:true,combo})
   }
+  await exercise({mobile:true,worlds:true,combo:'quad',tapLift:true})
+  await exercise({keyboard:true,worlds:true,combo:'quad',tapLift:true})
 }finally{await browser.close()}

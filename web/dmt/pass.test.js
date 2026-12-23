@@ -128,9 +128,31 @@ test('the first punch lifts both arms, braces the knees and moves through separa
   near(g.pose.shoulder,180)
   assert.ok(g.duration>1.4&&g.duration<1.52)
 })
-test('Space adds energy only while loading the flat bed and cannot reverse a rebound',()=>{
-  const coast=complete(hurdle()),strong=complete(power(hurdle()))
-  const late=hurdle()
+test('Run and Jump stay manual, then every bed supplies exactly one powered rebound',()=>{
+  const idle=make()
+  idle.advance(.5)
+  assert.equal(idle.phase,'ready')
+  for(const flatBed of ['current','deep','worlds'])for(const spotter of [false,true]){
+    const options={flatBed,spotter}
+    const automatic=complete(hurdle(-3.85,options))
+    assert.equal(automatic.outcome.ok,true)
+    assert.deepEqual(automatic.inputs.map(e=>[e.key,e.down]),[['Space',true],['Space',false]])
+    assert.equal(automatic.contacts.length,spotter?3:2)
+    assert.ok(automatic.contacts.every(c=>c.power))
+    for(const auto of [false,true]){
+      const tapped=hurdle(-3.85,{...options,auto})
+      until(tapped,g=>g.phase==='air')
+      complete(power(tapped))
+      assert.deepEqual(tapped.contacts,automatic.contacts)
+      assert.deepEqual(tapped.steps,automatic.steps)
+      assert.deepEqual(tapped.outcome,automatic.outcome)
+    }
+  }
+})
+test('legacy manual Lift adds energy only while loading and cannot reverse a rebound',()=>{
+  const manual=()=>hurdle(-3.85,{auto:false})
+  const coast=complete(manual()),strong=complete(power(manual()))
+  const late=manual()
   until(late,g=>g.count===1&&g.stage==='rebound')
   const v=late.v
   late.press('Space')

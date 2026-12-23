@@ -48,8 +48,6 @@ test('a triple pike half-out connects to a quad by feel across both bed strokes 
     g.release('ArrowUp')
     g.advance(.075)
     g.press('ArrowRight')
-    g.advance(.08)
-    g.press('Space')
     wait(s=>s.phase==='bed')
     g.advance(release)
     g.release('ArrowRight')
@@ -74,6 +72,7 @@ for(const [name,title] of Object.entries(passes)){
     assert.equal(g.outcome.message,'Stuck it')
     assert.equal(g.outcome.zone,'A')
     assert.ok(g.contacts.every(c=>c.power))
+    assert.equal(g.inputs.filter(e=>e.key==='Space').length,2)
     const [mount,exit]=g.steps
     assert.equal(skillName(mount),'3× Front pike ½ out')
     assert.equal(skillName(exit),title)
@@ -175,12 +174,10 @@ test('both beds buffer a charged release and the arriving skill is judged before
   assert.equal(shift(-25).at(-1).result.ok,false)
 })
 
-test('a missed lift, late release or unopened shape cannot buy a quad',()=>{
+test('automatic rebound still requires the player to release the charge and open the tuck',()=>{
   const g=play('quad'),flat=Math.round(g.contacts[1].time/.005)
-  const withoutLift=g.inputs.filter(e=>!(e.key==='Space'&&e.at>0&&e.down))
   const folded=g.inputs.filter(e=>!(e.key==='KeyS'&&!e.down))
-  for(const events of [withoutLift,folded])
-    assert.equal(replay(worlds,meter,events).at(-1).result.ok,false)
+  assert.equal(replay(worlds,meter,folded).at(-1).result.ok,false)
   // Waiting until well past toe-off still costs the fourth flip.
   const late=g.inputs.map(e=>e.at>flat&&e.key==='ArrowRight'?{...e,at:flat+50}:e)
   const end=replay(worlds,meter,late.sort((a,b)=>a.at-b.at)).at(-1)

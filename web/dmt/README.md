@@ -16,7 +16,7 @@ npm run play
 
 1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again as the gymnast crosses the green stripe on the runway. That takes about 2.8 seconds on Worlds and 3.8 on Current or Deeper. Two separate presses of **Space** also work.
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
-3. Tap **Lift** or press **Space** once before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
+3. The bed powers each rebound automatically. For a straight dismount, leave the controls alone and aim for the red target, Zone A. An extra **Lift** tap adds no height.
 
 **Watch pass** uses ordinary inputs. In Worlds the selector changes the example dismount. Your own run is always free play. The [touch version](../../mobile/dmt/README.md) also has a double pike lesson.
 
@@ -24,7 +24,7 @@ npm run play
 
 1. In Worlds, start the run and hold **→**. Jump on the runway stripe and hold **D** during the hurdle. Let go of **→** as the feet load the incline. Keep holding **D**.
 2. For a triple front pike half-out, tap **↑** and release **D** just after two somersaults, while the feet are still rising. The legs take time to extend. In replay, check that the body is straight when the feet point up at 12 o’clock.
-3. During the half-out, hold **→** again and press **Space** for Lift. The gymnast now faces the other way, so **→** gives a back flip. Let go of **→** when the feet load the flat bed. Hold the shape for your dismount.
+3. During the half-out, hold **→** again. The gymnast now faces the other way, so **→** gives a back flip. Let go of **→** when the feet load the flat bed. Hold the shape for your dismount.
 
 | Dismount | Shape | Twist taps |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Live play shows your inputs, charge and rotation. The direction key shows how mu
 
 | Key | Action |
 | --- | --- |
-| Space | Press once to run, again to jump and once more for lift. Press after a result to start a new run. |
+| Space | Press once to run and again to jump. The bed handles each rebound. Press after a result to start a new run. |
 | ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a Worlds mount. Release as the bed loads. Worlds can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
@@ -55,7 +55,7 @@ After a landing or miss, select **Save run** beside **Replay**. The download ico
 
 The first line has the settings, arena, control layout and, when available, the build revision. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
 
-For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. The takeoff rows show whether Lift powered the second bounce. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. The final row records the result.
+For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. New saves record automatic rebound in `settings.auto`. Each `takeoff` row reports whether the bed was powered. Older files without `auto` replay with manual Lift. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. The final row records the result.
 
 To reconstruct the pass with the same build, body meter and transition clips, use the existing replay function in `replay.js` with the file contents as `text`.
 

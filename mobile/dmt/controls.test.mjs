@@ -44,7 +44,7 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   const meter=bodyMeter()
   const events=lesson(meter)
   const frames=replay({},meter,events)
-  assert.deepEqual(events.filter(e=>e.key==='Space').map(e=>[e.at,e.down]),[[0,true],[556,false],[859,true]])
+  assert.deepEqual(events.filter(e=>e.key==='Space').map(e=>[e.at,e.down]),[[0,true],[556,false]])
   const green=frames[555]
   assert.ok(green.x>green.window.early&&green.x<green.window.late)
   assert.equal(primaryAction(green),'Jump')

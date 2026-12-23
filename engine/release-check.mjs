@@ -47,7 +47,9 @@ function simulate(a,b,backend){
     const x=new a.dmt.Pass({spotter}),y=new b.dmt.Pass({spotter})
     assert.equal(!!y.dynamics.solver,!!backend)
     for(let i=0;i<3500&&!x.ended;i++){
-      a.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
+      // Feed both versions the archived inputs, including the extra Lift
+      // press. The automatic rebound must give exactly the same flight.
+      a.dReplay.example(x);a.dReplay.example(y);x.step();y.step()
       compare(x,y)
       // The archived HUD predicted the next input. Omit only those three
       // prompts and compare the contact coordinate with the archived body.

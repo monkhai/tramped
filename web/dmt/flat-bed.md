@@ -14,7 +14,7 @@ Run `npm run build:site` and `npm run preview`. Open `/dmt/` for keyboard or `/d
 
 At 1× the gymnast crosses the middle of the runway stripe at 2.78 s, down from 3.80 s in `f259017`. The quad example lands at 7.15 s. A full mount charge takes about half a second. The next charge takes 330 ms so the twisting thumb can move back to the direction button.
 
-The spring’s change of direction starts the release clock on each bed. Compression and the first 60 ms of rebound preserve the charge. Over the next 180 ms the part above 72% fades smoothly, even if the feet have just left the bed. The available charge sets both the impulse and how tightly the gymnast can fold. An early release starts rotating over the planted feet sooner. Contact angle, Lift and the timing of the opening still affect the next flight.
+The spring’s change of direction starts the release clock on each bed. Compression and the first 60 ms of rebound preserve the charge. Over the next 180 ms the part above 72% fades smoothly, even if the feet have just left the bed. The available charge sets both the impulse and how tightly the gymnast can fold. An early release starts rotating over the planted feet sooner. The bed supplies the push automatically. Contact angle and the timing of the opening still affect the next flight.
 
 | Worlds example | Dip | To bottom | Bed phase | Flight | Peak above bed | Turn at apex |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -31,7 +31,7 @@ The [Pamplona checkpoint](https://github.com/monkhai/tramped/tree/lyr-132-worlds
 | Deeper | 53 cm | 100 ms | 220 ms | 110 ms | 1.59 s |
 | Worlds | 53 cm | 90 ms | 190 ms | 105 ms | 1.75 s |
 
-Each row uses that setting’s powered example in simulation time. Current and Deeper retain their slower playback and original skills. Depth and airtime vary with approach timing, landing position and Lift. The game trades a shorter contact and longer flight than the sampled competition passes for responsive controls and time to make decisions.
+Each row uses that setting’s powered example in simulation time. Current and Deeper retain their slower playback and original skills. Depth and airtime vary with approach timing and landing position. The game trades a shorter contact and longer flight than the sampled competition passes for responsive controls and time to make decisions.
 
 ## Championship references
 
