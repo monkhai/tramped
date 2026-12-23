@@ -32,7 +32,7 @@ header{
 .mode{border-left:1px solid #55657a;padding:2px 0 2px 19px;font-size:15px;font-weight:550;color:#ced9e9}
 nav{margin-left:auto;gap:8px}
 nav button{background:transparent;border-color:transparent;min-height:38px;padding:6px 9px;font-size:14px}
-nav button:last-child{background:#26384f}
+nav>button:last-child{background:#26384f}
 nav .demo{font-size:14px;color:var(--sun);margin-right:7px}
 nav .demo svg{width:15px;height:15px}
 nav kbd{font:550 12px/1 "Helvetica Neue",Arial,sans-serif;color:#bdcce0;border:1px solid #52647d;border-radius:5px;min-width:21px;padding:3px 4px}

@@ -1,0 +1,134 @@
+.arena-controls{display:flex;align-items:center;flex:none;gap:2px;padding:2px;border-radius:24px;
+  background:linear-gradient(#233952f5,#14253cf5);border:1px solid #50617a;box-shadow:0 2px 5px #06132430,inset 0 1px #ffffff09}
+.arena-controls button{background:none;border:0;min-height:36px;min-width:34px;height:36px;padding:0 6px;gap:7px;border-radius:22px;color:#f3f7fc}
+.arena-controls button:hover{background:#405775}
+.arena-controls button:focus-visible{outline-offset:-2px}
+.arena-controls button[aria-haspopup]{padding:0 8px 0 5px;text-align:left}
+.arena-controls button>svg{width:16px;height:16px}
+.arena-controls button[aria-haspopup]>svg{color:#b4c8df;width:14px}
+.arena-controls strong,.arena-controls small{display:block;white-space:nowrap}
+.arena-controls strong{font-size:14px;line-height:1.15;font-weight:680}
+.arena-controls small{font-size:9px;font-weight:720;text-transform:uppercase;letter-spacing:.095em;line-height:1.4;color:#bad1e8}
+.arena-controls [role=status]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.arena-mark,.arena-option i{display:grid;place-items:center;position:relative;flex:none;color:#ffc552}
+.arena-mark{width:29px;height:29px}
+.arena-mark img{display:block;width:100%;height:100%}
+.arena-controls .gym img,.arena-controls button:not(.gym) .arena-mark svg:first-child{display:none}
+.arena-controls .arena-mark svg:first-child{width:23px;height:23px}
+.arena-controls .arena-mark svg:last-child,#arenas .arena-grid>div i svg{
+  display:none;position:absolute;bottom:-1px;right:-3px;color:#ffd66e;stroke:#101f35;stroke-width:2px;
+  width:15px;height:15px;filter:drop-shadow(0 1px 1px #09111e)}
+.arena-controls .earned .arena-mark svg:last-child,#arenas .arena-grid>div .earned i svg{display:block}
+.arena-controls.awarded{border-color:#ffd66e;box-shadow:0 0 14px #ffc55254}
+.arena-controls.awarded small{color:#ffd66e}
+@media(prefers-reduced-motion:no-preference){
+  .arena-controls.awarded .arena-mark{animation:pin-pop .56s ease-out}
+  @keyframes pin-pop{35%{transform:scale(1.28) rotate(-12deg)}65%{transform:rotate(8deg)}}
+}
+
+#arenas{box-sizing:border-box;max-width:none;width:min(730px,96vw);max-height:94vh;max-height:94dvh;padding:0;
+  color:#f7fafc;background:#111f33;border:1px solid #43556e;border-radius:22px;box-shadow:0 24px 96px #08111cc0;
+  overflow:hidden;font-size:15px;line-height:1.22;--inset:20px}
+#arenas[open]{display:flex;flex-direction:column}
+#arenas::backdrop{background:#040e1eaf;backdrop-filter:blur(5px)}
+.arena-top,.arena-sports,#arenas button,.arena-sports a,.arena-progress{display:flex;align-items:center}
+.arena-top{padding:17px var(--inset) 12px;gap:12px}
+#arenas h2{font-size:24px;font-weight:730;line-height:1.2;letter-spacing:-.6px;margin:0 auto 0 0}
+#arenas h3{display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:4px 0 11px;color:#c2d4e8}
+#arenas h3::before{content:'';background:#ffc55b;width:8px;height:8px;border-radius:50%}
+#arenas .arena-grid>div+div h3::before{background:#7ad7fa;border-radius:2px;transform:rotate(45deg)}
+#arenas .arena-top button{gap:6px;padding:0;border:0;border-radius:24px;min-width:36px;height:36px;min-height:36px;background:#273a55}
+#arenas .arena-top :is(.arena-book,.arena-back){border:1px solid #efbd5459;color:#ffda84;background:#433830;font-size:14px;padding:0 12px}
+#arenas .arena-top :is(.arena-book,.arena-back):hover{background:#584637}
+#arenas .arena-top b{font-size:12px;color:#fff2c9}
+#arenas:not(.album) :is(.arena-back,.arena-progress),#arenas.album .arena-book{display:none}
+#arenas svg{width:19px;height:19px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+#arenas :focus-visible{outline:2px solid #ffd66e;outline-offset:2px}
+#arena-options{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px var(--inset);scroll-padding:6px;scrollbar-width:thin}
+.arena-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+#arenas .arena-option{justify-content:flex-start;text-align:left;width:100%;height:auto;min-height:56px;padding:7px 11px 7px 7px;gap:11px;
+  border-radius:12px;border:1px solid #354a65;background:#1d304a;line-height:1.25;color:#f8fbff}
+#arenas .arena-option+.arena-option{margin-top:6px}
+#arenas .arena-option:hover{background:#2b4261}
+#arenas .arena-option[aria-pressed=true]{border-color:#84f3d3;background:#193e47}
+#arenas .arena-option>svg{margin-left:auto;visibility:hidden;color:#84f3d3;stroke-width:2.5}
+#arenas .arena-option[aria-pressed=true]>svg{visibility:visible}
+#arenas .arena-option>span{display:block;min-width:0}
+#arenas .arena-option b{font-size:15px;font-weight:690}
+#arenas .arena-option time{font-weight:520;color:#d1dfef}
+#arenas .arena-option small{display:block;text-transform:none;letter-spacing:0;margin-bottom:0;white-space:normal;font-size:12px;font-weight:500;color:#c0d0e5;margin-top:2px}
+#arenas canvas{display:block;position:static;width:52px;height:40px;border-radius:7px}
+#arenas .arena-option img{display:none}
+#arenas .arena-grid>div i svg{width:19px;height:19px;bottom:-3px;right:-5px}
+#arenas .arena-grid>.arena-option{grid-column:1/-1;padding:8px 12px;min-height:44px}
+#arenas .arena-grid>.arena-option i{width:42px}
+#arenas .arena-grid>.arena-option i svg{width:23px;height:23px}
+#arenas .arena-grid>.arena-option small{display:inline;margin-left:10px}
+.arena-sports{margin:11px var(--inset) 16px;background:#091629;padding:4px;gap:4px;border:1px solid #354a65;border-radius:24px}
+.arena-sports a{flex:1;gap:8px;justify-content:center;color:#c7daee;text-decoration:none;min-height:37px;font-weight:650;font-size:14px;border-radius:22px}
+.arena-sports [aria-current]{background:#324d69;color:#fff;box-shadow:inset 0 1px #ffffff1f,0 2px 5px #02071144}
+.arena-sports [aria-current] svg{color:#84f3d3}
+.arena-sports a[href]:hover{background:#203853;color:#ffcd71}
+
+.arena-progress{margin-bottom:17px;gap:12px;color:#c2d4e8;font-size:14px}
+.arena-progress b{color:#ffda84;white-space:nowrap}
+.arena-progress progress{appearance:none;flex:1;min-width:0;height:7px;border:0;border-radius:7px;overflow:hidden;background:#344962}
+.arena-progress progress::-webkit-progress-bar{background:#344962}
+.arena-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#ef9946,#ffda7d);border-radius:7px}
+.arena-progress progress::-moz-progress-bar{background:#ffc552;border-radius:7px}
+.album .arena-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+.album .arena-grid>div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:6px}
+.album h3{grid-column:1/-1}
+#arenas.album :is(.arena-grid>.arena-option,canvas,.arena-option small,.arena-option time,.arena-option>svg){display:none}
+#arenas.album .arena-grid>div .arena-option{flex-direction:column;text-align:center;gap:7px;margin:0;padding:10px 2px;justify-content:flex-start}
+#arenas.album .arena-option b{font-size:13px}
+#arenas.album .arena-option img{display:block;width:75px;height:75px;filter:drop-shadow(0 3px 2px #080f1d80)}
+#arenas.album .arena-option:not(.earned,:hover,:focus-visible) img{filter:grayscale(.72);opacity:.65}
+#arenas.album .arena-option.earned{background:linear-gradient(#ffca521c,transparent),#1d304a}
+#arenas.album .arena-option.earned:not([aria-pressed=true]){border-color:#ffce6a77}
+#arenas.album .arena-grid>div i svg{width:24px;height:24px;bottom:0;right:-2px}
+
+@media(max-width:1130px){
+  .arena-controls button:not([aria-haspopup]){display:none}
+  .mode{display:none}
+}
+@media(max-width:990px){
+  header nav kbd,header:has(nav) .brand span{display:none}
+}
+@media(max-width:850px){
+  .arena-controls .arena-label{display:none}
+  .arena-controls button[aria-haspopup]{padding:0 6px 0 3px;gap:2px}
+}
+@media(max-width:650px){
+  #arenas{--inset:14px}
+  .arena-grid{grid-template-columns:minmax(0,1fr);gap:17px}
+  #arenas .arena-option{min-height:50px;padding:5px 11px 5px 6px}
+  #arenas canvas{width:49px;height:38px}
+  .album .arena-grid>div{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:6px}
+  #arenas.album h3{margin-bottom:4px}
+  .arena-progress{flex-wrap:wrap;gap:7px}
+  .arena-progress span{width:100%}
+  .arena-sports a{font-size:13px;gap:5px}
+}
+@media(max-width:580px){
+  .arena-controls button[aria-haspopup]>svg{display:none}
+  .arena-controls button[aria-haspopup]{height:35px;min-height:35px;padding:0 3px}
+  #arenas .arena-top{gap:9px;padding:12px var(--inset) 8px}
+  #arenas h2{font-size:21px}
+  #arenas .arena-top :is(.arena-book,.arena-back){padding:0 8px;gap:4px;font-size:13px}
+  .arena-sports{margin-top:7px;margin-bottom:10px}
+}
+@media(max-width:380px){
+  #arenas{--inset:10px}
+  #arenas h2{font-size:18px}
+  #arenas .arena-top{gap:6px}
+  #arenas.album .arena-option img{width:62px;height:62px}
+  #arenas.album .arena-option b{font-size:12px}
+  .arena-controls .arena-mark{width:25px;height:25px}
+  header:has(nav) .brand i{display:none}
+}
+@media(max-height:540px){
+  .arena-top{padding:8px var(--inset) 4px}
+  .arena-sports{margin:4px var(--inset) 7px}
+  .arena-progress{margin-bottom:6px}
+}

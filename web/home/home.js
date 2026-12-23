@@ -1,3 +1,5 @@
+import {key, readOptions, doubleMiniPath} from './options.js'
+
 const sound = document.querySelector('#sound')
 const audio = document.querySelector('#audio')
 const reduce = document.querySelector('#reduce')
@@ -7,20 +9,17 @@ const controls = dialog.querySelector('form').elements.controls
 const mini = document.querySelector('.mini')
 const posters = [...document.querySelectorAll('.poster')]
 const coarse = matchMedia('(pointer: coarse)')
-const key = 'tramped.home.v1'
-
-function readOptions() {
-  try { return JSON.parse(localStorage.getItem(key)) ?? {} }
-  catch { return {} }
-}
+const arena = new URLSearchParams(location.search).get('arena')
+const suffix = arena ? '?arena=' + encodeURIComponent(arena) : ''
+if (arena) document.querySelector('.trampoline').href = '/trampoline.html' + suffix
 
 function applyOptions() {
   sound.setAttribute('aria-pressed', String(audio.checked))
   sound.querySelector('use').setAttribute('href', audio.checked ? '#speaker' : '#muted')
   document.body.classList.toggle('reduce', reduce.checked)
-  const touch = controls.value === 'touch' || (controls.value === 'auto' && coarse.matches)
-  mini.href = touch ? '/dmt/touch.html' : '/dmt/'
-  document.querySelector('#controls-note').textContent = touch
+  const path = doubleMiniPath(controls.value)
+  mini.href = path + suffix
+  document.querySelector('#controls-note').textContent = path === '/dmt/touch.html'
     ? 'Tap Run, then tap Jump when the marker reaches green.'
     : 'Press Space to run, then press it again in the green to jump.'
 }

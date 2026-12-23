@@ -3,14 +3,19 @@ import {followHeight} from '../visuals/camera.js'
 import {smooth} from './course.js'
 
 const {lerp}=MathUtils
-export function view(camera,g,mode,x,y,detail,topInset=0){
+export function view(camera,g,mode,x,y,detail,topInset=0,competing=false){
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
-    const f=Math.max(1,1.61/ratio)
+    const f=Math.max(1,(competing?1.36:1.61)/ratio)
     const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
     const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)
+    if(competing){
+      aim.set(2.38,side||high?1.12:1.77,0)
+      if(!high&&!side)eye.set(ratio<1?6.75:5.3,2.55,11.75)
+      else eye.multiplyScalar(1.39)
+    }
     camera.position.copy(aim).addScaledVector(eye,f)
-    camera.fov=side?31:high?30:33
+    camera.fov=side?31:high||competing?30:33
     camera.lookAt(aim)
   }else{
     const run=smooth((-x-2.2)/9)

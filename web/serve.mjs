@@ -6,7 +6,7 @@ import {siteFiles} from './home/site.mjs'
 const game=new URL('index.html',import.meta.url)
 const study=new URL('turntable.html',import.meta.url)
 const routes=new Map([['/',game],['/index.html',game],['/turntable.html',study]])
-const events=[['dmt','Double Mini'],['tumbling','Power Tumbling']]
+const events=[['dmt','Double Mini']]
 for(const [slug] of events){
   const page=new URL(slug+'/index.html',import.meta.url)
   for(const suffix of ['','/','/index.html'])routes.set('/'+slug+suffix,page)

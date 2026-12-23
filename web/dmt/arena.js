@@ -3,7 +3,7 @@ import {createGym,bayWidth} from '../gym.js'
 import {performanceAthlete,lighting} from '../visuals/athlete.js'
 import {measure} from '../anatomy.js'
 import {apparatus} from './apparatus.js'
-import {materials,decal,V} from './materials.js'
+import {materials,shadowMap,decal,V} from './materials.js'
 import {view} from './camera.js'
 import {stride} from './stride.js'
 import {entryAnchor} from './entry-contact.js'
@@ -11,7 +11,8 @@ import {launchHeight} from './approach.js'
 import {smooth,trackHeight,floor,mat} from './course.js'
 
 const lerp=T.MathUtils.lerp
-function venue(scene){
+function training(){
+  const scene=new T.Group()
   const gym=createGym({lane:true})
   gym.position.y=1.15
   scene.add(gym)
@@ -20,20 +21,30 @@ function venue(scene){
     extension.position.x=x
     scene.add(extension)
   }
+  return scene
 }
 
-export async function arena(canvas,window,{embedded=false}={}){
+export async function arena(canvas,window,{embedded=false,arenas}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
   const athlete=performanceAthlete()
-  venue(scene)
   const light=lighting(scene,renderer,false),bedAim=new V(1.4,.5,0)
-  const m=materials(),update=apparatus(scene,m,window)
+  const shadowTexture=shadowMap()
+  let update
+  function install(group,entry){
+    camera.far=entry?110:65
+    update=apparatus(group,materials(entry,shadowTexture),window,entry)
+  }
+  if(arenas)scene.add(arenas.mount(training,install))
+  else{
+    scene.add(training())
+    install(scene)
+  }
   const person=new T.Group(),rig=await athlete
   person.add(rig.root)
   scene.add(person)
-  const shadow=decal(scene,m.shadow,1.17,.42,0,0,0)
+  const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
   return (g,mode=0,detail=false)=>{
     // On iPhone the controls can sit below the picture or over its corners.
@@ -105,7 +116,7 @@ export async function arena(canvas,window,{embedded=false}={}){
     const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
     const topInset=embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0
-    view(camera,g,mode,focusX,y,detail,topInset)
+    view(camera,g,mode,focusX,y,detail,topInset,arenas?.competing)
     renderer.render(scene,camera)
   }
 }
