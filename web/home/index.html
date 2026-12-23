@@ -8,7 +8,7 @@
   <meta name="description" content="Play Trampoline or Double Mini. Link flips and twists in Free Play or time a run, jump and dismount.">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <script>
-    // The original site served Free Play at /. Keep shared runs and comparison links working.
+    // The original site served Free Play at /. Keep old Trampoline links opening the game.
     const params = new URLSearchParams(location.search)
     if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
       location.replace('/trampoline.html' + location.search + location.hash)

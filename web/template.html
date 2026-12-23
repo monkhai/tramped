@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2b">
-<title>Tramped · Free Play</title>
+<title>Tramped · Free Play · High bounce</title>
 <style>/* STYLE */</style>
 </head>
 <body>
@@ -22,7 +22,7 @@
   <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg>TRAMPED</div>
   <div class="mode" id="mode">Free play</div>
   <nav aria-label="Game">
-    <button id="demo" class="demo" aria-label="Watch twist demo"><svg><use href="#play-icon"/></svg><span>Twist demo</span></button>
+    <button id="demo" class="demo" aria-label="Watch height run"><svg><use href="#play-icon"/></svg><span>Height run</span></button>
     <button id="camera" aria-label="Change camera"><svg><use href="#camera-icon"/></svg><span>Camera</span><kbd data-bind="KeyC">C</kbd></button>
     <button id="reset" aria-label="Recenter athlete"><svg><use href="#reset-icon"/></svg><span>Reset</span><kbd data-bind="KeyR">R</kbd></button>
     <button id="pause" aria-label="Pause and options"><svg><use href="#pause-icon"/></svg><span>Menu</span><kbd>Esc</kbd></button>
@@ -36,7 +36,6 @@
       <div class="eyebrow" id="scoreTitle">Score</div>
       <div id="score">0</div>
       <div class="best">Best <b id="best">0</b></div>
-      <div id="powers" hidden></div>
     </div>
     <div class="clock"><svg><use href="#time-icon"/></svg><span id="clock">0:00</span><button id="rate" aria-label="Toggle half-speed replay" hidden>1×</button></div>
     <div class="flight">
@@ -81,7 +80,6 @@
     <div class="tabs" role="group" aria-label="Options">
       <button data-page="play" aria-pressed="true">Free play</button>
       <button data-page="keys" aria-pressed="false">Keys</button>
-      <button data-page="physics" aria-pressed="false">Physics</button>
     </div>
     <div class="panel" id="play">
       <h2>Session length</h2>
@@ -92,12 +90,7 @@
       <p id="sessionSummary"></p>
       <button id="new" class="primary">Start new session</button>
       <h2>Watch a run</h2>
-      <div class="examples" id="trialRuns" hidden>
-        <button id="showDouble">Double pike<br><small>Default power</small></button>
-        <button id="showTriple">Triple pike<br><small>100% jump · 55% flip</small></button>
-      </div>
-      <div class="examples"><button id="showLayout">Straight back</button><button id="showTwists">Twists &amp; flips</button><button id="showTripleTuck" hidden>Triple tuck</button><button id="showFullTwist" hidden>Full twist</button><button id="showSeat" hidden>Seat drop</button><button id="showShapes">Basic shapes</button></div>
-      <div class="examples" id="showDrops"><button id="showCody">Cody</button><button id="showPullover">Back pullover</button><button id="showLinkedCody">¾ back to Cody</button></div>
+      <div class="examples"><button id="showHeightRun">Height run</button><button id="showTripleTuck">Triple tuck</button><button id="showFullTwist">Full twist</button><button id="showSeat">Seat drop</button></div>
       <p><a href="turntable.html?pose=seat" target="_blank" rel="noopener">Inspect the 3D athlete and reference art ↗</a></p>
       <h2>How to play</h2>
       <p id="help"></p>
@@ -108,37 +101,6 @@
       <p id="remapMessage" role="status">Select a key, then press a letter, number, arrow or Space. Occupied keys swap places.</p>
       <div id="bindings"></div>
       <button id="restoreKeys">Restore default keys</button>
-    </div>
-    <div class="panel" id="physics" hidden>
-      <h2 id="flipControls">Flip controls</h2>
-      <div class="examples" id="controlModes" role="group" aria-labelledby="flipControls" aria-describedby="switchNote">
-        <button data-controls="release" aria-pressed="true">High bounce</button>
-        <button data-controls="hold" aria-pressed="false">Hold assist</button>
-      </div>
-      <p id="controlSummary" role="status"></p>
-      <p id="switchNote">Switching recenters the gymnast and keeps your score and clock.</p>
-      <p id="liftHelp" hidden>Early lift tests a different takeoff. Your feet leave as the bed stops accelerating you upward. The triple tuck demo uses max stats. Full twist uses your current settings.</p>
-      <p id="returnHelp" hidden>High bounce returns some of the energy lost on hard, powered feet landings. Hold Space to build height. Peak shows the last apex in metres. Height run and Triple tuck use max stats. Full twist uses your current settings.</p>
-      <p id="highHelp" hidden>Hold Space for a strong first jump. At max power, the first few bounces build height quickly, then each adds a little less as you approach 5 m. The limit is 6 m. Watch Peak to see how high you got.</p>
-      <p><a id="comparePrevious" href="?start=1&amp;feel=spring&amp;bed=return&amp;stats=max&amp;lift=previous" target="_blank" rel="noopener">Compare the previous bounce with max stats ↗</a></p>
-      <p><a id="compareHeight" href="?start=1&amp;feel=spring&amp;bed=return&amp;stats=max" target="_blank" rel="noopener">Try High bounce with max stats ↗</a></p>
-      <p><a id="comparePower" href="?start=1&amp;feel=spring&amp;stats=max&amp;bed=unload" target="_blank" rel="noopener">Try Early lift with max stats ↗</a></p>
-      <p><a id="compareSpring" href="?start=1&amp;feel=spring" target="_blank" rel="noopener">Open Spring bed in a new tab ↗</a></p>
-      <p><a id="compareTiming" href="?start=1&amp;feel=timed" target="_blank" rel="noopener">Open Pose timing in a new tab ↗</a></p>
-      <p><a id="compareSpeed" href="?start=1&amp;feel=fast" target="_blank" rel="noopener">Open Fast trial in a new tab ↗</a></p>
-      <h2>Practice</h2>
-      <label>Simulation speed <output for="speed"></output><input id="speed" type="range" min="0.50" max="1" step=".01"></label>
-      <p id="speedHelp" hidden>Speed is in metres per game second. Positive means rising and negative means falling. Launch shows your last takeoff speed. At 1×, the game runs in real time.</p>
-      <label>Simulation strictness <output for="strictness"></output><input id="strictness" type="range" min="0" max="1" step=".01"></label>
-      <p>Lean left or right on landing to travel that way. Landing off center also nudges you inward. Higher strictness gives your lean more influence and the bed less.</p>
-      <label class="toggle">Auto Jump<input id="auto" type="checkbox"></label>
-      <label class="toggle">Jump Focus<input id="focus" type="checkbox"></label>
-      <p>Focus slows time on the bed so you have longer to release a flip.</p>
-      <div class="statHeader"><h2>Athlete</h2><button id="maxStats">Max stats</button></div>
-      <label>Jump power <output for="jump"></output><input id="jump" type="range" min=".65" max="1.4" step=".01"></label>
-      <label>Flip power <output for="flip"></output><input id="flip" type="range" min=".5" max="1.6" step=".01"></label>
-      <label>Twist power <output for="twist"></output><input id="twist" type="range" min=".5" max="1.6" step=".01"></label>
-      <button id="defaults">Restore default physics</button>
     </div>
   </div>
 </dialog>

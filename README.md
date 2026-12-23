@@ -24,17 +24,15 @@ Try [Pamplona 2025](http://127.0.0.1:5280/?arena=pamplona-2025) or [Guimarães 2
 
 ## Play High Bounce
 
-Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play starts in **High Bounce** with jump, flip and twist power at **100%**. The bundled HTML includes the game assets and works offline.
+Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play uses **High Bounce** with jump, flip and twist power fixed at **100%**. The bundled HTML includes the game assets and works offline.
 
-To try the original settings, choose **Menu → Physics → Open standard Release**.
-
-To start the same mode directly on a local server, run the following command from the repository root.
+To start a local server, run the following command from the repository root.
 
 ```sh
 npm run play
 ```
 
-[Open High Bounce with max stats](http://127.0.0.1:5280/)
+[Open High Bounce](http://127.0.0.1:5280/)
 
 | Key | Action |
 | --- | --- |
@@ -44,11 +42,11 @@ npm run play
 | ↑ | Add half a twist. A tuck moves into puck, a pike opens to straight |
 | C | Cycle cameras |
 | R | Recenter after a miss |
-| Esc | Pause, reassign keys or tune the physics |
+| Esc | Pause, watch a demo or reassign keys |
 
 **Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
 
-**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max&demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
+**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
 ## Double Mini
 
