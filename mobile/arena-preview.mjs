@@ -10,7 +10,7 @@ await renderer('../mobile/arena-preview.js',async draw=>{
     for(const sport of ['trampoline','dmt']){
       const frames=await draw('preview',id,sport)
       for(const [format,data] of Object.entries(frames)){
-        const file=new URL(id+'-'+sport+'-'+format+'.jpg',output)
+        const file=new URL(id+'-'+sport+'-'+format+'.webp',output)
         await writeFile(file,Buffer.from(data,'base64'))
       }
       console.log(id,sport)

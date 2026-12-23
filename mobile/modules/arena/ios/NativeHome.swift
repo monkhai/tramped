@@ -4,8 +4,8 @@ enum TrampedArtwork {
     private static let bundle = Bundle.main.url(forResource: "TrampedArtwork", withExtension: "bundle")
         .flatMap(Bundle.init(url:))
 
-    static func image(_ name: String) -> UIImage? {
-        guard let path = bundle?.path(forResource: name, ofType: "jpg") else { return nil }
+    static func image(_ name: String, type: String = "jpg") -> UIImage? {
+        guard let path = bundle?.path(forResource: name, ofType: type) else { return nil }
         return UIImage(contentsOfFile: path)
     }
 

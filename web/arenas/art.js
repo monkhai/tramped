@@ -35,6 +35,96 @@ function graphic(c,{colors,art}){
   c.fillStyle=base
   c.fillRect(0,0,640,200)
   switch(art){
+    case 'river':
+      c.fillStyle=wash(c,['#061047',base,'#067ee1'],590,140)
+      c.fillRect(0,0,640,200)
+      c.fillStyle=b
+      c.beginPath();c.arc(480,85,57,0,2*Math.PI);c.fill()
+      for(let i=0;i<9;i++){
+        const y=116+i*9
+        curve(c,i===1?'#edfcff':i%3?a:base,7,[0,y+58],[317,y-42,346,y+102,509,y-10],[558,y-46,591,y-24,645,y-80])
+      }
+      break
+    case 'laurel':
+      for(const s of [-1,1]){
+        c.save()
+        c.translate(480,95);c.scale(s,1)
+        const ink=s>0?a:b
+        arc(c,0,0,67,72,0,-.94,1.64,4,ink)
+        c.rotate(1.26)
+        for(let i=0;i<9;i++){
+          c.fillStyle=ink
+          c.beginPath();c.ellipse(72,0,6,16,.53,0,2*Math.PI);c.fill()
+          c.rotate(-.28)
+        }
+        c.restore()
+      }
+      arc(c,480,88,42,42,0,0,Math.PI*2,3,'#fff')
+      for(let i=-1;i<=1;i++)arc(c,480,88,13,42,i*Math.PI/3,0,Math.PI*2,2,'#baddfd')
+      break
+    case 'loops':
+      for(let i=0;i<4;i++){
+        const offset=i*8
+        curve(c,[a,b,'#d57438',a][i],4,[0,152+offset],[365,116+offset,469,266,519,82+offset],
+          [555,-32+offset,390,33+offset,439,112],[490,192,590,107+offset,665,35+offset])
+      }
+      break
+    case 'speedway':
+      c.fillStyle=wash(c,['#172133','#68788a',base],590,25)
+      c.fillRect(0,0,640,200)
+      for(let i=0;i<6;i++)arc(c,347,19,138+i*22,153+i*19,0,-.25,1.8,[7,2,12][i%3],i%2?a:b)
+      c.fillStyle='#ffffffbf'
+      for(let i=0;i<6;i++)for(let j=0;j<4;j++)
+        if((i+j)%2===0)c.fillRect(371+i*13,44+j*13,13,13)
+      break
+    case 'mosaic':
+      for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+        const x=404+20*i,y=17+20*j
+        const color=[a,b,'#fefdf8','#09796c'][(i+j*3+Math.floor(i/3))%4]
+        path(c,color,[[x,y],[x+19,y],[x+(j%2?19:0),y+19]])
+      }
+      for(let i=0;i<33;i++){
+        c.fillStyle=i%2?a:b
+        c.fillRect(i*20,188,19,12)
+      }
+      break
+    case 'cross':
+      for(const s of [-1,1]){
+        c.save();c.translate(477,100);c.rotate(s*.61)
+        for(const [color,w] of [[b,30],[a,12]]){
+          c.fillStyle=color
+          c.fillRect(-230,-w/2,460,w)
+        }
+        c.restore()
+      }
+      for(const [color,w] of [[b,57],[a,35]]){
+        c.fillStyle=color
+        c.fillRect(304,100-w/2,336,w)
+        c.fillRect(477-w/2,0,w,200)
+      }
+      break
+    case 'castle':
+      for(let j=0;j<6;j++)arc(c,472,260,209+j*18,193+j*18,0,Math.PI,2*Math.PI,1.5,'#d1ee8552')
+      c.fillStyle=b
+      c.fillRect(400,93,164,58)
+      for(const x of [397,461,525]){
+        const y=x===461?30:58
+        c.fillRect(x,y+10,42,112-y+10)
+        for(let i=0;i<3;i++)c.fillRect(x+i*16,y,10,12)
+        c.fillStyle=base;c.fillRect(x+17,y+22,8,22);c.fillStyle=b
+      }
+      for(let i=0;i<4;i++)curve(c,i%2?a:base,8,[0,193+i*9],[297,75+i*9,398,216+i*9,647,106+i*9])
+      break
+    case 'spire':
+      c.fillStyle=wash(c,['#0c2d72',base,'#77c5ef'],590,170)
+      c.fillRect(0,0,640,200)
+      for(const [x,y,w] of [[362,112,265],[385,97,36],[448,87,71],[475,60,17],[540,97,36]]){
+        c.fillStyle='#edfaff';c.fillRect(x,y,w,158-y)
+        path(c,base,[[x-3,y],[x+w/2,y-12],[x+w+3,y]])
+      }
+      path(c,'#ffcc67',[[475,60],[483,9],[492,60]])
+      for(let i=0;i<3;i++)curve(c,['#fff',base,a][i],12,[-5,153+i*12],[205,105+i*12,412,229+i*12,649,96+i*12])
+      break
     case 'ribbons':{
       c.fillStyle=wash(c,['#200c40','#251370','#080b29'],520,160)
       c.fillRect(0,0,640,200)
@@ -171,7 +261,7 @@ export function backdrop(c,w,h,entry){
     c.fillStyle=shade;c.fillRect(0,0,390,200)
     c.translate(0,-102);c.scale(1,2.05)
   }
-  const pale=['sunrise','brush','peaks','stripes'].includes(entry.art)
+  const pale=['sunrise','brush','peaks','stripes','mosaic'].includes(entry.art)
   c.fillStyle=pale?'#102749':'#fff'
   const city=entry.city.toUpperCase()
   c.font='italic 900 28px Arial'
@@ -180,7 +270,8 @@ export function backdrop(c,w,h,entry){
   c.font='italic 500 28px Arial'
   c.fillText(entry.year,70+width,97)
   c.font='bold 11.5px Arial'
-  c.fillText(entry.edition+(entry.edition===33?'RD  ':'TH  ')+entry.series.toUpperCase().replace(' CHAMPIONSHIPS',' TRAMPOLINE CHAMPIONSHIPS'),62,117,238)
+  const suffix=['TH','ST','ND','RD'][entry.edition%10]??'TH'
+  c.fillText(entry.edition+suffix+'  '+entry.series.toUpperCase().replace(' CHAMPIONSHIPS',' TRAMPOLINE CHAMPIONSHIPS'),62,117,238)
 }
 
 export function ribbon(c,w,h,entry){
@@ -191,7 +282,7 @@ export function ribbon(c,w,h,entry){
     const x=25+i*29
     path(c,entry.colors[1+i%2],[[x,0],[x+22,0],[x-22,h],[x-44,h]])
   }
-  c.fillStyle=['brush','stripes'].includes(entry.art)?'#162241':'#fff'
+  c.fillStyle=['brush','stripes','mosaic'].includes(entry.art)?'#162241':'#fff'
   c.font='italic 900 54px Arial'
   c.fillText(entry.city.toUpperCase()+' '+entry.year,154,83,478)
   c.font='bold 25px Arial'
@@ -200,7 +291,7 @@ export function ribbon(c,w,h,entry){
 
 // The enamel uses the artwork on the field. Round medals for Worlds,
 // shields for Europeans, with the year struck into the bottom band.
-export function badge(entry){
+export function badge(entry,type='image/png'){
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=200
   const c=canvas.getContext('2d')
@@ -231,5 +322,5 @@ export function badge(entry){
   c.lineWidth=11;c.strokeStyle=gold;c.stroke(rim)
   c.restore()
   c.lineWidth=6;c.strokeStyle=gold;c.stroke(rim)
-  return canvas.toDataURL()
+  return canvas.toDataURL(type,.9)
 }

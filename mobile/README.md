@@ -28,17 +28,19 @@ Use the left thumb for shapes and the right thumb for flips and twists. Hold a d
 
 ## Championship arenas
 
-Open **Settings → Choose arena** on the split poster, or tap the arena name above the court to pause play. Swipe or use the arrows to cycle through the training gym and the 12 World and European Championship venues. Switch between **Trampoline** and **Double Mini** to preview each apparatus. Tap **Use** to save the arena for play or go back to keep the current one. The selected court appears on the Settings poster.
+Open **Settings → Choose arena** on the split poster, or tap the arena name above the court to pause play. Swipe or use the arrows to cycle through the training gym and 20 World and European Championship venues dating back to 2011. Switch between **Trampoline** and **Double Mini** to preview each apparatus. Tap **Use** to save the arena for play or go back to keep the current one. The selected court appears on the Settings poster.
+
+Open **Choose leotard** to browse the men's individual trampoline champions' designs. Tap **Use** to save one independently of the arena. **Tramped** restores the original kit. You can also change the leotard while play is paused in the arena picker.
 
 Double Mini is available for previews and stays locked on the home screen. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
 
-The picker uses bundled portrait and landscape stills shared with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue art or `node poster.mjs` after changing the Home or Settings illustrations. Rebuild the app to bundle the updated art. The home buttons and arena controls are native.
+The picker shares WebP room backgrounds and transparent gymnast images with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue or leotard art, or `node poster.mjs` after changing the Home or Settings illustrations. Refresh the pods when adding or removing files and rebuild the app. The home buttons and arena controls are native.
 
-The packer renders the shared web venue art at build time and compresses each room separately. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers.
+The packer renders the shared web venue art at build time and compresses repeated geometry and texture data once. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers. A leotard change replaces one torso texture. See [size and memory measurements](../web/arenas/size.md).
 
 ## Checks
 
-To run the native picker checks, install the Release app on an iPhone simulator first. From `mobile/arena-tests`, run `xcodegen generate` and open `ArenaChecks.xcodeproj`. Select the same simulator and run ⌘U. The tests compare the court before and after a pause, switch apparatus, wrap across the last venue, rotate the phone, cancel a selection and equip a venue for play. They change the simulator’s saved venue.
+To run the native picker checks, install the Release app on an iPhone simulator first. From `mobile/arena-tests`, run `xcodegen generate` and open `ArenaChecks.xcodeproj`. Select the same simulator and run ⌘U. The tests compare the court before and after a pause, switch apparatus, wrap across the last venue, rotate the phone, cancel a selection and equip independent venues and leotards for play. They change the simulator’s saved venue and leotard.
 
 Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay also drives the reference and release programs through the same 342 ticks. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
 
