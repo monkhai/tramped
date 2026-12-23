@@ -47,6 +47,9 @@ for(const opening of [false,true]){
       }
       step(g,delay)
       const kicks=g.kicks,clip=g.clips['straight-pike']
+      // An unfinished layout contributes its elapsed time to the impulse.
+      // A completed layout has already spent its own impulse.
+      const kickTick=delay===ticks?ticks:ticks-delay
       g.press('KeyD')
       for(let i=1;i<=ticks;i++){
         const before=g.pose
@@ -55,13 +58,57 @@ for(const opening of [false,true]){
         assert.equal(g.pose.knee,0)
         for(const joint of ['shoulder','elbow','wristTwist'])
           assert.ok(Math.abs(g.pose[joint]-before[joint])<12,joint+' jumped at delay '+delay)
-        assert.equal(g.kicks,kicks+Number(i===ticks))
+        assert.equal(g.kicks,kicks+Number(i>=kickTick))
       }
       assert.deepEqual(g.pose,poses.pike)
       assert.equal(g.activeShape,'pike')
     }
   })
 }
+
+test('an Arabian keeps its pike impulse on the original tick after the half twist',()=>{
+  const g=start({flip:1,twist:1})
+  g.press('KeyF')
+  step(g,23)
+  tap(g)
+  while(g.turns.length)step(g,1)
+  near(g.twist,.5)
+  step(g,19)
+  assert.equal(g.kicks,2)
+  g.release('KeyF')
+  g.press('KeyD')
+  // The last of three impulses has one ninth of the full pike boost.
+  let rate=g.spin+g.fullSpin*.9986*1.22/9,angle=g.angle
+  for(let i=0;i<20;i++){
+    const hip=g.pose.hip
+    step(g,1)
+    rate*=Math.exp(-.0003*releaseTick)
+    angle+=rate*releaseTick
+    near(g.rotation,rate)
+    near(g.angle,angle)
+    assert.equal(g.kicks,3)
+    assert.ok(g.pose.hip>hip&&g.pose.hip-hip<10)
+  }
+  near(g.pose.hip,poses.pike.hip)
+})
+
+test('a brief pike tap brakes on time while the fold finishes animating',()=>{
+  const g=start()
+  g.press('KeyF')
+  step(g,19)
+  g.release('KeyF')
+  g.press('KeyD')
+  step(g,1)
+  assert.equal(g.kicks,1)
+  const rate=g.spin
+  g.release('KeyD')
+  step(g,19)
+  assert.deepEqual(g.pose,poses.pike)
+  near(g.spin,rate*Math.exp(-.0003*19*releaseTick))
+  step(g,1)
+  near(g.spin,.2*rate*Math.exp(-.0003*20*releaseTick))
+  assert.ok(g.pose.hip<poses.pike.hip&&g.pose.hip>90)
+})
 
 test('returning to a held layout during the last step of a pike opens from the current pose',()=>{
   const g=start()
@@ -70,7 +117,7 @@ test('returning to a held layout during the last step of a pike opens from the c
   g.press('KeyD')
   step(g,19)
   assert.ok(g.pose.hip>100)
-  assert.equal(g.kicks,0)
+  assert.equal(g.kicks,1)
   g.release('KeyD')
   for(let i=0;i<20;i++){
     const {hip}=g.pose

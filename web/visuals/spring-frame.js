@@ -79,7 +79,8 @@ export class PlayableSpring extends SpringFlight {
     this.lastDrop=this.dropView
     super.step(dt)
     advanceView(this,dt??this.stepSize)
-    if(this.phase!=='air'||this.activeShape!=='pike'||this.nextShape!=='open')this.openingToSeat=false
+    const opening=this.nextShape==='open'||this.nextShape==='straight'
+    if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)
   }
 }

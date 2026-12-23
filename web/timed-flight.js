@@ -9,12 +9,36 @@ import {earlyRelease,poses} from './flight.js'
 const impulseResponse=.9986
 const dragPerSecond=.0003
 
+function advanceBlend(state,desired,turn,dt,fullPikeMotion){
+  const {activeShape:from,nextShape:to}=state
+  if(desired!==to){
+    // Letting go on the way out of a turn must not re-tuck the athlete
+    // or spend another impulse on a shape the player no longer holds.
+    const cancelFold=from==='twist'&&desired==='open'
+    if(from===to||cancelFold||desired==='twist'||(desired!=='open'&&desired!==from)){
+      if(cancelFold||(fullPikeMotion&&(desired==='pike'||to==='pike')))state.blendElapsed=0
+      // A twist can credit time already spent opening (19_02).
+      if(desired==='twist'&&desired!==from)state.blendElapsed=blendTime-turn.delay
+      state.motionDuration=blendTime-state.blendElapsed
+      state.nextShape=desired
+      if(desired===from)state.blendElapsed=0
+    }
+  }
+  if(state.nextShape===from)return
+  state.blendElapsed+=dt
+  if(state.blendElapsed+1e-9>=blendTime){
+    state.activeShape=state.nextShape
+    state.blendElapsed=0
+  }
+}
+
 export class TimedFlight extends ReleaseFlight {
   resetShapes(){
     super.resetShapes()
     this.queuedFlip=false
     this.flipped=false
     this.pendingSpin=0
+    this.spinBlend={activeShape:'open',nextShape:'open',blendElapsed:0,motionDuration:blendTime}
     this.motionDuration=blendTime
     this.armFold=0
     this.armLead=0
@@ -83,32 +107,19 @@ export class TimedFlight extends ReleaseFlight {
   }
   motionStep(dt){return super.motionStep(dt)*blendTime/this.motionDuration}
   updateShape(dt){
-    const desired=this.impulseShape
-    if(desired!==this.nextShape){
-      const blending=this.activeShape!==this.nextShape
-      // Let go while returning from a turn and open from the pose on
-      // screen. Finishing the old fold first would re-tuck with no key
-      // held and could apply another unwanted flip impulse.
-      const cancelFold=this.activeShape==='twist'&&desired==='open'
-      if(!blending||cancelFold||desired==='twist'||(desired!=='open'&&desired!==this.activeShape)){
-        // A pike requested 95 ms into layout still has the entire fold
-        // ahead. Give a redirect out of that fold the same full blend.
-        if(cancelFold||desired==='pike'||this.nextShape==='pike')this.blendElapsed=0
-        // A twist can credit time already spent opening (19_02).
-        if(desired==='twist'&&desired!==this.activeShape)this.blendElapsed=blendTime-this.turns[0].delay
-        this.motionDuration=blendTime-this.blendElapsed
-        this.nextShape=desired
-        if(desired===this.activeShape)this.blendElapsed=0
-      }
+    const desired=this.impulseShape,turn=this.turns[0],spin=this.spinBlend
+    // Keep the original impulse and braking times, even if a short tap
+    // ends before the visible fold. Leave saved input checkpoints intact.
+    if(spin.activeShape!==desired||spin.nextShape!==desired){
+      const next={...spin}
+      advanceBlend(next,desired,turn,dt,false)
+      this.spinBlend=next
+      if(spin.activeShape!==next.activeShape)this.changeSpin(spin.activeShape,next.activeShape)
     }
-    if(this.nextShape===this.activeShape)return
-    this.blendElapsed+=dt
-    if(this.blendElapsed+1e-9>=blendTime)this.finishShape()
+    // The pose and collision shape always get the full pike movement.
+    advanceBlend(this,desired,turn,dt,true)
   }
-  finishShape(){
-    const from=this.activeShape,to=this.nextShape
-    this.activeShape=to
-    this.blendElapsed=0
+  changeSpin(from,to){
     if(to==='open'){
       this.spin*=.2
     }else if(this.flipped){
