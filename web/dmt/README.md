@@ -1,6 +1,6 @@
 # Double Mini practice
 
-The hosted game starts with **Worlds**, a faster, higher rebound from both beds. Open the curved bed icon beside the camera to compare settings or watch the flat bed at quarter speed. The [trial notes](flat-bed.md) include measurements for the same pass at each setting.
+The hosted game starts with **Worlds**. The gymnast stretches up with the rising bed before folding into a flip. Open the curved bed icon beside the camera to compare settings or watch the flat bed at quarter speed. The [trial notes](flat-bed.md) compare both contacts and the flight with World Championship footage.
 
 Build from the repository root with Node 22.18 or later.
 
@@ -22,11 +22,11 @@ npm run play
 
 ## Half-outs from the incline
 
-The left gauge shows the hurdle window. The right gauge shows how much flip charge you have and which way it will turn. You can charge during the run. Keep holding the arrow through the hurdle until the flip gauge turns green.
+The left gauge shows the hurdle window. The right gauge shows how much flip charge you have and which way it will turn. Start during the run for a full charge or partway through the hurdle for less rotation. Wait for bed contact before releasing the arrow.
 
-1. In **Mount**, release a fully charged **→** on the incline. For a piked double, hold **D**. For a tucked triple, hold **S**. You can hold the shape before releasing the arrow.
+1. In **Mount**, release **→** on the incline. For a tucked triple, use full charge and hold **S**. For a piked double in **Worlds**, try about ¾ charge and hold **D**. You can hold the shape before releasing the arrow.
 2. Tap **↑** when the green **2× pike** or **3× tuck** prompt appears. For a triple, keep holding through the earlier double prompt. Release the shape while the half twist is in progress to stay open.
-3. Tap **Lift** or press **Space** before the flat bed. Charge another arrow on the way down if you want to flip off the end.
+3. Tap **Lift** or press **Space** before the flat bed. For the example dismount in **Worlds**, start charging **→** late on the descent. Release at about ¾ charge on the bed, hold **D** and tap **↑** on the double cue. Full charge carries more rotation into the first half of the flight.
 
 The prompt uses your current angular speed and remaining flight time. It gives you about 170 ms to react. You can ignore it and choose your own opening.
 
@@ -50,7 +50,7 @@ In the Mount example, open the dismount a little earlier to see a backward catch
 
 ## Physics and limits
 
-Double Mini shares Free Play’s 200 Hz input clock, max stats, arrow impulse, pose timing, twist timing, drag and gravity. It has its own somersault model. A charged arrow sets angular momentum once per flight. Relative inertia comes from the rig in each held shape, sampled without yaw. The flip speed blends between those rates as you change shape. Adding a half twist extends the turn without stacking somersault impulses. Opening slows the flip.
+Double Mini shares Free Play’s 200 Hz input clock, max stats, arrow impulse, drag and gravity. It has its own somersault model. A charged arrow sets angular momentum once per flight. Relative inertia comes from the rig in each held shape, sampled without yaw. In Worlds the tuck, pike, opening and twist have distinct timings. The flip speed follows the visible fold, including when you change shape partway through. Adding a half twist extends the turn without stacking somersault impulses. Opening slows the flip.
 
 The incline redirects part of the run into vertical bed load. The arms sweep up through compression and the toes follow the sheet past its resting height. The same spring solver runs on a shorter, narrower mesh with open ends, diagonal corner ties and three substeps per tick. A passive bounce returns less energy than a powered one. The location of the feet, lean, spin and incoming velocity influence the next flight. The controller never steers toward a target angle or a landing zone.
 

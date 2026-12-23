@@ -169,6 +169,49 @@ test('Worlds stretches out of both beds and carries the last somersault through 
   }
 })
 
+test('an early shape release cannot rush the fold or apply a second impulse',()=>{
+  const flight=()=>{
+    const g=approach('worlds','ArrowRight')
+    g.release('ArrowRight')
+    g.press('KeyD')
+    return until(g,s=>s.phase==='air'&&s.t>=.06)
+  }
+  const held=flight(),tap=flight()
+  tap.release('KeyD')
+  until(tap,g=>g.activeShape==='pike',g=>{
+    near(g.angle,held.angle)
+    near(g.pose.hip,held.pose.hip)
+    held.step()
+  })
+  near(tap.t,.30)
+  until(tap,g=>g.activeShape==='open',g=>{
+    near(g.momentum,held.momentum)
+    held.step()
+  })
+  assert.ok(Math.abs(tap.spin)<Math.abs(held.spin))
+})
+
+test('interrupting a layout opening with a pike keeps rotation with the hips',()=>{
+  const g=approach('worlds','ArrowRight')
+  g.release('ArrowRight')
+  g.press('KeyF')
+  until(g,s=>s.phase==='air'&&s.t>=.235)
+  g.release('KeyF')
+  // Switch one tick before the opening would have finished.
+  for(let i=0;i<29;i++)g.step()
+  const before=g.gain,start=g.t
+  g.press('KeyD')
+  g.step()
+  near(g.gain,before,.005)
+  assert.ok(g.pose.hip<1)
+  until(g,s=>s.t-start>=.15-1e-7)
+  near(g.gain,(before+g.rates.pike)/2)
+  assert.ok(g.pose.hip>45&&g.pose.hip<65)
+  until(g,s=>s.activeShape==='pike')
+  near(g.t-start,.30)
+  near(g.gain,g.rates.pike)
+})
+
 test('the loaded socks, webbing and spring seams stay together and the sheet settles',()=>{
   const g=approach()
   for(;g.phase==='bed';g.step()){

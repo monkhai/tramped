@@ -61,3 +61,18 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   assert.equal(last.steps[0].twist,.5)
   assert.ok(Math.abs(last.steps[0].flip-2)<.05)
 })
+
+test('Worlds confirms the selected pike and partial charge through the push',()=>{
+  const meter=bodyMeter(),options={flatBed:'worlds'}
+  const frames=replay(options,meter,lesson(meter,undefined,options))
+  const push=frames.filter(f=>f.armed&&f.phase==='bed')
+  assert.ok(push.length>10)
+  for(const f of push){
+    const [cue,,power]=guide(f)
+    assert.equal(cue,'Pike set')
+    assert.equal(power,'76%')
+  }
+  const half=frames.find(f=>f.halfOut===2)
+  assert.equal(guide(half)[0],'Tap ½ Twist')
+  assert.equal(frames.at(-1).result.message,'Stuck it')
+})

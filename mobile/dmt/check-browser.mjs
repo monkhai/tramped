@@ -29,7 +29,7 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise(mobile,keyboard=false,worlds=false){
+async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={}){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
@@ -50,7 +50,7 @@ async function exercise(mobile,keyboard=false,worlds=false){
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?'combo-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
@@ -78,7 +78,32 @@ async function exercise(mobile,keyboard=false,worlds=false){
     await press()
     await tick(563)
     await release()
-    if(mobile){
+    // Drive the two-skill example through the real controls. Keep the
+    // shape held while a second finger taps the half-out.
+    async function halfOut(start,release,shape,twist){
+      await tick(start)
+      if(keyboard)await page.keyboard.down('ArrowRight')
+      else await touch(await centre('[data-key=ArrowRight]',1))
+      await tick(release)
+      const code=shape==='KeyS'?'s':'d'
+      if(keyboard){
+        await page.keyboard.up('ArrowRight')
+        await page.keyboard.down(code)
+      }else{
+        await touch()
+        await touch(await centre('[data-key='+shape+']'))
+      }
+      await tick(twist)
+      if(keyboard)await page.keyboard.down('ArrowUp')
+      else await touch(await centre('[data-key='+shape+']'),await centre('[data-key=ArrowUp]',1))
+      await tick(twist+9)
+      if(keyboard){
+        await page.keyboard.up(code)
+        await page.keyboard.up('ArrowUp')
+      }else await touch()
+    }
+    if(combo)await halfOut(566,690,'KeyS',926)
+    else if(mobile){
       await tick(worlds?613:566)
       await touch(await centre('[data-key=ArrowRight]',1))
       await tick(684)
@@ -101,22 +126,28 @@ async function exercise(mobile,keyboard=false,worlds=false){
     assert.equal(await actionName(),'Lift')
     await press()
     await release()
-    await tick(1008)
-    await snap('lift')
-    await tick(1650)
+    if(combo)await halfOut(982,1052,'KeyD',1321)
+    else{
+      await tick(1008)
+      await snap('lift')
+    }
+    await tick(1670)
     await snap('result')
     const result=await page.locator('#result').innerText()
     assert.match(result,/Zone A/i)
     assert.match(result,/Stuck it/i)
-    if(mobile)assert.match(result,/2× front pike ½ out/i)
+    if(combo)assert.match(result,/3× front tuck ½ .*2× back pike ½ /i)
+    else if(mobile)assert.match(result,/2× front pike ½ out/i)
     console.log(worlds?'Worlds':'Current',mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
 try{
-  await exercise(true)
-  await exercise(false)
-  await exercise(false,true)
-  await exercise(true,false,true)
-  await exercise(false,true,true)
+  await exercise({mobile:true})
+  await exercise()
+  await exercise({keyboard:true})
+  await exercise({mobile:true,worlds:true})
+  await exercise({keyboard:true,worlds:true})
+  await exercise({mobile:true,worlds:true,combo:true})
+  await exercise({keyboard:true,worlds:true,combo:true})
 }finally{await browser.close()}
