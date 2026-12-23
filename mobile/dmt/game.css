@@ -126,7 +126,7 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .pad{grid-template-rows:48px 55px}
  #track{margin-block:9px}
 }
-@media(orientation:landscape) and (min-width:560px){
+@media(orientation:landscape) and (min-width:520px){
  body{--safeL:max(16px,var(--l));--safeR:max(16px,var(--r));--w:clamp(155px,22.5vw,255px);display:block}
  header{position:absolute;top:var(--t);left:0;right:0;padding:10px var(--safeR) 6px var(--safeL);background:linear-gradient(#071528aa,transparent)}
  .brand{text-shadow:0 1px 4px #08152588}.brand b{color:var(--paper)}
