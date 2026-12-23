@@ -1,5 +1,5 @@
 import {arenaPicker} from '../../web/arenas/picker.js'
-import {activate,chargeLabel,onPress,primaryAction} from '../../web/dmt/action.js'
+import {activate,activeKey,chargeLabel,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
 import {LivePass,picture} from '../../web/dmt/presentation.js'
 import {frame,replay,replayIndex} from '../../web/dmt/replay.js'
@@ -155,7 +155,6 @@ function display(s){
   text('leftCharge',chargeLabel(s,'ArrowLeft'))
   text('rightCharge',chargeLabel(s,'ArrowRight'))
   const action=primaryAction(s)
-  const lift=!s.ready&&!s.run&&s.keys.has('Space')&&s.leg!=='Dismount'
   text('action',action??(s.phase==='hurdle'?'Jump':'Lift'))
   icon('actionIcon',s.ready?'run':s.run||s.phase==='hurdle'?'jump':'lift')
   text('leg',(review?(review.demo?'Demo':'Replay')+'  ·  ':'')+(dip?dip.action:stages(s)))
@@ -165,7 +164,7 @@ function display(s){
   text('method','Pass time   '+elapsed+' s')
   for(const button of buttons){
     const key=button.dataset.key,isMain=key==='Space'
-    const held=!s.ended&&(isMain?lift:s.keys.has(key))
+    const held=activeKey(s,key)
     select(button,held)
     attr(button,'aria-disabled',!!review||(isMain?!action:!held&&!available(s,key)))
   }

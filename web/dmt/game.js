@@ -8,7 +8,7 @@ import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,replayIndex} from './replay.js'
 import {passDetails} from './routines.js'
-import {activate,chargeLabel,onPress,primaryAction} from './action.js'
+import {activate,activeKey,chargeLabel,onPress,primaryAction} from './action.js'
 import {bedPreview,dipReading} from './bed-preview.js'
 import {runSaver} from './save-run.js'
 
@@ -54,8 +54,7 @@ function recovery({travel,tilt,spin}){
 function showKeys(keys,s){
   for(const b of keys){
     const key=b.dataset.key
-    // The run is latched internally between two taps of Space.
-    b.classList.toggle('active',s.keys.has(key)&&!(key==='Space'&&s.run))
+    b.classList.toggle('active',activeKey(s,key))
     const value=b.firstElementChild
     if(value){
       const label=chargeLabel(s,key)

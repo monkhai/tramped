@@ -55,6 +55,12 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
+    const liftLit=(replay=false)=>page.locator(mobile?
+      '[data-key=Space][aria-pressed=true]':(replay?'#replayKeys':'#live')+' [data-key=Space].active').count()
+    const scrub=at=>page.locator('#seek').evaluate((el,i)=>{
+      el.value=i
+      el.dispatchEvent(new Event('input'))
+    },at)
     const checkFlight=async(at,name)=>{
       await tick(at)
       assert.equal(await page.locator('#cue,#advice,#runCue,#kick,#target,#marker,[data-go],[data-charged]').count(),0)
@@ -166,6 +172,10 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await tick(combo==='single'?1026:948)
       if(keyboard)await page.keyboard.down('ArrowRight')
       else await touch(await centre('[data-key=ArrowRight]',1))
+      if(combo==='quad'){
+        await tick(1000)
+        assert.equal(await liftLit(),1)
+      }
       await tick(1052)
       const hold=mobile&&await centre('[data-key='+shape+']')
       if(keyboard){
@@ -191,6 +201,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       if(combo!=='quad')await twist(1063)
       await tick(1079)
       await snap('takeoff')
+      assert.equal(await liftLit(),0,'Lift has already powered the flat bed')
       if(combo!=='quad')await twist(combo==='split'?1311:1093)
       else await checkFlight(1320,'kick-out')
       await tick({quad:1324,split:1320,full:1369,puck:1308,single:1308}[combo])
@@ -233,6 +244,12 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await page.locator('#review').evaluate(el=>el.click())
       await tick(1671)
       assert.equal(await download('#saveReplay'),text)
+      let now=1671
+      for(const [at,lit] of [[1100,0],[1000,1],[1100,0]]){
+        await scrub(at)
+        await tick(++now)
+        assert.equal(await liftLit(true),lit,'replay Lift at '+at)
+      }
     }
     if(mobile&&combo==='full'){
       // Both turn angles used to stretch the badge over the gymnast's
@@ -240,10 +257,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await page.setViewportSize({width:320,height:568})
       await page.locator('#review').evaluate(el=>el.click())
       await tick(1671)
-      await page.locator('#seek').evaluate(el=>{
-        el.value=1221
-        el.dispatchEvent(new Event('input'))
-      })
+      await scrub(1221)
       await tick(1672)
       assert.match(await page.locator('#metric').innerText(),/360°/)
       const badge=await page.locator('#badge').boundingBox()

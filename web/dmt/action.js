@@ -10,6 +10,12 @@ export function primaryAction(s){
   return null
 }
 
+// Space is a tap. The simulation holds it during the run and after Lift.
+// Only light it while the upcoming flat bed still has a Lift to use.
+export function activeKey(s,key){
+  return !s.ended&&s.keys.has(key)&&(key!=='Space'||s.flight&&s.leg==='Mount')
+}
+
 // Show the charge on the direction the player actually held. A queued
 // release keeps the committed value until toe-off.
 export function chargeLabel(s,key){
