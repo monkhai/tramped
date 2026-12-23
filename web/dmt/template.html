@@ -39,8 +39,9 @@
     <div class="keys"><kbd data-key="Space">Space</kbd><kbd data-key="KeyS">S</kbd><kbd data-key="KeyD">D</kbd><kbd data-key="KeyF">F</kbd><kbd data-key="ArrowUp">↑</kbd></div>
   </div>
   <div id="flip">
-    <div class="line"><strong>Flip charge</strong><span id="chargeValue"></span></div>
-    <div class="keys"><kbd data-key="ArrowLeft">←</kbd><div class="bar"><i id="fill"></i></div><kbd data-key="ArrowRight">→</kbd></div>
+    <div class="line"><strong id="gauge">Flip charge</strong><span id="chargeValue"></span></div>
+    <div class="keys" id="arrows"><kbd data-key="ArrowLeft">←</kbd><div class="bar"><i id="fill"></i></div><kbd data-key="ArrowRight">→</kbd></div>
+    <div class="track" id="kick" hidden><i id="target"></i><b id="marker"></b></div>
   </div>
 </section>
 <section id="result" hidden>
@@ -71,8 +72,9 @@
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. The flip gauge turns green when you can release. For your first front flip, charge → in the hurdle and release on contact with no shape key held.</dd>
     <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
     <dt><kbd>↑</kbd></dt><dd>Tap once per half twist. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
-    <dt data-worlds-tip hidden>Worlds</dt><dd data-worlds-tip hidden>For a triple pike, charge to 100%, release the arrow as the slope dips and hold D. Tap ↑ at the 3× cue and let go of D. Tap Lift and charge again on the way down.</dd>
-    <dt data-worlds-tip hidden>Finish</dt><dd data-worlds-tip hidden>Release at full charge as the flat bed dips. Hold S for a quad tuck or D for a triple pike. For a full-in, tap ↑ twice on takeoff. For a half-in half-out, save the second tap for the 3× cue. For a full puck with one flip, use about 38% charge, tuck and tap twice.</dd>
+    <dt data-worlds-tip hidden>Triple pike</dt><dd data-worlds-tip hidden>Hold → during the run. Jump in green and hold D. Release → at full charge as the incline loads. When the kick-out marker enters green, tap ↑ and let go of D. Your legs should be straight by 12 o’clock.</dd>
+    <dt data-worlds-tip hidden>Quad tuck</dt><dd data-worlds-tip hidden>Hold → again during the half-out and tap Lift. Release → at full charge as the flat bed loads. Hold S and release in the next green band.</dd>
+    <dt data-worlds-tip hidden>Twists</dt><dd data-worlds-tip hidden>Hold D and tap ↑ twice around takeoff for a full-in triple pike. For a half-in half-out, save the second tap for the 3× cue. For a single full puck, use about 38% charge, tuck and tap ↑ twice.</dd>
     <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
     <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
   </dl>

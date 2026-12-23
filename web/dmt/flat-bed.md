@@ -12,20 +12,22 @@ Run `npm run build:site` and `npm run preview`. Open `/dmt/` for keyboard or `/d
 
 ## What changed in play
 
-At 1× the middle of the green band arrives at 2.78 s, down from 3.80 s in `f259017`. The quad example lands at 7.15 s. A full charge takes about half a second. A release as the powered bed loads gives the strongest flip. A late release during extension, a partial charge or a missed Lift leaves less time or momentum for the skill.
+At 1× the middle of the green band arrives at 2.78 s, down from 3.80 s in `f259017`. The quad example lands at 7.15 s. A full mount charge takes about half a second. The next charge takes 330 ms so the twisting thumb can move back to the direction button. A late release during extension, a partial charge or a missed Lift costs rotation.
 
 | Worlds example | Dip | To bottom | Bed phase | Flight | Peak above bed | Turn at apex |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Triple front pike half-out | 37 cm | 75 ms | 155 ms | 1.65 s | 3.35 m | 574° of 1080° |
-| Quad back tuck | 52 cm | 90 ms | 190 ms | 1.75 s | 3.54 m | 739° of 1440° |
+| Quad back tuck | 53 cm | 90 ms | 190 ms | 1.75 s | 3.53 m | 739° of 1440° |
 
 The bed phase runs from first contact to the last supported sample. The first airborne sample includes another 5 ms. The flat bed stays at least 30 cm below rest for about 105 ms. All five examples use the same jump, mount and second contact.
+
+The [Pamplona checkpoint](https://github.com/monkhai/tramped/tree/lyr-132-worlds-checkpoint) had the quad still tucked at 1260°. The example now releases Tuck 1.23 s into the dismount, 240 ms earlier. It carries the extended body through vertical before reaching for the mat. Scrub the example near frames 964 and 1366 to see both kick-outs. At 12 o’clock the ankles, hips and head line up, feet uppermost.
 
 | Bed setting | Dip at second contact | To bottom | Bed phase | Time below 30 cm | Flight |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Current | 37 cm | 70 ms | 170 ms | 50 ms | 1.59 s |
 | Deeper | 53 cm | 100 ms | 220 ms | 110 ms | 1.59 s |
-| Worlds | 52 cm | 90 ms | 190 ms | 105 ms | 1.75 s |
+| Worlds | 53 cm | 90 ms | 190 ms | 105 ms | 1.75 s |
 
 Each row uses that setting’s powered example in simulation time. Current and Deeper retain their slower playback and original skills. Depth and airtime vary with approach timing, landing position and Lift. The game trades a shorter contact and longer flight than the sampled competition passes for responsive controls and time to make decisions.
 
@@ -54,8 +56,8 @@ These are selected readable live sequences in seconds from the start of each rec
 
 - The approach distance, green band and first plant stay fixed in simulation space. The 600 Hz spring solver uses a scale of 5.6 on the incline and 3.0 at the flat centre. Tension increases near the join and far edge for clearance. It stays fixed through each stroke. Release follows the first unloaded step near rest, ignoring gaps deep in the dip.
 - The soles follow the incline and roll over the webbing as the body rises. A charged arrow starts the turn during extension. The same impulse carries into flight. An uncharged rebound stays straight.
-- Rotation follows the visible change of shape. A tuck takes 225 ms of simulation time, a pike 300 ms and opening 150 ms. The opening and half-out cues allow about 170 ms of player reaction time. The player can still miss the rotation or take a step.
-- A fresh charge release, shape press or twist tap up to 80 ms before a valid bed contact prepares the next skill. The incoming skill must still land feet first and finish its twist. Taps extend the current turn or start a new one as it brakes. The result records the shape and somersault position of each half turn so a full-in and a half-in half-out score distinct descriptions.
+- Rotation follows the visible change of shape. A tuck takes 225 ms of simulation time, a pike 300 ms and opening 150 ms. On a strong pike mount or untwisted tuck dismount, the gymnast extends first and slows further as the arms reach. The cue estimates when to open from angular speed, time left and the length of that reach. It gives about 250 ms of warning. The green band marks the input window. The forecast never changes the rotation.
+- Worlds saves a fresh direction release or shape press up to 230 ms before contact. A twist tap only switches to the next flight in the last 80 ms of a return. The incoming skill must still land feet first and finish its twist. The result records the shape and somersault position of each half turn so a full-in and a half-in half-out score distinct descriptions.
 - At 200 Hz the closest tick can have only a fraction of a normal step left before a collision. Live play and replay share that short travel between the last two visual intervals and interpolate between samples. Inputs, contact points, scoring and playback events stay on the physics clock.
 
 Run `node --test web/dmt/*.test.js mobile/dmt/*.test.mjs` and repeat with `node --import ./engine/enable.mjs --test web/dmt/*.test.js mobile/dmt/*.test.mjs`. These cover the spring, clearance, rig continuity, skill timing, failed attempts and replay. After building, `node mobile/dmt/check-browser.mjs` plays all five connections on touch and keyboard. `npm run check:frames` compares rendered frames across engines.

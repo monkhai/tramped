@@ -1,5 +1,5 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
-import {spinRates,loadedRates,shapeTime,openingTime,wrapTime,takeoffSet} from './rotation.js'
+import {spinRates,loadedRates,shapeTime,openingTime,wrapTime,takeoffSet,kickRate,kickCue} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
@@ -11,7 +11,7 @@ import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,m
 import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
 
 const rad=Math.PI/180
-const setupTime=.08
+const setupTime=.23
 const shapeKeys={KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
 const bend={...standing,hip:20,knee:48,ankle:-23,lean:10,lumbar:6,neck:-12,shoulder:74,spread:8,elbow:9}
 const blockBend={...bend,hip:18,knee:29,ankle:0,lean:4,lumbar:2,neck:-5,shoulder:151,elbow:3}
@@ -89,14 +89,14 @@ export class Pass extends SpringFlight{
   }
   get destination(){return this.leg==='Dismount'?matHeight:flatHeight}
   get worlds(){return this.settings.flatBed==='worlds'}
-  // Fresh inputs in the final 80 ms belong to the next bed. A held
-  // shape, unfinished twist or missed approach still fails on arrival.
+  // Show the release before the feet arrive. Only the next bed can use
+  // the saved charge. A held fold or a missed landing still costs the pass.
   get settingUp(){
-    if(!this.worlds||this.v>=0||this.entry)return false
+    if(!this.worlds||this.entry)return false
     if(this.phase==='air')return this.leg!=='Dismount'&&this.duration-this.t<=setupTime
     if(this.phase!=='hurdle')return false
     const x=this.x+this.vx*setupTime+this.hurdleFoot.dx
-    return this.airY+(this.v-.5*this.gravity*setupTime)*setupTime<=bed(x)+this.hurdleFoot.height
+    return x>0&&this.airY+(this.v-.5*this.gravity*setupTime)*setupTime<=bed(x)+this.hurdleFoot.height
   }
   // The constrained body moves smoothly through the turning point even
   // when individual spring nodes oscillate. Roll onto the toes as it rises.
@@ -159,6 +159,12 @@ export class Pass extends SpringFlight{
     }
     return super.heldShape
   }
+  // The dismount hand has to leave the twist pad and set the next
+  // direction in a single descent. Give it a shorter charge than the run.
+  advanceCharge(dt){
+    if(!this.worlds||this.leg!=='Mount')return super.advanceCharge(dt)
+    if(this.total-this.chargeStarted>dt+1e-9)this.charge=Math.min(1,this.charge+dt/.33)
+  }
   commitFlip(request){
     if(request&&this.settingUp){
       if(!this.setup?.flip)this.setup={...this.setup,flip:request}
@@ -193,6 +199,7 @@ export class Pass extends SpringFlight{
   resetShapes(){
     super.resetShapes()
     this.load=0
+    this.lineRate=0
     this.halves=[]
     this.rates=spinRates(this.inertia,this.worlds)
     // The second flight starts higher relative to its landing surface.
@@ -210,7 +217,9 @@ export class Pass extends SpringFlight{
   // previous half turn at cruise speed. Preserve both taps on the bed.
   get extendThroughBraking(){return !this.worlds}
   requestTwist(){
-    if(this.settingUp){
+    // A half-out still in progress owns the twist button. Only queue
+    // a fresh half-in in the last 80 ms before the next contact.
+    if(this.settingUp&&(this.phase!=='air'||this.duration-this.t<=.08)){
       this.setup={...this.setup,halves:(this.setup?.halves??0)+1}
       return true
     }
@@ -249,6 +258,10 @@ export class Pass extends SpringFlight{
   }
   twistPreparation(shape){
     if(!this.worlds)return super.twistPreparation(shape)
+    // Opening the pike just before tapping Up already did some of the
+    // preparation. Keep the hip travel and the twist on one clock.
+    if(this.lineRate&&this.activeShape==='pike'&&this.nextShape==='open')
+      return Math.max(releaseTick,wrapTime*(1-this.blendElapsed/blendTime))
     // One tick after a completed half, the athlete is still wrapped.
     // Only pay for the part of the recovery that has actually happened.
     if(this.activeShape==='twist'&&this.twistShape===shape){
@@ -276,6 +289,17 @@ export class Pass extends SpringFlight{
   // Double Mini changes the rate of a single impulse instead of adding kicks.
   changeSpin(){}
   updateShape(dt){
+    const desired=this.impulseShape
+    if(desired!=='open'&&desired!=='twist')this.lineRate=0
+    else if(this.activeShape===this.nextShape&&!this.lineRate){
+      const line=kickRate(this)
+      if(line){
+        // Build the kick by holding the fold. A brief tap still opens
+        // at the ordinary rate, even with a fully charged takeoff.
+        const held=this.activeShape==='pike'?this.pikeTime:this.tuckTime
+        if(held>.1)this.lineRate=this.rates.open+(line-this.rates.open)*smooth((held-.1)/.3)
+      }
+    }
     super.updateShape(this.shapeStep(dt))
     // An interrupted pike still gets its full joint path. In Worlds its
     // speed follows that path too. Keep the original timing for practice.
@@ -295,7 +319,8 @@ export class Pass extends SpringFlight{
     let u=1
     if(this.preparing)u=smooth(1+(this.t-turn.start)/turn.delay)
     else if(spin.activeShape!==spin.nextShape)u=smooth(1-(blendTime-spin.blendElapsed)/spin.motionDuration)
-    this.gain=this.gainFrom+(this.rates[form]-this.gainFrom)*u
+    const rate=this.lineRate||this.rates[form]
+    this.gain=this.gainFrom+(rate-this.gainFrom)*u
   }
   posture(dt){
     super.posture(dt)
@@ -311,6 +336,7 @@ export class Pass extends SpringFlight{
   rotationStep(dt){
     this.spin=this.momentum
     this.momentum=super.rotationStep(dt)
+    if(this.lineRate)return this.momentum*(this.gain+(this.rates.open-this.gain)*this.prepared)
     return this.momentum*this.gain
   }
   get openNow(){return this.openingCue?.open??false}
@@ -319,6 +345,8 @@ export class Pass extends SpringFlight{
     // The first few ticks of a fold still have the takeoff speed. A
     // projection from that rate can flash a false single opening cue.
     if(this.worlds&&this.activeShape!==this.heldShape)return
+    const line=kickRate(this)
+    if(line)return kickCue(this,line)
     // Project a short human response and the mean rate of the symmetric
     // opening blend. This is a cue only. It never alters angular velocity.
     const remaining=Math.max(0,this.duration-this.t)

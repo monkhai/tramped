@@ -76,3 +76,11 @@ test('Worlds confirms the selected pike and partial charge through the push',()=
   assert.equal(guide(half)[0],'Tap ½ Twist')
   assert.equal(frames.at(-1).result.message,'Stuck it')
 })
+
+test('a miss tells the player which way to adjust the opening in either direction',()=>{
+  for(const sign of [-1,1]){
+    const miss=angle=>details({worlds:true,result:{ok:false,message:'Rotation unfinished',angle:sign*angle}})
+    assert.match(miss(1048),/32° short · Hold your shape longer/)
+    assert.match(miss(1470),/30° past upright · Open sooner/)
+  }
+})

@@ -29,6 +29,8 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 
 **Watch pass** on Current shows a double front pike half-out and a straight dismount. On Worlds, choose this lesson or a triple front pike half-out into one of five [dismounts](../../web/dmt/README.md#half-outs-from-the-incline). The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
 
+For the **Worlds triple into quad**, hold Front during the run. Jump in green, hold Pike and release Front as the incline loads. Tap ½ Twist with your right thumb and lift your left thumb off Pike as the marker enters green. Immediately hold Back on the same side as the original Front button and tap Lift with your free thumb. Release Back at full charge as the flat bed loads, hold Tuck and let go in the next green band. Check the last inversion in replay. The legs should already be straight as the feet point up.
+
 | Left thumb | Right thumb |
 | --- | --- |
 | Tap Run, then Jump. | Hold Front or Back during the approach or hurdle. Release as the feet load the slope. |

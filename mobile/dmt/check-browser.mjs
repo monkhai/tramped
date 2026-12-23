@@ -54,6 +54,14 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
+    const checkKick=async(at,name,instruction)=>{
+      await tick(at)
+      assert.match(await page.locator(mobile?'#cue':'#advice').innerText(),instruction)
+      const zone=await page.locator(mobile?'#zone':'#target').boundingBox()
+      const marker=await centre(mobile?'#cursor':'#marker')
+      assert.ok(zone&&marker.x>=zone.x&&marker.x<=zone.x+zone.width,name+' outside green')
+      await snap(name)
+    }
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
     await tick(0)
     assert.doesNotMatch(await page.locator('body').innerText(),/Spotter/i)
@@ -94,6 +102,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
         await touch()
         await touch(await centre('[data-key='+shape+']'))
       }
+      if(combo==='quad')await checkKick(twist-2,'half-out',/Tap (½ Twist|↑)/)
       await tick(twist)
       if(keyboard)await page.keyboard.down('ArrowUp')
       else await touch(await centre('[data-key='+shape+']'),await centre('[data-key=ArrowUp]',1))
@@ -103,7 +112,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
         await page.keyboard.up('ArrowUp')
       }else await touch()
     }
-    if(combo)await halfOut(566,690,'KeyD',931)
+    if(combo)await halfOut(566,690,'KeyD',932)
     else if(mobile){
       await tick(worlds?613:566)
       await touch(await centre('[data-key=ArrowRight]',1))
@@ -130,7 +139,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     if(combo){
       const tuck=combo==='quad'||combo==='puck'||combo==='single'
       const shape=tuck?'KeyS':'KeyD',key=tuck?'s':'d'
-      await tick(combo==='single'?1013:948)
+      await tick(combo==='single'?1026:948)
       if(keyboard)await page.keyboard.down('ArrowRight')
       else await touch(await centre('[data-key=ArrowRight]',1))
       await tick(1052)
@@ -159,7 +168,8 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await tick(1079)
       await snap('takeoff')
       if(combo!=='quad')await twist(combo==='split'?1311:1093)
-      await tick({quad:1372,split:1320,full:1369,puck:1308,single:1308}[combo])
+      else await checkKick(1320,'kick-out',/Release (Tuck|S)/)
+      await tick({quad:1324,split:1320,full:1369,puck:1308,single:1308}[combo])
       if(keyboard)await page.keyboard.up(key)
       else await touch()
     }

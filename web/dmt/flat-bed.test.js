@@ -105,7 +105,7 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
   near(duration,.19,.0051)
   near(flight,1.75,.006)
   near(peak,3.55,.02)
-  assert.equal(dipReading(bottom).motion,'52 cm dip')
+  assert.equal(dipReading(bottom).motion,'53 cm dip')
   assert.ok(bed[0].pose.lean>30&&bed[0].pose.shoulder>115)
   assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
   assert.ok(bed.filter(s=>s.depth>.30).length*stepFrame>=.10)
@@ -303,7 +303,7 @@ test('Lift adds energy and a coasting rebound creates no rotation',()=>{
 test('Worlds starts a charged flip on extension, leaving the player in control of the opening',()=>{
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const sign=arrow==='ArrowLeft'?1:-1
-    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.46],['KeyD',3,1.275],['KeyS',4,1.475]]){
+    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.46],['KeyD',3,1.275],['KeyS',4,1.245]]){
       const g=approach('worlds',arrow)
       until(g,s=>s.t>=.055)
       g.release(arrow)
@@ -329,14 +329,14 @@ test('Worlds starts a charged flip on extension, leaving the player in control o
   assert.equal(held.outcome.ok,false)
 })
 
-test('the visible opening cue allows 170 ms to react and finish straightening',()=>{
+test('the visible opening cue leads the kick-out and leaves time to finish straightening',()=>{
   for(const key of ['KeyF','KeyD','KeyS']){
     const g=approach('worlds','ArrowRight')
     g.release('ArrowRight')
     g.press(key)
     until(g,s=>s.openNow)
     assert.equal(frame(g,false).halfOut,0)
-    g.advance(.17)
+    g.advance(key==='KeyS'?.23:.17)
     g.release(key)
     until(g,s=>s.ended)
     assert.equal(g.outcome.zone,'A',key+' '+g.notice)
@@ -351,7 +351,7 @@ test('the half-out prompts lead a triple mount and double dismount without scrip
   g.release('Space')
   for(const [key,goal] of [['KeyS',3],['KeyD',2]]){
     // A double stays folded across the apex with a lighter charge.
-    if(goal===2)until(g,s=>s.t>=1.31-1e-7)
+    if(goal===2)until(g,s=>s.t>=1.42-1e-7)
     g.press('ArrowRight')
     until(g,s=>s.phase==='bed')
     g.release('ArrowRight')

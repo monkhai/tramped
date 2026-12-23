@@ -67,16 +67,21 @@ function recovery({travel,tilt,spin}){
 }
 function cue(s){
   if(s.quad&&s.halfOut===3)return 'Hold S for 4×  ·  ↑ for 3× ½ out'
+  if(s.kick&&s.halfOut)return s.halfOut+'× pike · Tap ↑ and release D'
   if(s.halfOut)return '↑ Half out · '+s.halfOut+'× '+s.shape
   if(s.entryTwist&&s.shape)return 'Hold '+shapeKey[s.shape]+' through the twist'
   if(s.turning&&s.shape)return 'Release '+shapeKey[s.shape]+' to stay open'
+  if(s.open&&s.quad)return '4× tuck · Release S to kick out'
   if(s.open&&s.shape)return 'Release '+shapeKey[s.shape]+' to open'
   if(s.reminder&&!s.hand&&!s.flipped&&!s.armed)return s.reminder
   if(s.queued)return (s.queued===1?'½ twist':s.queued/2+' twist')+' set · hold your shape'
+  if(s.worlds&&s.armed&&s.settingUp)return 'Flip set · hold your shape through takeoff'
   if(s.worlds&&s.armed&&s.shape)return 'Hold '+shapeKey[s.shape]+' through takeoff'
   if(s.armed)return 'Flip queued · hold S, D or F'
   if(s.hand&&s.canRelease)return 'Release '+(s.hand>0?'←':'→')+' to flip'
+  if(s.worlds&&s.stage==='hurdle'&&s.hand&&!s.shape)return 'Keep charging · hold D for pike'
   if(s.stage==='hurdle')return s.hand?'Keep charging until bed contact':'Hold ← or → to charge'
+  if(s.worlds&&s.hand&&s.flight&&s.leg==='Mount'&&!s.keys.has('Space'))return 'Keep charging · tap Lift'
   if(s.hand)return 'Hold the arrow until bed contact'
   if(s.notice)return s.notice
   if(s.stage==='compression'||s.stage==='rebound'){
@@ -84,6 +89,7 @@ function cue(s){
     return 'Release an arrow to flip'
   }
   if(s.flight&&s.stage==='fall'&&s.leg!=='Dismount'&&!s.shape){
+    if(s.worlds&&s.turning&&s.reversed&&s.keys.has('Space'))return 'Hold → for the back flip'
     return s.keys.has('Space')?'Hold ← or → for the next flip':'Tap Lift to power the next bounce'
   }
   if(s.worlds&&s.flipped&&s.shape){
@@ -100,15 +106,28 @@ function live(s){
   visible('runup',s.run)
   visible('air',!s.run)
   const direction=s.armed||s.charge*s.hand
-  const state=s.canRelease||s.armed?'ready':'loading'
+  const kick=s.kick
+  visible('kick',!!kick)
+  visible('arrows',!kick)
+  text('gauge',kick?'Kick out in green':'Flip charge')
+  const ready=kick?s.open:s.canRelease||s.armed
+  const state=ready?'ready':'loading'
   if($('flip').dataset.state!==state)$('flip').dataset.state=state
-  text('chargeValue',s.armed&&!s.worlds?'Set':Math.round(Math.abs(direction)*100)+'%')
-  $('fill').style.width=Math.abs(direction)*50+'%'
-  $('fill').style.left=(50-Math.max(direction,0)*50)+'%'
+  if(kick){
+    text('chargeValue',Math.round(s.roll)+'°')
+    $('target').style.left=100*kick.start+'%'
+    $('target').style.width=100*(kick.end-kick.start)+'%'
+    $('marker').style.left=100*kick.cursor+'%'
+  }else{
+    text('chargeValue',s.armed&&!s.worlds?'Set':Math.round(Math.abs(direction)*100)+'%')
+    $('fill').style.width=Math.abs(direction)*50+'%'
+    $('fill').style.left=(50-Math.max(direction,0)*50)+'%'
+  }
   for(const b of badges)b.classList.toggle('active',s.keys.has(b.dataset.key))
   if(s.run){
     const now=s.x>=s.window.early&&s.x<=s.window.late
-    text('runCue',now?'Jump now':s.x>s.window.late?'Late jump':'Tap Jump in the green')
+    const prompt=s.worlds&&!s.spotter&&!s.hand?'Hold → for a flip · Jump in green':'Tap Jump in the green'
+    text('runCue',now?'Jump now':s.x>s.window.late?'Late jump':prompt)
     $('runCue').classList.toggle('urgent',now)
     text('distance',(-s.x).toFixed(1)+' m')
     // Zoom the last few metres into a wider, more readable timing bar.

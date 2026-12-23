@@ -17,6 +17,67 @@ const passes={
   quad:'4× Back tuck',full:'3× Back pike full in',
   split:'3× Back pike ½ in ½ out',puck:'3× Back puck full in',single:'Back puck full twist'
 }
+
+test('a player can follow the live cues into a triple pike half-out and a quad at 1×',()=>{
+  // Start, middle and end of the green run-up stripe. The hands can
+  // release Pike on either side of the twist tap. No example inputs.
+  for(const [jump,reaction,offset] of [[541,.22,0],[556,.24,-.025],[573,.22,.05]]){
+    const g=new Pass(worlds,meter)
+    const wait=condition=>{
+      for(let i=0;i<450&&!g.ended;i++,g.step()){
+        const s=frame(g,false)
+        if(condition(s))return s
+      }
+      assert.fail(g.notice||'Missing cue on '+g.leg)
+    }
+    const onGreen=()=>{
+      const {kick}=frame(g,false)
+      assert.ok(kick&&kick.start<=kick.cursor&&kick.cursor<=kick.end)
+    }
+    g.press('Space')
+    g.advance(2)
+    g.press('ArrowRight')
+    g.advance(jump*.005-2)
+    g.release('Space')
+    g.advance(.22)
+    g.press('KeyD')
+    wait(s=>s.hand&&s.canRelease)
+    g.advance(reaction)
+    g.release('ArrowRight')
+    const half=wait(s=>s.halfOut===3)
+    assert.equal(guide(half)[0],'Tap ½ Twist')
+    g.advance(reaction+Math.min(offset,0))
+    onGreen()
+    if(offset<0){g.release('KeyD');g.advance(-offset)}
+    g.press('ArrowUp')
+    if(offset>=0){g.advance(offset);g.release('KeyD')}
+    g.release('ArrowUp')
+    g.advance(.075)
+    g.press('ArrowRight')
+    g.advance(.08)
+    g.press('Space')
+    wait(s=>s.hand&&s.canRelease)
+    g.advance(reaction)
+    g.release('ArrowRight')
+    g.advance(.045)
+    g.press('KeyS')
+    const out=wait(s=>s.quad&&s.open)
+    assert.equal(guide(out)[0],'Release Tuck')
+    g.advance(reaction)
+    onGreen()
+    g.release('KeyS')
+    g.advance(1)
+    assert.equal(g.outcome?.zone,'A',g.notice)
+    assert.deepEqual(g.steps.map(s=>skillName(s)),['3× Front pike ½ out',passes.quad])
+    const frames=replay(worlds,meter,g.inputs)
+    assert.deepEqual(frames.at(-1).result,g.outcome)
+    for(const [leg,roll] of [['Mount',900],['Dismount',1260]]){
+      const f=frames.find(s=>s.flight&&s.leg===leg&&s.roll>=roll)
+      assert.ok(f.pose.hip<8&&f.pose.knee<8,leg+' still folded at 12 o’clock')
+    }
+  }
+})
+
 for(const [name,title] of Object.entries(passes)){
   test('a triple pike half-out connects to '+title+' through ordinary inputs',()=>{
     const g=play(name)
@@ -65,7 +126,7 @@ for(const [name,title] of Object.entries(passes)){
 test('the same full twist in puck gives a single, double or triple by charge alone',()=>{
   const triple=play('puck')
   const start=triple.inputs.findLast(e=>e.key==='ArrowRight'&&e.down)
-  for(const [delay,n] of [[65,1],[27,2],[0,3]]){
+  for(const [delay,n] of [[78,1],[53,2],[0,3]]){
     const inputs=triple.inputs.map(e=>e===start?{...e,at:e.at+delay}:e)
     const end=replay(worlds,meter,inputs).at(-1)
     assert.equal(end.result.zone,'A')
@@ -129,16 +190,16 @@ test('both beds buffer a charged release and the arriving skill is judged before
 
 test('a missed lift, late release or unopened shape cannot buy a quad',()=>{
   const g=play('quad'),flat=Math.round(g.contacts[1].time/.005)
-  for(const events of [
-    g.inputs.filter(e=>!(e.key==='Space'&&e.at>0&&e.down)),
-    g.inputs.map(e=>e.at>flat&&e.key==='ArrowRight'?{...e,at:flat+31}:e).sort((a,b)=>a.at-b.at),
-    g.inputs.filter(e=>!(e.key==='KeyS'&&!e.down))
-  ]){
-    const result=replay(worlds,meter,events).at(-1)
-    // Missing Lift can still put the feet down after three turns.
-    if(result.steps[1])assert.ok(result.steps[1].flip<3.1)
-    assert.equal(result.result.ok,false)
-  }
+  const withoutLift=g.inputs.filter(e=>!(e.key==='Space'&&e.at>0&&e.down))
+  const folded=g.inputs.filter(e=>!(e.key==='KeyS'&&!e.down))
+  for(const events of [withoutLift,folded])
+    assert.equal(replay(worlds,meter,events).at(-1).result.ok,false)
+  // Releasing on extension loses the fourth flip. The earlier kick-out
+  // can still get the feet under a triple, with a recovery step.
+  const late=g.inputs.map(e=>e.at>flat&&e.key==='ArrowRight'?{...e,at:flat+31}:e)
+  const end=replay(worlds,meter,late.sort((a,b)=>a.at-b.at)).at(-1)
+  assert.equal(skillName(end.steps[1]),'3× Back tuck')
+  assert.ok(end.result.count>0)
 })
 
 test('a second twist tap during and just after braking never rewrites yaw',()=>{

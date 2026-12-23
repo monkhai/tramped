@@ -154,10 +154,14 @@ function display(s){
   const percent=dip&&dip.progress!=null?clamp(dip.progress)*100:mark
   $('distance').style.width=percent+'%'
   $('cursor').style.left=percent+'%'
-  show('zone',running)
+  const kick=!dip&&s.kick
+  show('zone',running||!!kick)
   if(running){
     $('zone').style.left=position(s.window.early)+'%'
     $('zone').style.width=position(s.window.late)-position(s.window.early)+'%'
+  }else if(kick){
+    $('zone').style.left=100*kick.start+'%'
+    $('zone').style.width=100*(kick.end-kick.start)+'%'
   }
   const action=primaryAction(s)
   const lift=!s.ready&&!s.run&&s.keys.has('Space')&&s.leg!=='Dismount'

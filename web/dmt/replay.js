@@ -57,7 +57,8 @@ export function frame(g,copy=true){
   const stage=g.phase==='bed'?g.nextLeg:g.leg
   const roll=g.phase==='bed'?g.steps.at(-1)?.flip*360||0:Math.abs(g.angle-g.startAngle)*degrees
   // Don't leave a previous twist prompt covering the last safe opening.
-  const cue=g.openingCue,open=cue?.open??false,halfOut=g.worlds&&open?0:halfOutCue(g)
+  const cue=g.openingCue,open=cue?.open??false
+  const halfOut=halfOutCue(g,cue)
   return {
     phase:g.phase,stage:g.stage,leg:stage,spotter:g.settings.spotter,x:g.x,vx:g.vx,v:g.v,
     t:g.t,total:g.total,airY:g.airY,pose:g.pose,yaw:g.yaw,angle:g.angle,
@@ -71,7 +72,7 @@ export function frame(g,copy=true){
       canCharge:g.canCharge,quad:stage==='Dismount'&&g.heldShape==='tuck'&&cue?.goal===4,
       reversed:Math.cos(flight&&g.v<0&&g.leg!=='Dismount'?g.yawGoal:g.startYaw)<0,
       queued:g.setup?.halves??(g.phase==='bed'?g.twistQueued:0),
-      entryTwist:!!g.turns[0]?.entryTwist}:null),
+      kick:g.hand?undefined:cue?.kick,entryTwist:!!g.turns[0]?.entryTwist}:null),
     ...(g.flatStroke?{flatStroke:true,footLevel:g.footLevel}:null),
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.charge,armed:g.setup?.flip??g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,

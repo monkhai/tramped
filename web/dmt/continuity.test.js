@@ -66,6 +66,22 @@ for(const spotter of [false,true]){
   })
 }
 
+test('the final inversion puts the ankles above the hips and head on both kick-outs',()=>{
+  const frames=replay({flatBed:'worlds'},meter)
+  for(const [leg,roll] of [['Mount',900],['Dismount',1260]]){
+    const i=frames.findIndex(f=>f.flight&&f.leg===leg&&f.roll>=roll)
+    const a=frames[i-1],b=frames[i]
+    geometry(between(a,b,(roll-a.roll)/(b.roll-a.roll)))
+    const point=name=>new Vector3().setFromMatrixPosition(rig.joints[name].matrixWorld)
+    const ankle=point('ankle'),hip=point('hip'),head=point('head')
+    assert.ok(ankle.y>hip.y&&hip.y>head.y)
+    for(const pivot of [hip,head]){
+      const angle=ankle.clone().sub(pivot).angleTo(new Vector3(0,1,0))
+      assert.ok(angle<5*Math.PI/180,leg+' bent through vertical')
+    }
+  }
+})
+
 test('Worlds presents the same contact, yaw and landing between ticks live and in replay',()=>{
   const options={flatBed:'worlds',routine:'full'}
   const frames=replay(options,meter),game=new LivePass(options,meter)

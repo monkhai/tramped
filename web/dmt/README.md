@@ -22,25 +22,25 @@ npm run play
 
 ## Half-outs from the incline
 
-1. In Worlds, press **Jump** in the green. Hold **→** through the hurdle for a full charge. Release as the bed dips and hold **D** for a triple front pike. A charge around ¾ is enough for the double pike half-out.
-2. For the triple, tap **↑** at the **3× pike** cue and let go of **D** during the half twist. Tap **Lift** or **Space** in the air to power the flat bed. You can do this before the twist.
-3. Charge **→** again on the descent. The half-out has turned the gymnast around, so this direction now gives a back flip. Release at 100% as the flat bed dips and hold the shape for your dismount.
+1. In Worlds, tap **Run** and hold **→**. Jump in the green and hold **D** during the hurdle. Release **→** at 100% as the incline loads. Keep holding **D**. A charge around ¾ is enough for the double pike half-out.
+2. Look for **3× pike**. As the kick-out marker enters green, tap **↑** and release **D**. Start opening before the last inversion so the feet point straight up at 12 o’clock.
+3. During the half-out, hold **→** again and tap **Lift** or **Space**. The gymnast now faces the other way, so **→** gives a back flip. Release at 100% as the flat bed loads. Hold the shape for your dismount.
 
 | Dismount | Shape | Twist taps |
 | --- | --- | --- |
-| Quad tuck | Hold **S** until the opening cue | None |
+| Quad tuck | Hold **S** and release as the marker enters green | None |
 | Triple pike half-in half-out | Hold **D** until the second tap | Tap **↑** on the flat bed and again at the **3×** cue |
 | Full-in triple pike | Hold **D** until the opening cue | Tap **↑** twice around takeoff |
 | Full-in triple puck | Hold **S** until the opening cue | Tap **↑** twice around takeoff |
 
 For a **full puck** with one somersault, start charging later and release at about 38%. Use the same tuck and two taps as the full-in triple. At about 76% you can get a double.
 
-The prompt uses your current angular speed and remaining flight time. It gives you about 170 ms to react. You can ignore it and choose your own opening.
+The triple pike mount and quad tuck prompts appear about a quarter second before the predicted kick-out. The green band shows when to act. Your angular speed and remaining flight time determine its position. Opening earlier costs rotation. Waiting too long can carry the gymnast past upright.
 
 | Key | Action |
 | --- | --- |
 | Space | Press once to run, again to jump and once more for lift. Press after a result to start a new run. |
-| ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. Worlds accepts releases up to 80 ms before contact. An earlier release during the hurdle gives no rotation. |
+| ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a Worlds mount. Release as the bed loads. Worlds can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |
