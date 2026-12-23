@@ -6,9 +6,13 @@ import {savedClips} from '../transition/saved-clips.mjs'
 const path=name=>fileURLToPath(new URL(name,import.meta.url))
 const read=name=>readFile(path(name),'utf8')
 const saved=await savedClips()
+// Embed the one-shot music renderer so the downloaded game works offline.
+const music=await build({entryPoints:[path('./music/worker.js')],bundle:true,
+  target:['es2021','safari16'],minify:true,write:false})
 const bundle=await build({entryPoints:[path('./practice.js')],bundle:true,platform:'browser',
   target:['es2021','safari16'],...engineBundle,minify:true,write:false,
-  define:{__CLIPS__:JSON.stringify(saved)},format:'iife',legalComments:'inline'})
+  define:{__CLIPS__:JSON.stringify(saved),__MUSIC_WORKER__:JSON.stringify(music.outputFiles[0].text)},
+  format:'iife',legalComments:'inline'})
 const script=bundle.outputFiles[0].text.replaceAll('</script','<\\/script')
 const license=await read("../node_modules/three/LICENSE")
 const page=(await read('./template.html')).replace('/* BUNDLE */',()=>script)

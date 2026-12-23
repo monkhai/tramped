@@ -1,4 +1,5 @@
 import {arenaPicker} from './arenas/picker.js'
+import {practiceMusic} from './music/player.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls,chargeFeedback,missFeedback} from './practice-controls.js'
@@ -38,7 +39,9 @@ const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Relea
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
-const arenas=arenaPicker('trampoline',()=>{clock.reset();updated=true})
+const music=practiceMusic($('music'),$('musicHint'))
+const arenas=arenaPicker('trampoline',()=>{clock.reset();updated=true},{onOpen:music.pause})
+$('arenas').addEventListener('close',syncMusic)
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
@@ -69,6 +72,9 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   return {game,board,elapsed:0,started:false,example,awardUntil:0,hold:0}
 }
 let player=createRun(0),run=player
+function syncMusic(){
+  if(!menu.open&&!arenas.open&&!document.hidden)music.update(run)
+}
 function clear(keepJump=false){
   const jumpHeld=clearControls(physical,pointers,keepJump)
   if(!run.example)run.game.clearKeys()
@@ -95,6 +101,7 @@ function change(next){
   $('rate').textContent='1×'
   document.querySelector('.best').hidden=Boolean(run.example)
   clock.reset()
+  syncMusic()
 }
 function startDemo(which){
   let example=controls==='hold'?demos[which]:releaseDemos[which]
@@ -123,6 +130,7 @@ function recenter(retry=false){
   run.board.recenter()
   run.awardUntil=0
   clock.reset()
+  syncMusic()
 }
 function camera(){view=(view+1)%cameras.length;updated=true}
 $('rate').onclick=()=>{
@@ -234,6 +242,7 @@ function tab(id){
 }
 function openMenu(){
   if(!ready||menu.open)return
+  music.pause()
   clear()
   chooseMinutes(player.board.minutes)
   $('title').textContent=run.example?'Demo paused':run.board.ended?'Time’s up':'Paused'
@@ -242,7 +251,10 @@ function openMenu(){
   menu.showModal()
 }
 function closeMenu(){
-  if(menu.open)menu.close()
+  if(menu.open){
+    menu.close()
+    syncMusic()
+  }
   clock.reset()
   updated=true
 }
@@ -339,6 +351,7 @@ function press(action,timestamp){
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
   run.game.press(action)
+  if(action==='Space')syncMusic()
   updated=true
 }
 function release(action,timestamp){
@@ -400,11 +413,13 @@ addEventListener('keyup',e=>{
   release(action,e.timeStamp)
 })
 function interrupt(){
+  music.pause()
   clear()
   clock.reset()
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
 }
 addEventListener('blur',interrupt)
+addEventListener('pagehide',music.pause)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
 
 const degrees=v=>Math.round(Math.abs(v)*360)+'°'
@@ -508,8 +523,9 @@ function advance(seconds){
     if(run.hold>.95)change(player)
     return false
   }
-  const before=s.count
+  const before=s.count,landing=s.lastLanding,phase=s.phase
   advanceSession(run,seconds)
+  if(s.lastLanding!==landing||board.ended||phase!==s.phase&&s.phase==='ready')syncMusic()
   // A rebound can be passive, or finish in a different arena if the
   // player opened the picker while the bed was compressed.
   if(!example&&s.count>before&&s.powered&&run.jumpArena===arenas.current)arenas.earn()

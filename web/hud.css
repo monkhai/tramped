@@ -128,6 +128,20 @@ h1{font-size:27px;letter-spacing:-.04em}
 .panel>button{width:100%;margin-top:12px}
 .panel label{font-size:15px;font-weight:500;display:block;margin:13px 0}
 .panel label.toggle,#bindings>div{display:flex;align-items:center;justify-content:space-between}
+.panel label.music{display:flex;align-items:center;gap:9px;margin:0;min-height:44px;cursor:pointer;font-weight:650}
+.music svg{color:var(--sun)}
+.music span{flex:1}
+.panel #musicHint{margin:0}
+.music #music{
+  appearance:none;cursor:pointer;width:46px;height:28px;border-radius:16px;padding:3px;background:#64758c
+}
+#music::after{
+  content:"";display:block;width:22px;height:22px;border-radius:50%;background:white;box-shadow:0 2px 3px #10102042
+}
+#music:checked{background:var(--sun)}
+#music:checked::after{transform:translateX(18px);background:var(--ink)}
+#music:disabled{opacity:.5;cursor:default}
+@media(forced-colors:active){.music #music{appearance:auto}#music::after{display:none}}
 .panel input[type=range]{width:100%;margin:7px 0 2px;display:block}
 .panel input[type=checkbox]{width:22px;height:22px;margin:0}
 output{float:right;color:var(--mint)}

@@ -84,6 +84,12 @@
       <button data-page="physics" aria-pressed="false">Physics</button>
     </div>
     <div class="panel" id="play">
+      <label class="music" for="music">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 17V6l12-3v11M8 10l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
+        <span>Music</span>
+        <input type="checkbox" role="switch" id="music" aria-describedby="musicHint">
+      </label>
+      <p id="musicHint">Jump higher to add bass and drums. Land tricks to bring in the melody.</p>
       <h2>Session length</h2>
       <div id="lengths" role="group" aria-label="Session length">
         <button data-minutes="0" aria-pressed="true">Forever</button>
