@@ -33,6 +33,25 @@ final class DoubleMiniUITests: XCTestCase {
         XCTAssertTrue(control("Run").isHittable)
     }
 
+    func testArenaAndBadgeSurviveRelaunch() {
+        _ = control("Run", timeout: 25)
+        let choose = app.webViews.firstMatch.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Choose arena, current arena")).firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 8), app.debugDescription)
+        choose.tap()
+        let pamplona = app.webViews.firstMatch.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Pamplona 2025, Navarra Arena")).firstMatch
+        XCTAssertTrue(pamplona.waitForExistence(timeout: 8), app.debugDescription)
+        pamplona.tap()
+        control("Run").tap()
+        control("Jump").tap()
+        app.terminate()
+        app.launch()
+        _ = control("Run", timeout: 25)
+        control("Choose arena, current arena Pamplona 2025").tap()
+        _ = control("Pamplona 2025, Navarra Arena, badge earned")
+    }
+
     func testLandscapeReplay() {
         _ = control("Run", timeout: 25)
         XCUIDevice.shared.orientation = .landscapeLeft

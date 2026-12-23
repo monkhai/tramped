@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <vector>
+#include <zlib.h>
 
 #include "../engine/tramped.h"
 
@@ -41,6 +42,12 @@ static JSContext* context(NSString* source,NSData* data){
     if(offset<0||offset+n>data.length)return NO;
     memcpy(p,(const char*)data.bytes+size_t(offset),n);
     return YES;
+  };
+  vm[@"arenaReadRoom"]=^BOOL(size_t offset,size_t length,JSValue* v){
+    size_t n;auto p=(Bytef*)bytes(v,n);
+    if(offset>data.length||length>data.length-offset)return NO;
+    uLongf count=n;
+    return uncompress(p,&count,(const Bytef*)data.bytes+offset,length)==Z_OK&&count==n;
   };
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
@@ -192,6 +199,45 @@ static void checkSeatReturn(JSContext* ctx,int release){
   printf("Metal seat return, largest 0.5 ms torso step %.5f m\n",peak);
   require(peak<.015,"Metal briefly displayed a seated pose on the next feet landing");
 }
+static void checkRooms(JSContext* ctx){
+  auto select=ctx[@"selectArena"];
+  const auto initial=tick(ctx,0,nullptr,0);
+  const int gymCount=[ctx[@"roomCount"] toInt32];
+  auto original=ctx[@"drawList"][gymCount];
+  __block int awards=0;
+  ctx[@"arenaEarn"]=^(NSString* id){
+    require([id isEqualToString:@"pamplona-2025"],"Badge awarded for wrong arena");
+    awards++;
+  };
+  for(NSString* id in @[@"pamplona-2025",@"birmingham-2023",@"sofia-2022",@"baku-2021",
+                        @"tokyo-2019",@"st-petersburg-2018",@"portimao-2026",@"guimaraes-2024",
+                        @"rimini-2022",@"sochi-2021",@"baku-2018",@"valladolid-2016",@"gym"])@autoreleasepool{
+    require([[select callWithArguments:@[id]] toBool],"Could not switch arena");
+    require(tick(ctx,0,nullptr,0)==initial,"Switching arena changed the simulation");
+    const int count=[ctx[@"roomCount"] toInt32];
+    auto objects=ctx[@"drawList"];
+    require(count>0&&[objects[count] isEqualToObject:original],"Apparatus was rebuilt");
+    bool textured=false;
+    for(int i=0;i<count;i++){
+      auto item=objects[i];
+      if([item[@"mode"] toInt32]!=9)continue;
+      size_t n;
+      bytes(item[@"texture"],n);
+      require(n>4,"Missing competition artwork");
+      textured=true;
+    }
+    require(textured==![id isEqualToString:@"gym"],"Wrong room after switch");
+  }
+  [select callWithArguments:@[@"pamplona-2025"]];
+  for(int t=20;t<=4000;t+=20)tick(ctx,t,nullptr,0);
+  require(awards==0,"Auto-bounce earned a badge");
+  int shape=4;
+  tick(ctx,4020,&shape,1);
+  for(int t=4040;t<=8000&&!awards;t+=20)tick(ctx,t,nullptr,0);
+  require(awards==1,"Player-directed bounce did not earn a badge");
+  printf("All 12 Metal venues switched without rebuilding the apparatus; badge requires player input\n");
+}
+
 int main(){@autoreleasepool{
   auto file=[](NSString* path){
     NSString* s=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
@@ -201,6 +247,7 @@ int main(){@autoreleasepool{
   auto js=[file(@"game.generated.js") substringFromIndex:15];
   NSString* release=[NSJSONSerialization JSONObjectWithData:[js dataUsingEncoding:NSUTF8StringEncoding]
                                     options:NSJSONReadingFragmentsAllowed error:nil];
+  require([release isKindOfClass:NSString.class],"Invalid packed game source");
   auto data=[NSData dataWithContentsOfFile:@"game.generated.bin" options:NSDataReadingMappedIfSafe error:nil];
   auto ref=context(file(@".expo/reference.js"),data),fast=context(release,data);
   bool missed=false;int held=0,checks=0,fallFrames=0;
@@ -254,6 +301,7 @@ int main(){@autoreleasepool{
   }
   require(twist>.5&&flip>.5,"Replay did not exercise twists and flips");
   printf("%d poses matched across 342 ticks. Maximum vertex error %.8g m\n",checks,largest);
+  checkRooms(context(release,data));
   checkLanding(context(release,data));
   for(int keyup:{1280,1295,1312})@autoreleasepool{
     checkSeatReturn(context(release,data),keyup);

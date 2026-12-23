@@ -3,9 +3,9 @@ using namespace metal;
 // Compile out unrelated materials, texture reads and vertex attributes.
 // Each draw has exactly one surface type, including the transparent bed.
 constant int mode [[function_constant(0)]];
-constant bool hasPoint = mode!=1;
+constant bool hasPoint = mode!=1 && mode!=9;
 constant bool hasNormal = mode==0 || (mode>=2 && mode<=6);
-constant bool hasUV = mode==1 || mode==2 || (mode>=4 && mode<=7);
+constant bool hasUV = mode==1 || mode==2 || (mode>=4 && mode<=7) || mode==9;
 constant bool hasBind = mode>=2 && mode<=5;
 constant bool hasDetail = mode==3 || mode==4 || mode==6;
 struct Extra { uint4 light; float4 bind; float4 detail; };
@@ -135,7 +135,7 @@ float3 studio(float3 c,float3 n,float3 V,float roughness,float occ,float skin){
 
 fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]],
     texture2d<float> fabricDetails [[texture(1)]],texture2d<float> fiber [[texture(2)]],
-    constant Light& light [[buffer(1)]]) {
+    constant Light& light [[buffer(1)]], constant float4& padTint [[buffer(2)]]) {
     const float3 cameraPosition=light.eye.xyz,roomPoint=hasPoint?in.point:float3(0);
     const float3 vViewPosition=cameraPosition-roomPoint,geometryViewDir=safeUnit(vViewPosition);
     float3 normal=hasNormal?safeUnit(in.normal):float3(0);
@@ -145,6 +145,12 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         diffuseColor*=tex.sample(repeated,in.uv*(mode==2?bedRepeat:float2(1)));
     float3 outgoingLight=diffuseColor.rgb;
     if(mode==1)return float4(outgoingLight,1);
+    if(mode==9){
+        constexpr sampler canvas(filter::linear,mip_filter::linear,address::clamp_to_edge);
+        float4 art=tex.sample(canvas,in.uv);
+        if(art.a<.4)discard_fragment();
+        return float4(outgoingLight*art.rgb,1);
+    }
     if(mode==7){
         // @FLOOR
         return float4(outgoingLight,1);
@@ -166,6 +172,7 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
     }
     if(mode==5){
         float3 casing=in.bind.xyz;
+        if(padTint.a>0. && casing.y>0.)diffuseColor.rgb=padTint.rgb;
         float2 cutUV=in.uv;
         // @CUSHION
         outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,.58,.7,0.);

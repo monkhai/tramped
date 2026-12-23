@@ -1,6 +1,6 @@
 # Tramped Metal
 
-Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. There is no WebAssembly runtime in the app.
+Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. The Metal game uses this native solver for play.
 
 ## Run
 
@@ -26,7 +26,17 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. After a miss, tap Restart.
 
+## Championship arenas
+
+Open **Settings → Arena → Choose arena** on the split-poster home screen, or tap the arena name above the court. Swipe in either direction to cycle through the training gym and the 12 World and European Championship venues. The header shows the venue and its badge. Switch between **Trampoline** and **Double Mini** to see the gymnast held in midair above each apparatus, then tap **Use** to save the arena for play. The browser pauses the active game. The Double Mini panel on the home screen stays locked. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
+
+The picker uses bundled portrait and landscape stills. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue art or `node poster.mjs` after changing the home illustrations. Rebuild the app to bundle the updated art. The home buttons and arena controls are native.
+
+The packer renders the shared web venue art at build time and compresses each room separately. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers.
+
 ## Checks
+
+To run the native picker checks, install the Release app on an iPhone simulator first. From `mobile/arena-tests`, run `xcodegen generate` and open `ArenaChecks.xcodeproj`. Select the same simulator and run ⌘U. The tests compare the court before and after a pause, switch apparatus, wrap across the last venue, rotate the phone, cancel a selection and equip a venue for play. They change the simulator’s saved venue.
 
 Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay also drives the reference and release programs through the same 342 ticks. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
 

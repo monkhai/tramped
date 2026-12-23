@@ -7,7 +7,9 @@ import {PlayableSpring} from '../web/visuals/spring-frame'
 import {session} from '../transition/session'
 import {Score} from '../web/score'
 import {advanceSession,inputClock} from '../web/input-clock'
-import {Matrix4} from 'three'
+import {Color,Group,Matrix4} from 'three'
+import {arenaById,gym} from '../web/arenas/catalog.js'
+import {createArenaRoom} from 'arena-rooms'
 
 // On restart reuse the native buffers. The comparison build runs the web bed.
 if(globalThis.arenaStep)useEngine({
@@ -27,7 +29,15 @@ class MobileFlight extends PlayableSpring {
 }
 const game=new MobileFlight({...springDefaults,...maxStats,unload:true,recover:true,progressive:true},bodyMeter(),session(poses,__CLIPS__).clips)
 const run={game,board:new Score({minutes:0,storage:null}),started:true,elapsed:0}
-const clock=inputClock(dt=>advanceSession(run,dt),()=>game)
+let selectedArena=gym,directedBounce=false
+const clock=inputClock(dt=>{
+  const count=game.count
+  advanceSession(run,dt)
+  if(directedBounce&&count<game.count&&game.powered){
+    directedBounce=false
+    if(selectedArena!==gym)globalThis.arenaEarn?.(selectedArena.id)
+  }
+},()=>game)
 game.press('Space')
 const codes=['ArrowLeft','ArrowRight','ArrowUp','KeyD','KeyS','KeyF',null,'reset','pause','resume']
 const inputs=globalThis.inputs=new Float64Array(1+128*2)
@@ -35,10 +45,11 @@ const inputs=globalThis.inputs=new Float64Array(1+128*2)
 let needsPose=true,lastStep=-1,lastBuffer=0,lastAspect=0,lastZoom=0
 function control(code,on,time){
   needsPose=true
-  if(code==='pause'){game.clearKeys();clock.reset();return}
+  if(code==='pause'){directedBounce=false;game.clearKeys();clock.reset();return}
   if(code==='resume'){clock.reset();game.press('Space');return}
   if(!code)return
   if(code==='reset'){
+    directedBounce=false
     if(on&&game.phase==='miss'){
       game.reset();run.board.recenter();clock.reset()
       game.press('Space')
@@ -52,9 +63,9 @@ function control(code,on,time){
 }
 
 const meshes=[],vp=new Matrix4(),unit=new Float32Array(new Matrix4().elements)
-function collect(m){
+function collect(m,items){
   if(!m.isMesh)return
-  if(m.readyMesh){meshes.push(m.readyMesh);return}
+  if(m.readyMesh){items.push(m.readyMesh);return}
   const a=m.geometry.attributes,mat=m.material,n=a.position.count
   const rgb=new Float32Array(n*3),color=mat.color
   for(let i=0;i<n;i++){
@@ -65,9 +76,33 @@ function collect(m){
   }
   if(!a.normal)m.geometry.computeVertexNormals()
   const index=m.geometry.index?new Uint32Array(m.geometry.index.array):Uint32Array.from({length:n},(_,i)=>i)
-  meshes.push({m,...surface(m),pos:a.position.array,norm:a.normal.array,rgb,
+  items.push({m,...surface(m),pos:a.position.array,norm:a.normal.array,rgb,
     uv:a.uv?.array??new Float32Array(n*2),index,
     instances:m.instanceMatrix?.array??unit,world:new Float32Array(17)})
+}
+const arenaRoom=new Group()
+let training,roomDirty=false,roomCount=0
+const padColor=new Color(),arenaPad=globalThis.arenaPad=new Float32Array(4)
+const venues={
+  get competing(){return selectedArena!==gym},
+  mount(createGym){
+    training=createGym
+    arenaRoom.add(training())
+    return arenaRoom
+  }
+}
+globalThis.selectArena=id=>{
+  const entry=arenaById(id)
+  if(!__PACKED__||entry===selectedArena)return false
+  const room=entry===gym?training():createArenaRoom(entry.id)
+  arenaRoom.clear().add(room)
+  selectedArena=entry
+  arenaPad[3]=Number(entry!==gym)
+  if(entry!==gym)padColor.set(entry.pad).toArray(arenaPad)
+  roomDirty=true
+  needsPose=true
+  directedBounce=false
+  return true
 }
 const camera=new Float32Array(16)
 const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
@@ -77,7 +112,21 @@ const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
   if(first||!__PACKED__)scene.updateMatrixWorld()
   cam.updateMatrixWorld()
   camera.set(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements)
-  if(first)scene.traverseVisible(collect)
+  if(!__PACKED__){
+    if(first)scene.traverseVisible(m=>collect(m,meshes))
+  }else if(first||roomDirty){
+    const room=[]
+    arenaRoom.updateMatrixWorld(true)
+    arenaRoom.traverseVisible(m=>collect(m,room))
+    for(const item of room)item.world.set(item.m.matrixWorld.elements)
+    if(first){
+      meshes.push(...room)
+      for(const child of scene.children)if(child!==arenaRoom)child.traverseVisible(m=>collect(m,meshes))
+    }else meshes.splice(0,roomCount,...room)
+    roomCount=room.length
+    globalThis.roomCount=roomCount
+    roomDirty=false
+  }
   cam.position.toArray(lighting,28)
   for(const item of meshes){
     if(__PACKED__&&!first&&!item.dynamic&&item.mode!==6)continue
@@ -85,7 +134,7 @@ const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
     item.world[16]=item.m.geometry.attributes.position.version
   }
 }}}
-const world=stage(canvas)
+const world=stage(canvas,false,__PACKED__?venues:undefined)
 globalThis.metalReady=true
 const hud=new Float64Array(5)
 // Reproducible real-time stress run for a diagnostic launch. The very first
@@ -133,6 +182,7 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   for(let i=0;i<inputs[0];i++){
     const command=inputs[1+2*i]
     control(codes[Math.abs(command)-1],command>0,inputs[2+2*i])
+    if(command>=1&&command<=6&&game.phase!=='miss')directedBounce=true
   }
   inputs[0]=0
   canvas.width=aspect*390
