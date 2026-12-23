@@ -7,7 +7,7 @@ import {gameServer} from '../serve.mjs'
 const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core')
 const capture = process.env.SITE_SCREENSHOTS
 if (capture) await mkdir(capture, {recursive:true})
-const browser = await chromium.launch({args:['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
 const server = process.env.PREVIEW_URL ? null : gameServer({site:true})
 const errors = []
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
@@ -16,7 +16,7 @@ let origin
 async function exercise(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
-  const sizes = mobile ? [[320,480], [320,568], [480,320], [568,320], [852,393], [768,1024], [1024,768], [393,852]]
+  const sizes = mobile ? [[320,480], [320,568], [480,320], [568,320], [667,375], [852,393], [768,1024], [1024,768], [393,852]]
     : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
   page.on('pageerror', e => errors.push(e.message))
@@ -28,6 +28,13 @@ async function exercise(mobile) {
   const checkControls = async (panel, width, height) => {
     const fits = await panel.evaluate(dialog => {
       if (dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth) return false
+      // The card clips its background. Long names must still fit inside it.
+      for (const caption of dialog.querySelectorAll('.arena-caption, .kit-choice span')) {
+        const button = caption.closest('button').getBoundingClientRect()
+        const text = caption.getBoundingClientRect()
+        if (text.top < button.top || text.bottom > button.bottom ||
+            text.left < button.left || text.right > button.right) return false
+      }
       return [...dialog.querySelectorAll('button, label')].every(control => {
         const {x, y, width, height, right, bottom} = control.getBoundingClientRect()
         const hit = document.elementFromPoint(x + width/2, y + height/2)
@@ -46,7 +53,7 @@ async function exercise(mobile) {
     assert.ok(initialBytes < 900000, 'Home should not download a game bundle')
     await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('img[src]'), image => image.decode())))
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
-      .some(r => r.name.endsWith('.jpg'))), false, 'Wait for Settings to load arena artwork')
+      .some(r => new URL(r.name).pathname.startsWith('/arenas/'))), false, 'Wait for Settings to load arena artwork')
     await snap(page, label + '-home')
     if (mobile) {
       for (const [width, height] of sizes) {
@@ -67,7 +74,7 @@ async function exercise(mobile) {
     const preferences = page.getByRole('dialog', {name:'Settings'})
     const current = page.locator('#choose-arena')
     assert.ok(await preferences.getByRole('button', {name:'Back to games'}).isVisible())
-    await current.locator('img').evaluate(img => img.decode())
+    await current.locator('img').evaluateAll(images => Promise.all(images.map(img => img.decode())))
     await snap(page, label + '-settings')
     // Include a phone with the browser toolbar visible and a home indicator.
     for (const [width, height, bottom] of mobile ? [[393,712,34], ...sizes] : sizes) {
@@ -86,6 +93,14 @@ async function exercise(mobile) {
     const miniPath = mobile ? '/dmt/touch.html' : '/dmt/'
     const preview = page.getByRole('dialog', {name:'Choose arena'})
     const venue = async name => assert.equal(await preview.locator('h2').textContent(), name)
+    const painted = async (id, sport) => {
+      const view = page.viewportSize().width > page.viewportSize().height ? 'landscape' : 'portrait'
+      await page.waitForFunction(path => {
+        const stage = document.querySelector('.arena-stage')
+        return stage.firstElementChild.dataset.src === path && stage.querySelectorAll('[data-src]').length === 3
+      }, '/arenas/' + [id, sport, view].join('-') + '.webp')
+      await preview.locator('.arena-athlete').evaluate(img => img.decode())
+    }
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath)
     if (mobile) await tap('#choose-arena')
     else {
@@ -97,7 +112,7 @@ async function exercise(mobile) {
     }
     await venue('Training gym')
     await tap('[aria-label="Previous arena"]')
-    await venue('Valladolid 2016')
+    await venue('St. Petersburg 2012')
     await tap('[data-sport=dmt]')
     assert.equal(await page.getAttribute('[data-sport=dmt]', 'aria-pressed'), 'true')
     for (const [width, height] of sizes) {
@@ -106,8 +121,8 @@ async function exercise(mobile) {
     }
     if (mobile) {
       await page.setViewportSize({width:852, height:393})
-      await page.waitForFunction(() => document.querySelector('.arena-stage img').src.endsWith('dmt-landscape.jpg'))
-      await venue('Valladolid 2016')
+      await painted('st-petersburg-2012', 'dmt')
+      await venue('St. Petersburg 2012')
       await tap('.arena-back')
       await page.setViewportSize(viewport)
     } else {
@@ -128,12 +143,60 @@ async function exercise(mobile) {
       await swipe('touchMove', 90)
       await swipe('touchEnd')
     } else await page.keyboard.press('ArrowRight')
-    await venue('Pamplona 2025')
-    await preview.locator('.arena-stage img').first().evaluate(img => img.decode())
+    await venue('Nanjing 2026')
+    await painted('nanjing-2026', 'trampoline')
     await snap(page, label + '-arena')
     await tap('.arena-use')
-    const arenaSearch = '?arena=pamplona-2025'
-    assert.equal(await current.locator('strong').textContent(), 'Pamplona 2025')
+    const venueSearch = '?arena=nanjing-2026'
+    assert.equal(await current.locator('strong').textContent(), 'Nanjing 2026')
+    assert.equal(new URL(page.url()).search, venueSearch)
+    const picker = page.locator('#wardrobe')
+    const selection = page.locator('#choose-leotard strong')
+    const leotard = async name => assert.equal(await picker.locator('.kit-caption strong').textContent(), name)
+    await tap('#choose-leotard')
+    await leotard('Tramped')
+    await tap('[aria-label="Previous leotard"]')
+    await leotard('St. Petersburg 2012')
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({width, height})
+      // Let layout and the ResizeObserver re-centre the selected swatch.
+      await page.waitForFunction(() => {
+        const dialog = document.querySelector('#wardrobe')
+        const hero = dialog.querySelector('.kit-stage canvas').getBoundingClientRect()
+        const active = dialog.querySelector('.kit-strip [aria-pressed=true]')
+        return dialog.scrollWidth <= dialog.clientWidth && dialog.scrollHeight <= dialog.clientHeight &&
+          hero.width > 60 && hero.height > 60 && [...dialog.querySelectorAll('.kit-toolbar button, .kit-stage button'),active]
+            .every(control => {
+              const {x,y,width,height} = control.getBoundingClientRect()
+              return width >= 44 && height >= 44 && document.elementFromPoint(x+width/2,y+height/2)?.closest('button') === control
+            })
+      }, null, {timeout:3000})
+      if (width === 852) await snap(page, 'landscape-leotards')
+    }
+    if (mobile) await tap('#wardrobe [aria-label=Back]')
+    else await page.keyboard.press('Escape')
+    assert.equal(await selection.textContent(), 'Tramped')
+    assert.equal(new URL(page.url()).search, venueSearch)
+    await tap('#choose-leotard')
+    if (mobile) {
+      const touch = await page.context().newCDPSession(page)
+      const swipe = (type, x) => touch.send('Input.dispatchTouchEvent', {
+        type, touchPoints:x ? [{x, y:320}] : []
+      })
+      await swipe('touchStart', 280)
+      await swipe('touchMove', 90)
+      await swipe('touchEnd')
+      await leotard('Nanjing 2026')
+      await tap('#wardrobe [aria-label="Sofia 2022, Dylan Schmidt"]')
+    } else {
+      for (let i=0; i<4; i++) await page.keyboard.press('ArrowRight')
+    }
+    await leotard('Sofia 2022')
+    await snap(page, label + '-leotards')
+    await tap('.kit-use')
+    const arenaSearch = venueSearch + '&leotard=sofia-2022'
+    assert.equal(await selection.textContent(), 'Sofia 2022')
+    assert.equal(await current.locator('strong').textContent(), 'Nanjing 2026')
     assert.equal(new URL(page.url()).search, arenaSearch)
     await tap('#reduce')
     await tap('.done')
@@ -145,8 +208,33 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('.trampoline', 'href'), '/trampoline.html' + arenaSearch)
     assert.equal(await page.isChecked('#reduce'), true)
     await tap('#settings')
-    await current.locator('img').evaluate(img => img.decode())
+    await current.locator('img').evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    assert.equal(await selection.textContent(), 'Sofia 2022')
+    assert.ok((await current.locator('.arena-athlete').getAttribute('src')).endsWith('sofia-2022-trampoline-athlete.webp'))
     await snap(page, label + '-selected')
+    await tap('#choose-arena')
+    await venue('Nanjing 2026')
+    await tap('[data-sport=dmt]')
+    await painted('nanjing-2026', 'dmt')
+    const wearer = preview.locator('.arena-athlete')
+    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-athlete.webp'))
+    const neighbour = await preview.locator('.arena-stage > :nth-child(3)').elementHandle()
+    await tap('[aria-label="Next arena"]')
+    await venue('Pamplona 2025')
+    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-athlete.webp'))
+    await painted('pamplona-2025', 'dmt')
+    assert.ok(await neighbour.evaluate(node => node === document.querySelector('.arena-stage > :first-child')))
+    await snap(page, label + '-cross-preview')
+    await tap('.arena-back')
+    assert.equal(await current.locator('strong').textContent(), 'Nanjing 2026')
+    await page.waitForFunction(() => !document.querySelector('.arena-stage canvas, .arena-stage img[src]'))
+    assert.equal(await neighbour.evaluate(node => node.width), 0)
+    await neighbour.dispose()
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({width, height})
+      await checkControls(preferences, width, height)
+      if (width === 480 || width === 320 && height === 480) await snap(page, 'compact-' + width)
+    }
     await page.keyboard.press('Escape')
     assert.ok(await preferences.isHidden())
     if (!mobile) assert.ok(await page.locator('#settings:focus').count())
@@ -199,7 +287,7 @@ async function exercise(mobile) {
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
     }
-    console.log(label, '· Home, venue previews, preferences, High Bounce, Double Mini and return OK')
+    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
   } finally {
     await page.close()
   }

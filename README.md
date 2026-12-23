@@ -16,11 +16,13 @@ For the two web games, run `npm ci`, `npm run build` and `npm run play` from the
 
 ## Championship arenas
 
-On the split poster, open **Settings → Choose arena**. Swipe or use the arrows to preview six World Championships, six European Championships and the training gym. Choose **Use** to take the venue into either game. You can also switch arenas from the game header. The picker pauses play and lets you change disciplines.
+On the split poster, open **Settings → Choose arena**. Swipe or use the arrows to preview 12 World Championships, eight European Championships and the training gym. Choose **Use** to take the venue into either game. You can also switch arenas from the game header. The picker pauses play and lets you change disciplines.
+
+Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue and in either game. Choose **Tramped** to return to the original kit.
 
 Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
 
-Try [Pamplona 2025](http://127.0.0.1:5280/?arena=pamplona-2025) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that venue directly. The [arena notes](web/arenas/README.md) list the event and equipment references, preview build and browser checks.
+Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=birmingham-2011&leotard=sofia-2022) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that combination directly. See [arena and leotard references](web/arenas/README.md) and [download and memory measurements](web/arenas/size.md).
 
 ## Play High Bounce
 

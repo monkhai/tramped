@@ -47,7 +47,7 @@ Tap **Save run** after a landing or miss, or use the download icon in your own r
 
 ## Championship arenas
 
-Tap the arena button in the header to choose a venue or open **Badges**. Tap **Run**, then **Jump** to earn a championship badge. Your current venue and collection survive a relaunch offline. The Double Mini review app and Tramped Metal each have their own collection.
+Tap the arena button in the header to choose a venue, change the leotard or open **Badges**. Use any champion's design with any arena. Tap **Run**, then **Jump** to earn a championship badge. Your venue, leotard and badge collection survive a relaunch offline. The Double Mini review app and Tramped Metal each have their own collection.
 
 ## Review checks
 

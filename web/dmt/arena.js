@@ -42,6 +42,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     install(scene)
   }
   const person=new T.Group(),rig=await athlete
+  arenas?.dress?.(rig)
   person.add(rig.root)
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)

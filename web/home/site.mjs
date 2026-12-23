@@ -7,9 +7,10 @@ export const homeFiles = [
     'tuck.webp', 'entry.webp', 'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
 ]
 
-// Share the offline iOS stills. Home fetches its first one when Settings opens.
+// Share the offline iOS stills. Only the selected background and the
+// independent athlete layer are needed when Settings opens.
 export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sport =>
-  ['portrait','landscape'].map(view => id + '-' + sport + '-' + view + '.jpg')))
+  ['portrait','landscape','athlete'].map(view => id + '-' + sport + '-' + view + '.webp')))
 
 export const games = {
   'trampoline.html': '../index.html',

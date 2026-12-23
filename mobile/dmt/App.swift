@@ -37,11 +37,12 @@ private final class Feedback: NSObject, WKScriptMessageHandler {
 
 private final class ArenaStorage: NSObject, WKScriptMessageHandler {
     private static let selection = "tramped.arena.v1"
+    private static let leotard = "tramped.leotard.v1"
     private static let badgePrefix = "tramped.badges.v1."
 
     static func install(in controller: WKUserContentController) {
         let values = UserDefaults.standard.dictionaryRepresentation().filter {
-            ($0.key == selection || $0.key.hasPrefix(badgePrefix)) && $0.value is String
+            ($0.key == selection || $0.key == leotard || $0.key.hasPrefix(badgePrefix)) && $0.value is String
         }
         guard let data = try? JSONSerialization.data(withJSONObject: values),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -66,9 +67,10 @@ private final class ArenaStorage: NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
               let entry = message.body as? [String: String],
               let key = entry["key"], let value = entry["value"] else { return }
-        let id = key == Self.selection ? value : String(key.dropFirst(Self.badgePrefix.count))
+        let preference = key == Self.selection || key == Self.leotard
+        let id = preference ? value : String(key.dropFirst(Self.badgePrefix.count))
         guard id.range(of: #"^(gym|[a-z]+(?:-[a-z]+)*-[0-9]{4})$"#, options: .regularExpression) != nil,
-              key == Self.selection || key == Self.badgePrefix + id && value == "1" else { return }
+              preference || key == Self.badgePrefix + id && value == "1" else { return }
         UserDefaults.standard.set(value, forKey: key)
     }
 }

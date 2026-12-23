@@ -4,6 +4,8 @@ import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './ca
 import {badge,ticket} from './art.js'
 import {badgeBook} from './badges.js'
 import {championship,disposeRoom} from './field.js'
+import {fitLeotard} from './fabric.js'
+import {wardrobe,readLeotard,saveLeotard,leotardUrl} from './wardrobe.js'
 
 const name=entry=>entry===gym?entry.city:entry.city+' '+entry.year
 const svg=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
@@ -45,6 +47,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
       <button class="arena-back">${svg('<path d="M20 12H4m7-7-7 7 7 7"/>')} Arenas</button>
       <button aria-label="Close arenas">${svg('<path d="m6 6 12 12M6 18 18 6"/>')}</button>
     </div>
+    <button id="choose-leotard"></button>
     <div id="arena-options">
       <div class="arena-progress"><span></span><progress aria-label="Badges collected" max="${championships.length}"></progress><b></b></div>
       <div class="arena-grid"></div>
@@ -56,10 +59,18 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   document.body.append(dialog)
 
   const room=new T.Group()
-  const requested=new URLSearchParams(location.search).get('arena')
-  // Hosted links already carry the arena. Keep old shared runs independent
-  // of the venue saved on the recipient's home screen.
-  let selected=arenaById(requested??storage?.getItem(arenaKey)),replace,timer
+  const params=new URLSearchParams(location.search)
+  // Hosted links carry both choices. Old shared runs stay independent of
+  // the venue and leotard saved on the recipient's home screen.
+  let selected=arenaById(params.get('arena')??storage?.getItem(arenaKey)),replace,timer
+  let leotard=home?arenaById(params.get('leotard')):readLeotard(params,storage),applyPrint
+  const showLeotard=wardrobe(dialog.querySelector('#choose-leotard'),entry=>{
+    leotard=entry
+    applyPrint?.(entry)
+    saveLeotard(entry,storage)
+    reflect()
+    dismiss()
+  })
   const options=new Map()
   function option(entry){
     const b=document.createElement('button')
@@ -129,7 +140,8 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     choose.querySelector('small').textContent=selected===gym?'Arenas':selected.series===worlds?'Worlds':'Europeans'
   }
   function reflect(){
-    const url=arenaUrl(location.href,selected)
+    const link=url=>leotardUrl(arenaUrl(url,selected),leotard)
+    const url=link(location.href)
     if(!storage&&url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}
     }
@@ -147,12 +159,12 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     if(!showLinks)return
     const base=new URL(sport==='trampoline'?'./':'../',url)
     const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
-    if(home)home.href=arenaUrl(new URL('/',url),selected)
-    for(const link of links.children){
-      const id=link.dataset.sport
+    if(home)home.href=link(new URL('/',url))
+    for(const target of links.children){
+      const id=target.dataset.sport
       if(id===sport)continue
       const file=url.protocol==='file:'?'index.html':''
-      link.href=arenaUrl(new URL(paths[id]+file,base),selected)
+      target.href=link(new URL(paths[id]+file,base))
     }
   }
   function select(entry){
@@ -176,6 +188,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     refresh()
     book.sync()
     updateBook()
+    showLeotard(leotard)
     showBadges(false)
     dialog.showModal()
     if(selected!==gym)options.get(selected).focus()
@@ -203,6 +216,10 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     get open(){return dialog.open},
     get current(){return selected},
     get competing(){return selected!==gym},
+    dress(rig){
+      applyPrint=fitLeotard(rig)
+      applyPrint(leotard)
+    },
     earn(){
       if(!book.earn(selected))return
       choose.classList.add('earned')

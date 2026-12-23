@@ -19,8 +19,8 @@ test('the home screen uses only published resources and links to both games', ()
   assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
 })
 
-test('Settings shares one preview per venue, apparatus and orientation with iOS', () => {
-  assert.equal(new Set(previews).size, arenas.length * 4)
+test('Settings shares two room views and one athlete per sport and event with iOS', () => {
+  assert.equal(new Set(previews).size, arenas.length * 6)
   for (const name of previews) {
     assert.ok(existsSync(new URL('../mobile/modules/arena/ios/ArenaPreviews/' + name, import.meta.url)), name)
     assert.ok(siteFiles.includes('arenas/' + name))
@@ -61,5 +61,5 @@ test('the site server exposes only the release pages and their assets', async t 
   }
   assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')
   assert.equal((await request('/assets/orbit.svg')).headers.get('content-type'), 'image/svg+xml')
-  assert.equal((await request('/arenas/gym-trampoline-landscape.jpg')).headers.get('content-type'), 'image/jpeg')
+  assert.equal((await request('/arenas/gym-trampoline-landscape.webp')).headers.get('content-type'), 'image/webp')
 })

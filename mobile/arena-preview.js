@@ -8,17 +8,18 @@ import {poses} from '../web/flight.js'
 import {createGym,bayWidth} from '../web/gym.js'
 import {gym,arenaById} from '../web/arenas/catalog.js'
 import {championship,disposeRoom} from '../web/arenas/field.js'
+import {fitLeotard} from '../web/arenas/fabric.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 import {setPadColor} from '../studies/trampoline/pads.js'
 import {apparatus} from '../web/dmt/apparatus.js'
 import {materials} from '../web/dmt/materials.js'
 import {Pass} from '../web/dmt/pass.js'
 
-const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
 const scene=new T.Scene()
-scene.background=new T.Color(0xf3e8d9)
+const background=new T.Color(0xf3e8d9)
 const light=lighting(scene,renderer,true)
-const athlete=performanceAthlete()
+const model=performanceAthlete().then(rig=>({rig,dress:fitLeotard(rig)}))
 const person=new T.Group()
 scene.add(person)
 const pass=new Pass()
@@ -35,7 +36,7 @@ async function preview(id,sport){
   }
   scene.add(room)
 
-  const rig=await athlete
+  const {rig,dress}=await model
   person.remove(rig.root)
   rig.root.position.set(0,0,0)
   rig.applyPose(mini?poses.tuck:poses.pike)
@@ -58,20 +59,29 @@ async function preview(id,sport){
   }
   scene.add(equipment)
 
-  function picture(width,height,span,focus){
-    const target=new T.Vector3(mini?1.55:0,focus,0)
+  function picture(width,height,span,quality){
+    const target=new T.Vector3(mini?1.55:0,mini?2.76:1.9,0)
     const camera=new T.PerspectiveCamera(2*Math.atan(span/24)*180/Math.PI,width/height,.1,110)
     camera.position.set(2.75,2.65,11.68).add(target)
     camera.lookAt(target)
     renderer.setSize(width,height,false)
     renderer.render(scene,camera)
-    return renderer.domElement.toDataURL('image/jpeg',.84).split(',')[1]
+    return renderer.domElement.toDataURL('image/webp',quality).split(',')[1]
   }
-  const portrait=picture(828,1792,mini?11.5:12.4,mini?2.78:1.92)
-  const landscape=picture(1664,832,mini?7.25:6.8,mini?2.74:1.84)
+  // The pose and camera centre are shared by every venue. One transparent
+  // 3.6 m square covers 30% of the portrait or 50% of the landscape height.
+  // See home.css and PreviewAthlete for the aspect-fill calculation.
+  scene.background=background
+  person.visible=false
+  const portrait=picture(828,1792,12,.78)
+  const landscape=picture(1664,832,7.2,.78)
   disposeRoom(equipment)
   disposeRoom(room)
-  return {portrait,landscape}
+  scene.background=null
+  person.visible=true
+  dress(entry)
+  const athlete=picture(512,512,3.6,.91)
+  return {portrait,landscape,athlete}
 }
 
 window.renderStudy={preview}

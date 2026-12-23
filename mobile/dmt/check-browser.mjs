@@ -5,7 +5,7 @@ import {mkdir,readFile} from 'node:fs/promises'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const capture=process.env.DMT_SCREENSHOTS
 if(capture)await mkdir(capture,{recursive:true})
-const browser=await chromium.launch({headless:true,...(process.env.DMT_GPU?
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:true,...(process.env.DMT_GPU?
   {channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist']}:
   {args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})})
 
