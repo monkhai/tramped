@@ -33,6 +33,7 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "esbuild": "0.25.10",
     "pngjs": "^7.0.0"
   }

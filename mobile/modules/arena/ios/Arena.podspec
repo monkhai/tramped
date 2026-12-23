@@ -11,5 +11,6 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.source_files='*.{swift,cpp}'
   s.frameworks='JavaScriptCore','MetalKit'
+  s.libraries='z'
   s.swift_version='5.9'
 end

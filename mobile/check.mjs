@@ -83,3 +83,13 @@ for(const aspect of [390/620,844/390]){
   }
 }
 console.log('Portrait and landscape zoom preserve the simulation')
+
+const poster=fs.readFileSync('home.generated.js','utf8')
+const html=JSON.parse(poster.slice('export default '.length))
+assert.match(html,/href="tramped-home:\/\/play"/)
+assert.match(html,/id="settings"/)
+assert.match(html,/tramped-home:\/\/settings/)
+assert.match(html,/aria-disabled="true" aria-label="Double Mini, unavailable"/)
+assert.match(html,/href="#locked"/)
+assert.doesNotMatch(html,/(?:src|href)="\//)
+console.log('Offline poster includes Trampoline and Settings routes, a disabled Double Mini and bundled art')

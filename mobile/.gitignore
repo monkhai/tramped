@@ -43,3 +43,5 @@ yarn-error.*
 /ios/
 /game.generated.js
 /game.generated.bin
+/arenas.generated.js
+/home.generated.js

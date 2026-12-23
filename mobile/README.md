@@ -26,6 +26,12 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. After a miss, tap Restart.
 
+## Championship arenas
+
+Open **Settings** on the split-poster home screen, or tap the arena name above the court, to choose the training gym or one of the 12 World and European Championship venues. Swipe the venue name to browse. Drag the divider to compare the current and preview arenas from the same camera. Tap **Use** to equip the venue, then tap **Trampoline** on the poster to play. The Double Mini panel is a preview in this app. The picker pauses the session. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
+
+The packer renders the shared web venue art at build time and compresses each room separately. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers.
+
 ## Checks
 
 Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay also drives the reference and release programs through the same 342 ticks. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.

@@ -2,9 +2,11 @@ import React,{useMemo,useState,useCallback} from 'react'
 import {View,Text,StyleSheet,useWindowDimensions,StatusBar,Image} from 'react-native'
 import {requireNativeView} from 'expo'
 import source from './game.generated'
+import arenaCatalog from './arenas.generated'
+import home from './home.generated'
 
 const Arena=requireNativeView('Arena')
-const game={source,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri}
+const game={source,arenaCatalog,home,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri}
 if(__DEV__)console.log('Tramped Metal • slide controls loaded')
 const labels={ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight'}
 function layout(w,h){
@@ -27,17 +29,19 @@ export default function App(){
   const {width,height}=useWindowDimensions()
   const zones=useMemo(()=>layout(width,height),[width,height])
 
-  const [ready,set]=useState(false)
+  const [loading,setLoading]=useState(false)
   const [error,fail]=useState('')
   const onStatus=useCallback(({nativeEvent:e})=>{
-    if(e.ready)set(true)
+    if(e.loading){setLoading(true);fail('')}
+    if(e.home){setLoading(false);fail('')}
+    if(e.ready||e.error)setLoading(false)
     if(e.error)fail(e.error)
   },[])
   return <View style={styles.root}>
     <StatusBar hidden />
     <Arena style={StyleSheet.absoluteFill} game={game} zones={zones} titles={labels} onStatus={onStatus}/>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {(!ready||error!=='')&&<View style={styles.loading}><Text style={styles.text}>{error||'Loading gym…'}</Text></View>}
+      {(loading||error!=='')&&<View style={styles.loading}><Text style={styles.text}>{error||'Loading arena…'}</Text></View>}
     </View>
   </View>
 }

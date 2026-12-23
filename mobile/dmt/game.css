@@ -191,3 +191,8 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .row{gap:4px}
  .pad [data-key=Space]{font-size:17px}
 }
+
+@media (min-width:360px) and (max-width:850px){
+  .offline .arena-controls .arena-label{display:block;max-width:78px}
+  .offline .arena-controls strong{font-size:12px;overflow:hidden;text-overflow:ellipsis}
+}
