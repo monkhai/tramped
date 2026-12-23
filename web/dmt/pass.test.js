@@ -365,12 +365,10 @@ test('both demo routes land a tucked triple and a piked double, each with a half
     assert.equal(a.direction,'front')
     assert.equal(b.direction,'back')
     const [triple,double]=spotter?[b,a]:[a,b]
-    // The step counts only airborne turns. Worlds starts the dismount
-    // during extension, before the airborne counter starts.
+    // The block on the bed and the airborne rotation form one skill.
     for(const step of [triple,double]){
       const turns=step===triple?3:2
-      const push=step.leg==='Dismount'?Math.abs(g.blockAngle)/(2*Math.PI):0
-      near(step.flip+push,turns,.02)
+      near(step.flip,turns,.02)
     }
     near(triple.twist,.5)
     near(double.twist,.5)

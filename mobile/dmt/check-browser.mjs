@@ -9,7 +9,7 @@ const browser=await chromium.launch({headless:true,...(process.env.DMT_GPU?
   {channel:'chromium',args:['--enable-gpu','--ignore-gpu-blocklist']}:
   {args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})})
 
-function clock(worlds){
+function clock(){
   let time=800,id=0
   const queue=new Map()
   Object.defineProperty(performance,'now',{value:()=>time})
@@ -20,10 +20,7 @@ function clock(worlds){
     window.addEventListener(type,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
   }
   window.renderTick=tick=>{
-    // The centre Jump hits the incline at tick 678. Keep the test's
-    // input ticks independent of animation frame cadence on both sides.
-    const post=worlds?Math.max(0,tick-678):0
-    const next=800+(tick-post+post/1.25)*5/.732026
+    const next=800+tick*5/.732026
     do{
       time=Math.min(next,time+350)
       const batch=Array.from(queue.values())
@@ -39,7 +36,7 @@ async function exercise(mobile,keyboard=false,worlds=false){
   try{
     const protocol=await page.context().newCDPSession(page)
     page.on('pageerror',e=>errors.push(e.message))
-    await page.addInitScript(clock,worlds)
+    await page.addInitScript(clock)
     const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
     if(worlds)url.searchParams.set('bed','worlds')
     await page.goto(url.href)
@@ -81,8 +78,8 @@ async function exercise(mobile,keyboard=false,worlds=false){
     await press()
     await tick(563)
     await release()
-    await tick(566)
     if(mobile){
+      await tick(worlds?613:566)
       await touch(await centre('[data-key=ArrowRight]',1))
       await tick(684)
       await snap('charge')
@@ -92,7 +89,7 @@ async function exercise(mobile,keyboard=false,worlds=false){
       await touch(pike)
       await tick(811)
       await snap('pike')
-      const twist=worlds?827:833
+      const twist=worlds?921:833
       await tick(twist)
       await touch(pike,await centre('[data-key=ArrowUp]',1))
       await tick(twist+7)
@@ -100,7 +97,7 @@ async function exercise(mobile,keyboard=false,worlds=false){
       await tick(twist+9)
       await touch()
     }
-    await tick(859)
+    await tick(worlds?942:859)
     assert.equal(await actionName(),'Lift')
     await press()
     await release()

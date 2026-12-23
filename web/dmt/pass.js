@@ -1,12 +1,12 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
-import {spinRates} from './rotation.js'
-import {footProfile,brace,landingFor,settleLanding} from './landing-motion.js'
+import {spinRates,shapeTime,openingTime,wrapTime,takeoffSet} from './rotation.js'
+import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
 import {MiniBed,block,transfer,contactPlane,displacement,ringTime,reboundFor} from './rebound.js'
-import {tunedBed,flatTension,flatPose,flatLevel} from './flat-bed.js'
+import {tunedBed,flatTension,flatPose,flatLevel,returnPose,prepareReturn,rollingSole} from './flat-bed.js'
 import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,mountArea,returnArea,zone,clamp,smooth} from './course.js'
 import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
 
@@ -67,7 +67,7 @@ export class Pass extends SpringFlight{
     this.blockAngle=0
     this.fromBottom=null
     this.impact=null
-    this.firstPlant=null
+    this.footAnchor=0
     this.outcome=null
     this.releaseX=null
     this.reminder=null
@@ -83,14 +83,6 @@ export class Pass extends SpringFlight{
   }
   get destination(){return this.leg==='Dismount'?matHeight:flatHeight}
   get worlds(){return this.settings.flatBed==='worlds'}
-  // Keep the runway and Jump window at practice speed. From the first
-  // plant onward use one quicker tempo for contact, flight and landing.
-  // The input clock still consumes whole 5 ms steps at either speed.
-  get timeScale(){return super.timeScale*(this.firstPlant==null?1:1.25)}
-  get playTime(){
-    const run=this.firstPlant??this.total
-    return run/this.settings.speed+(this.total-run)/this.timeScale
-  }
   // The constrained body moves smoothly through the turning point even
   // when individual spring nodes oscillate. Roll onto the toes as it rises.
   get extension(){
@@ -158,10 +150,9 @@ export class Pass extends SpringFlight{
   }
   resetShapes(){
     super.resetShapes()
-    this.rates=spinRates(this.inertia)
-    // A full charge still gives a neutral single on the higher arcs. The
-    // dismount also earns rotation during extension. Folds keep their inertia.
-    if(this.worlds)this.rates={...this.rates,neutral:this.count ? .685 : .76}
+    this.rates=spinRates(this.inertia,this.worlds)
+    // The second flight starts higher relative to its landing surface.
+    if(this.worlds)this.rates={...this.rates,neutral:this.count ? .668 : .72}
     this.momentum=0
     this.spinForm='neutral'
     this.gainFrom=this.gain=this.rates.neutral
@@ -170,14 +161,38 @@ export class Pass extends SpringFlight{
     super.launchRotation()
     this.momentum=this.spin
   }
-  // Use Free Play's pose clock without adding a fresh angular impulse on
-  // each fold. The current shape also applies to an arrow released late.
+  twistTiming(){
+    const timing=super.twistTiming()
+    if(!this.worlds)return timing
+    const cruise=timing.cruise*1.5
+    return {cruise,ramp:cruise*.26,reach:cruise*.28}
+  }
+  twistPreparation(shape){
+    return this.worlds?wrapTime:super.twistPreparation(shape)
+  }
+  shapeStep(dt){
+    if(!this.worlds||this.turns.length)return dt
+    // A short tap still finishes its fold before it opens. Letting go
+    // mid-fold must not accelerate the remaining joint travel.
+    const folding=this.activeShape!==this.nextShape&&this.activeShape!=='twist'
+    const form=folding&&!this.heldShape?this.nextShape:this.impulseShape
+    return dt*blendTime/shapeTime(form)
+  }
+  takeoffAge(target,dt){
+    const age=super.takeoffAge(target,dt)
+    // The first six frames of the takeoff clips hold the pose which the
+    // block has already reached. Spend that time on the moving joints.
+    return this.worlds?age+.1:age
+  }
+  motionStep(dt){return super.motionStep(this.shapeStep(dt))}
+  // Keep one angular impulse per flight. The current shape also applies
+  // to an arrow released late.
   finishShape(){
     this.activeShape=this.nextShape
     this.blendElapsed=0
   }
   updateShape(dt){
-    super.updateShape(dt)
+    super.updateShape(this.shapeStep(dt))
     let form=this.nextShape
     // An empty shape tap before the arrow release cannot brake a flip
     // that hasn't started. Neutral still gives the basic single.
@@ -197,7 +212,9 @@ export class Pass extends SpringFlight{
   }
   posture(dt){
     super.posture(dt)
+    if(this.worlds&&this.v>0)takeoffSet(this)
     if(this.leg==='Dismount'&&this.v<0)brace(this,dt)
+    else if(this.worlds&&this.v<0)prepareReturn(this,dt)
   }
   rotationStep(dt){
     this.spin=this.momentum
@@ -206,6 +223,9 @@ export class Pass extends SpringFlight{
   }
   get openNow(){
     if(this.phase!=='air'||!this.spin||!this.heldShape||this.turns.length)return false
+    // The first few ticks of a fold still have the takeoff speed. A
+    // projection from that rate can flash a false single opening cue.
+    if(this.worlds&&this.activeShape!==this.heldShape)return false
     // Project a short human response and the mean rate of the symmetric
     // opening blend. This is a cue only. It never alters angular velocity.
     const remaining=Math.max(0,this.duration-this.t)
@@ -213,10 +233,11 @@ export class Pass extends SpringFlight{
     const turn=2*Math.PI,progress=this.openingProgress
     // The last turn at full speed may require staying folded into the mat.
     // Leave time for a complete opening and a short feet-first approach.
-    const braking=this.worlds?(speed-slow)*(.5*blendTime+.06):0
+    const open=this.worlds?openingTime:blendTime
+    const braking=this.worlds?(speed-slow)*(.5*open+.06):0
     const goal=Math.max(1,Math.floor((progress+speed*remaining-braking+10*rad)/turn))
     const reaction=this.worlds ? .17*this.timeScale : .105
-    const fast=Math.min(remaining,reaction+blendTime*.5)
+    const fast=Math.min(remaining,reaction+open*.5)
     return remaining<.15||progress+speed*fast+slow*(remaining-fast)>=goal*turn
   }
   step(dt=releaseTick){
@@ -300,13 +321,14 @@ export class Pass extends SpringFlight{
       if(this.leg==='Dismount')return this.finish()
     }
     this.nextLeg=initial?(this.entry?'Entry':'Mount'):this.leg==='Entry'?'Spotter':'Dismount'
-    if(initial&&this.worlds)this.firstPlant=this.total
     if(initial)this.v=block(this.incomingVX,this.v,reboundFor(this.worlds).redirect)
     this.entrySpeed=this.v
     this.impactEnergy=.5*this.v**2
     this.flatStroke=this.nextLeg==='Dismount'&&tunedBed(this.settings.flatBed)
     if(this.flatStroke)this.dynamics.grid.springScale=flatTension(x,this.settings.flatBed)
-    else if(this.worlds)this.dynamics.grid.springScale=initial?7.2:this.dynamics.options.springScale
+    if(this.worlds&&this.flatStroke)this.footAnchor=this.x+rollingSole(this).dx
+    this.prepared=0
+    this.blockAngle=0
     this.footLevel=0
     this.dynamics.plant(x,this.v)
     this.touching=true
@@ -356,21 +378,24 @@ export class Pass extends SpringFlight{
       this.v=this.dynamics.athlete.vel[1]
       const sheet=displacement(this.surface,along(this.plant),0)
       const hull=this.bodyHeight-contactPlane
-      this.footLevel=this.flatStroke?flatLevel(hull,sheet):sheet
+      this.footLevel=this.flatStroke?flatLevel(hull,sheet,this.worlds):sheet
       this.depth=Math.max(0,-this.footLevel)
       this.maxDepth=Math.max(this.depth,this.maxDepth||0)
       this.contactLow=Math.min(this.contactLow,this.bodyHeight)
-      if(this.flatStroke&&this.worlds&&this.armed&&this.v>0){
-        // A charged dismount begins to turn as the legs extend. Ramp to
-        // the open-body rate at release. A late command earns only the
-        // remaining portion of the stroke, in either direction.
-        this.blockAngle+=this.armed*this.fullSpin*this.rates.neutral*this.extension*dt
+      if(this.worlds&&this.armed){
+        // The net arrests the feet first. The hips pass over that support
+        // as the normal velocity reverses. Build the open-body rotation
+        // here so there is no instant spin-up when the toes leave the bed.
+        const drive=smooth((this.v/Math.max(1,-this.entrySpeed)+.4)/.95)
+        this.blockAngle+=this.armed*this.fullSpin*this.rates.neutral*drive*dt
       }
       this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)+this.blockAngle
       this.jointAngle=this.angle
       this.contactPose()
-      const sole=this.sole
-      this.x=this.plant-sole.dx
+      if(this.worlds)takeoffSet(this)
+      const rolling=this.flatStroke&&this.worlds
+      const sole=rolling?rollingSole(this):this.sole
+      this.x=(rolling?this.footAnchor:this.plant)-sole.dx
       // The sheet overshoots its rest height. Keep moving with it, then
       // follow the unloaded athlete while the contact filter confirms lift.
       const rise=this.status==='rebound'&&!this.touching?Math.max(this.footLevel,hull):this.footLevel
@@ -405,7 +430,8 @@ export class Pass extends SpringFlight{
       this.pushWork,this.tuckExtension,this.gravity)
     const response=reboundFor(this.worlds)
     const retained=launch*(this.count?response.returnRetention:response.mountRetention)
-    this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness,response.projection)
+    this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness,
+      response.projection,this.worlds?this.x-x:0)
     this.v=this.exit.v
     this.leg=this.nextLeg
     this.takeoffY=bed(x)
@@ -417,7 +443,12 @@ export class Pass extends SpringFlight{
     this.depth=0
     this.touching=false
     super.takeoff()
-    this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*(this.airY-centerHeight-this.destination)))/this.gravity
+    // Count the turn earned on the bed as part of the same skill.
+    if(this.worlds)this.startAngle-=this.blockAngle
+    // Forecast the cues from an open arrival. The shoulders and hips
+    // sit lower than on takeoff. Only intersect() ends a flight.
+    const height=this.worlds?this.inertia.sole(this.leg==='Dismount'?matReach(this.vx):returnPose(this),0,0).height:centerHeight
+    this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*(this.airY-height-this.destination)))/this.gravity
   }
   finish(){
     const plan=this.landing=landingFor(this)

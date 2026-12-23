@@ -4,7 +4,7 @@ import {tunedBed} from './flat-bed.js'
 const profiles={
   current:['Current','The live game’s spring tension, arm swing and flight.'],
   deep:['Deeper','Softer bed and an earlier arm swing. Keeps the familiar flight and flip timing.'],
-  worlds:['Worlds','Quicker, higher rebounds on both beds. Keep the deep dip and start the flip as you push off.']
+  worlds:['Worlds','Stretch out of the deep dip. Try ¾ charge for a double pike half-out.']
 }
 export function dipReading(s){
   if(s.leg!=='Dismount'||s.ended)return null
@@ -13,7 +13,7 @@ export function dipReading(s){
     action:s.v<0?'Compression':'Rebound',time,
     motion:Math.round(s.depth*100)+' cm dip',progress:s.depth/.60
   }
-  return {action:'In flight',time,motion:Math.round(s.roll)+'° in the air'}
+  return {action:'In flight',time,motion:Math.round(s.roll)+'° turned'}
 }
 
 // Measure the same fully powered example in each profile. A player can

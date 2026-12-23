@@ -5,7 +5,7 @@ import {inputClock} from '../input-clock.js'
 import {Pass} from './pass.js'
 import {frame,replay,replayIndex,stepFrame,example} from './replay.js'
 import {stroke,dipReading} from './bed-preview.js'
-import {flatTension} from './flat-bed.js'
+import {flatTension,rollingSole} from './flat-bed.js'
 import {MiniBed,displacement} from './rebound.js'
 import {drawIn,offsetAt} from './apparatus.js'
 import {bed,along,fromBed,bedLength,bedWidth} from './course.js'
@@ -67,10 +67,11 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
   })
   assert.equal(reference.phase,'bed')
   near(g.plant,reference.plant)
-  near(g.playTime,g.total/g.settings.speed)
+  const speed=g.settings.speed
+  near(g.timeScale,speed)
   for(const leg of ['Mount','Dismount']){
     assert.equal(g.nextLeg,leg)
-    const start=g.playTime
+    const start=g.total
     let extension=0,unloaded=0
     until(g,s=>s.phase==='air',s=>{
       assert.ok(s.extension>=extension)
@@ -85,8 +86,9 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
     })
     assert.equal(unloaded,1)
     const contact=g.contacts.at(-1)
-    near(g.playTime-start,(contact.duration+stepFrame)/g.timeScale)
-    assert.ok(contact.duration/g.timeScale<(leg==='Mount'?.17:.22))
+    near(g.timeScale,speed)
+    near(g.total-start,contact.duration+stepFrame)
+    near(contact.duration/speed,leg==='Mount'?.212:.26,.01)
     assert.ok(contact.launch>7.9)
     until(g,s=>s.ended||s.phase==='bed',example)
   }
@@ -97,12 +99,13 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
   assert.deepEqual(frames.at(-1).steps,g.steps)
   const {bed,depth,duration,flight,peak}=stroke(frames)
   const bottom=bed.find(s=>s.depth===depth)
-  near(depth,.52,.01)
+  near(depth,.53,.01)
   near(bottom.t,.09,.0051)
   near(duration,.19,.0051)
-  near(flight,1.745,.01)
-  near(peak,3.55,.03)
-  assert.equal(dipReading(bottom).motion,'52 cm dip')
+  near(flight,1.76,.01)
+  near(peak,3.60,.03)
+  assert.equal(dipReading(bottom).motion,'53 cm dip')
+  assert.ok(bed[0].pose.lean>30&&bed[0].pose.shoulder>115)
   assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
   assert.ok(bed.filter(s=>s.depth>.30).length*stepFrame>=.10)
 })
@@ -119,16 +122,51 @@ test('every green jump timing keeps the flat bed deep and the powered dismount h
     g.release('Space')
     until(g,s=>s.phase==='air')
     g.press('Space')
-    until(g,s=>s.ended)
+    let previous=0,rising=false
+    until(g,s=>s.ended,s=>{
+      if(!s.flatStroke||s.phase!=='bed')return
+      if(s.touching){
+        near(s.footLevel,displacement(s.surface,along(s.plant),0),.025)
+        // Velocity is from the final 600 Hz substep. The lowest 200 Hz
+        // sample can straddle that reversal. Require a single trough.
+        if(rising)assert.ok(s.footLevel>=previous)
+        if(s.footLevel>previous)rising=true
+      }
+      previous=s.footLevel
+    })
+    assert.ok(rising)
     assert.equal(g.outcome.zone,'A',String(i))
     const [mount,flat]=g.contacts
-    near(mount.duration,.14,.011)
-    near(flat.duration,.19,.011)
+    near(mount.duration,.155,.011)
+    near(flat.duration,.185,.011)
     near(flat.depth,.52,.02)
     assert.ok(g.steps[0].peak>3.25&&g.steps[1].peak>g.steps[0].peak+.10)
     count++
   }
   assert.equal(count,33)
+})
+
+test('Worlds stretches out of both beds and carries the last somersault through the descent',()=>{
+  const frames=replay({flatBed:'worlds'},meter)
+  for(const [leg,turns] of [['Mount',3],['Dismount',2]]){
+    const air=frames.filter(s=>s.leg===leg&&s.flight)
+    const peak=air.find(s=>s.v<=0)
+    // In the side replays the halfway point of the skill is near the
+    // top of the arc. Landing upright alone would not catch a rushed flip.
+    near(peak.roll,turns*180,45)
+    for(let i=0;i<turns;i++){
+      const inverted=air.find(s=>s.roll>=180+360*i)
+      near(inverted.t/air.at(-1).t,(i+.5)/turns,.075)
+    }
+    const reach=air.find(s=>s.t>=.060)
+    assert.ok(reach.pose.hip<10&&reach.pose.knee<10&&reach.pose.shoulder>150)
+    const folded=air.find(s=>s.pose.hip>85)
+    assert.ok(folded.t>=(turns===3?.14:.21))
+    assert.ok(air.filter(s=>s.twist>0&&s.twist<.5).length*stepFrame>.22)
+    const fastest=Math.max(...air.slice(1).map((s,i)=>(s.roll-air[i].roll)/stepFrame))
+    assert.ok(fastest<(turns===3?780:510))
+    assert.ok(air.at(-1).pose.knee<15)
+  }
 })
 
 test('the loaded socks, webbing and spring seams stay together and the sheet settles',()=>{
@@ -137,7 +175,8 @@ test('the loaded socks, webbing and spring seams stay together and the sheet set
     const f=frame(g,false)
     const x=g.plant,u=along(x)
     if(g.touching){
-      near(g.x+g.sole.dx,x)
+      near(g.x+rollingSole(g).dx,g.footAnchor)
+      near(g.x+g.sole.dx,x,.03)
       const patch={level:g.footLevel,strength:1}
       near(g.airY-g.sole.height,bed(x)+offsetAt(f,u,x,0,patch))
       near(g.footLevel,displacement(f.surface,u,0),.025)
@@ -195,13 +234,14 @@ test('Lift adds energy and a coasting rebound creates no rotation',()=>{
 test('Worlds starts a charged flip on extension, leaving the player in control of the opening',()=>{
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const sign=arrow==='ArrowLeft'?1:-1
-    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.22],['KeyD',3,1.19],['KeyS',3,1.10]]){
+    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.46],['KeyD',3,1.495],['KeyS',3,1.31]]){
       const g=approach('worlds',arrow)
       until(g,s=>s.t>=.055)
       g.release(arrow)
       if(key)g.press(key)
       until(g,s=>s.v>0)
-      assert.ok(Math.abs(g.blockAngle)<1e-4)
+      // Scarcely a degree as the load reverses, most of the turn on the rise.
+      assert.ok(Math.abs(g.blockAngle)<.025)
       until(g,s=>s.phase==='air')
       assert.ok(sign*g.blockAngle>.20&&sign*g.blockAngle<.36)
       if(key){
@@ -277,31 +317,31 @@ test('a late arrow release rewinds across the first plant and flat takeoff',()=>
     const clock=inputClock(t=>g.advance(t),()=>g)
     clock.at(0)
     if(!mount)clock.at(150)
-    if(late)clock.at(mount?145:232)
-    clock.release(g,'ArrowLeft',mount?70:182)
+    if(late)clock.at(mount?145:285)
+    clock.release(g,'ArrowLeft',mount?70:220)
     clock.at(445)
     assert.equal(g.phase,'air')
-    assert.equal(g.dynamics.grid.springScale,mount?7.2:flatTension(g.plant,'worlds'))
+    assert.equal(g.dynamics.grid.springScale,mount?5.6:flatTension(g.plant,'worlds'))
     return g
   }
   for(const mount of [true,false]){
     const a=fly(mount,true),b=fly(mount,false)
-    for(const key of ['x','airY','spin','angle','vx','v','total','blockAngle','playTime'])near(a[key],b[key])
+    for(const key of ['x','airY','spin','angle','vx','v','total','blockAngle'])near(a[key],b[key])
     assert.deepEqual(a.inputs,b.inputs)
     assert.deepEqual(a.contacts,b.contacts)
   }
 })
 
-test('Worlds inputs and playback stay on the same tick across the change of pace',()=>{
+test('Worlds keeps one pace across hurdle, rebound, rotation and replay',()=>{
   const demo=until(new Pass({flatBed:'worlds'},meter),g=>g.ended,example)
   const frames=replay(demo.settings,meter,demo.inputs)
-  const events=demo.inputs.map(e=>({...e,ms:frames[e.at].playTime*1000}))
+  const events=demo.inputs.map(e=>({...e,ms:e.at*stepFrame*1000/demo.settings.speed}))
   for(const hz of [24,60,90,144]){
     const g=new Pass(demo.settings,meter)
     const clock=inputClock(dt=>g.advance(dt),()=>g)
     let event=0
     const review={frames,i:0,speed:1}
-    for(let n=0;n<=hz*10&&!g.ended;n++){
+    for(let n=0;n<=hz*12&&!g.ended;n++){
       const now=n*1000/hz
       while(event<events.length&&events[event].ms<=now){
         const {ms,key,down}=events[event++]
@@ -309,6 +349,7 @@ test('Worlds inputs and playback stay on the same tick across the change of pace
         else clock.release(g,key,ms)
       }
       clock.at(now)
+      near(g.timeScale,g.settings.speed)
       if(n)review.i=replayIndex(review,1/hz,g.settings.speed)
       near(frames[Math.floor(review.i)].total,g.total)
     }
@@ -318,7 +359,7 @@ test('Worlds inputs and playback stay on the same tick across the change of pace
   const dip=frames.slice(stroke(frames).start)
   const bottom=dip.findIndex(f=>f.depth>.5)
   for(const speed of [.25,.5,1]){
-    const dt=(dip[bottom].playTime-dip[0].playTime)/speed
+    const dt=(dip[bottom].total-dip[0].total)/(demo.settings.speed*speed)
     near(replayIndex({frames:dip,i:0,speed},dt,demo.settings.speed),bottom)
   }
 })

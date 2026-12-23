@@ -78,6 +78,7 @@ function cue(s){
   if(s.open&&s.shape)return 'Release '+shapeKey[s.shape]+' to open'
   if(s.reminder&&!s.hand&&!s.flipped&&!s.armed)return s.reminder
   if(s.stage==='hurdle')return s.hand?'Keep charging until bed contact':'Hold ← or → to charge'
+  if(s.worlds&&s.armed&&s.shape)return 'Hold '+shapeKey[s.shape]+' through takeoff'
   if(s.armed)return 'Flip queued · hold S, D or F'
   if(s.hand&&s.canRelease)return 'Release '+(s.hand>0?'←':'→')+' to flip'
   if(s.hand)return 'Hold the arrow until bed contact'
@@ -99,7 +100,7 @@ function live(s){
   const direction=s.armed||s.charge*s.hand
   const state=s.canRelease||s.armed?'ready':'loading'
   if($('flip').dataset.state!==state)$('flip').dataset.state=state
-  text('chargeValue',s.armed?'Set':Math.round(Math.abs(direction)*100)+'%')
+  text('chargeValue',s.armed&&!s.worlds?'Set':Math.round(Math.abs(direction)*100)+'%')
   $('fill').style.width=Math.abs(direction)*50+'%'
   $('fill').style.left=(50-Math.max(direction,0)*50)+'%'
   for(const b of badges)b.classList.toggle('active',s.keys.has(b.dataset.key))
@@ -158,7 +159,7 @@ function display(s){
     $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
     text('source',review.dip?'Flat bed':review.demo?'Example':'Your pass')
-    text('time',review.dip?'Game time · Frame '+i:(s.playTime??s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
+    text('time',review.dip?'Game time · Frame '+i:(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
     for(const b of replayKeys)b.classList.toggle('active',s.keys.has(b.dataset.key))
   }else if(!s.ended)live(s)
 }
@@ -310,7 +311,7 @@ function loop(now){
     if(!review.play&&!dirty)return
     const end=review.frames.length-1
     const was=Math.floor(review.i)
-    if(review.play)review.i=replayIndex(review,dt,game.settings.speed)
+    if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===end)review.play=false
     if(was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]

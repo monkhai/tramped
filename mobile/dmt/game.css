@@ -183,6 +183,12 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .pad{grid-template-rows:64px 78px}
  .pad .shape button{font-size:14px}
 }
+/* Leave the bed, arena, camera and help controls tappable beside the replay. */
+@media(orientation:landscape) and (min-width:520px) and (max-width:920px){
+ body:is([data-view=demo],[data-view=replay]) #lens{display:none}
+ body:is([data-view=demo],[data-view=replay]) .readout{
+  transform:none;left:29vw;width:min(42vw,calc(71vw - var(--safeR) - 204px))}
+}
 @media(orientation:landscape) and (max-width:760px){
  #lens{display:none}
  #badge,#badge b{font-size:11px}

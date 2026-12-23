@@ -142,27 +142,34 @@ test('both fitted soles load the incline together through compression and extens
     if(m.material?.name==='Rib knit socks')socks.push(m)
   })
   assert.equal(socks.length,2)
-  for(const flatBed of ['current','worlds'])for(const tick of [541,556,573]){
+  for(const [flatBed,arrow] of [['current'],['worlds'],['worlds','ArrowRight'],['worlds','ArrowLeft']])
+  for(const tick of [541,556,573]){
     const g=new Pass({flatBed},meter)
     g.press('Space')
     let loaded=0
     for(let i=0;i<tick+180&&g.phase!=='air';i++,g.step()){
-      if(i===tick)g.release('Space')
+      if(i===tick){
+        g.release('Space')
+        if(arrow)g.press(arrow)
+      }
       if(g.phase!=='bed')continue
+      if(arrow&&g.hand&&g.t>=.055)g.release(arrow)
       const f=frame(g),legs=stride(f)
       if(f.hullY>0)continue
       assert.ok(legs.placement.contact)
       rig.applyPose(legs.pose)
       const {center}=measure(rig,'center')
       const at=entryAnchor(f,rig,center,legs.placement)
-      const x=at.x-center.x,y=at.y-center.y
+      const cos=Math.cos(f.angle),sin=Math.sin(f.angle)
       for(const sock of socks){
         const m=sock.matrixWorld.elements,p=sock.geometry.attributes.position.array
         let gap=Infinity
         for(let k=0;k<p.length;k+=3){
           const a=p[k],b=p[k+1],c=p[k+2]
-          const u=x+m[12]+m[0]*a+m[4]*b+m[8]*c
-          const h=y+m[13]+m[1]*a+m[5]*b+m[9]*c
+          const x=m[12]+m[0]*a+m[4]*b+m[8]*c-center.x
+          const y=m[13]+m[1]*a+m[5]*b+m[9]*c-center.y
+          const u=at.x+cos*x-sin*y
+          const h=at.y+sin*x+cos*y
           const z=m[14]+m[2]*a+m[6]*b+m[10]*c
           const v=z/(1-.10*Math.abs(at.patch.level))
           gap=Math.min(gap,h-bed(u)-offsetAt(f,along(u),u,v,at.patch))
@@ -173,5 +180,6 @@ test('both fitted soles load the incline together through compression and extens
       loaded++
     }
     assert.ok(loaded>=(flatBed==='worlds'?25:28))
+    if(arrow)assert.ok(Math.abs(g.angle)>.24)
   }
 })

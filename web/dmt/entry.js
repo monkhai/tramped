@@ -55,8 +55,8 @@ const hips=[
   [0,0,0,0],[.38,1.8,1,2],[.62,4.2,4,4],[.82,5.2,4,3],[1,5.2,2,2]
 ]
 
-function reachX(p){
-  return thigh*Math.sin(p.hip*rad)+shin*Math.sin((p.hip-p.knee)*rad)
+function reachX(p,angle=0){
+  return thigh*Math.sin(p.hip*rad+angle)+shin*Math.sin((p.hip-p.knee)*rad+angle)
 }
 // Place the flat sole on the incline, then solve back to the hips.
 function support(p,sole){
@@ -84,7 +84,7 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
     if(g.phase==='bed'){
       const leg=g.nextLeg||g.leg
       if((leg!=='Mount'&&leg!=='Entry')||g.t>=.18)return null
-      const load=1-(1-clamp(g.t/(g.worlds ? .078 : .09)))**1.45
+      const load=1-(1-clamp(g.t/.09))**1.45
       const a=weight*(1-smooth((g.hullY??0)/.06))
       if(!a)return null
       const flex=mix(38,22,load),knee=mix(17,29,load)
@@ -96,12 +96,12 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       // loading. Waiting for the whole bed to rise snaps the ankle on a
       // fast block. The hips and knees extend with the spring itself.
       const extend=g.extension??smooth((g.t-.069)/.081)
-      const roll=g.worlds?smooth((g.t-.054)/.082):extend
-      const p=blend(g.pose,blend(bent,poses.takeoff,extend),weight)
+      const roll=g.worlds?smooth((g.t-.056)/.096):extend
+      const p=blend(g.pose,blend(bent,g.worlds?g.pose:poses.takeoff,extend),weight)
       if(g.worlds)p.ankle=mix(g.pose.ankle,mix(bent.ankle,poses.takeoff.ankle,roll),weight)
       const ankle=mix(hit.ankle,last,roll)
       return {pose:p,near:p,far:p,weight:1,grip:0,placement:{
-        x:g.plant+ankle-reachX(p),a,contact:true}}
+        x:g.plant+ankle-reachX(p,g.angle),a,contact:true}}
     }
     const u=entryTime(g,foot)
     const follow=Math.min(g.t,.063)

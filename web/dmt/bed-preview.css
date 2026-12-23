@@ -38,9 +38,11 @@ body:is([data-view=load],[data-view=loading],[data-view=live]) #bedToggle{displa
   .bed-stats strong{font-size:18px}
   #bedPanel .bed-actions button{font-size:14px}
 }
-@media(max-width:390px){
+@media(max-width:430px){
   #bedToggle{padding:0;width:44px}
   #bedToggle span{display:none}
+}
+@media(max-width:390px){
   .bed-stats strong{font-size:16px}
 }
 @media(orientation:landscape) and (max-height:535px){

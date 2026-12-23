@@ -230,7 +230,7 @@ await withRelease(async directory=>{
       'Double Mini approach differs between Wasm and JS at '+tick))
     console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
     // Both contacts, their releases, the two peaks and the final landing.
-    const worlds=[678,692,707,870,1032,1050,1064,1071,1240,1420]
+    const worlds=[678,693,710,874,1040,1058,1071,1079,1248,1431]
     const powered=await capture(browser,root,'dmt',worlds,false,'?bed=worlds')
     const fallback=await capture(browser,root,'dmt',worlds,true,'?bed=worlds')
     worlds.forEach((tick,i)=>assert.ok(powered[i].data.equals(fallback[i].data),

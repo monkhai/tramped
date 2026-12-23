@@ -146,7 +146,7 @@ function display(s){
   const dip=review?.dip&&dipReading(s)
   text('cue',dip?dip.action:cue)
   text('hint',dip?'Game time · Drag the replay bar to scrub.':hint)
-  text('value',dip?dip.time:s.flight&&!s.hand&&s.duration?Math.max(0,(s.duration-s.t)/(s.rate??game.timeScale)).toFixed(1)+' s left':value)
+  text('value',dip?dip.time:s.flight&&!s.hand&&s.duration?Math.max(0,(s.duration-s.t)/game.timeScale).toFixed(1)+' s left':value)
   if(panel.dataset.tone!==tone)panel.dataset.tone=tone
   const mark=running?position(s.x):s.hand?100*s.charge:s.armed?100*Math.abs(s.armed):
     s.ended?100:s.flight?clamp(s.t/s.duration)*100:0
@@ -165,7 +165,7 @@ function display(s){
   text('leg',(review?(review.demo?'Demo':'Replay')+'  ·  ':'')+stages(s))
   text('metric',dip?dip.motion:s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.ok?'Zone '+s.result.zone:'Miss':
     s.phase==='bed'?'Contact':s.phase==='hurdle'?'Entry':Math.round(s.roll)+'°'+(s.twist?'   /   '+Math.round(s.twist*360)+'°':''))
-  const elapsed=(s.playTime??s.total/game.timeScale).toFixed(2)
+  const elapsed=(s.total/game.timeScale).toFixed(2)
   text('method','Pass time   '+elapsed+' s')
   for(const button of buttons){
     const key=button.dataset.key,isMain=key==='Space'
@@ -264,7 +264,7 @@ function loop(now){
     if(!review.play&&!dirty)return
     const last=review.frames.length-1
     const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
-    if(review.play)review.i=replayIndex(review,dt,game.settings.speed)
+    if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===last)review.play=false
     s=review.frames[Math.floor(review.i)]
   }else{

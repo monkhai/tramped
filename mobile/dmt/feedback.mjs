@@ -39,6 +39,7 @@ export function guide(s){
   }
   if(s.reminder&&!s.flipped&&!s.armed)return ['Wait for contact','Start charging before your feet reach the bed.',turn,'warn']
   if(s.phase==='hurdle')return [press('Front'),'Keep the charge until bed contact.','Flip']
+  if(s.worlds&&s.armed&&shape)return [shape+' set','Hold through takeoff.',Math.round(Math.abs(s.armed)*100)+'%','go']
   if(s.armed)return ['Choose a shape','Tuck or pike to rotate faster.','Set','go']
   if(s.phase==='bed')return [s.powered?'Push off':'Tap Lift','Time your flip with the rebound.',s.powered?'Set':'Lift']
   if(s.shape)return [shape,s.leg==='Dismount'?'Open for the mat.':'Tap ½ Twist on the cue.',turn]
