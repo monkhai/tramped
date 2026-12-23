@@ -1,3 +1,4 @@
+import {arenaPicker} from './arenas/picker.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls,chargeFeedback,missFeedback} from './practice-controls.js'
@@ -37,6 +38,7 @@ const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Relea
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
+const arenas=arenaPicker('trampoline',()=>{clock.reset();updated=true})
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
@@ -335,12 +337,13 @@ function press(action,timestamp){
   clock.at(timestamp,true)
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
+  if(action==='Space')run.jumpArena=arenas.current
   run.game.press(action)
   updated=true
 }
 function release(action,timestamp){
   if(!action||[...physical.values(),...pointers.values()].includes(action))return
-  if(!run.example&&!menu.open&&!document.hidden)clock.release(run.game,action,timestamp)
+  if(!run.example&&!menu.open&&!arenas.open&&!document.hidden)clock.release(run.game,action,timestamp)
   else run.game.release(action)
   updated=true
 }
@@ -367,7 +370,8 @@ for(const b of pads){
   }
 }
 addEventListener('keydown',e=>{
-  if(e.metaKey||e.altKey||e.ctrlKey||!ready)return
+  if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   if(e.code==='Escape'){
     e.preventDefault()
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()
@@ -398,7 +402,7 @@ addEventListener('keyup',e=>{
 function interrupt(){
   clear()
   clock.reset()
-  if(run.started&&!run.board.ended)openMenu()
+  if(!arenas.open&&run.started&&!run.board.ended)openMenu()
 }
 addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
@@ -504,13 +508,17 @@ function advance(seconds){
     if(run.hold>.95)change(player)
     return false
   }
+  const before=s.count
   advanceSession(run,seconds)
+  // A rebound can be passive, or finish in a different arena if the
+  // player opened the picker while the bed was compressed.
+  if(!example&&s.count>before&&s.powered&&run.jumpArena===arenas.current)arenas.earn()
   return true
 }
 async function init(){
   reflectSettings()
   displayKeys()
-  const world=await stage(canvas)
+  const world=await stage(canvas,false,arenas)
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
     const scale=Math.min(devicePixelRatio,2,1760/Math.max(width,height))
@@ -520,7 +528,7 @@ async function init(){
   new ResizeObserver(resize).observe(canvas)
   resize()
   function frame(now){
-    if(!menu.open&&!document.hidden){
+    if(!menu.open&&!arenas.open&&!document.hidden){
       const active=clock.at(now)
       if(updated||active){
         display(world.render(run.game,...cameras[view]))

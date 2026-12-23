@@ -1,6 +1,6 @@
 // The deployed site and local preview publish only these files.
 export const homeFiles = [
-  'index.html', 'home.css', 'home.js', 'return.css',
+  'index.html', 'home.css', 'home.js', 'options.js', 'return.css',
   ...['tramped.svg', 'mark.svg', 'favicon.svg', 'orbit.svg', 'track.svg',
     'tuck.webp', 'entry.webp', 'trampoline.svg', 'double-mini.svg'].map(name => 'assets/' + name)
 ]

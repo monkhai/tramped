@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {TRAMPOLINE} from './dimensions.js'
 
 const tau=2*Math.PI
+const blue=0x0c479a
 
 // The vinyl is pebbled, with the finer grain running along its cut.
 function vinyl(){
@@ -183,6 +184,17 @@ function sleeveLabel(){
   return label
 }
 
+// A venue change recolours the vinyl in place. The sleeve label shares
+// the draw call, but only stitched panels have a nonzero span.
+export function setPadColor(pads,shade=blue){
+  const {color,sew}=pads.geometry.attributes
+  const ink=new T.Color(shade)
+  for(let i=0;i<color.count;i++){
+    if(sew.getY(i)>0)color.setXYZ(i,ink.r,ink.g,ink.b)
+  }
+  color.needsUpdate=true
+}
+
 export function createPads(){
   const {width,length,endJoint,sideLip}=TRAMPOLINE
   const parts=[]
@@ -195,7 +207,7 @@ export function createPads(){
       uv.setXY(i,u,v+y)
       sew.setXYZ(i,edge(v),span,y)
     }
-    tint(piece,0x0c479a)
+    tint(piece,blue)
     piece.setAttribute('sew',sew)
     parts.push(piece,piece.clone().rotateY(Math.PI))
   }

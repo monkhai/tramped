@@ -1,6 +1,6 @@
 # Tramped
 
-Four gymnastics practice games share an athlete, a gym and a set of body shapes. The three browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
+Trampoline and Double Mini share an athlete, a gym and a set of body shapes. Both browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
 
 **Play from the [split poster](design/home/README.md)** on a phone or computer. Run `npm ci`, `npm run build:site` and `npm run preview` from the repository root. Open [the home screen](http://127.0.0.1:5280/) and choose Trampoline or Double Mini. The arrow beside the Tramped logo returns to the poster.
 
@@ -10,10 +10,17 @@ Four gymnastics practice games share an athlete, a gym and a set of body shapes.
 | --- | --- | --- |
 | [Trampoline · Web](#play-high-bounce) | Hold Space to build height, then link a flip into the next bounce. | Open `web/index.html` |
 | [Double Mini · DMT](web/dmt/README.md) | Time the hurdle, then dismount from the flat bed. | `npm run dmt` → `web/dmt/index.html` |
-| [Power Tumbling](web/tumbling/README.md) | Compare Hold and Tap over an eight-skill pass. | `npm run tumbling` → `web/tumbling/index.html` |
 | [Trampoline · iOS](mobile/README.md) | Change shape with the left thumb and set rotation with the right. | [Build TrampedMetal](#trampoline-for-iphone) |
 
-For the three web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/), [Double Mini](http://127.0.0.1:5280/dmt/) or [Power Tumbling](http://127.0.0.1:5280/tumbling/). Each built game also opens offline.
+For the two web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/) or [Double Mini](http://127.0.0.1:5280/dmt/). Each built game also opens offline.
+
+## Championship arenas
+
+Open the arena picker in the game header to switch between six World Championships, six European Championships and the training gym. On wide screens, use the arrows to move between venues. The picker pauses play and lets you change disciplines.
+
+Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
+
+Try [Pamplona 2025](http://127.0.0.1:5280/?arena=pamplona-2025) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that venue directly. The [arena notes](web/arenas/README.md) list the event and equipment references, preview build and browser checks.
 
 ## Play High Bounce
 
@@ -47,10 +54,6 @@ npm run play
 
 Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a guided pass.
 
-## Power Tumbling
-
-Run `npm run tumbling` after installing dependencies, then open `web/tumbling/index.html` in a WebGL 2 browser. Connect eight skills on the sprung track. Press **T** after a pass to try the other control mode from the same hurdle. [Power Tumbling practice](web/tumbling/README.md) explains the controls, snapdown timing and replay.
-
 ## Trampoline for iPhone
 
 Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
@@ -75,9 +78,9 @@ npm test
 npm run build
 ```
 
-Free Play starts in `web/practice.js`. Double Mini and Power Tumbling start in `web/dmt/game.js` and `web/tumbling/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate all three pages after cloning.
+Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate both pages after cloning.
 
-All four games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
+The games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
 
 The browser and iOS trampoline games share the [landing and frame interpolation code](proofs/README.md). Run `npm run check:contact` to reproduce the original jitter and measure the correction. Add `-- --sweep` for the 600 release timings.
 

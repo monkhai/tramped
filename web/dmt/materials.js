@@ -138,8 +138,8 @@ function galvanized(){
 
 // Tension at the bound edges leaves short folds in the blue vinyl.
 // Sample in metres so the long flat cover and the incline match at the joint.
-function padVinyl(bumpMap){
-  const mat=satin(0x034ba7,{bumpMap,bumpScale:.003,roughness:.74})
+function padVinyl(bumpMap,color=0x034ba7){
+  const mat=satin(color,{bumpMap,bumpScale:.003,roughness:.74})
   mat.onBeforeCompile=shader=>{
     const varying='varying vec3 panel;\n'
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
@@ -195,14 +195,14 @@ export function decal(root,map,w,d,x,y,z,angle=-Math.PI/2,opacity=1){
   obj.position.set(x,y,z)
   return obj
 }
-export function materials(){
+export function materials(entry,shadow=shadowMap()){
   const bumpMap=vinyl()
   const cloth=(color,roughness=.54)=>satin(color,{bumpMap,bumpScale:.0031,roughness})
   return {
-    webbing:weave(),pad:padVinyl(bumpMap),piping:satin(0x123a79),cord:satin(0xf4ebe5),
-    blue:cloth(0x183c94),navy:cloth(0x0d2764),tape:cloth(0x214ca8),seam:satin(0x3159a9),
+    webbing:weave(),pad:padVinyl(bumpMap,entry?.pad),piping:satin(0x123a79),cord:satin(0xf4ebe5),
+    blue:cloth(entry?.pad??0x183c94),navy:cloth(0x0d2764),tape:cloth(0x214ca8),seam:satin(0x3159a9),
     rubber:satin(0x162342),aluminium:galvanized(),
     steel:satin(0x82919d,{roughness:.28,metalness:.57}),
-    foam:cloth(0x19428e,.74),label:labelTexture(),shadow:shadowMap(),bumpMap
+    foam:cloth(entry?.mat??0x19428e,.74),label:labelTexture(),shadow,bumpMap
   }
 }

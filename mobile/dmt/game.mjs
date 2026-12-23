@@ -1,3 +1,4 @@
+import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
 import {Pass} from '../../web/dmt/pass.js'
@@ -25,6 +26,10 @@ let game=new Pass({},meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
 let dirty=true,previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
+// Only the web launcher supplies links to the other games.
+const arenas=document.querySelector('.games-link')?arenaPicker('dmt',()=>{
+  dirty=true;clock.reset();previous=null
+}):undefined
 const haptic=kind=>window.webkit?.messageHandlers?.feedback?.postMessage(kind)
 const views=['Follow','Side','High']
 function reset(){
@@ -37,19 +42,22 @@ function reset(){
   dirty=true
 }
 function primary(at){
-  if(!draw||review||help.open||game.ended)return
-  if(activate(game,clock,at)){haptic('press');dirty=true}
+  if(!draw||review||arenas?.open||help.open||game.ended)return
+  if(activate(game,clock,at)){
+    if(game.phase==='hurdle')arenas?.earn()
+    haptic('press');dirty=true
+  }
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
 function send(key,down,at){
   if(!draw||review||game.ended)return false
   if(down){
-    if(help.open||!available(frame(game,false),key))return false
+    if(arenas?.open||help.open||!available(frame(game,false),key))return false
     clock.at(at,true)
     game.press(key)
     if(!game.keys.has(key))return false
     haptic('press')
-  }else if(help.open)game.release(key)
+  }else if(arenas?.open||help.open)game.release(key)
   else clock.release(game,key,at)
   dirty=true
 }
@@ -217,7 +225,7 @@ bind('guide',()=>{help.showModal();clock.reset();previous=null})
 for(const id of ['dismiss','understood'])bind(id,()=>help.close())
 help.onclose=()=>{dirty=true;clock.reset();previous=null}
 addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||help.open||!draw)return
+  if(e.ctrlKey||e.altKey||e.metaKey||arenas?.open||help.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
   if(!controls.includes(e.code)&&!['Space','KeyC','KeyR','KeyV','Escape'].includes(e.code))return
   e.preventDefault()
@@ -239,7 +247,7 @@ document.addEventListener('visibilitychange',cancel)
 new ResizeObserver(()=>{dirty=true}).observe(canvas)
 function loop(now){
   requestAnimationFrame(loop)
-  if(help.open||document.hidden)return
+  if(arenas?.open||help.open||document.hidden)return
   let s
   if(review){
     if(!review.play&&!dirty)return
@@ -259,7 +267,7 @@ function loop(now){
   dirty=false
 }
 reset()
-arena(canvas,game.window,{embedded:true}).then(renderer=>{
+arena(canvas,game.window,{embedded:true,arenas}).then(renderer=>{
   draw=renderer
   if(url.has('watch'))watch(true)
   requestAnimationFrame(loop)
