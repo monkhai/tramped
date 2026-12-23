@@ -3,11 +3,9 @@ import {View,Text,StyleSheet,useWindowDimensions,StatusBar,Image} from 'react-na
 import {requireNativeView} from 'expo'
 import source from './game.generated'
 import arenaCatalog from './arenas.generated'
-import home from './home.generated'
 
 const Arena=requireNativeView('Arena')
-const game={source,arenaCatalog,home,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri,
-  preview:Image.resolveAssetSource(require('./arena-preview.generated.html')).uri}
+const game={source,arenaCatalog,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri}
 if(__DEV__)console.log('Tramped Metal • slide controls loaded')
 const labels={ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight'}
 function layout(w,h){
@@ -30,24 +28,21 @@ export default function App(){
   const {width,height}=useWindowDimensions()
   const zones=useMemo(()=>layout(width,height),[width,height])
 
-  const [loading,setLoading]=useState(false)
   const [error,fail]=useState('')
   const onStatus=useCallback(({nativeEvent:e})=>{
-    if(e.loading){setLoading(true);fail('')}
-    if(e.home){setLoading(false);fail('')}
-    if(e.ready||e.error)setLoading(false)
+    if(e.home||e.ready)fail('')
     if(e.error)fail(e.error)
   },[])
   return <View style={styles.root}>
     <StatusBar hidden />
     <Arena style={StyleSheet.absoluteFill} game={game} zones={zones} titles={labels} onStatus={onStatus}/>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {(loading||error!=='')&&<View style={styles.loading}><Text style={styles.text}>{error||'Loading arena…'}</Text></View>}
+      {error!==''&&<View style={styles.error}><Text style={styles.text}>{error}</Text></View>}
     </View>
   </View>
 }
 const styles=StyleSheet.create({
   root:{flex:1,backgroundColor:'#17283c'},
   text:{fontSize:16,fontWeight:'700',color:'white'},
-  loading:{position:'absolute',alignSelf:'center',top:'35%',maxWidth:'75%',padding:18,borderRadius:14,backgroundColor:'#102038'}
+  error:{position:'absolute',alignSelf:'center',top:'35%',maxWidth:'75%',padding:18,borderRadius:14,backgroundColor:'#102038'}
 })

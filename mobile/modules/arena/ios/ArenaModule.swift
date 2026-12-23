@@ -719,7 +719,8 @@ private final class Simulation {
         let info=tick.call(withArguments:[time,aspect,magnification])
         if !error.isEmpty {return nil}
         let measured=verify ? CACurrentMediaTime():0
-        if meshes.isEmpty || refreshRoom {
+        let installingRoom=meshes.isEmpty || refreshRoom
+        if installingRoom {
             let objects=ctx.objectForKeyedSubscript("drawList")!
             let roomCount=Int(ctx.objectForKeyedSubscript("roomCount").toInt32())
             let blit=cmd.makeBlitCommandEncoder()!
@@ -780,6 +781,8 @@ private final class Simulation {
         cmd.commit()
         slots[slot]=cmd
         previous=cmd
+        // Keep the poster in place until Metal has finished the first frame.
+        if installingRoom,surface != nil {cmd.waitUntilCompleted()}
         guard time-lastHUD>32 else{return nil}
         lastHUD=time
         return Reading(charge:stats[1],missed:stats[4]>0)
@@ -817,10 +820,11 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private var arenas=[NativeArena]()
     private var selectedArena:NativeArena?
     private var picker:UIViewController?
-    private var home:NativeHome?
+    private lazy var home=NativeHome(play:{[weak self] in self?.play()},
+        openSettings:{[weak self] in self?.showArenaPicker(settings:true)})
     private var showingHome=false
     private var pendingGame:[String:String]?
-    private var previewURL:URL?
+    private let previews=ArenaPreviewImages()
     private let homeButton=UIButton(type:.system)
     private let zoomPanel=UIView()
     private let zoomButton=UIButton(type:.system)
@@ -951,7 +955,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         homeButton.frame=CGRect(x:safeAreaInsets.left+16,y:headerTop,width:44,height:44)
         arenaButton.frame=CGRect(x:safeAreaInsets.left+68,y:headerTop,
                                  width:min(194,max(80,usableWidth-width-60)),height:44)
-        home?.view.frame=bounds
+        home.frame=bounds
         zoomPanel.frame=CGRect(x:bounds.width-safeAreaInsets.right-width-16,y:max(14,safeAreaInsets.top+8),width:width,height:44)
         zoomButton.frame=CGRect(x:width-96,y:0,width:96,height:44)
         zoomSlider.frame=CGRect(x:16,y:0,width:max(0,width-114),height:44)
@@ -972,46 +976,36 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private var generation=0
     func load(_ game:[String:String]){
         pendingGame=game
-        #if DEBUG
-        previewURL=game["preview"].flatMap {URL(string:$0)}
-        #else
-        previewURL=Bundle.main.bundleURL.appendingPathComponent("assets/arena-preview.generated.html")
-        #endif
-        home?.view.removeFromSuperview()
-        home=nil
         arenaButton.isHidden=true
         arenas=game["arenaCatalog"].flatMap {try? JSONDecoder().decode([NativeArena].self,from:Data($0.utf8))} ?? []
         let savedID=UserDefaults.standard.string(forKey:NativeArena.selectionKey)
         updateArenaTitle(arenas.first {$0.id==savedID} ?? arenas.first)
-        if let html=game["home"] {
-            let poster=NativeHome(html:html,play:{[weak self] in self?.play()},
-                settings:{[weak self] in self?.showArenaPicker(settings:true)})
-            home=poster
-            poster.view.frame=bounds
-            addSubview(poster.view)
-            showHome()
-        }else{play()}
+        preparePreviews(browsing:false)
+        home.frame=bounds
+        addSubview(home)
+        showHome()
     }
     @objc private func showHome(){
-        guard let home else{return}
         showingHome=true
-        home.view.isHidden=false
-        for child in subviews where child !== home.view {child.accessibilityElementsHidden=true}
+        home.isHidden=false
+        for child in subviews where child !== home {child.accessibilityElementsHidden=true}
         pauseGame()
         onStatus(["home":true])
     }
+    private func revealGame(){
+        guard !showingHome else{return}
+        home.isHidden=true
+        for child in subviews where child !== home {child.accessibilityElementsHidden=false}
+        homeButton.isHidden=false
+    }
     private func play(){
-        guard picker==nil else{return}
+        guard picker==nil,showingHome else{return}
         showingHome=false
-        home?.view.isHidden=true
-        for child in subviews where child !== home?.view {child.accessibilityElementsHidden=false}
-        homeButton.isHidden=home==nil
+        ready=false
         resumeGame()
         guard let game=pendingGame else{return}
         pendingGame=nil
         started=false
-        ready=false
-        onStatus(["loading":true])
         let initial=selectedArena
         generation+=1
         let current=generation
@@ -1041,15 +1035,20 @@ final class ArenaView: ExpoView, MTKViewDelegate {
             : UIImage(systemName:"sportscourt")
         arenaButton.accessibilityValue=earned ? "Badge earned":nil
     }
+    private func preparePreviews(browsing:Bool){
+        guard let index=arenas.firstIndex(where:{$0.id==selectedArena?.id}) else{return}
+        previews.prepare(arenas,index:index,wide:bounds.width>bounds.height,sport:browsing ? .trampoline:nil)
+    }
     @objc private func showArenas(){showArenaPicker(settings:false)}
     private func showArenaPicker(settings:Bool){
-        guard (settings || ready),picker==nil,let selectedArena,!arenas.isEmpty else{return}
+        guard (settings ? showingHome : ready),picker==nil,let selectedArena,!arenas.isEmpty else{return}
         var responder:UIResponder?=self
         while let current=responder,!(current is UIViewController){responder=current.next}
         guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
         pauseGame()
+        preparePreviews(browsing:true)
         let flow=UIHostingController(rootView:NativeArenaSettings(arenas:arenas,current:selectedArena,
-            fromSettings:settings,previewURL:previewURL,
+            fromSettings:settings,images:previews,
             choose:{[weak self] arena in self?.applyArena(arena)},
             close:{[weak self] in self?.closeArenas()}))
         picker=flow
@@ -1068,6 +1067,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     private func arenasDidClose(){
         picker=nil
+        preparePreviews(browsing:false)
         if UIApplication.shared.applicationState == .active {resumeGame()}
     }
     @objc private func restartRun(){
@@ -1125,7 +1125,11 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                     if self.arenaButton.accessibilityValue==nil,self.selectedArena?.earned==true {
                         self.updateBadge(earned:true)
                     }
-                    if !self.ready {self.ready=true;self.onStatus(["ready":true])}
+                    if !self.ready {
+                        self.ready=true
+                        self.revealGame()
+                        self.onStatus(["ready":true])
+                    }
                 }
             }
         }

@@ -1,155 +1,172 @@
 import SwiftUI
-import WebKit
 
-enum ArenaPreviewSport: String, Hashable {
+enum ArenaPreviewSport: String {
     case trampoline
     case doubleMini = "dmt"
 }
 
-enum ArenaPreviewState { case loading, ready, unavailable }
-
+// Keep only the equipped picture between visits. While browsing, also
+// prepare the adjacent venues and the other apparatus at the current venue.
 @MainActor
-final class ArenaPreviewPage: NSObject, WKNavigationDelegate {
-    private struct Selection: Equatable {
-        let arena: String
-        let sport: ArenaPreviewSport
+final class ArenaPreviewImages {
+    private var images: [String: UIImage] = [:]
+    private var wanted = Set<String>()
+    var didPrepare: (() -> Void)?
+    private let queue = DispatchQueue(label: "tramped.arena-previews", qos: .userInitiated)
+
+    private static func name(_ arena: NativeArena, _ sport: ArenaPreviewSport, wide: Bool) -> String {
+        "\(arena.id)-\(sport.rawValue)-\(wide ? "landscape" : "portrait")"
     }
 
-    private let url: URL
-    private let preloadInSettings: Bool
-    private var view: WKWebView?
-    private var navigation: WKNavigation?
-    private var requested: Selection?
-    private var state: Binding<ArenaPreviewState>?
-    private var loaded = false
-    private var failed = false
-    private var revision = 0
-
-    init(url: URL, preloadInSettings: Bool) {
-        self.url = url
-        self.preloadInSettings = preloadInSettings
+    func image(_ arena: NativeArena, sport: ArenaPreviewSport, wide: Bool, required: Bool) -> UIImage? {
+        let key = Self.name(arena, sport, wide: wide)
+        return images[key] ?? (required ? TrampedArtwork.image(key) : nil)
     }
 
-    // Loading the document alone does not create a renderer or an athlete.
-    @discardableResult
-    func prepare() -> WKWebView {
-        if let view { return view }
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = self
-        view.scrollView.isScrollEnabled = false
-        view.scrollView.contentInsetAdjustmentBehavior = .never
-        let backdrop = UIColor(red: 0.06, green: 0.12, blue: 0.21, alpha: 1)
-        view.isOpaque = false
-        view.backgroundColor = backdrop
-        view.scrollView.backgroundColor = backdrop
-        view.underPageBackgroundColor = backdrop
-        self.view = view
-        load(in: view)
-        return view
-    }
-
-    func select(arena: String, sport: ArenaPreviewSport, state: Binding<ArenaPreviewState>) {
-        self.state = state
-        let selection = Selection(arena: arena, sport: sport)
-        guard requested != selection else { return }
-        requested = selection
-        if failed {
-            Task { @MainActor [weak self] in
-                guard let self, self.failed else { return }
-                self.state?.wrappedValue = .unavailable
+    func prepare(_ arenas: [NativeArena], index: Int, wide: Bool, sport: ArenaPreviewSport?) {
+        var names = [Self.name(arenas[index], .trampoline, wide: wide)]
+        if let sport {
+            names.append(Self.name(arenas[index], .doubleMini, wide: wide))
+            for step in [-1, 1] {
+                let neighbor = arenas[(index + step + arenas.count) % arenas.count]
+                names.append(Self.name(neighbor, sport, wide: wide))
             }
-        } else {
-            show()
         }
-    }
-
-    func disconnect() {
-        guard let view else { return }
-        requested = nil
-        state = nil
-        revision += 1
-        navigation = nil
-        view.stopLoading()
-        if preloadInSettings {
-            // A fresh document releases the live arena, GPU buffers and rig.
-            load(in: view)
-        } else {
-            view.navigationDelegate = nil
-            self.view = nil
-        }
-    }
-
-    private func load(in view: WKWebView) {
-        loaded = false
-        failed = false
-        if url.isFileURL {
-            navigation = view.loadFileURL(url, allowingReadAccessTo: url)
-        } else {
-            navigation = view.load(URLRequest(url: url))
-        }
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard navigation === self.navigation else { return }
-        loaded = true
-        show()
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        guard navigation === self.navigation else { return }
-        fail(error)
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        guard navigation === self.navigation else { return }
-        fail(error)
-    }
-
-    private func fail(_ error: Error) {
-        let error = error as NSError
-        if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled { return }
-        failed = true
-        state?.wrappedValue = .unavailable
-    }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        revision += 1
-        state?.wrappedValue = .loading
-        load(in: webView)
-    }
-
-    private func show() {
-        guard loaded, let requested, let view else { return }
-        revision += 1
-        let generation = revision
-        Task { @MainActor [weak self, weak view] in
-            let result = try? await view?.callAsyncJavaScript(
-                "return await globalThis.showArena(arena, sport)",
-                arguments: ["arena": requested.arena, "sport": requested.sport.rawValue],
-                in: nil, contentWorld: .page)
-            guard let self, self.revision == generation else { return }
-            self.state?.wrappedValue = result as? Bool == true ? .ready : .unavailable
+        let next = Set(names)
+        guard wanted != next else { return }
+        let added = names.filter { !wanted.contains($0) }
+        let retired = wanted.subtracting(next).compactMap { images.removeValue(forKey: $0) }
+        wanted = next
+        queue.async { [weak self] in
+            // Release retired pixel buffers off the main thread after the page swap.
+            defer { withExtendedLifetime(retired) {} }
+            for key in added {
+                guard let source = TrampedArtwork.image(key) else { continue }
+                let prepared = source.preparingForDisplay() ?? source
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.wanted.contains(key) else { return }
+                    self.images[key] = prepared
+                    self.didPrepare?()
+                }
+            }
         }
     }
 }
 
 struct ArenaPreviewSurface: UIViewRepresentable {
-    let page: ArenaPreviewPage
-    let arena: String
+    let arenas: [NativeArena]
+    let images: ArenaPreviewImages
     let sport: ArenaPreviewSport
-    @Binding var state: ArenaPreviewState
+    @Binding var index: Int
 
-    func makeCoordinator() -> ArenaPreviewPage { page }
-
-    func makeUIView(context: Context) -> WKWebView { page.prepare() }
-
-    func updateUIView(_ view: WKWebView, context: Context) {
-        page.select(arena: arena, sport: sport, state: $state)
+    func makeUIView(context: Context) -> ArenaPager {
+        ArenaPager(arenas: arenas, images: images, index: index, sport: sport) { index = $0 }
     }
 
-    static func dismantleUIView(_ view: WKWebView, coordinator: ArenaPreviewPage) {
-        coordinator.disconnect()
+    func updateUIView(_ view: ArenaPager, context: Context) {
+        view.select(index: index, sport: sport)
+    }
+}
+
+final class ArenaPager: UIScrollView, UIScrollViewDelegate {
+    private let arenas: [NativeArena]
+    private let images: ArenaPreviewImages
+    private let selected: (Int) -> Void
+    private var index: Int
+    private var sport: ArenaPreviewSport
+    private var pageSize = CGSize.zero
+    private let pictures = (0..<3).map { _ in UIImageView() }
+
+    init(arenas: [NativeArena], images: ArenaPreviewImages, index: Int,
+         sport: ArenaPreviewSport, selected: @escaping (Int) -> Void) {
+        self.arenas = arenas
+        self.images = images
+        self.index = index
+        self.sport = sport
+        self.selected = selected
+        super.init(frame: .zero)
+        contentInsetAdjustmentBehavior = .never
+        showsHorizontalScrollIndicator = false
+        scrollsToTop = false
+        isPagingEnabled = true
+        isScrollEnabled = arenas.count > 1
+        bounces = false
+        for image in pictures {
+            let page = UIView()
+            page.clipsToBounds = true
+            image.contentMode = .scaleAspectFill
+            page.addSubview(image)
+            addSubview(page)
+        }
+        images.didPrepare = { [weak self] in self?.fillMissingPictures() }
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("Use init(arenas:images:index:sport:selected:)") }
+
+    func select(index: Int, sport: ArenaPreviewSport) {
+        guard self.index != index || self.sport != sport else { return }
+        self.index = index
+        self.sport = sport
+        displayPages()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != pageSize, bounds.width > 0, bounds.height > 0 else { return }
+        pageSize = bounds.size
+        contentSize = CGSize(width: pageSize.width * 3, height: pageSize.height)
+        for (slot, image) in pictures.enumerated() {
+            let page = CGRect(origin: .zero, size: pageSize)
+            image.superview?.frame = page.offsetBy(dx: CGFloat(slot) * pageSize.width, dy: 0)
+            image.frame = page
+        }
+        displayPages()
+    }
+
+    private func displayPages() {
+        guard pageSize.width > 0 else { return }
+        images.prepare(arenas, index: index, wide: pageSize.width > pageSize.height, sport: sport)
+        fillMissingPictures(replace: true)
+        contentOffset = CGPoint(x: pageSize.width, y: 0)
+        alignPictures()
+    }
+
+    private func fillMissingPictures(replace: Bool = false, required: Bool = false) {
+        guard pageSize.width > 0 else { return }
+        let wide = pageSize.width > pageSize.height
+        for (slot, image) in pictures.enumerated() where replace || image.image == nil {
+            let arena = arenas[(index + slot - 1 + arenas.count) % arenas.count]
+            image.image = images.image(arena, sport: sport, wide: wide, required: slot == 1 || required)
+        }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        // An immediate second flick can get ahead of the background decoder.
+        fillMissingPictures(required: true)
+    }
+
+    // Slide the clip edges with the scroll view while the athlete and
+    // apparatus stay locked to the viewport. No image work during a drag.
+    private func alignPictures() {
+        for (slot, image) in pictures.enumerated() {
+            image.frame.origin.x = contentOffset.x - CGFloat(slot) * pageSize.width
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { alignPictures() }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle() }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { settle() }
+    }
+
+    private func settle() {
+        guard pageSize.width > 0 else { return }
+        let step = Int((contentOffset.x / pageSize.width).rounded()) - 1
+        guard step != 0 else { return }
+        select(index: (index + step + arenas.count) % arenas.count, sport: sport)
+        selected(index)
     }
 }

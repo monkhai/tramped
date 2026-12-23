@@ -10,9 +10,9 @@ import {launchHeight} from './approach.js'
 import {smooth,trackHeight,floor,mat} from './course.js'
 
 const lerp=T.MathUtils.lerp
-function training(options){
+function training(){
   const scene=new T.Group()
-  const gym=createGym({...options,lane:true})
+  const gym=createGym({lane:true})
   gym.position.y=1.15
   scene.add(gym)
   for(const x of [-bayWidth,bayWidth]){
@@ -22,7 +22,7 @@ function training(options){
   }
   return scene
 }
-function view(camera,g,mode,x,y,competing,preview){
+function view(camera,g,mode,x,y,competing){
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
     const f=Math.max(1,(competing?1.36:1.61)/ratio)
@@ -50,7 +50,7 @@ function view(camera,g,mode,x,y,competing,preview){
     const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow
     const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
     const distance=10.4
-    const span=Math.max(wide,(preview?5.55:7.25)/ratio)
+    const span=Math.max(wide,7.25/ratio)
     camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
     if(high){
       // See past the near pad at full compression and keep the foot patch
@@ -66,8 +66,8 @@ function view(camera,g,mode,x,y,competing,preview){
   camera.updateProjectionMatrix()
 }
 
-export async function arena(canvas,window,{embedded=false,arenas,preview=false,renderer:sharedRenderer}={}){
-  const renderer=sharedRenderer??new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+export async function arena(canvas,window,{embedded=false,arenas}={}){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
   const athlete=performanceAthlete()
@@ -95,11 +95,9 @@ export async function arena(canvas,window,{embedded=false,arenas,preview=false,r
     if(!width||!height)return
     if(width!==prevW||height!==prevH){
       camera.aspect=width/height
-      if(!sharedRenderer){
-        renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
-          Math.sqrt((embedded?950000:3000000)/(width*height))))
-        renderer.setSize(width,height,false)
-      }
+      renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
+        Math.sqrt((embedded?950000:3000000)/(width*height))))
+      renderer.setSize(width,height,false)
       prevW=width
       prevH=height
     }
@@ -156,7 +154,7 @@ export async function arena(canvas,window,{embedded=false,arenas,preview=false,r
     // a recovery step are visible against the original touchdown point.
     const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
-    view(camera,g,mode,focusX,y,arenas?.competing,preview)
+    view(camera,g,mode,focusX,y,arenas?.competing)
     renderer.render(scene,camera)
   }
 }

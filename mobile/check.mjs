@@ -1,4 +1,6 @@
 import vm from 'node:vm'
+import {arenas} from '../web/arenas/catalog.js'
+import {loadImage} from '@napi-rs/canvas'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const src=fs.readFileSync('.expo/reference.js','utf8')
@@ -84,12 +86,23 @@ for(const aspect of [390/620,844/390]){
 }
 console.log('Portrait and landscape zoom preserve the simulation')
 
-const poster=fs.readFileSync('home.generated.js','utf8')
-const html=JSON.parse(poster.slice('export default '.length))
-assert.match(html,/tramped-home:\/\/play/)
-assert.match(html,/id="settings"/)
-assert.match(html,/tramped-home:\/\/settings/)
-assert.match(html,/disabled aria-label="Double Mini, unavailable"/)
-assert.match(html,/href="#locked"/)
-assert.doesNotMatch(html,/(?:src|href)="\//)
-console.log('Offline poster includes Trampoline and Settings routes, a disabled Double Mini and bundled art')
+for(const shape of ['tall','compact']){
+  for(const orientation of ['portrait','landscape']){
+    const file='modules/arena/ios/HomePosters/home-'+shape+'-'+orientation+'.jpg'
+    const image=await loadImage(file)
+    assert.equal(image.height>image.width,orientation==='portrait',file)
+  }
+}
+console.log('The split poster is bundled in both orientations for tall and compact phones')
+
+for(const {id} of arenas){
+  for(const sport of ['trampoline','dmt']){
+    for(const orientation of ['portrait','landscape']){
+      const path='modules/arena/ios/ArenaPreviews/'+[id,sport,orientation].join('-')+'.jpg'
+      const image=await loadImage(path)
+      const expected=orientation==='portrait'?[828,1792]:[1664,832]
+      assert.deepEqual([image.width,image.height],expected,path)
+    }
+  }
+}
+console.log('All venues include offline Trampoline and Double Mini stills in both orientations')

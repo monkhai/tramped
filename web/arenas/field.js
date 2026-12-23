@@ -47,8 +47,8 @@ function fixtures(root,entry){
   return {root,box,plane,cushion,finish}
 }
 
-function carpet({plane},entry,centre,beds,textureScale){
-  const map=paint(1536*textureScale,768*textureScale,(c,w,h,random)=>{
+function carpet({plane},entry,centre,beds){
+  const map=paint(1536,768,(c,w,h,random)=>{
     c.fillStyle=entry.floor
     c.fillRect(0,0,w,h)
     const edge=c.createLinearGradient(0,0,0,h)
@@ -182,12 +182,12 @@ function surround(f,entry,x,z,shared=false){
   }
 }
 
-export function championship(entry,sport,{textureScale=1}={}){
+export function championship(entry,sport){
   const root=new T.Group(),f=fixtures(root,entry)
   root.name=entry.venue+' · '+entry.year
   const centre=sport==='dmt'?-4:0
   const z=sport==='trampoline'?-5.1:-6.5
-  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z],textureScale)
+  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z])
   stands(f,entry,centre)
   judges(f,entry,centre)
   if(sport==='trampoline'){

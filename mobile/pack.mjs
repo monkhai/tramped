@@ -6,8 +6,6 @@ import {join,resolve} from 'node:path'
 import {ids} from '../transition/motion.js'
 import {graphics,revision} from './graphics-source.mjs'
 import {shaderSource} from './metal-source.mjs'
-import {nativePoster} from './poster.mjs'
-import {nativeArenaPreview} from './arena-preview.mjs'
 
 const saved={}
 for(const id of ids){
@@ -79,7 +77,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   ]))
   b.onLoad({filter:/web\/scene\.js$/},({path})=>transform(path,[
     ['async function stage','function stage'],
-    [/const renderer=sharedRenderer\?\?new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
+    [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
     ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],
     ['rig=await performanceAthlete()','rig=performanceAthlete()']
   ]))
@@ -96,6 +94,4 @@ writeFileSync('.expo/reference.js',reference)
 const game=await compile(cache)
 writeFileSync('game.generated.js','export default '+JSON.stringify(game))
 writeFileSync('arenas.generated.js','export default '+JSON.stringify(JSON.stringify(catalog)))
-writeFileSync('home.generated.js','export default '+JSON.stringify(nativePoster()))
-writeFileSync('arena-preview.generated.html',await nativeArenaPreview(saved))
 console.log('Packed '+revision.slice(0,7)+' · '+game.length+' bytes')

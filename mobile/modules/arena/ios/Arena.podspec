@@ -10,6 +10,7 @@ Pod::Spec.new do |s|
   s.static_framework=true
   s.dependency 'ExpoModulesCore'
   s.source_files='*.{swift,cpp}'
+  s.resource_bundles={'TrampedArtwork'=>['ArenaPreviews/*.jpg','HomePosters/*.jpg']}
   s.frameworks='JavaScriptCore','MetalKit'
   s.libraries='z'
   s.swift_version='5.9'

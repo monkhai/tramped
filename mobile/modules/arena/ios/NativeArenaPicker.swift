@@ -1,21 +1,21 @@
 import SwiftUI
 
-struct NativeArena: Decodable, Identifiable {
+final class NativeArena: Decodable, Identifiable {
     let id: String
     let city: String
     let year: Int?
     let venue: String
     let series: String?
-    let art: String?
+    private let art: String?
 
     var title: String {
         year.map { "\(city) \($0)" } ?? city
     }
 
-    var badge: UIImage? {
+    private(set) lazy var badge: UIImage? = {
         guard let art, let data = Data(base64Encoded: art) else { return nil }
         return UIImage(data: data)
-    }
+    }()
 
     static let selectionKey = "tramped.arena.v1"
 
@@ -34,18 +34,17 @@ struct NativeArenaSettings: View {
     let close: () -> Void
     private let fromSettings: Bool
     @State private var selected: NativeArena
-    @State private var previewPage: ArenaPreviewPage?
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    let images: ArenaPreviewImages
 
-    init(arenas: [NativeArena], current: NativeArena, fromSettings: Bool, previewURL: URL?,
+    init(arenas: [NativeArena], current: NativeArena, fromSettings: Bool, images: ArenaPreviewImages,
          choose: @escaping (NativeArena) -> Void, close: @escaping () -> Void) {
         self.arenas = arenas
         self.fromSettings = fromSettings
         self.choose = choose
         self.close = close
         _selected = State(initialValue: current)
-        _previewPage = State(initialValue: previewURL.map {
-            ArenaPreviewPage(url: $0, preloadInSettings: fromSettings)
-        })
+        self.images = images
     }
 
     var body: some View {
@@ -54,17 +53,22 @@ struct NativeArenaSettings: View {
                 NavigationStack {
                     ArenaSettingsHome(arena: selected, close: close) { browser }
                         .toolbar(.hidden, for: .navigationBar)
-                        .onAppear { previewPage?.prepare() }
+                        .onAppear {
+                            // Back can leave an unrelated venue in the preview cache.
+                            guard let index = arenas.firstIndex(where: { $0.id == selected.id }) else { return }
+                            images.prepare(arenas, index: index, wide: verticalSizeClass == .compact, sport: .trampoline)
+                        }
                 }
             } else {
                 browser
             }
         }
         .preferredColorScheme(.dark)
+        .statusBarHidden(true)
     }
 
     private var browser: some View {
-        NativeArenaPicker(arenas: arenas, current: selected.id, previewPage: previewPage,
+        NativeArenaPicker(arenas: arenas, current: selected.id, images: images,
                           choose: { arena in
                               selected = arena
                               choose(arena)
@@ -273,41 +277,33 @@ private struct SettingsPrint: View {
 
 private struct NativeArenaPicker: View {
     let arenas: [NativeArena]
-    let previewPage: ArenaPreviewPage?
+    let images: ArenaPreviewImages
     let choose: (NativeArena) -> Void
     let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @State private var arenaID: String
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var index: Int
     @State private var sport: ArenaPreviewSport = .trampoline
-    @State private var previewState: ArenaPreviewState = .loading
-    private let badges: [String: UIImage]
 
-    init(arenas: [NativeArena], current: String, previewPage: ArenaPreviewPage?,
+    init(arenas: [NativeArena], current: String, images: ArenaPreviewImages,
          choose: @escaping (NativeArena) -> Void, close: (() -> Void)?) {
         self.arenas = arenas
-        self.previewPage = previewPage
+        self.images = images
         self.choose = choose
         self.close = close
-        _arenaID = State(initialValue: current)
-        badges = Dictionary(uniqueKeysWithValues: arenas.compactMap { arena in
-            guard let badge = arena.badge else { return nil }
-            return (arena.id, badge)
-        })
+        _index = State(initialValue: arenas.firstIndex { $0.id == current } ?? 0)
     }
 
     private let base = Color(red: 0.06, green: 0.12, blue: 0.21)
     private let gold = Color(red: 1, green: 0.72, blue: 0.29)
-    private var arena: NativeArena { arenas.first { $0.id == arenaID } ?? arenas[0] }
+    private var arena: NativeArena { arenas[index] }
 
     var body: some View {
         ZStack {
             base.ignoresSafeArea()
-            if let previewPage {
-                ArenaPreviewSurface(page: previewPage, arena: arenaID, sport: sport, state: $previewState)
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-            }
+            ArenaPreviewSurface(arenas: arenas, images: images, sport: sport, index: $index)
+                .ignoresSafeArea()
+                .accessibilityIdentifier("arenaPages")
 
             LinearGradient(stops: [
                 .init(color: base.opacity(0.98), location: 0),
@@ -318,39 +314,39 @@ private struct NativeArenaPicker: View {
             .ignoresSafeArea()
             .allowsHitTesting(false)
 
-            TabView(selection: $arenaID) {
-                ForEach(Array(arenas.enumerated()), id: \.element.id) { index, entry in
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .overlay(alignment: .topLeading) {
-                            VenueHeader(arena: entry, badge: badges[entry.id], index: index + 1,
-                                        count: arenas.count, gold: gold)
-                                .padding(.horizontal, 20)
-                                .padding(.top, 66)
-                        }
-                        .tag(entry.id)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .accessibilityIdentifier("arenaPages")
-
-            if previewPage == nil || previewState == .unavailable {
-                Text("Arena preview unavailable").font(.callout.weight(.medium))
-                    .padding(12).background(base, in: Capsule())
-                    .allowsHitTesting(false)
-            } else if previewState == .loading {
-                ProgressView("Loading arena").tint(.white)
-                    .padding(12).background(base, in: Capsule())
-                    .allowsHitTesting(false)
+            if verticalSizeClass == .compact {
+                // Keep the venue legible over light scoreboards in landscape.
+                LinearGradient(stops: [
+                    .init(color: base.opacity(0.9), location: 0),
+                    .init(color: base.opacity(0.75), location: 0.34),
+                    .init(color: .clear, location: 0.49)
+                ], startPoint: .leading, endPoint: .trailing)
+                .mask(LinearGradient(stops: [
+                    .init(color: .black, location: 0.34),
+                    .init(color: .clear, location: 0.57)
+                ], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
             }
 
-            VStack {
+            VStack(spacing: 16) {
                 controls
+                VenueHeader(arena: arena, badge: arena.badge, index: index + 1,
+                            count: arenas.count, gold: gold)
+                    .padding(.horizontal, 20)
+                    .allowsHitTesting(false)
                 Spacer(minLength: 0)
             }
         }
         .foregroundStyle(.white)
         .toolbar(.hidden, for: .navigationBar)
+        .accessibilityScrollAction { edge in
+            switch edge {
+            case .leading: index = (index + 1) % arenas.count
+            case .trailing: index = (index + arenas.count - 1) % arenas.count
+            default: break
+            }
+        }
     }
 
     private var controls: some View {
