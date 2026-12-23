@@ -59,7 +59,7 @@ async function tuck(athlete) {
   rig.applyPose(poses.tuck)
   const scene = new T.Scene(), pivot = new T.Group()
   pivot.add(rig.root)
-  pivot.rotation.set(.07, .13, 2.11, 'ZXY')
+  pivot.rotation.set(0, -.48, 2.30, 'ZXY')
   scene.add(pivot)
   const bounds = new T.Box3().setFromObject(pivot, true)
   const target = bounds.getCenter(new T.Vector3()), size = bounds.getSize(new T.Vector3())

@@ -2,21 +2,23 @@
 
 [Inspect the cloth and arms in motion](../renders/material-study.mp4) · [Compare with the paintings](../renders/comparisons) · [See the athlete in the gym](../renders/before-after.mp4)
 
-These three original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supply surface detail for the [playable gymnast](../../web/visuals/athlete.js).
+These original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supply surface detail for the [playable gymnast](../../web/visuals/athlete.js).
 
 | Artwork | Views | Detail |
 | --- | --- | --- |
 | [Upper body](upper.png) | Front, side, back | Skin, singlet weave and small gathers |
 | [Arms](arms.png) | Five views from the front to the back of the right arm | Deltoid contour, forearm tendons, wrist and knuckles |
 | [Trousers](trousers.png) | Front, diagonal, side, back | Satin, seams and folds under tension |
+| [Leotard](leotard.png) | Front, side, back | Stretch knit, sleeve creases and hair |
+| [Legs](legs.png) | Front, diagonal, outside, back, inside | Knees, calf relief and skin texture |
 
 The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The face stays blank.
 
 ## Two gymnasts
 
-The [female fit](../../web/visuals/female.js) adjusts the bind mesh before skinning and before the fingers sample the shins. The long-sleeved leotard uses sapphire panels, silver trim and crystals. The [leg profile](../../web/visuals/legs.js) shapes the thighs, knees, calves and ankles and keeps the leg openings and white sock cuffs attached through each jump. The [bun](../../web/visuals/bun.js) follows the head and neck. Both gymnasts use the same measuring rig, poses and scoring.
+The [female fit](../../web/visuals/female.js) adjusts the bind mesh before skinning and before the fingers sample the shins. The long-sleeved leotard uses steel blue, vertical crystal trails and crossed waist panels. The [leg profile](../../web/visuals/legs.js) shapes the thighs, knees, calves and ankles and keeps the leg openings and white sock cuffs attached through each jump. The [bun](../../web/visuals/bun.js) follows the head and neck. Both gymnasts use the same measuring rig, poses and scoring.
 
-`npm run bake` computes light visibility and palm shadows for each mesh. The original paintings apply only to the male fit. To regenerate just the female lighting files, run `node scripts/athlete/bake.mjs --female`.
+`npm run bake` computes light visibility and palm shadows for each mesh. Only the original fit uses the ten full-pose paintings. See the [leotard and leg studies](female.md) for the female material bake, source guides and prompts. To regenerate just the female lighting files, run `node scripts/athlete/bake.mjs --female`.
 
 ## What changes during a jump
 

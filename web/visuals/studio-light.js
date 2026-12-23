@@ -117,13 +117,13 @@ export function studioLight(mesh,shader){
   const custom=mesh.geometry.attributes.bindPoint
   const legs=mesh.material.userData.leotard,leotard=mesh.material.userData.competition
   const fabric=material.startsWith('Silver')
-  const curls=mesh.name==='Curls'||mesh.name==='Competition bun'
-  const base=custom||legs?'1.0':fabric?'.54':curls?'.052':'.69'
-  const gloss=custom?'(1.-.76*fabric)':legs?'(.25+.58*legSkin)':curls?'.58':fabric?'1.24':'.84'
+  const bun=mesh.name==='Competition bun',curls=mesh.name==='Curls'||bun
+  const base=custom||legs?'1.0':fabric?'.54':bun?'.214':curls?'.052':'.69'
+  const gloss=custom?'(1.-.76*fabric)':legs?'(.37+.66*legSkin)':curls?'.58':fabric?'1.24':'.84'
   const head=mesh.name==='Featureless study head'||mesh.name==='Ear'
   const skin=(custom||head||legs)?skinLight.replace('SKIN_MASK',custom?'1.-fabric':legs?'legSkin':'1.')
-    .replace('SKIN_LUSTRE',custom?'(.21+1.29*deltoid+.55*bicep+1.04*clavicleLine+.65*neck+.46*knuckles+.5*extensor)':'0.28')
-    .replace('SKIN_CARD',custom?'(.52+.48*limb)':'.27'):''
+    .replace('SKIN_LUSTRE',custom?'(.21+1.29*deltoid+.55*bicep+1.04*clavicleLine+.65*neck+.46*knuckles+.5*extensor)':legs?'.87':'0.28')
+    .replace('SKIN_CARD',custom?'(.52+.48*limb)':legs?'.91':'.27'):''
   const light=studio.replace('STUDIO_BASE',base).replace('STUDIO_GLOSS',gloss).replace('STUDIO_SKIN',skin)
   // Insert just after direct and indirect illumination. The individual
   // materials can then apply their dye relief, fibre sheen and hair grain.

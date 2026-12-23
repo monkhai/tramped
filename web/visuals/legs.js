@@ -1,4 +1,5 @@
 import {MathUtils} from 'three'
+import {waistSection} from './female.js'
 const {smoothstep:s,lerp}=MathUtils
 const bell=(x,w)=>Math.exp(-x*x/(w*w))
 
@@ -6,13 +7,13 @@ const bell=(x,w)=>Math.exp(-x*x/(w*w))
 // the leg from the hip, followed by front/back radius, half breadth
 // and fore/aft offset. The final sections close inside the sock.
 const sections=[
-  [70,118,88,4],[116,108,86,10],[168,101,82,12],
-  [218,96,78,12],[280,87,70,11],[335,77,61,8],
-  [374,69,55,6],[409,62,50,3],[445,59,48,0],
-  [473,55,47,-6],[499,54,48,-12],[543,59,54,-19],
-  [576,60,55,-21],[615,56,51,-20],[669,47,43,-17],
-  [725,37,35,-13],[769,32,31,-10],[797,31,30,-8],
-  [813,32,31,-7],[818,34,33,-7],[847,37,34,-6],
+  [70,117,89,3],[116,107,87,9],[168,100,81,11],
+  [218,93,76,12],[280,84,67,11],[331,75,59,9],
+  [373,67,53,7],[405,59,48,4],[430,57,48,2],
+  [451,56,47,-1],[474,52,46,-6],[498,51,46,-10],
+  [536,56,51,-17],[571,58,53,-19],[607,56,50,-19],
+  [658,48,44,-17],[718,37,34,-13],[770,31,29,-10],
+  [797,30,28,-8],[813,31,29,-7],[818,34,33,-7],[847,37,34,-6],
   [872,39,35,-4],[887,36,33,-3],[904,24,26,-3],[915,1,1,0]
 ]
 function section(d){
@@ -32,31 +33,34 @@ export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
   for(let r=0;r<rows.length;r++){
     const d=rows[r][0],axis=.078-.021*s(d,.12,.445)-.016*s(d,.445,.875)
     const [depth,width,offset]=section(d*1000)
-    const hip=s(d,-.105,.050),join=s(d,.042,.145)
+    const sectionAtHip=waistSection(-d),join=s(d,.031,.153)
     const innerLip=1-s(d,-.125,-.110)
     const foot=s(d,.790,.82)
     for(let j=0;j<stride;j++){
       const i=r*stride+j,f=cos[j],u=side*sin[j],front=Math.max(0,f),back=Math.max(0,-f)
       // Continue the fitted waist into the hip. The upper edge nests
       // inside the bodice, even when the abdomen folds forward.
-      const rear=.080+.052*hip
-      const pelvis=.011*(1-hip)+f*(.087+.04*hip)
-      const topX=(f<0?rear*f+.012*(1-hip):pelvis)*(1-.19*innerLip)
-      const topZ=(.116+.063*hip)*u*(1-.155*innerLip)
-      const seat=back*(.009*bell(u-.35,.32)-.0032*bell(u,.136))*bell(d-.036,.061)
+      const topX=(sectionAtHip.center+sectionAtHip.depth*f)*(1-.19*innerLip)
+      const topZ=sectionAtHip.width*u*(1-.155*innerLip)
+      const seat=back*(.008*bell(u-.35,.34)-.0032*bell(u,.136))*bell(d-.024,.062)
       const hipX=topX-seat,hipZ=u>0?topZ:.041*u*s(d,-.045,.026)
       // Shape each head of the quadriceps, the patella and the two
       // offset calf bellies. The tibial ridge continues to the instep.
-      const quad=.0067*bell(d-.195,.124)*bell(u-.16,.45)*front
-        +.0082*bell(d-.352,.051)*bell(u+.47,.29)*front
-        +.0041*bell(d-.242,.102)*s(u,.36,.91)
-      const knee=.0063*bell(d-.44,.033)*bell(f-1,.115)
-        +.0044*bell(d-.436,.028)*bell(f-.18,.39)-.003*bell(d-.457,.027)*back
-      const calf=back*(.0053*bell(d-.568,.056)*bell(u+.28,.36)
-        +.0031*bell(d-.554,.067)*bell(u-.47,.31))
-      const shin=.0026*bell(d-.627,.129)*bell(u+.115,.175)*front
-      const ankle=.0037*bell(d-.805-.008*u,.019)*bell(f+.12,.43)
-      const relief=quad+knee+calf+shin+ankle
+      const quad=front*(.009*bell(d-.219,.115)*bell(u-.21,.45)
+        +.010*bell(d-.354,.052)*bell(u+.49,.29))
+        +.0074*bell(d-.246,.094)*s(u,.42,.95)
+      const hamstring=back*(.0045*bell(d-.257,.108)*bell(u+.3,.39)
+        +.0036*bell(d-.356,.082)*bell(u-.64,.22))
+      const knee=.0087*bell(d-.435,.029)*bell(u,.392)*front
+        +.0047*bell(d-.433,.026)*bell(f-.22,.34)
+        -.0041*bell(d-.451,.025)*back
+      const calf=back*(.0072*bell(d-.572,.056)*bell(u+.36,.38)
+        +.0044*bell(d-.544,.062)*bell(u-.45,.31))
+        +.0037*bell(d-.579,.054)*s(-u,.39,.95)
+      const shin=.0036*bell(d-.618,.116)*bell(u+.13,.19)*front
+      const ankle=.0043*bell(d-.803-.008*u,.016)*bell(f+.12,.43)
+        +.0037*bell(d-.743,.064)*bell(u,.28)*back
+      const relief=quad+hamstring+knee+calf+shin+ankle
       const limbX=offset+(depth+relief)*f
       const limbZ=axis+(width+relief)*u
       x[i]=lerp(hipX,limbX,join)
@@ -93,19 +97,41 @@ export const legSurface=`
   legSkin=1.-brief-sock;
   float pressure=seam(cut,.002);
   float elastic=seam(cut+.004,.0031);
-  vec3 suit=vec3(.008,.021,.079);
-  suit=mix(suit,vec3(.038,.113,.311),elastic*.75);
+  vec4 printDye=competitionPrint(vec3(fit.x,mix(fit.y,-d,.62*flex),fit.z));
+  hipDye=mix(printDye.rgb,vec3(.66,.79,.975),.75*printDye.a);
+  vec3 suit=hipDye;
+  float gather=cut+.021+.007*sin(33.*fit.z+18.*fit.x);
+  float folds=seam(gather,.005)-seam(gather+.005,.004);
+  suit*=1.+.115*folds+.045*rib(2024.*fit.y)*rib(1451.*fit.z);
+  suit=mix(suit,vec3(.011,.024,.052),elastic*.9);
   suit*=1.-.24*seam(cut+.008,.0008);
-  float kneecap=exp(-pow(abs(d-.442)/.055,2.));
-  float blush=kneecap*(.38+.62*max(0.,forward));
-  float instep=exp(-pow(abs(ankle+.015)/.018,2.));
+  // Use the rest angle and a fraction of the opening hinge. Material
+  // stretches over the cap without sliding the calf as the knee flexes.
+  float across=mix(1.-clothUV.x,clothUV.x,.5+.5*legSign);
+  float along=mix(-fit.y,d,.37);
+  vec2 st=vec2(8.5+751.*across,1024.+1024.*clamp((along-.032)/.84,.001,.999))/vec2(1536.,2048.);
+  float height=(texture2D(fiber,st).r-.50196)*.006375;
+  float contour=(texture2D(fiber,st+vec2(.5,0.)).r-.50196)*.7064;
+  float kneecap=exp(-pow(abs(along-.44)/.052,2.));
+  float bent=jointFold.y;
+  float blush=kneecap*(.32+.68*max(0.,forward));
+  float instep=exp(-pow(abs(ankle+.015)/.017,2.));
   float ridge=exp(-pow(abs(outside+.15)/.19,2.))*smoothstep(.15,.95,forward);
-  float tendon=exp(-pow(abs(d-.629)/.123,2.))*ridge;
+  float tendon=exp(-pow(abs(d-.63)/.124,2.))*ridge;
+  float taut=1.-.54*bent*kneecap;
+  float pit=smoothstep(.24,.88,-forward);
+  float fold=along-.449+.006*outside+.002*sin(6.*outside);
+  float hollow=pit*exp(-pow(abs(fold)/.019,2.));
+  float crease=pit*seam(fold,.00185)*(.58+.42*bent);
   float grain=fract(52.982*fract(dot(floor(vec2(phi*55.,d*795.)),vec2(.06711,.005837))))-.5;
-  vec3 tone=vec3(.646,.302,.15);
-  tone*=vec3(1.+.022*blush,1.-.089*blush,1.-.096*blush);
-  tone*=1.+.035*tendon-.048*instep+.059*grain*(1.-smoothstep(.0015,.004,fwidth(d)));
-  tone*=1.-.063*seam(cut-.003,.004)-.07*seam(ankle+.002,.003);
+  grain*=1.-smoothstep(.0015,.004,fwidth(d));
+  vec3 tone=vec3(.655,.302,.142);
+  tone*=vec3(1.+.037*blush,1.-.136*blush,1.-.101*blush);
+  tone*=exp(contour*1.24*taut+.065*grain);
+  tone*=1.+.045*tendon-.064*instep-.12*hollow-.24*crease;
+  tone*=1.-.116*seam(cut-.002,.0038)-.085*seam(ankle+.002,.003);
+  legRelief=legSkin*(height*taut+.00012*grain-.0012*crease-.0016*hollow)
+    +.00066*folds+.0014*elastic-.00064*pressure+.00075*seam(ankle-.004,.003);
   vec3 knit=vec3(.97,.958,1.)*(1.+.055*rib(phi*79.)+.036*rib(d*1610.));
   knit*=1.-.21*seam(ankle,.001)-.117*seam(ankle-.006,.00078);
   diffuseColor.rgb*=mix(mix(tone,suit,brief),knit,sock)*(1.-.12*pressure);

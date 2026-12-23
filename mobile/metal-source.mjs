@@ -2,10 +2,11 @@ import {readFileSync} from 'node:fs'
 import {graphics} from './graphics-source.mjs'
 import {competitionKit,waistFinish,bodiceFinish,hipFinish} from '../web/visuals/female.js'
 import {legSurface} from '../web/visuals/legs.js'
+import {hairFinish} from '../web/visuals/bun.js'
 
 // Reuse the game's material expressions for markings, dye boundaries,
 // shadows and room light. Only the rasterizer and BRDF are Metal-specific.
-const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface},{Color}]=await Promise.all([
+const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface,reliefNormals},{Color}]=await Promise.all([
   import('../web/gym.js'),import('../studies/trampoline/model.js'),
   import(graphics+'/pose/leotard.js'),import(graphics+'/web/visuals/skin.js'),import('three')
 ])
@@ -39,13 +40,15 @@ const pieces={
   CUSHION:pass(pad,'color_fragment'),
   GLOSS:pass(pad,'opaque_fragment').replace('inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix)','reflect(-geometryViewDir,normal)'),
   WAIST:waistFinish,BODICE:bodiceFinish,HIP:hipFinish,
+  EMBOSS:reliefNormals,HAIR:hairFinish,
   LEOTARD:legSurface,
   WEAVE:region('web/visuals/trousers.js','const threads=`','`'),
   CONTACT:region('web/visuals/contact-light.js','float soft=','bodyLight=(1.-soft)*(1.-nearContact);').replace('${joints.length}','30'),
 }
 function msl(src){
-  return src.replace(/\bvec([234])\b/g,'float$1').replace(/\batan\(/g,'atan2(')
-    .replace(/\bdFdx\b/g,'dfdx').replace(/\bdFdy\b/g,'dfdy')
+  return src.replaceAll('texture2D(fiber,','fiber.sample(atlas,')
+    .replace(/\bvec([234])\b/g,'float$1').replace(/\batan\(/g,'atan2(')
+    .replace(/\bdFdx\b/g,'dfdx').replace(/\bdFdy\b/g,'dfdy').replace(/\binversesqrt\b/g,'rsqrt')
     .replace(/\bthread\b/g,'threadWave').replace(/\bmetal\b/g,'metalReflection')
     .replace(/\bmesh\b/g,'stitchGrid').replace(/\bkernel\b/g,'clothKernel')
 }

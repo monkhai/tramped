@@ -63,7 +63,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onLoad({filter:/web\/visuals\/athlete\.js$/},({path})=>transform(path,[
     ['async function performanceAthlete','function performanceAthlete'],
     [/  const loader=new T\.TextureLoader\(\)[\s\S]*?  shadeAthlete\(/,
-      '  globalThis.artMaps=[texture,fiber]\n  const maps=[null,null]\n  shadeAthlete(']
+      '  globalThis.artMaps=[texture,fiber,femaleFiber]\n  const maps=[null,null]\n  shadeAthlete(']
   ]))
   b.onLoad({filter:/web\/visuals\/shading\.js$/},({path})=>transform(path,[
     [/      shapeC.value.set\([^\n]+/,source(path).match(/      shapeC.value.set\([^\n]+/)[0]+

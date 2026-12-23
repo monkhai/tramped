@@ -5,6 +5,7 @@ import shading from './shading.bin'
 import femaleShading from './female-shading.bin'
 import texture from './weave.png'
 import fiber from './fiber.png'
+import femaleFiber from './female-fiber.png'
 import {lightWidth,near,far} from './window-shadow.js'
 
 // Both the game and the turntable render the same meshes. The simulation
@@ -12,7 +13,7 @@ import {lightWidth,near,far} from './window-shadow.js'
 export async function performanceAthlete(athlete){
   const rig=displayRig(athlete)
   const loader=new T.TextureLoader()
-  const maps=await Promise.all([texture,fiber].map(url=>loader.loadAsync(url)))
+  const maps=await Promise.all([texture,rig.female?femaleFiber:fiber].map(url=>loader.loadAsync(url)))
   for(const map of maps){
     map.flipY=false
     map.anisotropy=4

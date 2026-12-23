@@ -1,19 +1,21 @@
 // Extract only local surface contrast. Keep illumination, skin tone,
 // dye and print boundaries out of the laminated fabric and skin map.
-// Both artwork sheets were drawn on orthographic renders of this rig.
+// The artwork was drawn on orthographic renders of each rig.
 import {readFileSync,writeFileSync} from 'node:fs'
 import {PNG} from 'pngjs'
+import {createCanvas,loadImage} from '@napi-rs/canvas'
 import {MathUtils} from 'three'
-import {tile} from './art.mjs'
+import {tile,zone} from './art.mjs'
+import {legStudy} from './leg-study.mjs'
 const {clamp,smoothstep}=MathUtils
-const w=1792,h=1920
-const out=Buffer.alloc(w*h,128)
 const source=new URL('../../design/materials/',import.meta.url)
+const save=(name,width,height,data)=>writeFileSync(new URL('../../web/visuals/'+name+'.png',import.meta.url),
+  PNG.sync.write({width,height,data},{colorType:0,inputColorType:0}))
 
-function swatch(name,cols,start){
+function swatch(out,w,name,cols,start=0,classify){
   const png=PNG.sync.read(readFileSync(new URL(name+'.png',source)))
   for(let k=0;k<cols;k++){
-    const image=tile(png,k,0,cols,1)
+    const image=tile(png,k,0,cols,1,classify)
     const {lum,type,layers,average,W,H}=image
     const origin=start*w+Math.floor(k*png.width/cols+.5)
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
@@ -39,7 +41,27 @@ function swatch(name,cols,start){
     }
   }
 }
-swatch('upper',3,0)
-swatch('trousers',4,924)
-writeFileSync(new URL('../../web/visuals/fiber.png',import.meta.url),
-  PNG.sync.write({width:w,height:h,data:out},{colorType:0,inputColorType:0}))
+if(!process.argv.includes('--female')){
+  const out=Buffer.alloc(1792*1920,128)
+  swatch(out,1792,'upper',3)
+  swatch(out,1792,'trousers',4,924)
+  save('fiber',1792,1920,out)
+}
+
+// The top half uses a three-view study in the same spread as the bind
+// mesh. Keep the high-frequency strands at the crown separate from skin.
+const out=Buffer.alloc(1536*2048,128)
+swatch(out,1536,'leotard',3,0,(r,g,b,y)=>{
+  if(y<266&&r<158&&r>b)return 5
+  if(b>r*1.3&&b>g*1.07)return 4
+  return zone(r,g,b)
+})
+legStudy(PNG.sync.read(readFileSync(new URL('legs.png',source))),out)
+// The empty corner over the shoulder holds the game's embroidered
+// crest. Store coverage, so a single-channel atlas is sufficient.
+const mark=await loadImage(readFileSync(new URL('../../web/home/assets/mark.svg',import.meta.url)))
+const ctx=createCanvas(128,128).getContext('2d')
+ctx.drawImage(mark,0,0,128,128)
+const rgba=ctx.getImageData(0,0,128,128).data
+for(let y=0;y<128;y++)for(let x=0;x<128;x++)out[y*1536+x]=rgba[(y*128+x)*4+3]
+save('female-fiber',1536,2048,out)

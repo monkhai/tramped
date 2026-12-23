@@ -61,7 +61,7 @@ export function shadeAthlete(rig,data,texture,fiber){
   const extra=plane*order.length
   const tuck=order.indexOf('tuck'),pike=order.indexOf('pike')
   const mixes=new Float32Array(order.length)
-  const material=surfaceMaterial(texture,fiber)
+  const material=surfaceMaterial(texture,fiber,rig.female)
   rig.applyPose(stillPose('takeoff'))
   fitBinding(rig.root.children.find(m=>m.geometry?.attributes.bindPoint).geometry)
   // This exact inspection stance was used for both material guides.

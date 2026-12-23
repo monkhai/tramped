@@ -85,13 +85,13 @@ export function bake(src,revision){
     return {...attached(m,[ankle]),pos:save('meter'+i,m.geometry.attributes.position.array)}
   })
   // The gym is first, then eight live trampoline meshes. Both athletes
-  // share the gym, measuring soles, sock deformations and material maps.
+  // share the gym, measuring soles, sock deformations and weave atlas.
   const objects=ctx.drawList.slice(0,5).map((item,i)=>meshSpec(item,i,[b.gym],save))
   for(let i=0;i<2;i++){
     save('foot'+i,footPacket(b.feet[i]))
     save('flat'+i,b.flat[i])
-    save('map'+i,ctx.artMaps[i])
   }
+  ctx.artMaps.forEach((map,i)=>save('map'+i,map))
   function compress(build){
     const block=packBuffers()
     const objects=build(block.save)

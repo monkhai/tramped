@@ -3,6 +3,16 @@ import {MathUtils} from 'three'
 const {smoothstep:s}=MathUtils
 const bell=(x,w)=>Math.exp(-x*x/(w*w))
 
+// Use the same elliptical section on both sides of the waist join.
+export function waistSection(h){
+  const fullness=1-s(h,-.047,.144)
+  return {
+    center:.011-.015*fullness,
+    depth:.085+.041*fullness,
+    width:.118+.053*(1-s(h,-.038,.188))
+  }
+}
+
 // The fit is in metres in the standing bind pose, before the skinning
 // packets are built. Keep the skeleton, finger targets and soles intact.
 export function fitFemaleUpper(mesh){
@@ -10,20 +20,33 @@ export function fitFemaleUpper(mesh){
   for(let i=0;i<b.count;i++){
     const x=b.getX(i),h=b.getY(i),z=b.getZ(i),az=Math.abs(z)
     const arm=s(b.getW(i),.06,.84),torso=1-arm
-    const waist=bell(h-.206,.106)
-    const rib=bell(h-.392,.118)
-    const midriff=bell(h-.155,.060)
-    const neck=s(h,.514,.61)
-    const bust=bell(h-.393+.09*az,.079)*bell(az-.054,.078)*s(x,.024,.107)
-    const volume=arm*s(h,-.028,.076)
-    const cap=s(h,.214,.492)
-    const axis=.186-.012*bell(h-.365,.108)
-    const taper=.207+.129*cap
-    const depth=x*(1-torso*(.106*waist+.10*rib+.12*neck+.092*midriff))+torso*(.023*bust+.009*bell(h-.112,.044)*s(x,.016,.087))
-      -volume*(x+.008)*taper
-    const width=az*(1-torso*(.175*waist+.114*rib+.106*neck+.025*midriff))
-      -volume*((az-axis)*taper+.021*cap)+torso*az*.068*bell(h-.079,.052)
-    b.setXYZ(i,depth,h-.009*volume*cap,Math.sign(z)*width)
+    const waist=bell(h-.212,.107),rib=bell(h-.388,.128)
+    const midriff=bell(h-.161,.068),neck=s(h,.505,.607)
+    const front=s(x,.008,.096),back=s(-x,.019,.104)
+    const bust=bell(h-.388+.087*az,.078)*bell(az-.059,.073)*front
+    // Carry the rib cage into the lower back and ease the abdomen out
+    // to meet the hip. The two pieces overlap below the natural waist.
+    let depth=x*(1-.093*waist-.108*rib-.12*neck-.108*midriff)
+      +.023*bust+front*(.009*bell(h-.104,.031)-.01*midriff)
+      +back*(.015*bell(h-.386,.136)-.013*midriff)
+    let width=az*(1-.169*waist-.148*rib-.118*neck+.087*bell(h-.092,.072))
+    if(h<.176&&torso>0){
+      const section=waistSection(h)
+      const t=Math.atan2(width*.695,depth-.012)
+      const inset=1-.14*(1-s(h,.041,.098)),ease=1-s(h,.118,.176)
+      depth=MathUtils.lerp(depth,section.center+section.depth*inset*Math.cos(t),ease)
+      width=MathUtils.lerp(width,section.width*inset*Math.sin(t),ease)
+    }
+    // The cap and upper arm follow a common axis. Keep a little width
+    // across the shoulders while tapering to the elbow and the wrist.
+    const cap=s(h,.252,.507),wrist=1-s(h,-.028,.056)
+    const shaft=bell(h-.329,.092)
+    const axis=.186-.012*shaft
+    const taper=(.244+.164*cap+.073*shaft-.143*wrist)*s(h,-.082,-.003)
+    const sleeveX=x-(x+.008*(1-wrist))*taper
+    const sleeveZ=az-(az-axis)*taper-.024*cap-.005*shaft-.006*bell(h-.153,.146)
+    const y=h-.013*arm*cap+.012*arm*s(-h,.16,.232)
+    b.setXYZ(i,depth*torso+sleeveX*arm,y,Math.sign(z)*(width*torso+sleeveZ*arm))
   }
   const mat=mesh.material
   mat.userData.surface=competitionKit(mat.userData.surface,'true')
@@ -31,82 +54,132 @@ export function fitFemaleUpper(mesh){
   mat.customProgramCacheKey=()=>'competition-sleeves'
 }
 
-// The torso and pelvis overlap as the hip folds. Use one satin finish
-// across that junction so neither mesh casts a waistband onto the other.
+// The torso and hip share one cut of the printed fabric. The horizontal
+// coordinate measures distance around the body in the standing pose.
+// All widths are filtered before the crystal spacing is varied by row.
 export const waistFinish=`
-  vec3 waistLight(vec3 colour,vec3 n,vec3 v,float strength){
-    float light=.82+.28*dot(n,normalize(vec3(-.38,.63,.67)));
-    float gloss=pow(clamp(dot(n,v),0.,1.),3.);
-    vec3 satin=vec3(.011,.022,.065)*light+.004*gloss;
+  float dyeNoise(vec2 cell){
+    vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+  }
+  float pinline(float x,float w){
+    float spread=max(.0001,.57*fwidth(x)),r=max(spread,w);
+    return (w/r)*(1.-smoothstep(r-spread,r+spread,abs(x)));
+  }
+  float crystalRows(vec2 grid,float coverage){
+    float footprint=max(.024,.47*length(fwidth(grid)));
+    grid.y+=dyeNoise(vec2(floor(grid.x),.78));
+    float seed=dyeNoise(floor(grid));
+    float radius=(.077+.133*seed)*smoothstep(.15,.75,coverage+seed*.61-.31);
+    vec2 delta=fract(grid)-.5;
+    float bevel=1.-smoothstep(-footprint,footprint,length(delta)-radius);
+    return bevel*min(1.,radius/footprint)*(.46+.57*seed);
+  }
+  vec4 competitionPrint(vec3 p){
+    float h=p.y,z=p.z;
+    float center=.011-.015*(1.-smoothstep(-.047,.144,h));
+    float theta=atan(.78*z,abs(p.x-center)+.0001);
+    float surface=.134*theta;
+    // Dark, tapered bars of different lengths show through the rows of
+    // silver. Preserve their average dye colour even from the stands.
+    float lane=surface*86.+.5;
+    float blur=clamp(.52*fwidth(lane),.001,.5);
+    float seed=dyeNoise(vec2(floor(lane),.51));
+    float offset=.027*cos(51.*z)+.057*seed;
+    float lengthwise=abs(h-.232)+offset;
+    float depth=smoothstep(.12,.133,lengthwise)*(1.-smoothstep(.242,.267,lengthwise));
+    float width=.079+.108*seed+depth*(.134+.059*seed);
+    float bar=1.-smoothstep(width-blur,width+blur,abs(fract(lane)-.5));
+    bar=mix(bar,2.*width,smoothstep(.21,.5,blur));
+    vec3 navy=vec3(.008,.018,.047);
+    vec3 steel=mix(vec3(.033,.08,.152),vec3(.086,.189,.346),smoothstep(-.103,.494,h));
+    vec3 base=mix(steel,navy,.86*bar);
+    // The ice blue pinstripes taper into two crossed mesh insets.
+    float arc=abs(h-.229)-.437*abs(z);
+    float inset=1.-smoothstep(-.0011,.0011,arc);
+    float sparkle=smoothstep(.021,.193,h)*(1.-smoothstep(.466,.56,h));
+    float beads=crystalRows(vec2(lane,h*101.),sparkle*(.58+.46*seed));
+    base=mix(base,vec3(.127,.14,.213),inset);
+    base*=1.-.42*pinline(arc,.0016)+.14*pinline(arc-.0026,.0007);
+    return vec4(base,beads*(1.-inset));
+  }
+  vec3 waistLight(vec3 colour,vec3 n,vec3 v,vec3 dye,float strength){
+    float lamp=max(0.,dot(n,normalize(vec3(-.42,.59,.7))));
+    float rim=1.-clamp(dot(n,v),0.,1.);
+    vec3 satin=dye*(.72+.61*lamp)+vec3(.029,.044,.097)*(pow(lamp,6.)+.36*rim*rim);
     return mix(colour,satin,strength);
   }
 `
-export const bodiceFinish='outgoingLight=waistLight(outgoingLight,normal,geometryViewDir,(1.-smoothstep(.12,.223,h))*(1.-smoothstep(.06,.34,limb)));'
-export const hipFinish='outgoingLight=waistLight(outgoingLight,normal,geometryViewDir,smoothstep(-.01,.061,fit.y));'
+export const bodiceFinish=`
+  float faceLight=max(0.,dot(normal,normalize(vec3(-.48,.56,.69))));
+  float sideLight=max(0.,dot(normal,normalize(vec3(.68,.23,.70))));
+  float pearl=pow(faceLight,18.)+.66*pow(sideLight,13.);
+  float twinkle=pow(abs(sin(7.*faceLight+4.*sideLight+stonePhase)),12.);
+  outgoingLight+=fabric*(vec3(.049,.069,.108)*pearl
+    +vec3(.84,.94,1.)*stones*(.16+1.5*twinkle));
+  outgoingLight=waistLight(outgoingLight,normal,geometryViewDir,waistDye,
+    (1.-smoothstep(.112,.174,h))*(1.-smoothstep(.06,.34,limb)));
+`
+export const hipFinish='outgoingLight=waistLight(outgoingLight,normal,geometryViewDir,hipDye,smoothstep(.014,.075,fit.y));'
 
-// A high crew neck, close sleeves and a cut that continues onto the
-// pelvis. Both renderers use the same dye and crystal coordinates.
 export function competitionKit(surface,female){
   return {...surface,
     opening:surface.opening+`
       if(${female}){
-        opening=mix(.21,h-.003,smoothstep(.32,.74,limb));
-        scoop=.554-.017*front+.033*pow(az/.074,2.)-h;
+        opening=mix(.21,h+.017,smoothstep(.32,.74,limb));
+        scoop=.558-.012*front+.025*pow(az/.074,2.)-h;
       }
     `,
-    trim:`(${female} ? mix(.009,.018,smoothstep(.1,.8,limb)) : ${surface.trim})`,
+    trim:`(${female} ? mix(.011,.009,smoothstep(.1,.8,limb)) : ${surface.trim})`,
     panels:surface.panels+`
       if(${female}){wrap=.1;shoulder=.1;flank=.1;}
     `,
+    roughness:surface.roughness+'roughnessFactor-=fabric*(.089+.23*stones);',
+    detail:surface.detail+`
+      height+=fabric*(.00087*stones+.00094*photo+kitRelief);
+      textile*=exp(clamp(.52*photo,-.12,.136));
+    `,
     waist:`
+      vec3 waistDye=vec3(0.);
+      float stones=0.,stonePhase=0.,kitRelief=0.;
       if(${female}){
-        vec3 midnight=vec3(.008,.021,.079);
-        vec3 sapphire=vec3(.019,.095,.314);
-        vec3 blue=vec3(.047,.265,.621);
-        vec3 ice=vec3(.595,.793,.983);
-        float sleeve=smoothstep(.18,.65,limb);
-        float path=.248+.82*az+1.9*az*az+.22*z;
-        float arc=h-path;
-        float soft=max(.00048,.54*fwidth(arc));
-        float lightPanel=smoothstep(-.145,.05,arc);
-        vec3 suit=mix(midnight,sapphire,smoothstep(.14,.365,h));
-        suit=mix(suit,blue,.87*lightPanel);
-        // Nested satin and silver bands tuck into the side panels.
-        float cutaway=.130-az-.32*abs(h-.277);
-        float underarm=smoothstep(.238,.33,h)*(1.-smoothstep(.433,.51,h));
-        float panelEdge=smoothstep(-.006,.011,-cutaway)*underarm;
-        suit=mix(suit,midnight,panelEdge*.79);
-        float band=edge(abs(arc)-.019,soft);
-        float trim=edge(abs(arc-.025)-.0023,soft)+edge(abs(arc+.038)-.0017,soft);
-        float collar=.535-h-.65*(az-.074);
-        float yoke=smoothstep(-.005,.005,-collar)*smoothstep(.064,.095,az);
-        suit=mix(suit,vec3(.09,.422,.766),band);
-        suit=mix(suit,ice,min(1.,trim));
-        suit=mix(suit,midnight,yoke);
-        float wave=h-.193+.78*x+.35*(az-.173);
-        vec3 arms=mix(midnight,vec3(.045,.132,.331),.37+.62*smoothstep(.07,.478,h));
-        arms=mix(arms,blue,.74*edge(abs(wave)-.014,max(.0003,.5*fwidth(wave))));
-        arms=mix(arms,ice,edge(abs(wave-.021)-.002,max(.0003,.55*fwidth(wave))));
-        textile=mix(suit,arms,sleeve);
-        // Pinpoints of silver along staggered curved rays. Filter the
-        // stones away as the model recedes to the gameplay camera.
-        float winding=atan(x+.008,az-.174);
-        vec2 grid=mix(vec2(.112*angle+.073*z*arc,h-.64*az-.18*z),
-                      vec2(.044*winding,h+.31*x),sleeve);
-        grid*=vec2(69.,91.);
-        grid.y+=.5*step(.5,fract(.5*floor(grid.x)));
-        vec2 dotXY=fract(grid)-.5;
-        float glitter=noiseAt(floor(grid));
-        float fade=mix(smoothstep(-.055,.053,arc)*(1.-yoke),
-                       smoothstep(.034,.094,h)*(1.-smoothstep(.285,.427,h)),sleeve);
-        float footprint=max(.034,.51*length(fwidth(grid)));
-        float radius=(.115+.092*glitter)*fade;
-        float bead=edge(length(dotXY)-radius,footprint)*min(1.,radius/footprint);
-        float flash=pow(abs(sin(.091*floor(grid.x)+glitter*8.4)),7.);
-        textile=mix(textile,ice*(.91+.77*flash),bead);
+        vec3 midnight=vec3(.006,.012,.036),ice=vec3(.66,.79,.975);
+        vec4 bodyPrint=competitionPrint(rest);
+        float sleeve=smoothstep(.18,.68,limb);
+        // A satin seam leads from the crew neck to the underarm.
+        float raglan=.139-.81*max(0.,h-.451)-az;
+        float panel=smoothstep(-.002,.002,raglan)*(1.-sleeve);
+        float band=smoothstep(-.002,.002,raglan+.019)-smoothstep(-.002,.002,raglan);
+        band*=smoothstep(.36,.453,h)*(1.-smoothstep(.38,.91,limb));
+        float seamLine=pinline(raglan,.0012)*smoothstep(.364,.454,h);
+        // The crystals run down the outside of each forearm. Offset
+        // alternating rows and leave the inside elbow free to crease.
+        float shaft=exp(-pow(abs(h-.329)/.092,2.));
+        float armX=x+.006+.011*shaft,armZ=az-.181+.023*shaft;
+        float roll=atan(armX,armZ);
+        float field=smoothstep(-.003,.047,h)*(1.-smoothstep(.175,.291,h));
+        float outside=1.-smoothstep(1.22,1.84,abs(roll));
+        float sleeveBeads=crystalRows(vec2(roll*3.51+.5,h*95.),field*outside);
+        float compress=h-.231-.17*armX;
+        float pinch=exp(-pow(abs(compress)/.037,2.))*smoothstep(-.023,.031,armX);
+        float wrinkle=pinch*sin(395.*compress+1.7*sin(63.*armZ));
+        vec3 arms=mix(vec3(.027,.047,.111),vec3(.067,.096,.17),smoothstep(.018,.513,h));
+        arms*=1.-.16*wrinkle+.053*weave;
+        textile=mix(arms,bodyPrint.rgb,panel);
+        textile=mix(textile,midnight,band);
+        stones=mix(sleeveBeads*sleeve,bodyPrint.a,panel)*(1.-binding)*(1.-band);
+        stonePhase=27.*dyeNoise(floor(vec2(91.*h,84.*z)));
+        textile=mix(textile,ice,.72*stones);
+        // One woven Tramped crest high on the chest.
+        vec2 crest=vec2((-.061-z)/.043,(.478-h)/.04)+.5;
+        float emblem=texture2D(fiber,(clamp(crest,0.,1.)*127.+.5)/vec2(1536.,2048.)).r;
+        emblem*=front*(1.-sleeve)*(1.-smoothstep(.47,.5,max(abs(crest.x-.5),abs(crest.y-.5))));
+        textile=mix(textile,vec3(.94,.95,.998),emblem);
+        waistDye=textile;
         textile=mix(textile,midnight,binding);
-        textile*=1.+.082*weave-.28*hem+.09*cord-.22*join;
-        textile*=1.+.13*exp(-pow(abs(h-.413)/.094,2.))*front;
+        textile*=1.+.076*weave-.29*hem+.17*cord-.22*join-.26*seamLine;
+        kitRelief=.00067*seamLine-.0008*wrinkle*sleeve+.00065*emblem;
       }
     `}
 }

@@ -25,10 +25,18 @@ export function surface(mesh){
       }
       if(a.bindPoint){
         for(let k=0;k<4;k++)extra[j+4+k]=a.bindPoint.array[4*i+k]
-        extra[j+8]=a.bindingDistance.getX(i)
-        extra[j+9]=a.raisedPoint.getW(i)
-        extra[j+10]=a.raisedPoint.getY(i)
-        extra[j+11]=a.raisedPoint.getZ(i)
+        if(mat.userData.competition){
+          // Fitted sleeves use the standing study in place of armholes.
+          extra[j+8]=a.study.getX(i)
+          extra[j+9]=a.study.getY(i)
+          extra[j+10]=a.study.getZ(i)
+          extra[j+11]=a.studyNormal.getZ(i)
+        }else{
+          extra[j+8]=a.bindingDistance.getX(i)
+          extra[j+9]=a.raisedPoint.getW(i)
+          extra[j+10]=a.raisedPoint.getY(i)
+          extra[j+11]=a.raisedPoint.getZ(i)
+        }
       }else if(leg){
         extra[j+4]=a.sewnUV.getX(i)
         extra[j+5]=a.sewnUV.getY(i)
@@ -37,6 +45,11 @@ export function surface(mesh){
         extra[j+8]=a.study.getX(i)
         extra[j+9]=a.study.getY(i)
         extra[j+10]=a.study.getZ(i)
+      }else if(mesh.name==='Competition bun'){
+        extra[j+8]=a.position.getX(i)
+        extra[j+9]=a.position.getY(i)
+        extra[j+10]=a.position.getZ(i)
+        extra[j+11]=-1
       }else{
         extra[j+10]=Number(sock)
         extra[j+11]=Number(mesh.name==='Featureless study head'||mesh.name==='Ear')

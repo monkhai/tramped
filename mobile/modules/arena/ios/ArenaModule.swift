@@ -410,6 +410,7 @@ private final class Simulation {
     private var costs:JSValue?
     var fabric:MTLTexture!
     var fiber:MTLTexture!
+    var femaleFiber:MTLTexture!
     let gpu:MTLDevice
     let queue:MTLCommandQueue
     private var pipelines=[MTLRenderPipelineState]()
@@ -533,6 +534,7 @@ private final class Simulation {
             }
             fabric=try texture(maps.atIndex(0))
             fiber=try texture(maps.atIndex(1))
+            femaleFiber=try texture(maps.atIndex(2))
             context.setObject(NSNull(),forKeyedSubscript:"artMaps" as NSString)
             if verify {
                 print("Graphics",revision,"fabric",fabric.width,fabric.height,"fiber",fiber.width,fiber.height)
@@ -597,10 +599,13 @@ private final class Simulation {
         bytes(light){p,n in
             encoder.setVertexBytes(p,length:n,index:9)
             encoder.setFragmentBytes(p,length:n,index:1)
+            // Use the same selector as Light.eye.w, including a mid-run swap.
+            let female=p.load(fromByteOffset:31*MemoryLayout<Float>.stride,as:Float.self)>0.5
+            encoder.setFragmentTexture(female ? femaleFiber : fiber,index:2)
         }
         encoder.setFragmentBytes(&padTint,length:16,index:2)
         encoder.setFragmentTexture(fabric,index:1)
-        encoder.setFragmentTexture(fiber,index:2)
+
         encoder.setFrontFacing(.counterClockwise)
         encoder.setCullMode(.back)
         var material:Int32 = -1

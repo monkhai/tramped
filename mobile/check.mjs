@@ -34,6 +34,8 @@ assert.ok(!ctx.arenaSource.includes('// @'))
 assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
 assert.ok(ctx.artMaps[0].length>2e6&&ctx.artMaps[1].length>8e5)
+const fittedMap=await loadImage(Buffer.from(ctx.artMaps[2]))
+assert.deepEqual([fittedMap.width,fittedMap.height],[1536,2048],'Incomplete female material atlas')
 for(const item of player)assert.equal(item.extra.length,item.pos.length*4)
 for(const o of ctx.drawList){
   assert.equal(o.pos.length,o.norm.length)

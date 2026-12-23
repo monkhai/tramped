@@ -27,8 +27,8 @@ for(const name of order){
   setStill(pivot,rig,name)
   const model=shape(pivot)
   const {count,list,kind}=model
-  // Only the original athlete has registered paintings. The second fit
-  // shares the fabric atlas but gets its own visibility and grip shadows.
+  // The ten full-pose paintings belong to the original fit. The leotard
+  // and leg studies use a fixed atlas, built separately by fiber.mjs.
   const maps=female?null:transfer(name,model)
   const ao=ambient(model,samples)
   const local=contact(model)

@@ -23,7 +23,7 @@ const curve=keys=>new T.CatmullRomCurve3(
 function refine(g,female=false){
   const {position:p,color:c}=g.attributes
   const profile=curve([0,1,2]),width=curve([0,3,2])
-  const scalp=new T.Color(0x34221a),tone=new T.Color(),point=new T.Vector3()
+  const scalp=new T.Color(female?0x68452d:0x34221a),tone=new T.Color(),point=new T.Vector3()
   const around=96,rows=p.count/around-1
   for(let r=0;r<=rows;r++){
     const {x:h,y:back,z:front}=profile.getPoint(r/rows),breadth=width.getPoint(r/rows).y
@@ -125,7 +125,7 @@ export function fitHead(neck,female){
     face.castShadow=face.receiveShadow=true
     polishFace(face)
     const ears=[ear(1),ear(-1)]
-    for(const m of ears)m.geometry.scale(.94,1,.95)
+    for(const m of ears)m.geometry.scale(.92,.94,.931).translate(0,.009,0)
     neck.add(face,competitionBun(g),...ears)
     return
   }

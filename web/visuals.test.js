@@ -644,6 +644,30 @@ test('Every pose and relief tile has surface data at the resolution used by the 
     assert.ok(part.some((x,i)=>i%4===0&&x<100),'missing material detail')
 })
 
+test('The female material atlas covers the uniform, crest and a seamless pair of leg maps',async()=>{
+  const map=PNG.sync.read(await readFile(new URL('visuals/female-fiber.png',import.meta.url)))
+  assert.deepEqual([map.width,map.height],[1536,2048])
+  const sample=(x,y)=>map.data[(y*map.width+x)*4]
+  function variation(left,top,width,height){
+    let lo=255,hi=0,count=0
+    for(let y=top;y<top+height;y+=4)for(let x=left;x<left+width;x+=4){
+      const value=sample(x,y)
+      lo=Math.min(lo,value)
+      hi=Math.max(hi,value)
+      if(Math.abs(value-128)>6)count++
+    }
+    assert.ok(count>450&&hi-lo>45,'missing contrast at '+left+', '+top)
+  }
+  variation(0,0,128,128)
+  for(const x of [0,512,1024])variation(x,290,512,453)
+  // The front meridian appears twice so both sides interpolate through
+  // the same height and colour at the duplicated vertex of each ring.
+  for(const x of [0,768]){
+    for(const y of [1170,1440,1710])variation(x,y,768,155)
+    for(let y=1024;y<2048;y++)assert.equal(sample(x+8,y),sample(x+759,y))
+  }
+})
+
 test('A change of the third closest pose fades its relief out before the maps swap',()=>{
   const samples=[new Vector3(),new Vector3(),new Vector3()]
   const mix=d=>{

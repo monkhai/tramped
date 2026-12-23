@@ -36,6 +36,6 @@ export function installRuntime(b,graphics,transform){
   b.onLoad({filter:/web\/visuals\/athlete\.js$/},()=>({contents:
     "import {displayRig} from './rig.js'\nimport {shadeAthlete} from './shading.js'\n"+
     "import {read} from 'arena-rig'\nexport function lighting(){}\n"+
-    "globalThis.artMaps=[read('map0'),read('map1')]\n"+
+    "globalThis.artMaps=[read('map0'),read('map1'),read('map2')]\n"+
     "export function performanceAthlete(athlete){const rig=displayRig(athlete);shadeAthlete(rig);return rig}"}))
 }
