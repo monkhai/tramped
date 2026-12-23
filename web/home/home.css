@@ -158,12 +158,12 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 }
 .done svg{height:1.2em;width:1.2em;stroke-width:3}
 .preferences-panel{
-  display:grid;gap:clamp(12px,2.3dvh,28px);
+  display:grid;gap:clamp(8px,1.5dvh,18px);
   margin:8px var(--right) max(8px,var(--bottom)) var(--left)
 }
 .toggle,.gymnast{
   display:flex;align-items:center;gap:.65em;font-weight:680;letter-spacing:-.02em;
-  min-height:clamp(44px,6.8dvh - var(--bottom) / 5,70px)
+  min-height:clamp(44px,6dvh - var(--bottom) / 4,70px)
 }
 .toggle{border-top:1px solid #a6c5ff30}
 .toggle svg,.gymnast svg{width:1.25em;height:1.25em;flex:none;color:var(--gold)}
@@ -192,17 +192,27 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 /* The selected venue doubles as the way into the full-screen browser. */
 #choose-arena{
   position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:flex-end;
-  gap:8px;padding:clamp(14px,2dvh,24px);height:clamp(106px,min(17dvh,43vw),225px);
+  gap:8px;padding:clamp(14px,2dvh,24px);height:clamp(82px,22dvh - 78px,205px);
   background:var(--navy);text-align:left;border-radius:18px;box-shadow:0 5px 16px #030b2140
 }
-#choose-arena img,#choose-arena::before,#choose-arena::after,.arena-stage,.arena-stage img,#arena-browser::before{
+#choose-arena img,#choose-arena::before,#choose-arena::after,.arena-stage,.arena-stage>*,#arena-browser::before{
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover
 }
+/* The square athlete is 3.6 m across. Match the background's aspect-fill
+   crop at either camera span, even on a very wide Settings card. */
+#choose-arena,.arena-stage{container-type:size}
 #choose-arena img{z-index:-2}
+#choose-arena .arena-athlete,.arena-stage .arena-athlete{
+  inset:50% auto auto 50%;translate:-50% -50%;width:max(25cqw,50cqh);height:auto;pointer-events:none
+}
+@media(orientation:portrait){
+  .arena-stage .arena-athlete{width:max(calc(30cqw * 1792 / 828),30cqh)}
+}
 #choose-arena::before{
   content:"";z-index:-1;background:linear-gradient(20deg,#040e25fa,#041432cd 35%,transparent 72%)
 }
 #choose-arena::after{content:"";box-shadow:inset 0 0 0 1px #e0ecff45;border-radius:inherit}
+#preferences .kit-choice strong{font-size:clamp(15px,4.6vw,21px);letter-spacing:-.02em;text-wrap:balance}
 .arena-caption{display:grid;gap:4px;flex:1;text-shadow:0 1px 5px #020b20}
 .arena-action,.series{
   color:#ffcb72;font-weight:750;font-size:clamp(11px,.6em,14px);letter-spacing:.1em;text-transform:uppercase
@@ -217,6 +227,10 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   border-radius:50%;background:var(--chalk);color:#103b96
 }
 .arena-open svg,.arena-back svg,.arena-paging svg{width:50%;height:50%;stroke-width:3}
+@media(orientation:portrait){
+  .arena-caption strong{font-size:clamp(17px,5.65cqw,28px)}
+  .arena-caption .venue{font-size:clamp(12px,4cqw,17px)}
+}
 @media(orientation:landscape){
   form{
     grid-template:1fr / 56vw minmax(0,1fr);padding-right:max(4.5vw,env(safe-area-inset-right) + 8px);
@@ -226,17 +240,24 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   .preferences-panel{
     margin:var(--top) 0 max(6dvh,var(--bottom));justify-self:center;width:100%;max-width:540px
   }
-  #choose-arena{height:clamp(112px,min(21vw,36dvh),255px)}
-  .toggle,.gymnast{min-height:clamp(44px,10dvh,80px)}
+  #choose-arena{height:clamp(92px,min(21vw,30dvh),235px)}
 }
-@media(max-height:740px) and (orientation:portrait),(max-height:510px) and (orientation:landscape){
-  .preferences-panel{gap:12px}
+@media(max-height:820px) and (orientation:portrait),(max-height:510px) and (orientation:landscape){
+  .preferences-panel{gap:8px}
   .toggle,.gymnast{min-height:44px}
-  .gymnast{padding-bottom:4px}
-  #choose-arena{padding:12px;border-radius:14px}
+  #choose-arena{padding:10px;border-radius:14px;height:clamp(82px,21dvh - 65px,105px)}
+  #preferences .preferences-panel .kit-choice{padding:5px 10px;min-height:50px;border-radius:14px}
+  #preferences .preferences-panel .kit-choice canvas{width:30px;height:38px}
 }
-@media(max-width:680px) and (orientation:landscape),(max-height:610px) and (orientation:portrait),(max-width:360px){
-  .preferences-panel{font-size:15px;gap:8px}
+@media(orientation:landscape) and (max-height:510px){
+  #choose-arena{height:clamp(88px,26dvh,112px);padding-block:8px}
+  .arena-caption{gap:2px}
+  .arena-caption strong{font-size:clamp(15px,2.6vw,19px)}
+  .arena-caption .venue{font-size:12px;line-height:1.14}
+  #preferences .kit-choice strong{font-size:clamp(14px,2.1vw,18px)}
+}
+@media(max-width:740px) and (orientation:landscape),(max-height:630px) and (orientation:portrait){
+  .preferences-panel{font-size:15px;gap:5px}
   .toggle,.gymnast{gap:.45em}
   .athlete-picker{font-size:13px}
   .athlete-picker label{min-width:4.55em}
@@ -253,15 +274,21 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   .gymnast{gap:3px}
   .athlete-picker label{min-width:4em}
 }
-@media(max-width:640px) and (orientation:landscape){
-  .arena-open{position:absolute;bottom:12px;right:12px}
-  .arena-caption .venue{display:flex;align-items:center;min-height:30px;padding-right:36px}
+@media(max-width:740px) and (orientation:landscape){
+  .arena-open{position:absolute;bottom:8px;right:10px}
+  .arena-caption{gap:2px}
+  .arena-caption .venue{display:flex;align-items:center;min-height:30px;padding-right:36px;font-size:11px;line-height:1.1}
+  #preferences .preferences-panel .kit-choice{gap:6px}
+  #preferences .kit-choice small{font-size:10px;letter-spacing:.04em}
+  #preferences .kit-choice strong{font-size:clamp(13px,2.7vw,15px)}
+  #preferences .preferences-panel .kit-choice svg{width:14px}
+  #preferences .preferences-panel .kit-choice canvas{width:24px;height:30px}
 }
-@media(orientation:portrait) and (max-height:710px){
-  /* Reserve space below the diagonal for three rows, the venue and
-     a home indicator. Keep the title and the poster on the same seam. */
+@media(orientation:portrait) and (max-height:820px){
+  /* Keep the three preference rows, venue and leotard above the home
+     indicator. The poster and heading stay on the same diagonal. */
   body:has(#preferences[open]){
-    --poster-height:clamp(78dvh,(100dvh - 275px - max(8px,var(--bottom))) / .56,100dvh)
+    --poster-height:clamp(64dvh,(100dvh - 304px - max(8px,var(--bottom))) / .56,100dvh)
   }
   body:has(#preferences[open]) .trampoline{height:calc(var(--poster-height) * .56)}
   body:has(#preferences[open]) .mini{
@@ -272,7 +299,13 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 }
 @media(orientation:portrait) and (max-height:630px){
   h1{margin-bottom:5.4dvh;width:23dvh}
-  #choose-arena{height:102px}
+  #choose-arena{height:82px}
+}
+@media(orientation:landscape) and (max-height:360px){
+  .preferences-panel{margin:6px 0 max(6px,var(--bottom))}
+  #choose-arena{height:88px;padding:6px 8px}
+  .arena-caption strong{font-size:14px}
+  .arena-caption .venue{min-height:25px}
 }
 
 #arena-browser{
@@ -286,8 +319,8 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 #arena-browser::backdrop{background:var(--navy)}
 .arena-stage{cursor:grab;touch-action:pan-y pinch-zoom}
 .arena-stage:active{cursor:grabbing}
-.arena-stage img:nth-child(2){clip-path:inset(0 calc(100% - var(--drag,0px)) 0 0)}
-.arena-stage img:nth-child(3){clip-path:inset(0 0 0 calc(100% + var(--drag,0px)))}
+.arena-stage>:nth-child(2){clip-path:inset(0 calc(100% - var(--drag,0px)) 0 0)}
+.arena-stage>:nth-child(3){clip-path:inset(0 0 0 calc(100% + var(--drag,0px)))}
 #arena-browser::before{
   content:"";pointer-events:none;z-index:1;
   background:linear-gradient(#061530f5,#061530be 18%,transparent 44%,transparent 75%,#061530cf)

@@ -43,7 +43,7 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
     memcpy(p,(const char*)data.bytes+size_t(offset),n);
     return YES;
   };
-  vm[@"arenaReadRoom"]=^BOOL(size_t offset,size_t length,JSValue* v){
+  vm[@"arenaInflate"]=^BOOL(size_t offset,size_t length,JSValue* v){
     size_t n;auto p=(Bytef*)bytes(v,n);
     if(offset>data.length||length>data.length-offset)return NO;
     uLongf count=n;
@@ -200,7 +200,7 @@ static void checkSeatReturn(JSContext* ctx,int release){
   printf("Metal seat return, largest 0.5 ms torso step %.5f m\n",peak);
   require(peak<.015,"Metal briefly displayed a seated pose on the next feet landing");
 }
-static void checkRooms(JSContext* ctx){
+static void checkRooms(JSContext* ctx,NSArray<NSString*>* rooms){
   auto select=ctx[@"selectArena"];
   const auto initial=tick(ctx,0,nullptr,0);
   const int gymCount=[ctx[@"roomCount"] toInt32];
@@ -210,9 +210,8 @@ static void checkRooms(JSContext* ctx){
     require([id isEqualToString:@"pamplona-2025"],"Badge awarded for wrong arena");
     awards++;
   };
-  for(NSString* id in @[@"pamplona-2025",@"birmingham-2023",@"sofia-2022",@"baku-2021",
-                        @"tokyo-2019",@"st-petersburg-2018",@"portimao-2026",@"guimaraes-2024",
-                        @"rimini-2022",@"sochi-2021",@"baku-2018",@"valladolid-2016",@"gym"])@autoreleasepool{
+  require(rooms.count>=20,"Missing packed arenas");
+  for(NSString* id in [rooms arrayByAddingObject:@"gym"])@autoreleasepool{
     require([[select callWithArguments:@[id]] toBool],"Could not switch arena");
     require(tick(ctx,0,nullptr,0)==initial,"Switching arena changed the simulation");
     const int count=[ctx[@"roomCount"] toInt32];
@@ -236,7 +235,7 @@ static void checkRooms(JSContext* ctx){
   tick(ctx,4020,&shape,1);
   for(int t=4040;t<=8000&&!awards;t+=20)tick(ctx,t,nullptr,0);
   require(awards==1,"Player-directed bounce did not earn a badge");
-  printf("All 12 Metal venues switched without rebuilding the apparatus; badge requires player input\n");
+  printf("All %lu Metal venues switched without rebuilding the apparatus; badge requires player input\n",(unsigned long)rooms.count);
 }
 
 static void checkMotion(JSContext* ref,JSContext* fast){
@@ -329,7 +328,9 @@ int main(){@autoreleasepool{
     checkMotion(context(file(@".expo/reference.js"),data,id),context(release,data,id));
   }
   checkAthletes(context(release,data));
-  checkRooms(context(release,data));
+  NSDictionary* cache=[NSJSONSerialization JSONObjectWithData:[file(@".expo/cache.json") dataUsingEncoding:NSUTF8StringEncoding]
+                                                       options:0 error:nil];
+  checkRooms(context(release,data),[cache[@"rooms"] allKeys]);
   checkLanding(context(release,data));
   for(int keyup:{1280,1295,1312})@autoreleasepool{
     checkSeatReturn(context(release,data),keyup);

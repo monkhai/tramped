@@ -9,7 +9,7 @@ final class ArenaChecks: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        app.launchArguments = ["-tramped.arena.v1", "gym"]
+        app.launchArguments = ["-tramped.arena.v1", "gym", "-tramped.leotard.v1", "gym"]
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
         app.launch()
@@ -55,8 +55,20 @@ final class ArenaChecks: XCTestCase {
         gear.tap()
         XCTAssertTrue(female.waitForExistence(timeout: 5))
         let original = female.isSelected ? female : male
+        func defaultKit(_ name: String) throws -> Data {
+            app.buttons["chooseLeotardSetting"].tap()
+            let apply = app.buttons["useLeotard"]
+            XCTAssertTrue(apply.waitForExistence(timeout: 3))
+            XCTAssertEqual(apply.label, "Use Tramped leotard")
+            capture(name)
+            let sample = try court()
+            app.buttons["closeLeotards"].tap()
+            XCTAssertTrue(choose.waitForExistence(timeout: 3))
+            return sample
+        }
         male.tap()
         XCTAssertTrue(male.isSelected)
+        let singlet = try defaultKit("Original kit")
         choose.tap()
         assertVenue("Training gym")
         let first = try court()
@@ -65,6 +77,7 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(female.isSelected)
         XCTAssertFalse(male.isSelected)
         capture("Settings")
+        XCTAssertNotEqual(try defaultKit("Competition kit"), singlet)
         choose.tap()
         assertVenue("Training gym")
         XCTAssertNotEqual(try court(), first)
@@ -134,7 +147,7 @@ final class ArenaChecks: XCTestCase {
         Thread.sleep(forTimeInterval: 0.35)
         XCTAssertEqual(try court(), gym)
         app.swipeLeft()
-        assertVenue("Pamplona 2025")
+        assertVenue("Nanjing 2026")
         let trampoline = try court()
         XCTAssertNotEqual(trampoline, gym)
         app.buttons["Double Mini"].tap()
@@ -149,15 +162,15 @@ final class ArenaChecks: XCTestCase {
     func testWrapAndCancel() {
         openPicker()
         app.swipeRight()
-        assertVenue("Valladolid 2016")
+        assertVenue("St. Petersburg 2012")
         app.buttons["Double Mini"].tap()
         XCTAssertTrue(app.buttons["Double Mini"].isSelected)
         XCUIDevice.shared.orientation = .landscapeLeft
-        assertVenue("Valladolid 2016")
+        assertVenue("St. Petersburg 2012")
         app.swipeLeft()
         assertVenue("Training gym")
         app.swipeLeft()
-        assertVenue("Pamplona 2025")
+        assertVenue("Nanjing 2026")
         app.buttons["closeArenaBrowser"].tap()
         XCTAssertTrue(choose.waitForExistence(timeout: 3))
         XCTAssertEqual(choose.label, "Choose arena, current arena Training gym")
@@ -175,33 +188,118 @@ final class ArenaChecks: XCTestCase {
         choose.tap()
         assertVenue("Training gym")
         app.buttons["Previous arena"].tap()
-        assertVenue("Valladolid 2016")
+        assertVenue("St. Petersburg 2012")
         app.buttons["Next arena"].tap()
         assertVenue("Training gym")
         app.buttons["Next arena"].tap()
-        assertVenue("Pamplona 2025")
+        assertVenue("Nanjing 2026")
         use.tap()
         XCTAssertTrue(choose.waitForExistence(timeout: 3))
-        XCTAssertEqual(choose.label, "Choose arena, current arena Pamplona 2025")
+        XCTAssertEqual(choose.label, "Choose arena, current arena Nanjing 2026")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Play Trampoline"].waitForExistence(timeout: 3))
+    }
+
+    func testLeotardIndependentOfVenue() {
+        openPicker()
+        app.buttons["Next arena"].tap()
+        assertVenue("Nanjing 2026")
+        use.tap()
+        let leotard = app.buttons["chooseLeotardSetting"]
+        XCTAssertTrue(leotard.waitForExistence(timeout: 3))
+        leotard.tap()
+        let apply = app.buttons["useLeotard"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 3))
+        XCTAssertEqual(apply.label, "Use Tramped leotard")
+        app.buttons["Previous leotard"].tap()
+        XCTAssertEqual(apply.label, "Use St. Petersburg 2012 leotard")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(apply.isHittable)
+        app.buttons["Next leotard"].tap()
+        XCTAssertEqual(apply.label, "Use Tramped leotard")
+        app.buttons["Previous leotard"].tap()
+        XCTAssertEqual(apply.label, "Use St. Petersburg 2012 leotard")
+        capture("Landscape leotards")
+        app.buttons["closeLeotards"].tap()
+        XCTAssertTrue(leotard.waitForExistence(timeout: 3))
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Tramped")
+        XCUIDevice.shared.orientation = .portrait
+        leotard.tap()
+        app.buttons["Sofia 2022, Dylan Schmidt"].tap()
+        XCTAssertEqual(apply.label, "Use Sofia 2022 leotard")
+        capture("Leotard picker")
+        apply.tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 3))
+        XCTAssertEqual(choose.label, "Choose arena, current arena Nanjing 2026")
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Sofia 2022")
+        let female = app.buttons["gymnast-female"]
+        let male = app.buttons["gymnast-male"]
+        let original = female.isSelected ? female : male
+        male.tap()
+        female.tap()
+        XCTAssertTrue(female.isSelected)
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Sofia 2022")
+        capture("Sofia settings")
+        choose.tap()
+        assertVenue("Nanjing 2026")
+        app.buttons["Double Mini"].tap()
+        app.buttons["Next arena"].tap()
+        assertVenue("Pamplona 2025")
+        capture("Double Mini wearing Sofia")
+        app.buttons["closeArenaBrowser"].tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 3))
+        XCTAssertEqual(choose.label, "Choose arena, current arena Nanjing 2026")
+        app.buttons["Done"].tap()
+        app.buttons["Play Trampoline"].tap()
+        let current = app.buttons["chooseArena"]
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        capture("Nanjing wearing Sofia")
+        current.tap()
+        app.buttons["chooseLeotard"].tap()
+        XCTAssertTrue(apply.waitForExistence(timeout: 3))
+        XCTAssertEqual(apply.label, "Use Sofia 2022 leotard")
+        app.buttons["Next leotard"].tap()
+        XCTAssertEqual(apply.label, "Use Baku 2021 leotard")
+        apply.tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 3))
+        XCTAssertEqual(current.label, "Choose arena, current arena Nanjing 2026")
+        capture("Nanjing wearing Baku")
+        app.buttons["Home"].tap()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(female.waitForExistence(timeout: 3) && female.isSelected)
+        original.tap()
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Baku 2021")
+
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(leotard.waitForExistence(timeout: 5))
+        XCTAssertEqual(choose.label, "Choose arena, current arena Nanjing 2026")
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Baku 2021")
+        choose.tap()
+        app.buttons["Previous arena"].tap()
+        assertVenue("Training gym")
+        use.tap()
+        XCTAssertTrue(leotard.waitForExistence(timeout: 3))
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Baku 2021")
     }
 
     func testUseAndReopenFromGame() {
         openPicker()
         app.swipeLeft()
-        assertVenue("Pamplona 2025")
+        assertVenue("Nanjing 2026")
         use.tap()
         XCTAssertTrue(choose.waitForExistence(timeout: 3))
-        XCTAssertEqual(choose.label, "Choose arena, current arena Pamplona 2025")
+        XCTAssertEqual(choose.label, "Choose arena, current arena Nanjing 2026")
         app.buttons["Done"].tap()
         let play = app.buttons["Play Trampoline"]
         XCTAssertTrue(play.waitForExistence(timeout: 3))
         play.tap()
         let current = app.buttons["chooseArena"]
         XCTAssertTrue(current.waitForExistence(timeout: 10))
-        XCTAssertEqual(current.label, "Choose arena, current arena Pamplona 2025")
+        XCTAssertEqual(current.label, "Choose arena, current arena Nanjing 2026")
         current.tap()
-        assertVenue("Pamplona 2025")
+        assertVenue("Nanjing 2026")
     }
 }

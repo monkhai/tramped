@@ -95,15 +95,15 @@ export function stands(venue,entry,centre){
       plane(map,X(x,z),y,Z(x,z),w,h,angle,brightness)
     }
     const span=10*count
-    const levels={brush:10,wave:8,tiles:9,peaks:10,sunrise:14}[entry.art]??18
+    const levels={brush:10,wave:8,tiles:9,peaks:10,sunrise:14,river:8,loops:12,castle:9,speedway:14}[entry.art]??18
     const rise=entry.art==='sunrise'?.33:entry.art==='stripes'?.47:.42
     block(0,8,-13,span+24,18,1,side)
     block(0,.53,0,span,1.06,.35,dark)
     block(0,1.1,0,span,.052,.45,rail)
-    if(main&&['tiles','brush','wave'].includes(entry.art)){
+    if(main&&['tiles','brush','wave','castle'].includes(entry.art)){
       // The timber band and clerestory sit above the smaller stands.
       for(let i=0;i<30;i++)block(0,6+i*.25,-9,span,.236,.25,i%2?'#955331':'#aa6737')
-      if(entry.art==='tiles')for(let i=-16;i<=16;i++){
+      if(entry.art==='tiles'||entry.art==='castle')for(let i=-16;i<=16;i++){
         block(i*2,10.56,-8.7,1.91,3.01,.18,'#a7cbdc')
         block(i*2,10.56,-8.6,1.91,.09,.18,rail)
         block(i*2-1,9.56,-8.4,.22,6.41,.88,'#acaaa1')
@@ -154,19 +154,24 @@ export function stands(venue,entry,centre){
       for(const s of [-1,1]){
         for(let i=0;i<11;i++)block(s*(9.6+i*.155),5.96,.49,.154,11.9,.18+i%2*.16,i%2?'#0d121e':'#191e2d')
         for(let i=0;i<5;i++)block(s*9.65,1.8+i*1.21,.7,.064,1.1,.065,entry.colors[1+i%2])
-      }
-      board(screen,0,4.05,.64,19,5.94)
-      if(entry.art==='pixels'){
-        for(const s of [-1,1])for(let j=0;j<8;j++)for(let i=0;i<4;i++){
-          block(s*(9.97+i*.86),1.6+j*.79,.99,.41,.41,.15,['#12a8de','#20c980','#ed5947'][(i+j)%3])
+        if(entry.art==='pixels'){
+          // The light panels sit against the draped wings beside the screen.
+          const panelX=10.45,panelY=4.36,front=.78
+          const colors=['#12a8de','#20c980','#ed5947']
+          block(s*panelX,panelY,front-.12,1.48,6.18,.24,'#202838')
+          for(let row=0;row<8;row++)for(let column=0;column<4;column++){
+            const x=s*(panelX+(column-1.5)*.34),y=panelY+(row-3.5)*.79
+            block(x,y,front+.02,.24,.24,.06,colors[(column+row)%colors.length])
+          }
         }
       }
+      board(screen,0,4.05,.64,19,5.94)
     }else{
       block(0,2.31,.22,19.9,2.8,.15,'#101c30')
       board(screen,0,2.34,.33,19.8,2.65)
       block(0,3.73,.29,20,.054,.25,rail)
     }
-    const flagsY=large?8.37:entry.art==='tiles'||entry.art==='stripes'?5.12:7.28
+    const flagsY=large?8.37:['tiles','stripes','castle'].includes(entry.art)?5.12:7.28
     board(flags,0,flagsY,.74,22.5,1.68,.78)
     block(0,flagsY+.85,.69,23,.048,.08,rail)
   }

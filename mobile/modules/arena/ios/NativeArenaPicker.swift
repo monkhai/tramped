@@ -6,17 +6,38 @@ final class NativeArena: Decodable, Identifiable {
     let year: Int?
     let venue: String
     let series: String?
-    private let art: String?
+    let winner: String?
+    let team: String?
+    let swatch: Data
+    let femaleSwatch: Data
+    let fabric: Data?
+    private let art: Data?
+
+    var leotardName: String { winner == nil ? "Tramped" : title }
 
     var title: String {
         year.map { "\(city) \($0)" } ?? city
     }
 
     private(set) lazy var badge: UIImage? = {
-        guard let art, let data = Data(base64Encoded: art) else { return nil }
-        return UIImage(data: data)
+        art.flatMap { UIImage(data: $0) }
     }()
 
+    // Keep small strip icons. Only the selected design needs a full image.
+    private static func thumbnail(_ data: Data) -> UIImage? {
+        guard let image = UIImage(data: data) else { return nil }
+        return image.preparingThumbnail(of: CGSize(width: 144, height: 180)) ?? image
+    }
+    private lazy var original = Self.thumbnail(swatch)
+    private lazy var fitted = Self.thumbnail(femaleSwatch)
+
+    func garment(_ athlete: Gymnast, fullSize: Bool) -> UIImage? {
+        let female = athlete == .female
+        if fullSize { return UIImage(data: female ? femaleSwatch : swatch) }
+        return female ? fitted : original
+    }
+
+    static let leotardKey = "tramped.leotard.v1"
     static let selectionKey = "tramped.arena.v1"
 
     static func badgeKey(_ id: String) -> String {
@@ -31,37 +52,52 @@ final class NativeArena: Decodable, Identifiable {
 struct NativeArenaSettings: View {
     let arenas: [NativeArena]
     let choose: (NativeArena) -> Void
+    let equip: (NativeArena) -> Void
     let close: () -> Void
     private let fromSettings: Bool
     @AppStorage(Gymnast.key) private var athlete = Gymnast.male
     @State private var selected: NativeArena
+    @State private var leotard: NativeArena
+    @State private var showingLeotards = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     let images: ArenaPreviewImages
 
-    init(arenas: [NativeArena], current: NativeArena, fromSettings: Bool, images: ArenaPreviewImages,
-         choose: @escaping (NativeArena) -> Void, close: @escaping () -> Void) {
+    init(arenas: [NativeArena], current: NativeArena, currentLeotard: NativeArena,
+         fromSettings: Bool, images: ArenaPreviewImages,
+         choose: @escaping (NativeArena) -> Void, equip: @escaping (NativeArena) -> Void,
+         close: @escaping () -> Void) {
         self.arenas = arenas
         self.fromSettings = fromSettings
         self.choose = choose
+        self.equip = equip
         self.close = close
         _selected = State(initialValue: current)
+        _leotard = State(initialValue: currentLeotard)
         self.images = images
     }
 
     var body: some View {
-        Group {
-            if fromSettings {
-                NavigationStack {
-                    ArenaSettingsHome(arena: selected, images: images, athlete: $athlete, close: close) { browser }
+        NavigationStack {
+            Group {
+                if fromSettings {
+                    ArenaSettingsHome(arena: selected, leotard: leotard, images: images, athlete: $athlete, close: close,
+                                      openLeotards: { showingLeotards = true }) { browser }
                         .toolbar(.hidden, for: .navigationBar)
                         .onAppear {
                             // Back can leave an unrelated venue in the preview cache.
                             guard let index = arenas.firstIndex(where: { $0.id == selected.id }) else { return }
                             images.prepare(arenas, index: index, wide: verticalSizeClass == .compact, sport: .trampoline)
                         }
+                } else {
+                    browser
                 }
-            } else {
-                browser
+            }
+            .navigationDestination(isPresented: $showingLeotards) {
+                LeotardPicker(arenas: arenas, current: leotard, athlete: athlete) { choice in
+                    leotard = choice
+                    equip(choice)
+                    if fromSettings { showingLeotards = false } else { close() }
+                }
             }
         }
         .preferredColorScheme(.dark)
@@ -69,7 +105,8 @@ struct NativeArenaSettings: View {
     }
 
     private var browser: some View {
-        NativeArenaPicker(arenas: arenas, current: selected.id, images: images, athlete: athlete,
+        NativeArenaPicker(arenas: arenas, current: selected.id, leotard: leotard, images: images, athlete: athlete,
+                          openLeotards: fromSettings ? nil : { showingLeotards = true },
                           choose: { arena in
                               selected = arena
                               choose(arena)
@@ -93,26 +130,6 @@ private struct PosterArrow: View {
             .foregroundStyle(Poster.blue)
             .frame(width: 44, height: 44)
             .background(Poster.chalk, in: Circle())
-    }
-}
-
-// The same camera is used in every venue. A single transparent layer
-// stays centered over the court even while the page edges slide past.
-private struct GymnastPreview: View {
-    let athlete: Gymnast
-    let sport: ArenaPreviewSport
-
-    var body: some View {
-        GeometryReader { geometry in
-            let size = geometry.size
-            if let image = athlete.preview(sport, wide: size.width > size.height) {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 }
 
@@ -155,9 +172,11 @@ private struct GymnastControl: View {
 
 private struct ArenaSettingsHome<Destination: View>: View {
     let arena: NativeArena
+    let leotard: NativeArena
     let images: ArenaPreviewImages
     @Binding var athlete: Gymnast
     let close: () -> Void
+    let openLeotards: () -> Void
     @ViewBuilder let destination: () -> Destination
 
     @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 28
@@ -184,7 +203,7 @@ private struct ArenaSettingsHome<Destination: View>: View {
                 .accessibilityLabel("Back to games")
                 .position(x: w * (wide ? 0.2 : 0.325), y: h * (wide ? 0.12 : 0.106))
 
-                VStack(spacing: min(16, h * (wide ? 0.035 : 0.017))) {
+                VStack(spacing: h < 720 ? 6 : 10) {
                     GymnastControl(athlete: $athlete)
                     NavigationLink(destination: destination) {
                         arenaCard(wide: wide)
@@ -193,9 +212,39 @@ private struct ArenaSettingsHome<Destination: View>: View {
                     .accessibilityIdentifier("chooseArenaSetting")
                     .accessibilityLabel("Choose arena, current arena \(arena.title)")
                     .accessibilityHint(arena.venue)
+
+                    Button(action: openLeotards) {
+                        HStack(spacing: 12) {
+                            Swatch(leotard: leotard, athlete: athlete)
+                                .frame(width: 36, height: 45)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Choose leotard")
+                                    .font(.caption.weight(.heavy))
+                                    .tracking(1)
+                                    .foregroundStyle(Poster.gold)
+                                Text(leotard.leotardName)
+                                    .font(.system(.headline, weight: .black).italic())
+                            }
+                            .textCase(.uppercase)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.forward").font(.headline)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: wide || h < 720 ? 54 : 64)
+                        .foregroundStyle(Poster.chalk)
+                        .background(LinearGradient(colors: [Poster.blue, Poster.navy],
+                                                   startPoint: .leading, endPoint: .trailing))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Poster.chalk.opacity(0.25)) }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chooseLeotardSetting")
+                    .accessibilityLabel("Choose leotard, current leotard \(leotard.leotardName)")
                 }
-                .frame(width: w * (wide ? 0.36 : 0.875), height: h * (wide ? 0.74 : 0.358))
-                .position(x: w * (wide ? 0.745 : 0.5), y: h * (wide ? 0.5 : 0.765))
+                .frame(width: w * (wide ? 0.385 : 0.875), height: h * (wide ? 0.78 : 0.385))
+                .position(x: w * (wide ? 0.745 : 0.5), y: h * (wide ? 0.5 : 0.755))
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Settings")
@@ -207,7 +256,7 @@ private struct ArenaSettingsHome<Destination: View>: View {
         VStack(spacing: 0) {
             if let badge = arena.badge {
                 Image(uiImage: badge).resizable().scaledToFit()
-                    .frame(width: 50, height: 50)
+                    .frame(width: 40, height: 40)
                     .shadow(color: .black.opacity(0.55), radius: 5, y: 2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -220,7 +269,7 @@ private struct ArenaSettingsHome<Destination: View>: View {
                         .textCase(.uppercase)
                         .foregroundStyle(Poster.gold)
                     Text(arena.title)
-                        .font(.system(size: titleSize, weight: .black).italic())
+                        .font(.system(size: wide ? min(23, titleSize) : titleSize, weight: .black).italic())
                         .tracking(-0.6)
                         .textCase(.uppercase)
                         .minimumScaleFactor(0.6)
@@ -236,15 +285,11 @@ private struct ArenaSettingsHome<Destination: View>: View {
                 PosterArrow(forward: true)
             }
         }
-        .padding(wide ? 16 : 18)
+        .padding(wide ? 10 : 12)
         .background {
             if let image = images.image(arena, sport: .trampoline, wide: wide, required: true) {
                 Image(uiImage: image).resizable().scaledToFill()
-                    .overlay {
-                        if let gymnast = athlete.preview(.trampoline, wide: wide) {
-                            Image(uiImage: gymnast).resizable().scaledToFill()
-                        }
-                    }
+                PreviewAthlete(leotard: leotard, athlete: athlete, sport: .trampoline, wide: wide)
             }
             LinearGradient(stops: [
                 .init(color: .clear, location: 0.27),
@@ -260,8 +305,10 @@ private struct ArenaSettingsHome<Destination: View>: View {
 
 private struct NativeArenaPicker: View {
     let arenas: [NativeArena]
+    let leotard: NativeArena
     let images: ArenaPreviewImages
     let athlete: Gymnast
+    let openLeotards: (() -> Void)?
     let choose: (NativeArena) -> Void
     let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -269,11 +316,13 @@ private struct NativeArenaPicker: View {
     @State private var index: Int
     @State private var sport: ArenaPreviewSport = .trampoline
 
-    init(arenas: [NativeArena], current: String, images: ArenaPreviewImages, athlete: Gymnast,
-         choose: @escaping (NativeArena) -> Void, close: (() -> Void)?) {
+    init(arenas: [NativeArena], current: String, leotard: NativeArena, images: ArenaPreviewImages, athlete: Gymnast,
+         openLeotards: (() -> Void)?, choose: @escaping (NativeArena) -> Void, close: (() -> Void)?) {
         self.arenas = arenas
         self.images = images
+        self.leotard = leotard
         self.athlete = athlete
+        self.openLeotards = openLeotards
         self.choose = choose
         self.close = close
         _index = State(initialValue: arenas.firstIndex { $0.id == current } ?? 0)
@@ -285,7 +334,7 @@ private struct NativeArenaPicker: View {
         ZStack {
             Poster.navy.ignoresSafeArea()
             ArenaPreviewSurface(arenas: arenas, images: images, sport: sport, index: $index)
-                .overlay { GymnastPreview(athlete: athlete, sport: sport) }
+                .overlay { PreviewAthlete(leotard: leotard, athlete: athlete, sport: sport, wide: verticalSizeClass == .compact) }
                 .ignoresSafeArea()
                 .accessibilityIdentifier("arenaPages")
 
@@ -318,6 +367,17 @@ private struct NativeArenaPicker: View {
                 VenueHeader(arena: arena, compact: verticalSizeClass == .compact)
                     .allowsHitTesting(false)
                 Spacer(minLength: 0)
+                if let openLeotards {
+                    Button(action: openLeotards) {
+                        Label("Choose leotard", systemImage: "tshirt")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background(Poster.navy.opacity(0.9), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chooseLeotard")
+                }
                 paging
             }
             .padding(.horizontal, 16)
@@ -447,5 +507,148 @@ private struct VenueHeader: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
+    }
+}
+
+private struct Swatch: View {
+    let leotard: NativeArena
+    let athlete: Gymnast
+    var fullSize = false
+
+    var body: some View {
+        if let image = leotard.garment(athlete, fullSize: fullSize) {
+            Image(uiImage: image).resizable().scaledToFit().accessibilityHidden(true)
+        }
+    }
+}
+
+private struct LeotardPicker: View {
+    let arenas: [NativeArena]
+    let current: NativeArena
+    let athlete: Gymnast
+    let equip: (NativeArena) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var index: Int
+
+    init(arenas: [NativeArena], current: NativeArena, athlete: Gymnast, equip: @escaping (NativeArena) -> Void) {
+        self.arenas = arenas
+        self.current = current
+        self.athlete = athlete
+        self.equip = equip
+        _index = State(initialValue: arenas.firstIndex { $0.id == current.id } ?? 0)
+    }
+
+    private var preview: NativeArena { arenas[index] }
+    private var compact: Bool { verticalSizeClass == .compact }
+
+    var body: some View {
+        VStack(spacing: compact ? 8 : 18) {
+            ZStack {
+                Text("Leotards").font(.title2.weight(.black).italic()).textCase(.uppercase)
+                HStack {
+                    Button { dismiss() } label: { PosterArrow() }
+                        .accessibilityLabel("Back")
+                        .accessibilityIdentifier("closeLeotards")
+                    Spacer()
+                    Button { equip(preview) } label: {
+                        Text("Use").font(.subheadline.bold())
+                            .foregroundStyle(Poster.navy)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background(Poster.gold, in: Capsule())
+                    }
+                    .accessibilityIdentifier("useLeotard")
+                    .accessibilityLabel("Use \(preview.leotardName) leotard")
+                }
+            }
+            .padding(.horizontal, 16)
+            let layout = compact ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout(spacing: 18))
+            layout {
+                HStack {
+                    Button { step(-1) } label: { PosterArrow() }
+                        .accessibilityLabel("Previous leotard")
+                    Swatch(leotard: preview, athlete: athlete, fullSize: true)
+                        .shadow(color: .black.opacity(0.4), radius: 14, y: 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture().onEnded { drag in
+                            if abs(drag.translation.width) > 42 { step(drag.translation.width < 0 ? 1 : -1) }
+                        })
+                    Button { step(1) } label: { PosterArrow(forward: true) }
+                        .accessibilityLabel("Next leotard")
+                }
+                .background {
+                    ForEach(1...10, id: \.self) { i in
+                        Ellipse().stroke(Poster.chalk.opacity(0.13), lineWidth: 1)
+                            .scaleEffect(CGFloat(i) / 10).rotationEffect(.degrees(-24))
+                    }
+                }
+                VStack(spacing: 6) {
+                    Text(preview.series ?? "Training")
+                        .font(.caption.weight(.heavy)).tracking(1.2)
+                        .textCase(.uppercase).foregroundStyle(Poster.gold)
+                    Text(preview.leotardName)
+                        .font(.system(compact ? .title2 : .largeTitle, weight: .black).italic())
+                        .tracking(-0.6).textCase(.uppercase)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(preview.winner.map { $0 + " · " + (preview.team ?? "") } ?? "Original leotard")
+                        .font(.headline)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.62)
+                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 16)
+            strip
+        }
+        .padding(.vertical, 8)
+        .foregroundStyle(Poster.chalk)
+        .buttonStyle(.plain)
+        .background {
+            RadialGradient(colors: [Poster.blue, Poster.navy], center: .center,
+                           startRadius: 0, endRadius: 450).ignoresSafeArea()
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func step(_ delta: Int) {
+        index = (index + delta + arenas.count) % arenas.count
+    }
+
+    private var strip: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 8) {
+                    ForEach(arenas.indices, id: \.self) { i in
+                        let entry = arenas[i]
+                        Button { index = i } label: {
+                            VStack(spacing: 4) {
+                                Swatch(leotard: entry, athlete: athlete).frame(height: compact ? 42 : 58)
+                                Text(entry.year.map(String.init) ?? "Home").font(.caption.bold())
+                            }
+                            .frame(width: compact ? 60 : 74, height: compact ? 72 : 94)
+                            .background(Poster.chalk.opacity(i == index ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: 13))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 13)
+                                    .strokeBorder(i == index ? Poster.gold : Poster.chalk.opacity(0.16), lineWidth: i == index ? 2 : 1)
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if entry.id == current.id {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Poster.gold).padding(4)
+                                }
+                            }
+                        }
+                        .id(i)
+                        .accessibilityLabel(entry.leotardName + (entry.winner.map { ", " + $0 } ?? ""))
+                        .accessibilityAddTraits(i == index ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: compact ? 72 : 94)
+            .onAppear { reader.scrollTo(index, anchor: .center) }
+            .onChange(of: index) { i in reader.scrollTo(i, anchor: .center) }
+        }
     }
 }

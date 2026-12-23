@@ -14,9 +14,11 @@ Tap anywhere in the blue half for **Trampoline** or the orange half for **Double
 2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
 3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
 
-Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. The blue poster and current court show the selection immediately. Both games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
+Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. Both illustrations and the current court show the selection immediately. Both games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
 
 **Menu sounds** and **Reduce motion** take effect immediately and apply only to the menu. The desktop Double Mini game has its own sound control.
+
+**Choose leotard** applies the championship print to either gymnast. **Tramped** restores the default outfit. The arena preview shows the selected print, while the two event posters use the gymnast’s default kit.
 
 Open **Choose arena** and swipe, click the arrows or use the left and right keys. Switch between **Trampoline** and **Double Mini** to preview each apparatus. **Use** saves the venue for both games. Back or Escape cancels the preview. The arrow beside the Tramped logo returns to the poster. When local storage is available the browser remembers the venue and switches.
 

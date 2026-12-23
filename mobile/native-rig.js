@@ -12,11 +12,17 @@ const types={Float32Array,Float64Array,Uint8Array,Uint32Array}
 const signature=new Uint8Array(32)
 if(!globalThis.arenaRead(0,signature)||String.fromCharCode(...signature)!==data.signature)
   throw Error('Mismatched Tramped graphics. Rebuild the app bundle.')
-export function read(name,reserve=0){
-  const [offset,n,t]=data.table[name]
+// Inflate straight into the final typed array, including when the kernel
+// reserves output space after it. No full-room scratch copy or resident atlas.
+function unpack([offset,n,t,length],reserve=0){
   const result=new types[t](n+reserve)
-  if(!globalThis.arenaRead(offset,reserve?result.subarray(0,n):result))throw Error('Missing art data for '+name)
+  const target=reserve?result.subarray(0,n):result
+  const ok=length?globalThis.arenaInflate(offset,length,target):globalThis.arenaRead(offset,target)
+  if(!ok)throw Error('Missing art data at '+offset)
   return result
+}
+export function read(name,reserve=0){
+  return unpack(data.table[name],reserve)
 }
 function output(packet,key,n,table=data.table){
   return new Float32Array(packet.buffer,packet.byteOffset+table[key][1]*8,n)
@@ -37,18 +43,9 @@ function attach(spec,parents,load=read){
   parents[spec.parent].add(m)
   return m
 }
-function unpack({table,offset,length,size}){
-  const bytes=new Uint8Array(size)
-  if(!globalThis.arenaReadRoom(offset,length,bytes))throw Error('Missing compressed art at '+offset)
-  return name=>{
-    const [start,count,type]=table[name]
-    return new types[type](bytes.buffer,start,count).slice()
-  }
-}
 export function createArenaRoom(id){
   const group=new T.Group()
-  const room=data.rooms[id],load=unpack(room)
-  for(const spec of room.objects)attach(spec,[group],load)
+  for(const spec of data.rooms[id])attach(spec,[group],unpack)
   return group
 }
 export function createGym(){
@@ -148,7 +145,7 @@ function upperMesh(mesh,bones,joints,sides,state,batch){
 export function nativeRig(root,base,joints,sides,finish){
   if(!finish||finish.contactsOnly)return measureOnly(sides)
   const athlete=data.athletes[finish.state.female?'female':'male']
-  const load=unpack(athlete)
+  const load=name=>unpack(athlete.table[name])
   // Wrist-to-shin transforms are calibrated from the complete pike on the
   // build host, never from the first interrupted grip during a live run.
   for(let i=0;i<2;i++)sides[i].wrist.userData.calf=new T.Matrix4().fromArray(athlete.calves[i])

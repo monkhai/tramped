@@ -23,6 +23,8 @@ try{
         <style>${css}
           .go,header button,.preferences-panel{visibility:hidden}
           .done{outline:none!important}
+          /* Native Settings has its own controls. Keep the Home crop. */
+          body:has(#preferences[open]){--poster-height:100dvh}
           :root{--top:7.8dvh}
           @media(orientation:landscape){:root{--top:6dvh;--left:8vw;--right:8vw}}
         </style><body>${poster(variant)}</body>`)

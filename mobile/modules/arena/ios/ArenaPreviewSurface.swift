@@ -5,6 +5,32 @@ enum ArenaPreviewSport: String {
     case doubleMini = "dmt"
 }
 
+// The square cutout covers 3.6 m of the same camera as the 7.2 m
+// landscape or 12 m portrait room. Match UIImageView's aspect-fill crop.
+// A single small cutout stays put while the rooms scroll underneath.
+struct PreviewAthlete: View {
+    let leotard: NativeArena
+    let athlete: Gymnast
+    let sport: ArenaPreviewSport
+    let wide: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let height = max(size.height, size.width * (wide ? 0.5 : 1792.0 / 828.0))
+            let side = height * (wide ? 0.5 : 0.3)
+            let layer = athlete == .female ? "female" : "athlete"
+            if let image = TrampedArtwork.image("\(leotard.id)-\(sport.rawValue)-\(layer)", type: "webp") {
+                Image(uiImage: image).resizable()
+                    .frame(width: side, height: side)
+                    .position(x: size.width / 2, y: size.height / 2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 // Keep only the equipped picture between visits. While browsing, also
 // prepare the adjacent venues and the other apparatus at the current venue.
 @MainActor
@@ -20,7 +46,7 @@ final class ArenaPreviewImages {
 
     func image(_ arena: NativeArena, sport: ArenaPreviewSport, wide: Bool, required: Bool) -> UIImage? {
         let key = Self.name(arena, sport, wide: wide)
-        return images[key] ?? (required ? TrampedArtwork.image(key) : nil)
+        return images[key] ?? (required ? TrampedArtwork.image(key, type: "webp") : nil)
     }
 
     func prepare(_ arenas: [NativeArena], index: Int, wide: Bool, sport: ArenaPreviewSport?) {
@@ -41,7 +67,7 @@ final class ArenaPreviewImages {
             // Release retired pixel buffers off the main thread after the page swap.
             defer { withExtendedLifetime(retired) {} }
             for key in added {
-                guard let source = TrampedArtwork.image(key) else { continue }
+                guard let source = TrampedArtwork.image(key, type: "webp") else { continue }
                 let prepared = source.preparingForDisplay() ?? source
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.wanted.contains(key) else { return }

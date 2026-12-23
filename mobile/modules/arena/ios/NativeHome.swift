@@ -7,11 +7,6 @@ enum Gymnast: String, CaseIterable {
     static var current: Self {
         Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .male
     }
-
-    func preview(_ sport: ArenaPreviewSport, wide: Bool) -> UIImage? {
-        let name = "\(rawValue)-\(sport.rawValue)-\(wide ? "landscape" : "portrait")"
-        return TrampedArtwork.image(name, type: "png")
-    }
 }
 
 enum TrampedArtwork {

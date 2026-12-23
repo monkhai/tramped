@@ -146,12 +146,12 @@ private final class Mesh {
         normals(buffers[0].contents(),buffers[1].contents(),buffers[6].contents(),
                 Int32(buffers[0].length/12),Int32(count),indexType == .uint16 ? 2:4)
     }
-    func draw(_ encoder:MTLRenderCommandEncoder){
+    func draw(_ encoder:MTLRenderCommandEncoder, leotard:MTLTexture? = nil){
         encoder.setVertexBuffer(buffers[7],offset:0,index:7)
         for i in 0...4 {encoder.setVertexBuffer(buffers[i],offset:0,index:i)}
         // Copy the transform into the command so the next tick can edit it.
         encoder.setVertexBytes(buffers[5].contents(),length:64,index:5)
-        encoder.setFragmentTexture(texture,index:0)
+        encoder.setFragmentTexture(mode == 3 ? (leotard ?? texture) : texture,index:0)
         if indexed {
             encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:indexType,indexBuffer:buffers[6],indexBufferOffset:0,instanceCount:instances)
         }else{
@@ -411,6 +411,7 @@ private final class Simulation {
     var fabric:MTLTexture!
     var fiber:MTLTexture!
     var femaleFiber:MTLTexture!
+    private var leotard:MTLTexture?
     let gpu:MTLDevice
     let queue:MTLCommandQueue
     private var pipelines=[MTLRenderPipelineState]()
@@ -442,6 +443,7 @@ private final class Simulation {
         previous=nil
         slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
         context=JSContext()
+        leotard=nil
         refreshRoom=false
         padTint = .zero
         roomMeshes.removeAll()
@@ -484,7 +486,7 @@ private final class Simulation {
             }
             return copied
         }
-        let readRoom: @convention(block) (Int,Int,JSValue) -> Bool = { offset,length,value in
+        let inflateStream: @convention(block) (Int,Int,JSValue) -> Bool = { offset,length,value in
             guard offset>=0,offset<=data.count,length>0,length<=data.count-offset else{return false}
             var valid=false
             bytes(value){ dest,n in
@@ -496,7 +498,7 @@ private final class Simulation {
             }
             return valid
         }
-        context.setObject(readRoom,forKeyedSubscript:"arenaReadRoom" as NSString)
+        context.setObject(inflateStream,forKeyedSubscript:"arenaInflate" as NSString)
         let earn: @convention(block) (String) -> Void = { id in
             let key=NativeArena.badgeKey(id)
             guard UserDefaults.standard.string(forKey:key) != "1" else{return}
@@ -566,6 +568,17 @@ private final class Simulation {
         guard error.isEmpty,context.objectForKeyedSubscript("selectAthlete")?.call(withArguments:[choice.rawValue])?.toBool()==true else{return}
         meshes.removeAll()
     }
+    // The torso normally uses a white texel. Replace just that binding, on
+    // the game queue, without reloading the athlete, arena or simulation.
+    func selectLeotard(_ data:Data?){
+        guard let data else{leotard=nil;return}
+        guard let image=UIImage(data:data)?.cgImage else{error="Invalid leotard artwork";return}
+        do {
+            leotard=try MTKTextureLoader(device:gpu).newTexture(cgImage:image,options:[
+                .SRGB:true,.generateMipmaps:true,.origin:MTKTextureLoader.Origin.topLeft
+            ])
+        }catch{self.error=error.localizedDescription}
+    }
     func selectArena(_ id:String){
         guard error.isEmpty,context.objectForKeyedSubscript("selectArena")?.call(withArguments:[id])?.toBool()==true else{return}
         bytes(context.objectForKeyedSubscript("arenaPad")){ p,n in
@@ -616,7 +629,7 @@ private final class Simulation {
                     material=m.mode
                     encoder.setRenderPipelineState(pipelines[Int(material)])
                 }
-                m.draw(encoder)
+                m.draw(encoder,leotard:leotard)
             }
         }
         if mask & 4 != 0 {
@@ -833,6 +846,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private let arenaButton=UIButton(type:.system)
     private var arenas=[NativeArena]()
     private var selectedArena:NativeArena?
+    private var selectedLeotard:NativeArena?
     private var picker:UIViewController?
     private lazy var home=NativeHome(play:{[weak self] in self?.play()},
         openSettings:{[weak self] in self?.showArenaPicker(settings:true)})
@@ -993,6 +1007,8 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         arenaButton.isHidden=true
         arenas=game["arenaCatalog"].flatMap {try? JSONDecoder().decode([NativeArena].self,from:Data($0.utf8))} ?? []
         let savedID=UserDefaults.standard.string(forKey:NativeArena.selectionKey)
+        let savedLeotard=UserDefaults.standard.string(forKey:NativeArena.leotardKey)
+        selectedLeotard=arenas.first {$0.id==savedLeotard} ?? arenas.first
         updateArenaTitle(arenas.first {$0.id==savedID} ?? arenas.first)
         preparePreviews(browsing:false)
         home.frame=bounds
@@ -1025,6 +1041,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         pendingGame=nil
         started=false
         let initial=selectedArena
+        let initialLeotard=selectedLeotard?.fabric
         generation+=1
         let current=generation
         worker.async { [weak self,engine] in
@@ -1034,6 +1051,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                 engine.load(game,athlete:athlete,allowProfile:false)
             }
             if let id=initial?.id {engine.selectArena(id)}
+            engine.selectLeotard(initialLeotard)
             DispatchQueue.main.async {
                 guard let self=self,self.generation==current else{return}
                 self.started=true
@@ -1059,15 +1077,16 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     @objc private func showArenas(){showArenaPicker(settings:false)}
     private func showArenaPicker(settings:Bool){
-        guard (settings ? showingHome : ready),picker==nil,let selectedArena,!arenas.isEmpty else{return}
+        guard (settings ? showingHome : ready),picker==nil,let selectedArena,let selectedLeotard else{return}
         var responder:UIResponder?=self
         while let current=responder,!(current is UIViewController){responder=current.next}
         guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
         pauseGame()
         preparePreviews(browsing:true)
         let flow=UIHostingController(rootView:NativeArenaSettings(arenas:arenas,current:selectedArena,
-            fromSettings:settings,images:previews,
+            currentLeotard:selectedLeotard,fromSettings:settings,images:previews,
             choose:{[weak self] arena in self?.applyArena(arena)},
+            equip:{[weak self] leotard in self?.applyLeotard(leotard)},
             close:{[weak self] in self?.closeArenas()}))
         picker=flow
         flow.overrideUserInterfaceStyle = .dark
@@ -1079,6 +1098,12 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         UserDefaults.standard.set(choice.id,forKey:NativeArena.selectionKey)
         updateArenaTitle(choice)
         if pendingGame==nil {worker.async { [engine] in engine.selectArena(choice.id) }}
+    }
+    private func applyLeotard(_ choice:NativeArena){
+        guard choice.id != selectedLeotard?.id else{return}
+        selectedLeotard=choice
+        UserDefaults.standard.set(choice.id,forKey:NativeArena.leotardKey)
+        if pendingGame==nil {worker.async { [engine] in engine.selectLeotard(choice.fabric) }}
     }
     private func closeArenas(){
         home.athlete = .current

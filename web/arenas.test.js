@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {createCanvas,Path2D} from '@napi-rs/canvas'
+import {fitLeotard} from './arenas/fabric.js'
+import {leotardKey,leotardUrl,readLeotard,saveLeotard} from './arenas/wardrobe.js'
+import {displayRig} from './visuals/rig.js'
+import {homeKit} from '../pose/leotard.js'
 import * as T from 'three'
 import {arenas,championships,worlds,europeans,arenaById,arenaUrl,gym} from './arenas/catalog.js'
 import {badgeBook} from './arenas/badges.js'
@@ -11,12 +16,15 @@ test('each championship has a distinct link and a complete competition floor',()
   assert.equal(new Set(arenas.map(a=>a.id)).size,arenas.length)
   for(const series of [worlds,europeans]){
     const events=championships.filter(a=>a.series===series)
-    assert.ok(events.length>=6)
-    assert.deepEqual(events.map(a=>a.year),events.map(a=>a.year).sort((a,b)=>b-a))
+    const years=series===worlds?[2026,2025,2023,2022,2021,2019,2018,2017,2015,2014,2013,2011]:
+      [2026,2024,2022,2021,2018,2016,2014,2012]
+    assert.deepEqual(events.map(a=>a.year),years)
+    assert.deepEqual(events.map(a=>a.edition),events.map((_,i)=>events[0].edition-i))
     for(const entry of events){
       assert.ok(entry.id.endsWith('-'+entry.year))
       assert.equal(arenaById(entry.id),entry)
       assert.ok(entry.city&&entry.venue&&entry.country&&entry.art)
+      assert.ok(entry.winner&&entry.team)
       for(const color of [...entry.colors,...entry.seats,entry.floor,entry.pad,entry.mat,entry.runway]){
         assert.match(color,/^#[a-f0-9]{6}$/i)
       }
@@ -114,4 +122,63 @@ test('badges still work in memory if storage is unavailable',()=>{
   book.sync()
   assert.equal(book.earn(championships[0]),false)
   assert.equal(book.count,1)
+})
+
+test('arena and leotard links, persistence and fallback are independent',()=>{
+  const venue=arenaById('birmingham-2011'),kit=arenaById('sofia-2022')
+  const data=new Map([['tramped.arena.v1',venue.id]])
+  const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)}
+  const source=arenaUrl('https://example.org/dmt/?stats=max#practice',venue)
+  const dressed=leotardUrl(source,kit)
+  assert.equal(dressed.searchParams.get('arena'),venue.id)
+  assert.equal(readLeotard(dressed.search,storage),kit)
+  assert.equal(readLeotard(arenaUrl(dressed,gym).search,storage),kit)
+  assert.equal(leotardUrl(dressed,gym).href,source.href)
+  assert.equal(readLeotard('',storage),gym)
+  saveLeotard(kit,storage)
+  assert.equal(data.get('tramped.arena.v1'),venue.id)
+  assert.equal(readLeotard('',storage),kit)
+  assert.equal(readLeotard('?leotard=birmingham-2011',storage),venue)
+  assert.equal(readLeotard('?leotard=unknown',storage),gym)
+  data.set(leotardKey,'invalid')
+  assert.equal(readLeotard('',storage),gym)
+  const denied=()=>{throw Error('Storage denied')}
+  saveLeotard(kit,{setItem:denied})
+  assert.equal(readLeotard('',{getItem:denied}),gym)
+  assert.equal(readLeotard(dressed.search,{getItem:denied}),kit)
+})
+
+for(const athlete of ['male','female'])test(athlete+' — every winning print reuses one texture and can return to training',t=>{
+  const rig=displayRig(athlete)
+  const {geometry,material}=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const positions=geometry.attributes.position.array.slice()
+  const dress=fitLeotard(rig)
+  const shader={uniforms:{},vertexShader:'',fragmentShader:'#include <map_fragment>'}
+  material.onBeforeCompile(shader)
+  const {hasPrint,panelMap,clothColor}=shader.uniforms
+  assert.match(shader.fragmentShader,/texture2D\(panelMap,panelUV\)/)
+  assert.equal(hasPrint.value,false)
+  assert.equal(panelMap.value,null)
+  globalThis.Path2D=Path2D
+  globalThis.document={createElement:()=>createCanvas(1,1)}
+  t.after(()=>{delete globalThis.document;delete globalThis.Path2D})
+  const designs=new Set()
+  let texture
+  for(const entry of championships){
+    dress(entry)
+    assert.ok(hasPrint.value)
+    texture??=panelMap.value
+    assert.equal(panelMap.value,texture)
+    assert.deepEqual([texture.image.width,texture.image.height],[256,320])
+    designs.add(texture.image.toDataURL())
+  }
+  assert.equal(designs.size,championships.length)
+  dress(gym)
+  assert.equal(hasPrint.value,false)
+  assert.equal('#'+clothColor.value.getHexString(),homeKit.body)
+  assert.deepEqual(geometry.attributes.position.array,positions)
+  let released=false
+  texture.addEventListener('dispose',()=>{released=true})
+  material.dispose()
+  assert.ok(released)
 })

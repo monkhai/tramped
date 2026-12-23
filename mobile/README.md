@@ -14,7 +14,7 @@ For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside
 
 `graphics-source.mjs` pins the production skeleton, core deformers and contact lighting at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches.
 
-The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Both gymnast fits, heads and light studies come from the web build, along with the trampoline, floor shadows and camera. The packer compresses the two models separately so only the equipped one needs to be decoded.
+The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Both gymnast fits, heads and light studies come from the web build, along with the trampoline, floor shadows and camera. The packer stores separate model tables and shares identical compressed streams across them. Only the equipped mesh is decoded.
 
 The packer evaluates the complete reference scene on the Mac and records the gym, fabric maps, mesh attributes, cloth patterns and calf-grip calibration in `game.generated.bin`. It generates a separate JavaScriptCore program with the live skeleton, input clock and simulation. Metro includes both generated files in Release builds. Leave them out of Git.
 
@@ -30,17 +30,19 @@ Use the left thumb for shapes and the right thumb for flips and twists. Hold a d
 
 Open **Settings → Gymnast** to choose **Male** or **Female**. Both posters and the venue previews follow the choice saved on this iPhone. You can return home during a run, change the gymnast and tap **Play Trampoline** to resume in the same arena.
 
-Open **Settings → Choose arena** on the split poster, or tap the arena name above the court to pause play. Swipe or use the arrows to cycle through the training gym and the 12 World and European Championship venues. Switch between **Trampoline** and **Double Mini** to preview each apparatus. Tap **Use** to save the arena for play or go back to keep the current one. The selected court appears on the Settings poster.
+Open **Settings → Choose arena** on the split poster, or tap the arena name above the court to pause play. Swipe or use the arrows to cycle through the training gym and 20 World and European Championship venues dating back to 2011. Switch between **Trampoline** and **Double Mini** to preview each apparatus. Tap **Use** to save the arena for play or go back to keep the current one. The selected court appears on the Settings poster.
+
+Open **Choose leotard** to browse the men's individual trampoline champions' designs. Tap **Use** to save one independently of the arena. **Tramped** restores each gymnast’s own kit. You can also change the leotard while play is paused in the arena picker.
 
 Double Mini is available for previews and stays locked on the home screen. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
 
-The picker layers transparent gymnast images over shared venue stills. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing the gymnast or venue art. Run `node poster.mjs` after changing the [Home or Settings illustrations](../design/home/README.md). Rebuild the app to bundle the updated art. The home buttons and arena controls are native.
+The picker shares WebP room backgrounds and transparent gymnast images with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue or leotard art (add `--female` to update only the fitted cutouts), or `node poster.mjs` after changing the Home or Settings illustrations. Refresh the pods when adding or removing files and rebuild the app. The home buttons and arena controls are native.
 
-The packer renders the shared web venue art at build time and compresses each room separately. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers.
+The packer renders the shared web venue art at build time and compresses repeated geometry and texture data once. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers. A leotard change replaces one torso texture. See [size and memory measurements](../web/arenas/size.md).
 
 ## Checks
 
-To run the native picker checks, install the Release app on an iPhone simulator first. From `mobile/arena-tests`, run `xcodegen generate` and open `ArenaChecks.xcodeproj`. Select the same simulator and run ⌘U. The tests switch gymnasts, relaunch the app and resume a run. They also compare the court before and after a pause, switch apparatus, wrap across the last venue, rotate the phone, cancel a selection and equip a venue for play. They change the simulator’s saved venue.
+To run the native picker checks, install the Release app on an iPhone simulator first. From `mobile/arena-tests`, run `xcodegen generate` and open `ArenaChecks.xcodeproj`. Select the same simulator and run ⌘U. The tests switch gymnasts, relaunch the app and resume a run. They also compare the court before and after a pause, switch apparatus, wrap across the last venue, rotate the phone, cancel a selection and equip independent venues and leotards for play. They change the simulator’s saved venue and leotard.
 
 Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay drives both gymnasts through the same 342 ticks in the reference and release programs. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
 

@@ -40,7 +40,7 @@ function attached(m,bones){
 }
 
 function packBuffers(start=0){
-  const parts=[],table={}
+  const parts=[],table={},streams=new Map()
   let offset=start
   function append(bytes){
     const at=offset,pad=(8-bytes.length%8)%8
@@ -48,16 +48,29 @@ function packBuffers(start=0){
     offset+=bytes.length+pad
     return at
   }
-  function save(name,array){
-    if(table[name])throw Error('Duplicate buffer '+name)
+  // Shared meshes, flags and colour planes recur across rooms. Keep one
+  // independent stream per unique byte sequence for random access on device.
+  // A zero compressed length means a raw copy (tiny data or an existing PNG).
+  function stream(array){
+    const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
+    const key=createHash('sha256').update(bytes).digest('hex')
+    if(!streams.has(key)){
+      const deflated=bytes.length>96?deflateSync(bytes):bytes
+      const compress=deflated.length<bytes.length*.95
+      streams.set(key,[append(compress?deflated:bytes),compress?deflated.length:0])
+    }
+    const [offset,length]=streams.get(key)
+    return [offset,array.length,array.constructor.name,length]
+  }
+  function save(name,array,target=table){
+    if(target[name])throw Error('Duplicate buffer '+name)
     // 'extra' begins with three uchar4 values stored in the same byte plane.
     if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
       throw Error('Invalid numeric data for '+name)
-    const offset=append(Buffer.from(array.buffer,array.byteOffset,array.byteLength))
-    table[name]=[offset,array.length,array.constructor.name]
+    target[name]=stream(array)
     return name
   }
-  return {parts,table,save,append,get size(){return offset}}
+  return {parts,table,save,stream,get size(){return offset}}
 }
 
 function reference(src,athlete){
@@ -92,27 +105,21 @@ export function bake(src,revision){
     save('flat'+i,b.flat[i])
   }
   ctx.artMaps.forEach((map,i)=>save('map'+i,map))
-  function compress(build){
-    const block=packBuffers()
-    const objects=build(block.save)
-    const compressed=deflateSync(Buffer.concat(block.parts))
-    const offset=asset.append(compressed)
-    return {objects,table:block.table,offset,length:compressed.length,size:block.size}
-  }
+  // Each fit has a local name table but shares identical streams with
+  // the other athlete. Only the chosen table is read on the phone.
   function packAthlete({b,ctx}){
     const rig=b.rig,bones=[rig.root,rig.joints.neck,rig.joints.hip.children[0],...rig.sides.map(v=>v.ankle)]
-    const block=compress(save=>{
-      const {skin,body}=bodyPackets(b)
-      save('skin',skin);save('body',body)
-      for(let i=0;i<2;i++)save('leg'+i,legPacket(b.legs[i],b.hinges[i]))
-      const meshes=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,save))
-      if(meshes.length!==9||meshes.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
-      return meshes
-    })
-    return {...block,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
+    const table={}
+    const store=(key,array)=>save(key,array,table)
+    const {skin,body}=bodyPackets(b)
+    store('skin',skin);store('body',body)
+    for(let i=0;i<2;i++)store('leg'+i,legPacket(b.legs[i],b.hinges[i]))
+    const objects=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,store))
+    if(objects.length!==9||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
+    return {table,objects,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
   }
   const athletes={male:packAthlete(male),female:packAthlete(reference(src,'female'))}
-  const {rooms,catalog}=bakeArenas(compress)
+  const {rooms,catalog}=bakeArenas(asset.stream)
   const offset=asset.size
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)
