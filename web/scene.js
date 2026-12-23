@@ -25,6 +25,7 @@ export async function stage(canvas,exporting=false,arenas){
   const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const aim=lighting(scene,renderer,exporting)
   const person=new T.Group(),rig=await performanceAthlete()
+  arenas?.dress?.(rig)
   const supportSocks=soleSupport(rig,trampoline.bed)
   person.add(rig.root)
   const shadows=contactLight(trampoline,rig)

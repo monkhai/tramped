@@ -52,6 +52,23 @@ final class DoubleMiniUITests: XCTestCase {
         _ = control("Pamplona 2025, Navarra Arena, badge earned")
     }
 
+    func testLeotardSurvivesRelaunch() {
+        _ = control("Run", timeout: 25)
+        let web = app.webViews.firstMatch.descendants(matching: .any)
+        let arena = web.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose arena, current arena")).firstMatch
+        let current = arena.label
+        arena.tap()
+        web.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose leotard, current leotard")).firstMatch.tap()
+        control("Nanjing 2026, Ivan Litvinovich").tap()
+        control("Use Nanjing 2026 leotard").tap()
+        _ = control("Run")
+        app.terminate()
+        app.launch()
+        _ = control("Run", timeout: 25)
+        control(current).tap()
+        _ = control("Choose leotard, current leotard Nanjing 2026")
+    }
+
     func testLandscapeReplay() {
         _ = control("Run", timeout: 25)
         XCUIDevice.shared.orientation = .landscapeLeft

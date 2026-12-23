@@ -77,11 +77,12 @@
 .arena-progress progress::-webkit-progress-value{background:linear-gradient(90deg,#ef9946,#ffda7d);border-radius:7px}
 .arena-progress progress::-moz-progress-bar{background:#ffc552;border-radius:7px}
 .album .arena-grid{grid-template-columns:minmax(0,1fr);gap:16px}
-.album .arena-grid>div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:6px}
+.album .arena-grid>div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .album h3{grid-column:1/-1}
-#arenas.album :is(.arena-grid>.arena-option,canvas,.arena-option small,.arena-option time,.arena-option>svg){display:none}
+#arenas.album :is(.arena-grid>.arena-option,canvas,.arena-option small,.arena-option>svg){display:none}
 #arenas.album .arena-grid>div .arena-option{flex-direction:column;text-align:center;gap:7px;margin:0;padding:10px 2px;justify-content:flex-start}
 #arenas.album .arena-option b{font-size:13px}
+#arenas.album .arena-option time{display:block;font-size:12px;margin-top:2px}
 #arenas.album .arena-option img{display:block;width:75px;height:75px;filter:drop-shadow(0 3px 2px #080f1d80)}
 #arenas.album .arena-option:not(.earned,:hover,:focus-visible) img{filter:grayscale(.72);opacity:.65}
 #arenas.album .arena-option.earned{background:linear-gradient(#ffca521c,transparent),#1d304a}

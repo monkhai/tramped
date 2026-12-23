@@ -40,7 +40,7 @@ function attached(m,bones){
 }
 
 function packBuffers(start=0){
-  const parts=[],table={}
+  const parts=[],table={},streams=new Map()
   let offset=start
   function append(bytes){
     const at=offset,pad=(8-bytes.length%8)%8
@@ -48,16 +48,29 @@ function packBuffers(start=0){
     offset+=bytes.length+pad
     return at
   }
+  // Shared meshes, flags and colour planes recur across rooms. Keep one
+  // independent stream per unique byte sequence for random access on device.
+  // A zero compressed length means a raw copy (tiny data or an existing PNG).
+  function stream(array){
+    const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
+    const key=createHash('sha256').update(bytes).digest('hex')
+    if(!streams.has(key)){
+      const deflated=bytes.length>96?deflateSync(bytes):bytes
+      const compress=deflated.length<bytes.length*.95
+      streams.set(key,[append(compress?deflated:bytes),compress?deflated.length:0])
+    }
+    const [offset,length]=streams.get(key)
+    return [offset,array.length,array.constructor.name,length]
+  }
   function save(name,array){
     if(table[name])throw Error('Duplicate buffer '+name)
     // 'extra' begins with three uchar4 values stored in the same byte plane.
     if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
       throw Error('Invalid numeric data for '+name)
-    const offset=append(Buffer.from(array.buffer,array.byteOffset,array.byteLength))
-    table[name]=[offset,array.length,array.constructor.name]
+    table[name]=stream(array)
     return name
   }
-  return {parts,table,save,append,get size(){return offset}}
+  return {parts,table,save,stream,get size(){return offset}}
 }
 
 export function bake(src,revision){
@@ -90,13 +103,7 @@ export function bake(src,revision){
     save('flat'+i,b.flat[i])
     save('map'+i,ctx.artMaps[i])
   }
-  const {rooms,catalog}=bakeArenas(build=>{
-    const room=packBuffers()
-    const objects=build(room.save)
-    const compressed=deflateSync(Buffer.concat(room.parts))
-    const offset=asset.append(compressed)
-    return {objects,table:room.table,offset,length:compressed.length,size:room.size}
-  })
+  const {rooms,catalog}=bakeArenas(asset.stream)
   const offset=asset.size
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)

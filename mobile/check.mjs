@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import {arenas} from '../web/arenas/catalog.js'
-import {loadImage} from '@napi-rs/canvas'
+import {createCanvas,loadImage} from '@napi-rs/canvas'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const src=fs.readFileSync('.expo/reference.js','utf8')
@@ -100,14 +100,53 @@ for(const shape of ['tall','compact']){
 }
 console.log('Home and Settings share poster dimensions in both orientations for tall and compact phones')
 
+const cutout=createCanvas(512,512).getContext('2d')
 for(const {id} of arenas){
   for(const sport of ['trampoline','dmt']){
-    for(const orientation of ['portrait','landscape']){
-      const path='modules/arena/ios/ArenaPreviews/'+[id,sport,orientation].join('-')+'.jpg'
+    for(const orientation of ['portrait','landscape','athlete']){
+      const path='modules/arena/ios/ArenaPreviews/'+[id,sport,orientation].join('-')+'.webp'
       const image=await loadImage(path)
-      const expected=orientation==='portrait'?[828,1792]:[1664,832]
+      const expected=orientation==='athlete'?[512,512]:orientation==='portrait'?[828,1792]:[1664,832]
       assert.deepEqual([image.width,image.height],expected,path)
+      if(orientation==='athlete'){
+        cutout.clearRect(0,0,512,512)
+        cutout.drawImage(image,0,0)
+        const pixels=cutout.getImageData(0,0,512,512).data
+        let opaque=0,transparent=0
+        for(let i=3;i<pixels.length;i+=4){
+          if(pixels[i]===255)opaque++
+          if(pixels[i]===0)transparent++
+        }
+        assert.ok(opaque>1000&&transparent>pixels.length/8,'Expected an isolated gymnast in '+path)
+      }
     }
   }
 }
-console.log('All venues include offline Trampoline and Double Mini stills in both orientations')
+console.log('All venues include both room orientations and a separate athlete for each sport')
+
+const catalog=JSON.parse(JSON.parse(fs.readFileSync('arenas.generated.js','utf8').slice('export default '.length)))
+const {rooms}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
+assert.deepEqual(catalog.map(a=>a.id),arenas.map(a=>a.id))
+assert.deepEqual(Object.keys(rooms),arenas.slice(1).map(a=>a.id))
+for(const [i,entry] of catalog.entries()){
+  assert.equal(entry.winner,arenas[i].winner)
+  assert.equal(entry.team,arenas[i].team)
+  for(const key of ['swatch','fabric','art']){
+    if(!i&&key!=='swatch'){
+      assert.equal(entry[key],undefined)
+      continue
+    }
+    const image=await loadImage(Buffer.from(entry[key],'base64'))
+    if(key==='art')assert.ok(image.width>0&&image.height>0)
+    else assert.deepEqual([image.width,image.height],key==='swatch'?[512,640]:[256,320])
+  }
+}
+const streams=Object.values(rooms).flat().flatMap(mesh=>
+  ['pos','norm','uv','rgb','index','extra','texture'].map(field=>mesh[field]))
+const size=([,n,type,length])=>length||n*globalThis[type].BYTES_PER_ELEMENT
+const unique=new Map(streams.map(s=>[s[0],size(s)]))
+const total=values=>values.reduce((a,b)=>a+b,0)
+const packed=total([...unique.values()])
+const separate=total(streams.map(size))
+assert.ok(packed<separate*.6,'Arenas should share repeated streams')
+console.log(catalog.length+' leotard previews, '+Object.keys(rooms).length+' competition prints, '+(packed/1048576).toFixed(2)+' MiB shared venue data')

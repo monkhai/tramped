@@ -12,11 +12,17 @@ const types={Float32Array,Float64Array,Uint8Array,Uint32Array}
 const signature=new Uint8Array(32)
 if(!globalThis.arenaRead(0,signature)||String.fromCharCode(...signature)!==data.signature)
   throw Error('Mismatched Tramped graphics. Rebuild the app bundle.')
-export function read(name,reserve=0){
-  const [offset,n,t]=data.table[name]
+// Inflate straight into the final typed array, including when the kernel
+// reserves output space after it. No full-room scratch copy or resident atlas.
+function unpack([offset,n,t,length],reserve=0){
   const result=new types[t](n+reserve)
-  if(!globalThis.arenaRead(offset,reserve?result.subarray(0,n):result))throw Error('Missing art data for '+name)
+  const target=reserve?result.subarray(0,n):result
+  const ok=length?globalThis.arenaInflate(offset,length,target):globalThis.arenaRead(offset,target)
+  if(!ok)throw Error('Missing art data at '+offset)
   return result
+}
+export function read(name,reserve=0){
+  return unpack(data.table[name],reserve)
 }
 function output(packet,key,n){
   return new Float32Array(packet.buffer,packet.byteOffset+data.table[key][1]*8,n)
@@ -39,14 +45,7 @@ function attach(spec,parents,load=read){
 }
 export function createArenaRoom(id){
   const group=new T.Group()
-  const {objects,table,offset,length,size}=data.rooms[id]
-  const bytes=new Uint8Array(size)
-  if(!globalThis.arenaReadRoom(offset,length,bytes))throw Error('Missing arena data for '+id)
-  const load=name=>{
-    const [offset,count,type]=table[name]
-    return new types[type](bytes.buffer,offset,count).slice()
-  }
-  for(const spec of objects)attach(spec,[group],load)
+  for(const spec of data.rooms[id])attach(spec,[group],unpack)
   return group
 }
 export function createGym(){
