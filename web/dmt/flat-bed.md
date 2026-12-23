@@ -21,6 +21,21 @@ Measurements are for each version’s example at 1×. The revised example starts
 
 The two low points arrive after about 102 and 123 ms on screen. Peak somersault speed in the example drops from 833 to 547°/s on the triple and from 774 to 351°/s on the double. A stronger charge can still turn faster. The game deliberately keeps the high arcs and time to react. The dismount takes about 2.40 s on screen, longer than the roughly 1.2–1.5 s in the competition passes below. The useful comparison is **where each turn occurs in the flight**.
 
+### Holding charge constant
+
+For a direct comparison, take a straight mount, press Lift and charge an arrow on the descent. Release at full charge 60 ms of simulation time into the flat contact. Hold the pike through the apex without twisting. This isolates the physics from the example’s different inputs.
+
+| At 1×, measured from toe-off | Previous build | Revised |
+| --- | ---: | ---: |
+| Hips fold past 85° | 87 ms | 301 ms |
+| First inversion | 257–262 ms | 464–471 ms |
+| Peak somersault speed | 774°/s | 508°/s |
+| Rotation at the apex | 684–699° | 526–540° |
+
+The ranges cover both directions across all 33 green Jump ticks. At full charge a sustained pike carries enough rotation for a triple. Opening or twisting earlier changes the result.
+
+### Comparing bed settings
+
 The bed menu reports simulation time. One step is 5 ms. All three settings advance 0.732026 simulation seconds per second of play throughout the pass. Contact includes the last unloaded sample. Flight runs from the first airborne tick to the landing.
 
 | Flat bed | Dip | To bottom | On bed | Below 30 cm | Vertical launch | Flight |

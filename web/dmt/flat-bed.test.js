@@ -169,6 +169,30 @@ test('Worlds stretches out of both beds and carries the last somersault through 
   }
 })
 
+test('a full-charge pike still stretches out of the flat bed in either direction',()=>{
+  // Isolate the physics from the example's lighter charge and half twist.
+  // Take a straight mount and hold the pike uninterrupted through the apex.
+  for(const arrow of ['ArrowLeft','ArrowRight']){
+    const g=approach('worlds',arrow)
+    until(g,s=>s.t>=.060-1e-7)
+    g.release(arrow)
+    g.press('KeyD')
+    near(Math.abs(g.armed),1)
+    until(g,s=>s.phase==='air')
+    let fastest=0,foldedAt,firstInversion
+    until(g,s=>s.v<=0,s=>{
+      const seconds=s.t/s.timeScale
+      if(s.pose.hip>85)foldedAt??=seconds
+      if(Math.abs(s.angle)>=Math.PI)firstInversion??=seconds
+      fastest=Math.max(fastest,Math.abs(s.spin)*s.timeScale*180/Math.PI)
+    })
+    near(foldedAt,.30,.03)
+    near(firstInversion,.47,.03)
+    near(fastest,508,25)
+    near(Math.abs(g.angle)*180/Math.PI,540,20)
+  }
+})
+
 test('an early shape release cannot rush the fold or apply a second impulse',()=>{
   const flight=()=>{
     const g=approach('worlds','ArrowRight')
