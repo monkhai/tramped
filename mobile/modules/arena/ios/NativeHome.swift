@@ -8,6 +8,11 @@ enum TrampedArtwork {
         guard let path = bundle?.path(forResource: name, ofType: "jpg") else { return nil }
         return UIImage(contentsOfFile: path)
     }
+
+    static func posterName(_ screen: String, size: CGSize) -> String {
+        let shape = max(size.width, size.height) > 2 * min(size.width, size.height) ? "tall" : "compact"
+        return "\(screen)-\(shape)-\(size.width > size.height ? "landscape" : "portrait")"
+    }
 }
 
 // The poster and its controls appear in the same native frame. There is no
@@ -46,8 +51,7 @@ final class NativeHome: UIView {
         let w = bounds.width, h = bounds.height
         guard w > 0, h > 0 else { return }
         let wide = w > h
-        let shape = max(w, h) > 2 * min(w, h) ? "tall" : "compact"
-        let name = "home-\(shape)-\(wide ? "landscape" : "portrait")"
+        let name = TrampedArtwork.posterName("home", size: bounds.size)
         if name != artwork {
             poster.image = TrampedArtwork.image(name)
             artwork = name

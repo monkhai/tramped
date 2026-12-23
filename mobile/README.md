@@ -28,9 +28,11 @@ Use the left thumb for shapes and the right thumb for flips and twists. Hold a d
 
 ## Championship arenas
 
-Open **Settings → Arena → Choose arena** on the split-poster home screen, or tap the arena name above the court. Swipe in either direction to cycle through the training gym and the 12 World and European Championship venues. The header shows the venue and its badge. Switch between **Trampoline** and **Double Mini** to see the gymnast held in midair above each apparatus, then tap **Use** to save the arena for play. The browser pauses the active game. The Double Mini panel on the home screen stays locked. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
+Open **Settings → Choose arena** on the split poster, or tap the arena name above the court to pause play. Swipe or use the arrows to cycle through the training gym and the 12 World and European Championship venues. Switch between **Trampoline** and **Double Mini** to preview each apparatus. Tap **Use** to save the arena for play or go back to keep the current one. The selected court appears on the Settings poster.
 
-The picker uses bundled portrait and landscape stills. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue art or `node poster.mjs` after changing the home illustrations. Rebuild the app to bundle the updated art. The home buttons and arena controls are native.
+Double Mini is available for previews and stays locked on the home screen. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
+
+The picker uses bundled portrait and landscape stills shared with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue art or `node poster.mjs` after changing the Home or Settings illustrations. Rebuild the app to bundle the updated art. The home buttons and arena controls are native.
 
 The packer renders the shared web venue art at build time and compresses each room separately. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers.
 

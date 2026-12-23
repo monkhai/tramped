@@ -51,7 +51,7 @@ struct NativeArenaSettings: View {
         Group {
             if fromSettings {
                 NavigationStack {
-                    ArenaSettingsHome(arena: selected, close: close) { browser }
+                    ArenaSettingsHome(arena: selected, images: images, close: close) { browser }
                         .toolbar(.hidden, for: .navigationBar)
                         .onAppear {
                             // Back can leave an unrelated venue in the preview cache.
@@ -76,202 +76,118 @@ struct NativeArenaSettings: View {
     }
 }
 
+private enum Poster {
+    static let chalk = Color(red: 1, green: 0.976, blue: 0.92)
+    static let navy = Color(red: 0.03, green: 0.075, blue: 0.18)
+    static let blue = Color(red: 0.06, green: 0.23, blue: 0.59)
+    static let gold = Color(red: 1, green: 0.72, blue: 0.29)
+}
+
+private struct PosterArrow: View {
+    var forward = false
+
+    var body: some View {
+        Image(systemName: forward ? "chevron.forward" : "chevron.backward")
+            .font(.system(size: 17, weight: .bold))
+            .foregroundStyle(Poster.blue)
+            .frame(width: 44, height: 44)
+            .background(Poster.chalk, in: Circle())
+    }
+}
+
 private struct ArenaSettingsHome<Destination: View>: View {
     let arena: NativeArena
+    let images: ArenaPreviewImages
     let close: () -> Void
     @ViewBuilder let destination: () -> Destination
 
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 64
-    @ScaledMetric(relativeTo: .title2) private var venueSize: CGFloat = 30
-    private let chalk = Color(red: 1, green: 0.976, blue: 0.92)
-    private let navy = Color(red: 0.03, green: 0.075, blue: 0.18)
-    private let orange = Color(red: 1, green: 0.71, blue: 0.29)
+    @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 28
 
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("TRAMPED")
-                    .font(.system(.subheadline, design: .default, weight: .black).italic())
-                    .tracking(1.2)
-                    .accessibilityHidden(true)
-                Spacer()
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let w = size.width, h = size.height
+            let wide = w > h
+            let name = TrampedArtwork.posterName("settings", size: size)
+            ZStack(alignment: .topLeading) {
+                Poster.navy
+                if let image = TrampedArtwork.image(name) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .accessibilityHidden(true)
+                }
+                // The back arrow and logo are printed together by poster.mjs.
                 Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
-                        .frame(width: 44, height: 44)
-                        .background(navy.opacity(0.55), in: Circle())
+                    Color.clear.contentShape(Rectangle())
+                        .frame(width: w * (wide ? 0.25 : 0.56), height: max(44, h * 0.065))
+                }
+                .accessibilityIdentifier("Done")
+                .accessibilityLabel("Back to games")
+                .position(x: w * (wide ? 0.2 : 0.325), y: h * (wide ? 0.12 : 0.106))
+
+                NavigationLink(destination: destination) {
+                    arenaCard(wide: wide)
+                        .frame(width: w * (wide ? 0.355 : 0.875), height: h * (wide ? 0.62 : 0.35))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Done")
+                .accessibilityIdentifier("chooseArenaSetting")
+                .accessibilityLabel("Choose arena, current arena \(arena.title)")
+                .accessibilityHint(arena.venue)
+                .position(x: w * (wide ? 0.745 : 0.5), y: h * (wide ? 0.5 : 0.765))
             }
-            Text("Settings")
-                .font(.system(size: titleSize, weight: .black).italic())
-                .textCase(.uppercase)
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 8)
-        .padding(.bottom, 44)
-        .background {
-            ZStack {
-                RadialGradient(colors: [Color(red: 0.24, green: 0.49, blue: 0.94),
-                                        Color(red: 0.06, green: 0.19, blue: 0.57)],
-                               center: .topTrailing, startRadius: 5, endRadius: 440)
-                SettingsPrint(ink: chalk, accent: orange)
-            }
-            .ignoresSafeArea(edges: .top)
-            .clipShape(SettingsPanel(cut: 25))
-            .overlay(alignment: .bottom) {
-                Canvas { context, size in
-                    var edge = Path()
-                    edge.move(to: CGPoint(x: 0, y: size.height - 2))
-                    edge.addLine(to: CGPoint(x: size.width, y: 2))
-                    context.stroke(edge, with: .color(orange), lineWidth: 4)
-                }
-                .frame(height: 29)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
+        .ignoresSafeArea()
     }
 
-    private var arenaCard: some View {
-        NavigationLink(destination: destination) {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .topTrailing) {
-                    LinearGradient(colors: [Color(red: 0.08, green: 0.18, blue: 0.43),
-                                            Color(red: 0.12, green: 0.34, blue: 0.78)],
-                                   startPoint: .bottomLeading, endPoint: .topTrailing)
-                    SettingsPrint(ink: chalk, accent: orange, card: true)
-                    Group {
-                        if let badge = arena.badge {
-                            Image(uiImage: badge).resizable().scaledToFit().padding(10)
-                        } else {
-                            Image(systemName: "sportscourt")
-                                .font(.system(size: 33, weight: .semibold))
-                        }
-                    }
-                    .frame(width: 76, height: 76)
-                    .foregroundStyle(chalk)
-                    .background(navy.opacity(0.64), in: RoundedRectangle(cornerRadius: 16))
-                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(chalk.opacity(0.28)) }
-                    .padding(16)
-                    .accessibilityHidden(true)
-                }
-                .frame(height: 138)
-
+    private func arenaCard(wide: Bool) -> some View {
+        VStack(spacing: 0) {
+            if let badge = arena.badge {
+                Image(uiImage: badge).resizable().scaledToFit()
+                    .frame(width: 50, height: 50)
+                    .shadow(color: .black.opacity(0.55), radius: 5, y: 2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            Spacer(minLength: 4)
+            HStack(alignment: .bottom, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(arena.title)
-                        .font(.system(size: venueSize, weight: .black).italic())
+                    Text("Choose arena")
+                        .font(.caption.weight(.heavy))
+                        .tracking(1.2)
                         .textCase(.uppercase)
-                        .minimumScaleFactor(0.65)
+                        .foregroundStyle(Poster.gold)
+                    Text(arena.title)
+                        .font(.system(size: titleSize, weight: .black).italic())
+                        .tracking(-0.6)
+                        .textCase(.uppercase)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(2)
                     Text(arena.venue)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(chalk.opacity(0.78))
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(2)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
-
-                HStack {
-                    Text("Choose arena")
-                        .font(.headline.weight(.bold))
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 15, weight: .bold))
-                }
-                .foregroundStyle(navy)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .background(orange)
-            }
-            .background(Color(red: 0.065, green: 0.15, blue: 0.32))
-            .clipShape(.rect(cornerRadius: 19))
-            .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(chalk.opacity(0.22)) }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("chooseArenaSetting")
-        .accessibilityLabel("Choose arena, current arena \(arena.title)")
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                heading
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 9) {
-                        Capsule().fill(orange).frame(width: 22, height: 3)
-                        Text("Arena")
-                            .font(.system(.footnote, design: .monospaced, weight: .bold))
-                            .tracking(2)
-                            .textCase(.uppercase)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    arenaCard
-                }
-                .frame(maxWidth: 540)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(Poster.chalk)
+                .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+                PosterArrow(forward: true)
             }
         }
-        .foregroundStyle(chalk)
-        .background(navy.ignoresSafeArea())
-    }
-}
-
-private struct SettingsPanel: Shape {
-    let cut: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: .zero)
-            path.addLine(to: CGPoint(x: rect.maxX, y: 0))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - cut))
-            path.addLine(to: CGPoint(x: 0, y: rect.maxY))
-            path.closeSubpath()
-        }
-    }
-}
-
-private struct SettingsPrint: View {
-    let ink: Color
-    let accent: Color
-    var card = false
-
-    var body: some View {
-        Canvas { context, size in
-            let width = size.width, height = size.height
-            let origin = CGPoint(x: width * (card ? 0.4 : 0.83), y: height * 0.64)
-            var rings = context
-            rings.translateBy(x: origin.x, y: origin.y)
-            rings.rotate(by: .degrees(-24))
-            for index in 0..<8 {
-                let radius = CGFloat(index) * 10 + (card ? 80 : 110)
-                let ring = Path(ellipseIn: CGRect(x: -radius, y: -radius * 0.44,
-                                                width: radius * 2, height: radius * 0.88))
-                rings.stroke(ring, with: .color(ink.opacity(0.32 - Double(index) * 0.03)),
-                             lineWidth: index == 0 ? 2 : 0.8)
+        .padding(wide ? 16 : 18)
+        .background {
+            if let image = images.image(arena, sport: .trampoline, wide: wide, required: true) {
+                Image(uiImage: image).resizable().scaledToFill()
             }
-            if card {
-                var sweep = Path()
-                sweep.move(to: CGPoint(x: width * 0.03, y: height * 0.95))
-                sweep.addQuadCurve(to: CGPoint(x: width * 0.65, y: height * 0.23),
-                                   control: CGPoint(x: width * 0.28, y: height * 1.04))
-                context.stroke(sweep, with: .color(accent), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            } else {
-                var dots = Path()
-                for x in stride(from: width * 0.54, to: width, by: 5) {
-                    for y in stride(from: 0.0, to: height * 0.53, by: 5) where x + y * 1.5 > width * 0.74 {
-                        dots.addEllipse(in: CGRect(x: x, y: y, width: 1.5, height: 1.5))
-                    }
-                }
-                context.fill(dots, with: .color(ink.opacity(0.22)))
-            }
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.27),
+                .init(color: Poster.navy.opacity(0.74), location: 0.76),
+                .init(color: Poster.navy.opacity(0.98), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Poster.chalk.opacity(0.25)) }
+        .contentShape(Rectangle())
     }
 }
 
@@ -294,21 +210,19 @@ private struct NativeArenaPicker: View {
         _index = State(initialValue: arenas.firstIndex { $0.id == current } ?? 0)
     }
 
-    private let base = Color(red: 0.06, green: 0.12, blue: 0.21)
-    private let gold = Color(red: 1, green: 0.72, blue: 0.29)
     private var arena: NativeArena { arenas[index] }
 
     var body: some View {
         ZStack {
-            base.ignoresSafeArea()
+            Poster.navy.ignoresSafeArea()
             ArenaPreviewSurface(arenas: arenas, images: images, sport: sport, index: $index)
                 .ignoresSafeArea()
                 .accessibilityIdentifier("arenaPages")
 
             LinearGradient(stops: [
-                .init(color: base.opacity(0.98), location: 0),
-                .init(color: base.opacity(0.75), location: 0.18),
-                .init(color: base.opacity(0.22), location: 0.32),
+                .init(color: Poster.navy.opacity(0.98), location: 0),
+                .init(color: Poster.navy.opacity(0.75), location: 0.18),
+                .init(color: Poster.navy.opacity(0.22), location: 0.32),
                 .init(color: .clear, location: 0.48)
             ], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea()
@@ -317,8 +231,8 @@ private struct NativeArenaPicker: View {
             if verticalSizeClass == .compact {
                 // Keep the venue legible over light scoreboards in landscape.
                 LinearGradient(stops: [
-                    .init(color: base.opacity(0.9), location: 0),
-                    .init(color: base.opacity(0.75), location: 0.34),
+                    .init(color: Poster.navy.opacity(0.9), location: 0),
+                    .init(color: Poster.navy.opacity(0.75), location: 0.34),
                     .init(color: .clear, location: 0.49)
                 ], startPoint: .leading, endPoint: .trailing)
                 .mask(LinearGradient(stops: [
@@ -329,63 +243,99 @@ private struct NativeArenaPicker: View {
                 .allowsHitTesting(false)
             }
 
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 controls
-                VenueHeader(arena: arena, badge: arena.badge, index: index + 1,
-                            count: arenas.count, gold: gold)
-                    .padding(.horizontal, 20)
+                VenueHeader(arena: arena, compact: verticalSizeClass == .compact)
                     .allowsHitTesting(false)
                 Spacer(minLength: 0)
+                paging
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 10)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Poster.chalk)
         .toolbar(.hidden, for: .navigationBar)
         .accessibilityScrollAction { edge in
             switch edge {
-            case .leading: index = (index + 1) % arenas.count
-            case .trailing: index = (index + arenas.count - 1) % arenas.count
+            case .leading: step(1)
+            case .trailing: step(-1)
             default: break
             }
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: 12) {
-            Button(action: leaveBrowser) {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.4), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-            .accessibilityIdentifier("closeArenaBrowser")
+    private func step(_ distance: Int) {
+        index = (index + distance + arenas.count) % arenas.count
+    }
 
-            Picker("Apparatus", selection: $sport) {
-                Text("Trampoline").tag(ArenaPreviewSport.trampoline)
-                Text("Double Mini").tag(ArenaPreviewSport.doubleMini)
+    private var paging: some View {
+        let wide = verticalSizeClass == .compact
+        return HStack(spacing: 20) {
+            Button { step(-1) } label: { PosterArrow() }
+                .accessibilityLabel("Previous arena")
+            if wide { Spacer() }
+            Text("\(index + 1) / \(arenas.count)")
+                .font(.subheadline.monospacedDigit().bold())
+                .padding(.horizontal, 16)
+                .frame(minHeight: 36)
+                .background(Poster.navy.opacity(0.85), in: Capsule())
+                .accessibilityLabel("Arena \(index + 1) of \(arenas.count)")
+            if wide { Spacer() }
+            Button { step(1) } label: { PosterArrow(forward: true) }
+                .accessibilityLabel("Next arena")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            Button(action: leaveBrowser) { PosterArrow() }
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier("closeArenaBrowser")
+
+            Spacer(minLength: 0)
+            HStack(spacing: 3) {
+                apparatusButton("Trampoline", .trampoline)
+                apparatusButton("Double Mini", .doubleMini)
             }
-            .pickerStyle(.segmented)
+            .padding(3)
+            .frame(maxWidth: 360)
+            .background(Poster.navy.opacity(0.87), in: Capsule())
+            .overlay { Capsule().strokeBorder(Poster.chalk.opacity(0.26)) }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("arenaApparatus")
-            .frame(maxWidth: 340)
+            Spacer(minLength: 0)
 
             Button {
                 choose(arena)
                 leaveBrowser()
             } label: {
                 Text("Use")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(base)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(Poster.navy)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .background(gold, in: Capsule())
+                    .background(Poster.gold, in: Capsule())
             }
-            .buttonStyle(.plain)
             .accessibilityLabel("Use \(arena.title)")
             .accessibilityIdentifier("useArena")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .buttonStyle(.plain)
+    }
+
+    private func apparatusButton(_ title: String, _ value: ArenaPreviewSport) -> some View {
+        Button { sport = value } label: {
+            Text(title)
+                .font(.subheadline.bold())
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(sport == value ? Poster.blue : Poster.chalk)
+                .background(sport == value ? Poster.chalk : .clear, in: Capsule())
+                .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(sport == value ? .isSelected : [])
     }
 
     private func leaveBrowser() {
@@ -395,40 +345,37 @@ private struct NativeArenaPicker: View {
 
 private struct VenueHeader: View {
     let arena: NativeArena
-    let badge: UIImage?
-    let index: Int
-    let count: Int
-    let gold: Color
+    let compact: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let badge {
+        HStack(spacing: 12) {
+            if let badge = arena.badge {
                 Image(uiImage: badge)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 58, height: 58)
-                    .saturation(arena.earned ? 1 : 0.18)
+                    .frame(width: 56, height: 56)
+                    .saturation(arena.earned ? 1 : 0.22)
                     .accessibilityLabel(arena.earned ? "Badge earned" : "Badge available")
             }
             VStack(alignment: .leading, spacing: 3) {
-                if let series = arena.series {
-                    Text(series)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(gold)
-                }
+                Text(arena.series ?? "Practice")
+                    .font(.caption.weight(.heavy))
+                    .tracking(1)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Poster.gold)
                 Text(arena.title)
-                    .font(.title2.bold())
+                    .font(.system(compact ? .title3 : .title, weight: .black).italic())
+                    .tracking(-0.6)
+                    .textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
                 Text(arena.venue)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Poster.chalk.opacity(0.92))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(index) / \(count)")
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white.opacity(0.78))
-                .accessibilityLabel("Arena \(index) of \(count)")
         }
-        .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+        .shadow(color: .black.opacity(0.6), radius: 5, y: 2)
     }
 }

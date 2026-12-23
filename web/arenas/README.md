@@ -37,6 +37,8 @@ Each championship has one collectible badge. Press and hold Jump for a powered b
 
 ## Checking a build
 
-Run `npm run build:site` to generate the standalone pages and stage them in `dist/` for Vercel. The training gym is the default. The `arena` query accepts a city and year from the table, for example `/dmt/?arena=baku-2021`. The picker updates the current URL and links to the same arena in the other game. On the hosted site, the poster carries the venue to both games and honours the Double Mini input setting.
+Run `npm run build:site` to generate the standalone pages and stage them in `dist/` for Vercel. The training gym is the default. The `arena` query accepts a city and year from the table, for example `/dmt/?arena=baku-2021`. The picker updates the current URL and links to the same arena in the other game.
+
+On the hosted site, **Settings → Choose arena** previews the same stills bundled with the iOS app. The poster remembers a venue chosen here or in either game. An explicit `arena` link takes priority. Double Mini picks the touch or keyboard layout from the browser’s primary pointer.
 
 Run `node --test web/arenas.test.js` for catalogue, URL, badge storage, bed and resource disposal checks. With [the optional Chromium renderer](../../README.md#develop) installed, run `node scripts/check-arenas.mjs` after the build. It starts a temporary loopback server and tests the games in WebGL. Set `CHROMIUM_PATH` to use an existing Chromium executable.

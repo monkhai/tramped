@@ -88,12 +88,17 @@ console.log('Portrait and landscape zoom preserve the simulation')
 
 for(const shape of ['tall','compact']){
   for(const orientation of ['portrait','landscape']){
-    const file='modules/arena/ios/HomePosters/home-'+shape+'-'+orientation+'.jpg'
-    const image=await loadImage(file)
-    assert.equal(image.height>image.width,orientation==='portrait',file)
+    const sizes=[]
+    for(const screen of ['home','settings']){
+      const file='modules/arena/ios/HomePosters/'+[screen,shape,orientation].join('-')+'.jpg'
+      const image=await loadImage(file)
+      assert.equal(image.height>image.width,orientation==='portrait',file)
+      sizes.push([image.width,image.height])
+    }
+    assert.deepEqual(sizes[0],sizes[1])
   }
 }
-console.log('The split poster is bundled in both orientations for tall and compact phones')
+console.log('Home and Settings share poster dimensions in both orientations for tall and compact phones')
 
 for(const {id} of arenas){
   for(const sport of ['trampoline','dmt']){
