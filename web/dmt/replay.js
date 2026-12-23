@@ -86,22 +86,30 @@ export function frame(g,copy=true){
 }
 
 export function replay(options,meter,events,clips,capture=frame){
+  const snapshots=[]
+  visitPass(options,meter,events,clips,g=>snapshots.push(capture(g)))
+  return snapshots
+}
+
+// Scrubbing and run files use the same clock and event order. A diagnostic
+// can inspect the charge just before key-up, without saving the mesh per tick.
+export function visitPass(options,meter,events,clips,onTick,beforeInput){
   const g=new Pass(options,meter,clips)
   g.recording=false
-  const snapshots=[]
   let index=0
   for(let i=0;i<=3300;i++){
     if(events){
       while(index<events.length&&events[index].at===i){
-        const {key,down,cancel}=events[index++]
+        const event=events[index++]
+        beforeInput?.(g,event)
+        const {key,down,cancel}=event
         if(cancel)g.clearKeys()
         else if(down)g.press(key)
         else g.release(key)
       }
     }else example(g)
-    snapshots.push(capture(g))
+    if(onTick(g,i)===false)break
     if(g.ended&&g.t>=(g.fall?1.85:g.landing.duration+.25))break
     g.step()
   }
-  return snapshots
 }

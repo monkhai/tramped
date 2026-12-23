@@ -50,10 +50,17 @@
   <p id="recovery" hidden></p>
   <p id="detail"></p>
   <p id="retry">Tap Space to run again.</p>
-  <div class="row"><button id="again"><kbd>R</kbd> Reset</button><button id="review"><kbd>P</kbd> Replay</button></div>
+  <div class="row">
+    <button id="again"><kbd>R</kbd> Reset</button>
+    <button id="review"><kbd>P</kbd> Replay</button>
+    <button id="saveRun" title="Download your run as JSONL"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save run</button>
+  </div>
 </section>
 <section id="transport" hidden>
-  <div id="description"><b id="source"></b><span id="time"></span><div class="keys" id="replayKeys"></div></div>
+  <div id="description">
+    <b id="source"></b><span id="time"></span><div class="keys" id="replayKeys"></div>
+    <button id="saveReplay" title="Download your run as JSONL" aria-label="Save run" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+  </div>
   <div class="row">
     <button id="play" aria-label="Pause replay">Ⅱ</button>
     <button id="previous" aria-label="Previous frame">‹</button>
@@ -77,6 +84,7 @@
     <dt data-worlds-tip hidden>Twists</dt><dd data-worlds-tip hidden>Hold D and tap ↑ twice around takeoff for a full-in triple pike. For a half-in half-out, save the second tap for the 3× cue. For a single full puck, use about 38% charge, tuck and tap ↑ twice.</dd>
     <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
     <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
+    <dt>Save run</dt><dd>After a landing or miss, save a JSONL file of your inputs, timing and result. Attach it to a message for feedback.</dd>
   </dl>
 </dialog>
 <!-- /* LICENSE */ -->

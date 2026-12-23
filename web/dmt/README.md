@@ -49,6 +49,19 @@ The triple pike mount and quad tuck prompts appear about a quarter second before
 | V, P | Watch the example from the start screen or review a finished attempt. |
 | Replay | Space pauses and plays. ← and → move one 5 ms simulation tick. Drag the slider, change view, or play at 1×, ½× or ¼×. Esc exits. The time display uses real seconds at normal playback speed. |
 
+## Share an attempt
+
+After a landing or miss, select **Save run** beside **Replay**. The download icon in your own replay saves the same full attempt, even when paused. Save before you reset or try again. Attach the `.jsonl` file to a message and say which skills you meant to connect. The game never uploads the file.
+
+The first line has the settings, arena, control layout and, when available, the build revision. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`. Compare the half twist and shape release with `kickWindowMs`, then check the hip and knee angles at the last `inversion` of each flight. The takeoff rows show whether Lift powered the second bounce. The final row records the result.
+
+To reconstruct the pass with the same build, body meter and transition clips, use the existing replay function in `replay.js` with the file contents as `text`.
+
+```js
+const rows=text.trimEnd().split('\n').map(JSON.parse)
+const frames=replay(rows[0].settings,meter,rows.filter(row=>row.type==='input'),clips)
+```
+
 ## Reading a landing
 
 The landing zone is where the feet first touch. A step can carry the athlete outside that zone. The result reports the number of recovery steps, total distance from the original stance and how far the flip was short of or past upright. Forward and back follow the athlete. The arrow follows the screen. In replay, look for the incoming horizontal and downward speeds at touchdown and the distance after each footfall.

@@ -15,6 +15,7 @@
   <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4.5" d="M7.5 5v14m9-14v14"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
   <symbol id="againIcon" viewBox="0 0 24 24"><path d="M3.5 4.5v6h6M4 10a8.5 8.5 0 1 1 1.8 8.2"/></symbol>
+  <symbol id="saveIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
   <symbol id="run" viewBox="0 0 26 26"><circle cx="18" cy="4" r="2.2" fill="currentColor" stroke="none"/><path d="m5 12 4-5 6 1 3 5h5m-9-5-4 8 6 2-1 6M2 20h5l4-6"/></symbol>
   <symbol id="jump" viewBox="0 0 26 26"><path d="M4 20c4-14 12-16 18-10m0-6v6h-6M2 23h7m8-5h7"/></symbol>
   <symbol id="lift" viewBox="0 0 26 26"><path d="M4 21q9 5 18 0M13 17V4m-7 7 7-7 7 7"/></symbol>
@@ -43,7 +44,11 @@
 <section class="dock">
   <div id="result" role="status" hidden>
     <div id="place"></div><strong id="outcome"></strong><span id="details"></span>
-    <div><button id="review"><svg><use href="#play"/></svg>Replay</button><button id="again" class="primary"><svg><use href="#againIcon"/></svg>Try again</button></div>
+    <div>
+      <button id="review"><svg><use href="#play"/></svg>Replay</button>
+      <button id="saveRun" title="Save your run as JSONL"><svg><use href="#saveIcon"/></svg>Save run</button>
+      <button id="again" class="primary"><svg><use href="#againIcon"/></svg>Try again</button>
+    </div>
   </div>
 
   <div class="readout">
@@ -76,6 +81,7 @@
       <button id="playback" aria-label="Pause"><svg><use id="toggleIcon" href="#pause"/></svg></button>
       <input id="seek" type="range" min="0" step="1" aria-label="Replay timeline">
       <button id="speed">1×</button>
+      <button id="saveReplay" aria-label="Save run" title="Save your run as JSONL" hidden><svg><use href="#saveIcon"/></svg></button>
       <button id="exit" aria-label="Exit replay"><svg><use href="#close"/></svg></button>
     </div>
   </div>
@@ -90,6 +96,7 @@
     <li data-worlds-tip hidden><b>Triple pike half-out</b><p>Hold Front during the run. Jump in green and hold Pike. Release Front at full charge as the slope loads. Tap ½ Twist and release Pike as the marker enters green. Your legs should be straight by 12 o’clock.</p></li>
     <li data-worlds-tip hidden><b>Quad tuck</b><p>The Front button now says Back. Hold it during the half-out and tap Lift. Release Back at full charge as the flat bed loads. Hold Tuck until the next green band, then let go.</p></li>
     <li data-worlds-tip hidden><b>Twisting dismounts</b><p>Hold Pike and tap ½ Twist twice around takeoff for a full-in triple. For a half-in half-out, save the second tap for the 3× cue. For a single full puck, use about 38% charge, tuck and tap twice.</p></li>
+    <li><b>Save run</b><p>After a landing or miss, save your inputs, timing and result as a JSONL file. Attach it to a message for feedback.</p></li>
   </ol>
   <button id="understood" class="primary">Got it</button>
 </dialog>

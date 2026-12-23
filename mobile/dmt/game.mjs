@@ -10,6 +10,7 @@ import {inputClock} from '../../web/input-clock.js'
 import {pads,controls} from './pads.mjs'
 import {lesson} from './coach.mjs'
 import {bedPreview,dipReading} from '../../web/dmt/bed-preview.js'
+import {runSaver} from '../../web/dmt/save-run.js'
 import {available,position,guide,stages,atGreen,details} from './feedback.mjs'
 
 const $=id=>document.getElementById(id)
@@ -36,6 +37,7 @@ const arenas=document.querySelector('.games-link')?arenaPicker('dmt',()=>{
   dirty=true;clock.reset();previous=null
 }):undefined
 const haptic=kind=>window.webkit?.messageHandlers?.feedback?.postMessage(kind)
+const pressed=runSaver('touch',()=>review?.demo?null:game,()=>arenas?.current.id)
 const views=['Follow','Side','High']
 function reset(){
   controller.clear()
@@ -48,7 +50,7 @@ function reset(){
 }
 function primary(at){
   if(!draw||review||arenas?.open||help.open||game.ended)return
-  if(activate(game,clock,at)){
+  if(pressed('Space',activate(game,clock,at))){
     if(game.phase==='hurdle')arenas?.earn()
     haptic('press');dirty=true
   }
@@ -59,7 +61,7 @@ function send(key,down,at){
   if(!draw||review||game.ended)return false
   if(down){
     if(arenas?.open||help.open)return false
-    if(!clock.press(game,key,at,allowed))return false
+    if(!pressed(key,clock.press(game,key,at,allowed)))return false
     haptic('press')
   }else if(arenas?.open||help.open)game.release(key)
   else clock.release(game,key,at)
@@ -89,6 +91,7 @@ function watch(demo){
 }
 function startReplay(frames,demo,dip=false){
   review={frames,play:true,demo,i:0,speed:dip ? .25 : 1,dip}
+  show('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
   dirty=true

@@ -10,6 +10,7 @@ import {frame,replay,replayIndex} from './replay.js'
 import {skillName} from './routines.js'
 import {activate,onPress,primaryAction} from './action.js'
 import {bedPreview,dipReading} from './bed-preview.js'
+import {runSaver} from './save-run.js'
 
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -26,6 +27,7 @@ const bed=bedPreview(meter,clips,frame,frames=>{
 let game=new LivePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true})
+const pressed=runSaver('desktop',()=>review?.demo?null:game,()=>arenas.current.id)
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
 const replayKeys=badges.map(b=>{
   const key=b.cloneNode(true)
@@ -215,6 +217,7 @@ function showReplay(demo){
 }
 function startReplay(frames,demo,dip=false){
   review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
+  visible('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
@@ -250,7 +253,7 @@ function bind(id,fn){
 function primary(time){
   if(!ready||review||$('guide').open)return
   if(game.ended)reset()
-  if(activate(game,clock,time)){
+  if(pressed('Space',activate(game,clock,time))){
     if(game.phase==='hurdle')arenas.earn()
     dirty=true
   }
@@ -297,7 +300,7 @@ addEventListener('keydown',e=>{
   if(key==='KeyP'&&game.ended)return showReplay(false)
   if(!simKeys.has(key))return
   if(key==='Space')return primary(e.timeStamp)
-  clock.press(game,key,e.timeStamp)
+  pressed(key,clock.press(game,key,e.timeStamp))
   dirty=true
 })
 addEventListener('keyup',e=>{

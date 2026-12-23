@@ -39,10 +39,14 @@ For the **Worlds triple into quad**, hold Front during the run. Jump in green, h
 
 The desktop [Double Mini game](../../web/dmt/README.md) uses the same Run, Jump and Lift sequence. In both players the action is triggered on press. Only the second press ends the logical run hold, so the recorded inputs and hurdle solver keep their original timing.
 
+## Share an attempt
+
+Tap **Save run** after a landing or miss, or use the download icon in your own replay. Choose **Save to Files** on the iPhone share sheet. A browser without file sharing downloads the file directly. Save before **Try again**, then attach the [run file](../../web/dmt/README.md#share-an-attempt) and describe the skills you intended to connect.
+
 ## Review checks
 
 - Run `npm test` and `npm run test:wasm` from the root for input, pose and replay checks.
 - Run `npm run dmt` and `npm run dmt:ios` first, then `node mobile/dmt/check-browser.mjs` with Playwright Core and its Chromium installed. Set `PLAYWRIGHT_PATH` to the module entry file if it is outside this checkout. Set `DMT_SCREENSHOTS` to a directory to save the actual phone and desktop frames.
-- Use ⌘U in Xcode to check the two taps, retry and landscape replay with XCUITest.
+- Use ⌘U in Xcode to check the two taps, retry, landscape replay and saving a missed attempt with XCUITest.
 
 This is a control and layout prototype. The WebGL canvas has a separate pixel budget on phones. Verify frame pacing, thermals and haptic strength on hardware before choosing between this host and a native Metal renderer.

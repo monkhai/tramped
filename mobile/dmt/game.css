@@ -98,7 +98,7 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
 #outcome{font-size:27px;letter-spacing:-.6px;line-height:1.1}
 #details{font-size:14px;color:#d0dbea}
 #result>div:last-child{justify-content:center;gap:9px;margin-top:8px}
-#result button{flex:1;background-color:var(--button);font-size:14px}
+#result button{flex:1;background-color:var(--button);font-size:14px;gap:5px;white-space:nowrap}
 #result button.primary{background-color:var(--gold)}
 #result svg{width:17px}
 #helpSheet{border:1px solid #415875;background:#112239;color:var(--paper);padding:16px 22px 21px;
@@ -113,6 +113,8 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
 #helpSheet li::marker{color:var(--gold);font-weight:bold}
 #understood{width:100%}
 @media(max-width:365px){
+ #result svg{display:none}
+ #result{padding-inline:12px}
  header{padding:5px 5px 5px 11px}
  .brand{font-size:14px;gap:9px}.brand b{font-size:8px;letter-spacing:.9px}
  .brand i{height:22px}
@@ -154,12 +156,13 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .toolbar button{font-size:13px}
  .toolbar>div{gap:3px}
  #watch{padding:0 5px}
- #result{position:fixed;top:calc(var(--t) + 75px);left:var(--safeL);width:min(255px,32vw);transform:none;
+ #result{position:fixed;top:calc(var(--t) + 75px);left:var(--safeL);width:min(272px,44vw);transform:none;
    padding:13px;border-radius:17px;text-align:left;justify-self:auto}
  #place{justify-content:flex-start}
  #result #outcome{font-size:21px}
  #result #details{font-size:13px}
  #result button{font-size:13px;gap:4px}
+ #result>div:last-child{gap:5px}
  #result svg{display:none}
  body[data-view=result] .dock{background:none}
  body:is([data-view=demo],[data-view=replay],[data-view=live]) .brand{visibility:hidden}
@@ -205,4 +208,8 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .pad .shape button{font-size:11px}
  .row{gap:4px}
  .pad [data-key=Space]{font-size:17px}
+}
+@media(orientation:landscape) and (min-width:520px) and (max-width:650px){
+ body[data-view=replay] #transport{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
+ body[data-view=replay] #seek{grid-column:1/-1;grid-row:1;width:100%;height:32px}
 }

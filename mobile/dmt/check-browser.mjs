@@ -1,7 +1,7 @@
 // Exercise the actual standalone files with real Chromium touch events.
 // The test owns the display clock so a busy host can't move the hurdle tap.
 import assert from 'node:assert/strict'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const capture=process.env.DMT_SCREENSHOTS
 if(capture)await mkdir(capture,{recursive:true})
@@ -78,6 +78,15 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     await press()
     await tick(32)
     await release()
+    if(combo==='quad'){
+      // Too early to select a shape. Keep a trace for feedback without
+      // inserting a pike into the replay.
+      if(keyboard)await page.keyboard.press('d')
+      else{
+        await touch(await centre('[data-key=KeyD]'))
+        await touch()
+      }
+    }
     await tick(500)
     assert.equal(await actionName(),'Jump','Lifting a finger should not jump')
     assert.deepEqual(await centre(primary),run)
@@ -188,6 +197,27 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
         split:/3× back pike ½ in ½ out/i,puck:/3× back puck full in/i,single:/back puck full twist/i}[combo])
     }
     else if(mobile)assert.match(result,/2× front pike ½ out/i)
+    if(combo==='quad'){
+      // Exercise the file fallback even on systems with a native share sheet.
+      await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{value:()=>false}))
+      const download=async selector=>{
+        const {x,y}=await centre(selector)
+        const [file]=await Promise.all([page.waitForEvent('download',{timeout:5000}),
+          mobile?page.touchscreen.tap(x,y):page.mouse.click(x,y)])
+        assert.match(file.suggestedFilename(),/^double-mini-.*\.jsonl$/)
+        return readFile(await file.path(),'utf8')
+      }
+      const text=await download('#saveRun')
+      const rows=text.trimEnd().split('\n').map(JSON.parse)
+      assert.equal(rows[0].layout,mobile?'touch':'desktop')
+      assert.equal(rows[0].settings.flatBed,'worlds')
+      assert.ok(rows.some(r=>r.type==='ignored'&&r.key==='KeyD'&&r.phase==='run'))
+      assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='KeyD').map(r=>r.at),[690,941])
+      assert.deepEqual(rows.at(-1).skills.map(s=>s.name),['3× Front pike ½ out','4× Back tuck'])
+      await page.locator('#review').evaluate(el=>el.click())
+      await tick(1671)
+      assert.equal(await download('#saveReplay'),text)
+    }
     if(mobile&&combo==='full'){
       // Both turn angles used to stretch the badge over the gymnast's
       // head on a short portrait screen. Check the player's own replay.
