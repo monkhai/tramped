@@ -15,16 +15,16 @@ const sports=[
   ['dmt','Double Mini',svg('<path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/>')]
 ]
 
-export function arenaPicker(sport,refresh){
+export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}={}){
   const home=document.querySelector('.games-link')
-  const book=badgeBook()
+  const book=badgeBook(storage)
   const controls=document.createElement('div')
   controls.className='arena-controls'
   controls.setAttribute('role','group')
   controls.setAttribute('aria-label','Arenas')
   controls.innerHTML=`
     <button aria-label="Previous arena" title="Previous arena">${svg('<path d="m15 6-6 6 6 6"/>')}</button>
-    <button aria-haspopup="dialog" aria-controls="arenas">
+    <button id="chooseArena" aria-haspopup="dialog" aria-controls="arenas">
       <i class="arena-mark">${stadium}<img alt="">${star}</i>
       <span class="arena-label"><small></small><strong></strong></span>
       ${svg('<path d="m6 9 6 6 6-6"/>')}
@@ -56,7 +56,8 @@ export function arenaPicker(sport,refresh){
   document.body.append(dialog)
 
   const room=new T.Group()
-  let selected=arenaById(new URLSearchParams(location.search).get('arena')),replace,timer
+  const requested=new URLSearchParams(location.search).get('arena')
+  let selected=arenaById(requested??storage?.getItem('tramped.arena.v1')),replace,timer
   const options=new Map()
   function option(entry){
     const b=document.createElement('button')
@@ -85,7 +86,8 @@ export function arenaPicker(sport,refresh){
     grid.append(column)
   }
   grid.append(option(gym))
-  for(const [id,label,icon] of sports){
+  links.hidden=!showLinks
+  for(const [id,label,icon] of showLinks?sports:[]){
     const link=document.createElement('a')
     link.innerHTML=icon+label
     link.dataset.sport=id
@@ -126,7 +128,7 @@ export function arenaPicker(sport,refresh){
   }
   function reflect(){
     const url=arenaUrl(location.href,selected)
-    if(url.href!==location.href){
+    if(!storage&&url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}
     }
     clearTimeout(timer)
@@ -140,6 +142,7 @@ export function arenaPicker(sport,refresh){
     status.textContent=name(selected)
     for(const [entry,button] of options)button.setAttribute('aria-pressed',entry===selected)
     // Hosted pages return to the poster. Downloaded games use relative URLs.
+    if(!showLinks)return
     const base=new URL(sport==='trampoline'?'./':'../',url)
     const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
     if(home)home.href=arenaUrl(new URL('/',url),selected)
@@ -154,6 +157,7 @@ export function arenaPicker(sport,refresh){
     if(entry===selected)return
     replace(entry)
     selected=entry
+    storage?.setItem('tramped.arena.v1',entry.id)
     reflect()
     refresh()
   }
@@ -165,6 +169,7 @@ export function arenaPicker(sport,refresh){
   next.onclick=e=>cycle(1,e)
   choose.onclick=e=>{
     if(e.detail)choose.blur()
+    onOpen?.()
     refresh()
     book.sync()
     updateBook()

@@ -8,7 +8,8 @@ export async function renderer(module,draw,{alias}={}){
     entryPoints:[fileURLToPath(new URL('../../web/'+module,import.meta.url))],
     bundle:true,alias,write:false,minify:true,loader:{'.png':'dataurl','.obj':'text','.bin':'binary'},format:'iife'
   })
-  const device=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']})
+  const device=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,
+    args:['--enable-unsafe-swiftshader']})
   try {
     const host=await device.newPage()
     const errors=[]

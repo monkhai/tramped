@@ -1,0 +1,18 @@
+name: ArenaChecks
+options:
+  deploymentTarget:
+    iOS: '16.4'
+targets:
+  ArenaChecks:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ArenaChecks.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monkhai.tramped.metal.checks
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: '1'
+        SWIFT_VERSION: '5.9'
+    scheme:
+      gatherCoverageData: false
+      testTargets: [ArenaChecks]

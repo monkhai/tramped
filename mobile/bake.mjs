@@ -3,6 +3,8 @@
 import {writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {legPacket,bodyPackets,footPacket} from '../engine/packets.js'
 import {createHash} from 'node:crypto'
+import {deflateSync} from 'node:zlib'
+import {bakeArenas} from './bake-arenas.mjs'
 
 export function captureEdits(path,art){
   const main=path.startsWith(art)
@@ -37,25 +39,35 @@ function attached(m,bones){
   return {parent:bones.indexOf(parent),matrix:relative.toArray(),name:m.name,material:m.material.name}
 }
 
+function packBuffers(start=0){
+  const parts=[],table={}
+  let offset=start
+  function append(bytes){
+    const at=offset,pad=(8-bytes.length%8)%8
+    parts.push(bytes,Buffer.alloc(pad))
+    offset+=bytes.length+pad
+    return at
+  }
+  function save(name,array){
+    if(table[name])throw Error('Duplicate buffer '+name)
+    // 'extra' begins with three uchar4 values stored in the same byte plane.
+    if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
+      throw Error('Invalid numeric data for '+name)
+    const offset=append(Buffer.from(array.buffer,array.byteOffset,array.byteLength))
+    table[name]=[offset,array.length,array.constructor.name]
+    return name
+  }
+  return {parts,table,save,append,get size(){return offset}}
+}
+
 export function bake(src,revision){
   const b={legs:[],feet:[],hinges:[]}
   // The generated IIFE exports its inputs and draw list onto its own global.
   const ctx={performance:globalThis.performance,console}
   new Function('globalThis','arenaBake',src)(ctx,b)
   ctx.tick(0,1232/2029,1.2)
-  const parts=[],table={}
-  let offset=32
-  function save(name,array){
-    if(table[name])throw Error('Duplicate buffer '+name)
-    // 'extra' begins with three uchar4 values stored in the same byte plane.
-    if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
-      throw Error('Invalid numeric data for '+name)
-    const type=array.constructor.name
-    const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
-    const pad=(8-bytes.length%8)%8
-    parts.push(bytes,Buffer.alloc(pad));table[name]=[offset,array.length,type];offset+=bytes.length+pad
-    return name
-  }
+  const asset=packBuffers(32)
+  const {parts,table,save}=asset
   const meter=b.meter.sides.map(({ankle},i)=>{
     const m=ankle.getObjectsByProperty('isMesh',true).find(o=>o.material.name==='Rib knit socks')
     return {...attached(m,[ankle]),pos:save('meter'+i,m.geometry.attributes.position.array)}
@@ -78,6 +90,14 @@ export function bake(src,revision){
     save('flat'+i,b.flat[i])
     save('map'+i,ctx.artMaps[i])
   }
+  const {rooms,catalog}=bakeArenas(build=>{
+    const room=packBuffers()
+    const objects=build(room.save)
+    const compressed=deflateSync(Buffer.concat(room.parts))
+    const offset=asset.append(compressed)
+    return {objects,table:room.table,offset,length:compressed.length,size:room.size}
+  })
+  const offset=asset.size
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)
   const signature=hash.digest('hex').slice(0,32)
@@ -88,5 +108,5 @@ export function bake(src,revision){
   }
   console.log('Baked '+revision.slice(0,7)+' · '+(offset/1048576).toFixed(1)+' MiB')
   const calves=rig.sides.map(s=>s.wrist.userData.calf.toArray())
-  return {table,objects,meter,calves,signature,bytes:offset}
+  return {catalog,cache:{table,objects,meter,calves,rooms,signature,bytes:offset}}
 }

@@ -43,6 +43,10 @@ The desktop [Double Mini game](../../web/dmt/README.md) uses the same Run, Jump 
 
 Tap **Save run** after a landing or miss, or use the download icon in your own replay. Choose **Save to Files** on the iPhone share sheet. A browser without file sharing downloads the file directly. Save before **Try again**, then attach the [run file](../../web/dmt/README.md#share-an-attempt) and describe the skills you intended to connect.
 
+## Championship arenas
+
+Tap the arena button in the header to choose a venue or open **Badges**. Tap **Run**, then **Jump** to earn a championship badge. Your current venue and collection survive a relaunch offline. The Double Mini review app and Tramped Metal each have their own collection.
+
 ## Review checks
 
 - Run `npm test` and `npm run test:wasm` from the root for input, pose and replay checks.

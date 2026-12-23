@@ -32,12 +32,24 @@ let game=new LivePass(bed.settings,meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
 let dirty=true,previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
-// Only the web launcher supplies links to the other games.
-const arenas=document.querySelector('.games-link')?arenaPicker('dmt',()=>{
+const hosted=!!document.querySelector('.games-link')
+if(!hosted)document.body.classList.add('offline')
+const arenas=arenaPicker('dmt',()=>{
   dirty=true;clock.reset();previous=null
-}):undefined
+},{
+  links:hosted,
+  storage:globalThis.trampedArenaStorage,
+  onOpen(){
+    controller.clear()
+    if(review)review.play=false
+    else {
+      game.clearKeys()
+      if(game.phase==='run')game.press('Space')
+    }
+  }
+})
 const haptic=kind=>window.webkit?.messageHandlers?.feedback?.postMessage(kind)
-const pressed=runSaver('touch',()=>review?.demo?null:game,()=>arenas?.current.id)
+const pressed=runSaver('touch',()=>review?.demo?null:game,()=>arenas.current.id)
 const views=['Follow','Side','High']
 function reset(){
   controller.clear()
@@ -49,9 +61,9 @@ function reset(){
   dirty=true
 }
 function primary(at){
-  if(!draw||review||arenas?.open||help.open||game.ended)return
+  if(!draw||review||arenas.open||help.open||game.ended)return
   if(pressed('Space',activate(game,clock,at))){
-    if(game.phase==='hurdle')arenas?.earn()
+    if(game.phase==='hurdle')arenas.earn()
     haptic('press');dirty=true
   }
 }
@@ -60,10 +72,10 @@ const allowed=(g,key)=>available(frame(g,false),key)
 function send(key,down,at){
   if(!draw||review||game.ended)return false
   if(down){
-    if(arenas?.open||help.open)return false
+    if(arenas.open||help.open)return false
     if(!pressed(key,clock.press(game,key,at,allowed)))return false
     haptic('press')
-  }else if(arenas?.open||help.open)game.release(key)
+  }else if(arenas.open||help.open)game.release(key)
   else clock.release(game,key,at)
   dirty=true
 }
@@ -247,7 +259,7 @@ for(const id of ['dismiss','understood'])bind(id,()=>help.close())
 help.onclose=()=>{dirty=true;clock.reset();previous=null}
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return
-  if(e.ctrlKey||e.altKey||e.metaKey||arenas?.open||help.open||bed.open||!draw)return
+  if(e.ctrlKey||e.altKey||e.metaKey||arenas.open||help.open||bed.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
   if(!controls.includes(e.code)&&!['Space','KeyC','KeyR','KeyV','Escape'].includes(e.code))return
   e.preventDefault()
@@ -269,7 +281,7 @@ document.addEventListener('visibilitychange',cancel)
 new ResizeObserver(()=>{dirty=true}).observe(canvas)
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas?.open||help.open||bed.open||document.hidden)return
+  if(arenas.open||help.open||bed.open||document.hidden)return
   let s
   if(review){
     if(!review.play&&!dirty)return

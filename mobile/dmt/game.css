@@ -213,3 +213,8 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  body[data-view=replay] #transport{display:grid;grid-template-columns:repeat(4,1fr);gap:0}
  body[data-view=replay] #seek{grid-column:1/-1;grid-row:1;width:100%;height:32px}
 }
+
+@media (min-width:360px) and (max-width:850px){
+  .offline .arena-controls .arena-label{display:block;max-width:78px}
+  .offline .arena-controls strong{font-size:12px;overflow:hidden;text-overflow:ellipsis}
+}
