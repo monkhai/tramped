@@ -4,6 +4,7 @@
 // with mass measured in athletes. The final coordinate is bed height.
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {bedProfile} from '../studies/trampoline/bed.js'
+import {padCorner,platformColliders} from './arenas/platforms.js'
 import {feetHeight} from './drops.js'
 
 const dt=1/240,rad=Math.PI/180,half=TRAMPOLINE.bedLength/2
@@ -88,6 +89,13 @@ function skeleton(q,v){
   return {pivots,centers,x,y,vx,vy}
 }
 
+function rigidContact(c,nx,ny,gap,contacts){
+  const normal=vector(),tangent=vector()
+  add(normal,c.jx,nx);add(normal,c.jy,ny)
+  add(tangent,c.jx,ny);add(tangent,c.jy,-nx)
+  contacts.push({normal,tangent,gap})
+}
+
 // Also collide with the sides of the pads. A limb hanging over an edge
 // must not jump to pad height as soon as it swings back toward the bed.
 function padContact(c,radius,contacts){
@@ -99,15 +107,32 @@ function padContact(c,radius,contacts){
   if(distance>radius+.1)return
   const horizontal=dx>0&&dy>0?dx/distance:Number(dx>dy)
   const nx=side*(inside?-1:1)*horizontal,ny=Math.sqrt(1-horizontal**2)
-  const normal=vector(),tangent=vector()
-  add(normal,c.jx,nx);add(normal,c.jy,ny)
-  add(tangent,c.jx,ny);add(tangent,c.jy,-nx)
-  contacts.push({normal,tangent,gap:distance-radius})
+  rigidContact(c,nx,ny,distance-radius,contacts)
+}
+
+function platformContact(c,radius,contacts){
+  const side=Math.sign(c.x),x=Math.abs(c.x)
+  for(const pad of platformColliders){
+    const dx=x-pad.x,dy=c.y-pad.y
+    if(Math.abs(dx)>pad.reach+radius+.1)continue
+    // Measure the circle against the cushion in the cushion's own axes.
+    // Using a finite box lets a limb slide off or pass below the overhang.
+    const {sin,cos}=pad
+    const along=cos*dx+sin*dy,up=cos*dy-sin*dx
+    const a=Math.abs(along)-pad.halfLength,b=Math.abs(up)-pad.halfThickness
+    const ax=Math.max(0,a),ay=Math.max(0,b),outside=Math.hypot(ax,ay)
+    const gap=outside+Math.min(0,Math.max(a,b))-padCorner-radius
+    if(gap>.1)continue
+    const nx=(outside?ax/outside:Number(a>b))*(along<0?-1:1)
+    const ny=(outside?ay/outside:Number(b>=a))*(up<0?-1:1)
+    rigidContact(c,side*(cos*nx-sin*ny),sin*nx+cos*ny,gap,contacts)
+  }
 }
 
 export class Fall{
   constructor(game,terrain=null){
     this.terrain=terrain
+    this.safetyPlatforms=game.safetyPlatforms??false
     const a=game.angle,p=game.pose
     const sign=this.sign=Math.cos(game.yaw)<0?-1:1
     this.initial=p
@@ -136,6 +161,12 @@ export class Fall{
     v[X]=sign*game.vx-body.vx;v[Y]=game.v-body.vy
     this.body=skeleton(q,v)
     this.readPose()
+  }
+  setSafetyPlatforms(enabled){
+    if(this.safetyPlatforms===enabled)return
+    this.safetyPlatforms=enabled
+    this.settled=false
+    this.quiet=0
   }
   advance(seconds){
     if(this.settled)return
@@ -177,6 +208,7 @@ export class Fall{
           continue
         }
         padContact(c,radius,contacts)
+        if(this.safetyPlatforms)platformContact(c,radius,contacts)
         const onBed=dist<half
         const scale=onBed?profile(x,hit):0
         const surface=onBed?q[bed]*scale:-TRAMPOLINE.height
