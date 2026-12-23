@@ -55,60 +55,39 @@
   </main>
   <dialog id="preferences" aria-labelledby="settings-title">
     <form method="dialog">
-      <div class="settings-top">
-        <h1 id="settings-title">Settings</h1>
-        <button class="close" aria-label="Close settings" autofocus>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-        </button>
-      </div>
-      <fieldset aria-describedby="controls-note">
-        <legend>Double Mini controls</legend>
-        <div class="choices">
-          <label>
-            <input type="radio" name="controls" value="auto" checked>
-            <svg aria-hidden="true" viewBox="0 0 48 36">
-              <path d="M26 25v4m-6 0h12"/>
-              <rect x="10" y="6" width="30" height="18" rx="2.5"/>
-              <rect x="7" y="13" width="11" height="18" rx="2.5" fill="#184cae"/>
-              <path d="M12 28h1"/>
-            </svg>
-            Auto
+      <h1 id="settings-title"><img src="/assets/settings.svg" alt="Settings" draggable="false"></h1>
+      <button class="done" aria-label="Back to games" title="Back to games" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+        <img class="wordmark" src="/assets/tramped.svg" alt="Tramped" draggable="false">
+      </button>
+      <div class="preferences-panel">
+        <div role="group" aria-label="Home screen">
+          <label class="toggle">
+            <svg aria-hidden="true"><use class="sound-icon" href="#speaker"/></svg>
+            Menu sounds
+            <input type="checkbox" id="audio" role="switch" checked>
           </label>
-          <label>
-            <input type="radio" name="controls" value="touch">
-            <svg aria-hidden="true" viewBox="0 0 48 36">
-              <path d="M19 17a7 7 0 1 1 10-6M14 8l-2-1m8-3-1-2m9 3 1-2"/>
-              <path d="m23 32-9-9c-2-2 0-5 3-4l3 2V11a2 2 0 0 1 4 0v6c0-3 4-3 4 0v1c0-3 4-3 4 0v2c0-3 4-3 4 0v4q0 4-3 8Z" fill="#b63819"/>
+          <label class="toggle">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="16" cy="12" r="6"/><path d="M4 7h4M1 12h6m-3 5h4"/>
             </svg>
-            Touch
-          </label>
-          <label>
-            <input type="radio" name="controls" value="keyboard">
-            <svg aria-hidden="true" viewBox="0 0 48 36">
-              <rect x="6" y="7" width="36" height="22" rx="3"/>
-              <path d="M12 13h1m5 0h1m5 0h1m5 0h1m5 0h1M14 18h1m5 0h1m5 0h1m5 0h1M17 23h14"/>
-            </svg>
-            Keyboard
+            Reduce motion
+            <input type="checkbox" id="reduce" role="switch">
           </label>
         </div>
-        <p id="controls-note" aria-live="polite"></p>
-      </fieldset>
-      <fieldset class="menu-options">
-        <legend>Home screen</legend>
-        <label class="toggle">
-          <svg aria-hidden="true"><use class="sound-icon" href="#speaker"/></svg>
-          Menu sounds
-          <input type="checkbox" id="audio" role="switch" checked>
-        </label>
-        <label class="toggle">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <circle cx="16" cy="12" r="6"/><path d="M4 7h4M1 12h6m-3 5h4"/>
-          </svg>
-          Reduce motion
-          <input type="checkbox" id="reduce" role="switch">
-        </label>
-      </fieldset>
-      <button class="done">Done</button>
+        <fieldset aria-describedby="controls-note">
+          <legend>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/></svg>
+            Double Mini controls
+          </legend>
+          <div class="choices">
+            <label><input type="radio" name="controls" value="auto" checked>Auto</label>
+            <label><input type="radio" name="controls" value="touch">Touch</label>
+            <label><input type="radio" name="controls" value="keyboard">Keyboard</label>
+          </div>
+          <p id="controls-note" aria-live="polite"></p>
+        </fieldset>
+      </div>
     </form>
   </dialog>
 </body>

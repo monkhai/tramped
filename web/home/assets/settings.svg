@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 42">
+  <title>SETTINGS</title>
+  <g fill="#fff9eb" fill-rule="evenodd" transform="translate(7 1) skewX(-9)">
+    <path id="s" d="M2 27Q8 31 14 31Q18 31 18 28C18 24 0 25 0 12Q0-1 16-1Q23-1 29 2L26 12Q21 9 16 9Q12 9 12 11C12 15 30 14 30 27Q30 41 14 41Q6 41-1 37Z"/>
+    <path transform="translate(33 0)" d="M0 0H24V10H11.5V15H23V24.5H11.5V30H24V40H0Z"/>
+    <path id="t" transform="translate(59 0)" d="M0 0H26V10H19V40H7V10H0Z"/>
+    <use href="#t" x="28"/>
+    <path transform="translate(116 0)" d="M0 0H12V40H0Z"/>
+    <path transform="translate(132 0)" d="M0 0H13L22 21H22.2L21.5 0H33V40H20L11 19H10.8L11.5 40H0Z"/>
+    <path transform="translate(168 0)" d="M32 2L29 12Q25 9.5 20 9.5Q12.5 9.5 12.5 20Q12.5 31 19 31L21 30.5V25H17V16H32V37Q26 41 18 41Q0 41 0 20Q0-1 20-1Q27-1 32 2Z"/>
+    <use href="#s" x="203"/>
+  </g>
+</svg>

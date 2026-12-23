@@ -72,7 +72,6 @@ settings.addEventListener('click', () => {
   note(370)
   dialog.showModal()
 })
-dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close() })
 dialog.addEventListener('change', save)
 coarse.addEventListener('change', applyOptions)
 window.addEventListener('storage', e => { if (e.key === key) restore() })

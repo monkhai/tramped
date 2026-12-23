@@ -16,7 +16,7 @@ let origin
 async function exercise(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
-  const sizes = mobile ? [[320,568], [480,320], [568,320], [852,393], [768,1024], [1024,768], [393,852]]
+  const sizes = mobile ? [[320,480], [320,568], [480,320], [568,320], [852,393], [768,1024], [1024,768], [393,852]]
     : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
   page.on('pageerror', e => errors.push(e.message))
@@ -50,16 +50,25 @@ async function exercise(mobile) {
     }
     await tap('#sound')
     await tap('#settings')
+    const preferences = page.getByRole('dialog', {name:'Settings'})
+    assert.ok(await preferences.getByRole('button', {name:'Back to games'}).isVisible())
     await snap(page, label + '-settings')
-    for (const [width, height] of sizes) {
+    // Include a phone with the browser toolbar visible and a home indicator.
+    for (const [width, height, bottom] of mobile ? [[393,712,34], ...sizes] : sizes) {
       await page.setViewportSize({width, height})
-      const fits = await page.locator('#preferences').evaluate(dialog =>
-        dialog.scrollHeight <= dialog.clientHeight && dialog.scrollWidth <= dialog.clientWidth &&
-        [...dialog.querySelectorAll('button, label')].every(control => {
-          const {x, y, width, height} = control.getBoundingClientRect()
+      const fits = await preferences.evaluate((dialog, inset) => {
+        dialog.style.setProperty('--bottom', inset ? inset + 'px' : '')
+        if (dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth) return false
+        const title = dialog.querySelector('h1').getBoundingClientRect()
+        const panel = dialog.querySelector('.preferences-panel').getBoundingClientRect()
+        if (title.bottom > panel.top && title.right > panel.left) return false
+        return [...dialog.querySelectorAll('button, label')].every(control => {
+          const {x, y, width, height, right, bottom} = control.getBoundingClientRect()
           const hit = document.elementFromPoint(x + width/2, y + height/2)
-          return width >= 44 && height >= 44 && hit?.closest('button, label') === control
-        }))
+          return width >= 44 && height >= 44 && x >= 0 && y >= 0 && right <= innerWidth &&
+            bottom <= innerHeight && hit?.closest('button, label') === control
+        })
+      }, bottom)
       assert.ok(fits, 'Settings should fit without scrolling at ' + width + '×' + height)
       if (width === 568) await snap(page, 'landscape-settings')
     }
@@ -68,12 +77,16 @@ async function exercise(mobile) {
     assert.match(await page.textContent('#controls-note'), mobile ? /Tap Run/ : /Space/)
     if (mobile) await tap('input[value=keyboard]')
     else {
-      await page.keyboard.press('Tab')
+      for (const selector of ['#audio', '#reduce', 'input[value=auto]']) {
+        await page.keyboard.press('Tab')
+        assert.ok(await page.locator(selector + ':focus-visible').count(), 'Expected focus on ' + selector)
+      }
       await page.keyboard.press('ArrowRight')
     }
     assert.match(await page.textContent('#controls-note'), mobile ? /Space/ : /Tap Run/)
     await tap('#reduce')
     await tap('.done')
+    assert.ok(await preferences.isHidden())
     await page.reload()
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')
     assert.equal(await page.getAttribute('.mini', 'href'), mobile ? '/dmt/' : '/dmt/touch.html')
@@ -81,7 +94,8 @@ async function exercise(mobile) {
     await tap('#settings')
     await tap('input[value=auto]')
     await page.keyboard.press('Escape')
-    assert.equal(await page.locator('dialog').isVisible(), false)
+    assert.ok(await preferences.isHidden())
+    if (!mobile) assert.ok(await page.locator('#settings:focus').count())
     await tap('#sound')
     if (mobile) await tap('.trampoline')
     else {

@@ -137,86 +137,107 @@ header svg{width:53%;height:53%}
   .mini .caption{left:16%}
 }
 
-/* Use the arena picker's section markers, tiles and selected state. */
-dialog{
-  --mint:#84f3d3;--gold:#ffc55b;
-  padding:0;width:96vw;max-width:420px;max-height:94dvh;overscroll-behavior:contain;
-  color:#f7fafc;background:#111f33;border:1px solid #43556e;border-radius:22px;
-  box-shadow:0 24px 96px #08111cc0
+/* Settings keeps the blue poster in place. The seam turns orange. */
+body:has(#preferences[open]) :is(header,.caption,.mini>*){visibility:hidden}
+body:has(#preferences[open]) main{background:linear-gradient(105deg,#ffc14f,#ff6417 67%,#fa441b)}
+body:has(#preferences[open]) .mini::after{background:linear-gradient(115deg,#18325c,#0b1d3c 62%,#08142a)}
+#preferences{
+  position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;
+  background:transparent;color:var(--chalk);border:0;padding:0;overscroll-behavior:contain
 }
-dialog::backdrop{background:#040e1eaf;backdrop-filter:blur(5px)}
-form{display:grid;gap:18px;padding:14px clamp(12px,4vw,20px) 18px}
-.settings-top,.done{grid-column:1/-1}
-.settings-top{display:flex;align-items:center;justify-content:space-between}
-h1{font-size:24px;letter-spacing:-.025em;margin:0}
-.close{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#273a55}
-.close svg{width:20px;height:20px}
-fieldset{padding:0;margin:0;border:none;min-width:0}
-legend{
-  padding:0;margin-bottom:10px;color:#c2d4e8;
-  font-size:12px;letter-spacing:.08em;font-weight:750;text-transform:uppercase
+#preferences::backdrop{background:transparent}
+form{
+  display:grid;grid-template-rows:56dvh 1fr;align-items:center;min-height:100%;
+  font-size:clamp(17px,min(5.3vw,2.7dvh),25px)
 }
-legend::before{
-  content:"";display:inline-block;margin-right:8px;width:8px;height:8px;
-  background:var(--gold);border-radius:50%
+h1{align-self:end;margin:0 0 8dvh var(--left);width:min(54vw,30dvh,360px)}
+h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
+.done{
+  position:absolute;top:var(--top);left:var(--left);height:var(--tool);
+  display:flex;align-items:center;gap:6px;border-radius:9px
 }
-.menu-options legend::before{background:#7ad7fa;border-radius:2px;transform:rotate(45deg)}
-.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.choices label,.toggle{
-  display:flex;align-items:center;gap:10px;border:1px solid #354a65;border-radius:12px;
-  background:#1d304a;font-size:15px;font-weight:650
+.done svg{height:1.2em;width:1.2em;stroke-width:3}
+.preferences-panel{
+  display:grid;gap:clamp(16px,3.5dvh,36px);
+  margin:8px var(--right) max(8px,var(--bottom)) var(--left)
 }
-.choices label{position:relative;flex-direction:column;justify-content:center;padding:14px 2px 10px;font-size:14px}
-.choices input{position:absolute;margin:0;inset:0;opacity:0;width:100%;height:100%}
-.choices svg{
-  width:min(56px,100% - 32px);height:auto;border-radius:7px;stroke-width:2.2;
-  background:url(/assets/orbit.svg) center/cover,linear-gradient(135deg,#388ffd,#10379d)
+.toggle,legend{
+  display:flex;align-items:center;gap:.65em;font-weight:680;letter-spacing:-.02em
 }
-.choices [value=touch]+svg{background:url(/assets/track.svg) center/cover,linear-gradient(135deg,#ff9930,#cf3014)}
-.choices [value=keyboard]+svg{background:linear-gradient(135deg,#9964e7,#4421a0)}
-.choices label:has(:checked){background:#193e47;border-color:var(--mint)}
-.choices label:has(:checked)::after{
-  content:"";position:absolute;top:6px;right:6px;width:10px;height:5px;transform:rotate(-45deg);
-  border:solid var(--mint);border-width:0 0 2px 2px;pointer-events:none
-}
-.choices label:has(:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
-#controls-note{font-size:14px;line-height:1.4;color:#c0d0e5;margin:9px 0 0;max-width:40ch;text-wrap:balance}
-.menu-options{display:grid;grid-template-rows:1fr 1fr;gap:6px}
-.toggle{padding:10px 13px;min-height:56px}
-.toggle svg{width:22px;height:22px;color:#c2d4e8}
+.toggle{min-height:clamp(44px,7.5dvh - var(--bottom) / 4,74px)}
+.toggle+.toggle{border-top:1px solid #a6c5ff30}
+.toggle svg,legend svg{width:1.25em;height:1.25em;flex:none;color:var(--gold)}
 .toggle input{
-  appearance:none;flex:none;margin:0 0 0 auto;width:46px;height:28px;padding:3px;
-  background:#657993;border-radius:20px
+  appearance:none;margin:0 0 0 auto;padding:3px;flex:none;border-radius:30px;
+  background:#314567;border:1px solid #ffffff38;width:54px;height:32px
 }
 .toggle input::after{
-  content:"";display:block;width:22px;height:22px;background:#fff;
-  border-radius:50%;box-shadow:0 2px 3px #10102042
+  content:"";display:block;width:24px;height:24px;border-radius:50%;background:var(--chalk)
 }
-.toggle input:checked{background:var(--mint)}
-.toggle input:checked::after{transform:translateX(18px);background:#113640}
-.toggle:has(:checked) svg{color:var(--mint)}
-.done{
-  min-height:48px;font-weight:750;font-size:16px;background:var(--gold);color:var(--navy);border-radius:24px
+.toggle input:checked{background:var(--gold)}
+.toggle input:checked::after{background:var(--navy);transform:translateX(22px)}
+fieldset{min-width:0;padding:0;margin:0;border:0}
+legend{padding:0;margin-bottom:.75em}
+.choices{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:40px;padding:4px;
+  background:#071429;border:1px solid #354a65
+}
+.choices label{
+  display:grid;place-items:center;position:relative;border-radius:32px;color:#cfddf2;
+  font-size:clamp(14px,.85em,19px);font-weight:680;min-height:max(44px,2.7em)
+}
+.choices input{position:absolute;margin:0;inset:0;opacity:0;width:100%;height:100%}
+.choices label:has(:checked){background:var(--chalk);color:#123985}
+.choices label:has(:focus-visible){outline:3px solid var(--gold);outline-offset:1px}
+#controls-note{
+  font-size:clamp(14px,.8em,18px);line-height:1.4;font-weight:480;margin:.8em 0 0;
+  text-wrap:balance;min-height:2lh;color:#c3d3ed
+}
+@media(orientation:landscape){
+  form{
+    grid-template:1fr / 56vw minmax(0,1fr);padding-right:max(4.5vw,env(safe-area-inset-right) + 8px);
+    font-size:clamp(15px,min(2.5vw,4.7dvh),24px)
+  }
+  h1{width:min(33vw,66dvh,350px);margin-bottom:max(12dvh,calc(var(--bottom) + 6px))}
+  .preferences-panel{
+    margin:var(--top) 0 max(6dvh,var(--bottom));justify-self:center;width:100%;max-width:540px
+  }
+}
+@media(max-height:700px) and (orientation:portrait),(max-height:500px) and (orientation:landscape){
+  .preferences-panel{gap:12px}
+  .toggle{min-height:44px}
+  .choices{gap:2px;grid-template-columns:1fr 1fr 1.3fr;padding:3px}
+  .choices label{font-size:14px}
+  legend{margin-bottom:8px}
+  #controls-note{font-size:14px;margin-top:8px}
+}
+@media(max-width:640px) and (orientation:landscape),(max-height:560px) and (orientation:portrait){
+  .preferences-panel{font-size:15px;gap:6px}
+  .toggle,legend{gap:.45em}
+  .toggle input{width:46px;height:28px}
+  .toggle input::after{width:20px;height:20px}
+  .toggle input:checked::after{transform:translateX(18px)}
+  .choices label{font-size:13px}
+  #controls-note{font-size:13px}
+}
+@media(orientation:portrait) and (max-height:560px){
+  /* Make room for the hint without shrinking touch targets. */
+  body:has(#preferences[open]){background:var(--navy)}
+  body:has(#preferences[open]) main{height:85dvh}
+  body:has(#preferences[open]) .mini::after{background:var(--navy)}
+  form{grid-template-rows:calc(85dvh * .56) 1fr}
+  h1{margin-bottom:6dvh;width:25dvh}
 }
 @media(hover:hover){
-  .close:hover,.toggle:hover,.choices label:not(:has(:checked)):hover{background:#2b4261}
-  .done:hover{background:#ffda84}
+  .choices label:not(:has(:checked)):hover,.done:hover{background:#ffffff24}
 }
-@media(min-width:650px),(min-width:480px) and (max-height:540px){
-  dialog{max-width:700px}
-  form{grid-template-columns:1.1fr 1fr}
-}
-@media(max-height:540px){
-  form{gap:10px 16px;padding:8px 12px 12px}
-  .choices label{gap:6px;padding:10px 2px 8px;font-size:13px}
-  #controls-note{font-size:13px}
-  .toggle{font-size:14px;padding:8px 10px}
-  .done{min-height:44px}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.reduce) .toggle input::after{transition:transform .15s}
 }
 @media(forced-colors:active){
-  .choices svg{forced-color-adjust:none;color:white}
-  .toggle svg,.toggle:has(:checked) svg{color:CanvasText}
+  body:has(#preferences[open]) .trampoline,.done{forced-color-adjust:none}
+  .toggle svg,legend svg{color:CanvasText}
   .toggle input{appearance:auto}
   .toggle input::after{display:none}
-  .close,.done{border:1px solid ButtonText}
+  .done,.choices label:has(:checked){border:2px solid ButtonText}
 }

@@ -14,7 +14,9 @@ Tap anywhere in the blue half for **Trampoline** or the orange half for **Double
 2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
 3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
 
-**Settings** lets you override Double Mini’s input layout. Auto selects touch controls for a coarse primary pointer and the keyboard layout otherwise. The speaker and motion preferences affect only the menu. Changes persist in this browser when local storage is available. The desktop Double Mini game has its own sound control.
+Open **Settings** with the gear. The blue poster stays in place while the other half shows the menu switches and Double Mini controls. Choose the arrow beside the Tramped logo or press Escape to return. Changes take effect immediately and persist in this browser when local storage is available.
+
+Auto selects touch controls for a coarse primary pointer and the keyboard layout otherwise. The speaker and motion preferences affect only the menu. The desktop Double Mini game has its own sound control.
 
 ## Run a preview
 
@@ -49,5 +51,5 @@ With Chromium available through Playwright and `cwebp` on PATH, run `npm run pos
 ## Checks
 
 - `npm test` and `npm run test:wasm` cover the release routes, game templates and simulation.
-- `npm run check:site` starts a temporary local server using the built site. It drives phone taps and desktop keys in Chromium, verifies return navigation and preferences, checks the layout at six phone and tablet sizes and opens the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
+- `npm run check:site` starts a temporary local server using the built site. It drives phone taps and desktop keys in Chromium, verifies return navigation and preferences, checks the poster and Settings at eight phone and tablet sizes and opens the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
 - The browser check and art exporter use `playwright-core`. Set `PLAYWRIGHT_PATH` to an existing Playwright module if it is installed outside this checkout.
