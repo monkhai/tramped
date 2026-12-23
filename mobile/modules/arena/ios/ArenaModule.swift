@@ -435,7 +435,7 @@ private final class Simulation {
         z.isDepthWriteEnabled=true
         depth=device.makeDepthStencilState(descriptor:z)!
     }
-    func load(_ game:[String:String],allowProfile:Bool=true,arenaPreview:Bool=false){
+    func load(_ game:[String:String],allowProfile:Bool=true){
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
@@ -511,7 +511,6 @@ private final class Simulation {
         }
         let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
         if trace {context.evaluateScript("globalThis.traceCosts=true")}
-        if arenaPreview {context.setObject(true,forKeyedSubscript:"arenaPreview" as NSString)}
         context.evaluateScript(source)
         costs=trace ? context.objectForKeyedSubscript("frameCosts"):nil
         if !error.isEmpty{return}
@@ -566,43 +565,6 @@ private final class Simulation {
             if n==16 {padTint=p.loadUnaligned(as:SIMD4<Float>.self)}
         }
         refreshRoom=true
-    }
-    func arenaImage(_ id:String)->UIImage?{
-        selectArena(id)
-        guard error.isEmpty else{return nil}
-        let width=768,height=480
-        let color=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm_srgb,width:width,height:height,mipmapped:false)
-        color.storageMode = .shared
-        color.usage = .renderTarget
-        let depth=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.depth32Float,width:width,height:height,mipmapped:false)
-        depth.storageMode = .memoryless
-        depth.usage = .renderTarget
-        guard let image=gpu.makeTexture(descriptor:color),let z=gpu.makeTexture(descriptor:depth) else{return nil}
-        let pass=MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture=image
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor=MTLClearColorMake(0.83,0.77,0.69,1)
-        pass.depthAttachment.texture=z
-        pass.depthAttachment.loadAction = .clear
-        pass.depthAttachment.clearDepth=1
-        pass.depthAttachment.storeAction = .dontCare
-        let before=frames
-        _=frame(0,nil,pass,1)
-        guard frames>before,let command=previous else{return nil}
-        command.waitUntilCompleted()
-        guard command.status == .completed else{return nil}
-        let row=width*4
-        var pixels=Data(count:row*height)
-        pixels.withUnsafeMutableBytes { buffer in
-            image.getBytes(buffer.baseAddress!,bytesPerRow:row,from:MTLRegionMake2D(0,0,width,height),mipmapLevel:0)
-        }
-        let format=CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue:CGImageAlphaInfo.noneSkipFirst.rawValue))
-        guard let data=CGDataProvider(data:pixels as CFData),let colorSpace=CGColorSpace(name:CGColorSpace.sRGB),
-              let cg=CGImage(width:width,height:height,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:row,
-                space:colorSpace,bitmapInfo:format,provider:data,decode:nil,shouldInterpolate:true,intent:.defaultIntent)
-        else{return nil}
-        return UIImage(cgImage:cg)
     }
     // Pass --verify-game --bench-render to measure rendering without a display
     // link. The integrated run uses the exact game tick and the normal renderer.
@@ -824,34 +786,6 @@ private final class Simulation {
     }
 }
 
-// Render previews on their own clock, away from the live session. Cached
-// stills make the wipe immediate and let us release Metal resources when closed.
-private final class ArenaPreviewRenderer {
-    private let worker=DispatchQueue(label:"tramped.arena-previews",qos:.userInitiated)
-    private let gpu:MTLDevice
-    private let game:[String:String]
-    private var engine:Simulation?
-
-    init(gpu:MTLDevice,game:[String:String]){
-        self.gpu=gpu
-        self.game=game
-    }
-    func image(_ id:String,completion:@escaping(UIImage?)->Void){
-        worker.async {
-            let result=autoreleasepool {
-                if self.engine==nil {
-                    let engine=Simulation(self.gpu)
-                    engine.load(self.game,allowProfile:false,arenaPreview:true)
-                    self.engine=engine
-                }
-                return self.engine?.arenaImage(id)
-            }
-            DispatchQueue.main.async {completion(result)}
-        }
-    }
-    func close(){worker.async {self.engine=nil}}
-}
-
 public class ArenaModule: Module {
     public func definition() -> ModuleDefinition {
         Name("Arena")
@@ -864,7 +798,7 @@ public class ArenaModule: Module {
     }
 }
 
-final class ArenaView: ExpoView, MTKViewDelegate, UIAdaptivePresentationControllerDelegate {
+final class ArenaView: ExpoView, MTKViewDelegate {
     private let onStatus=EventDispatcher()
     private let screen:MTKView
     private let engine:Simulation
@@ -886,8 +820,7 @@ final class ArenaView: ExpoView, MTKViewDelegate, UIAdaptivePresentationControll
     private var home:NativeHome?
     private var showingHome=false
     private var pendingGame:[String:String]?
-    private var previews:ArenaPreviewImages?
-    private var previewRenderer:ArenaPreviewRenderer?
+    private var previewURL:URL?
     private let homeButton=UIButton(type:.system)
     private let zoomPanel=UIView()
     private let zoomButton=UIButton(type:.system)
@@ -1039,9 +972,11 @@ final class ArenaView: ExpoView, MTKViewDelegate, UIAdaptivePresentationControll
     private var generation=0
     func load(_ game:[String:String]){
         pendingGame=game
-        let renderer=ArenaPreviewRenderer(gpu:engine.gpu,game:game)
-        previewRenderer=renderer
-        previews=ArenaPreviewImages(render:renderer.image)
+        #if DEBUG
+        previewURL=game["preview"].flatMap {URL(string:$0)}
+        #else
+        previewURL=Bundle.main.bundleURL.appendingPathComponent("assets/arena-preview.generated.html")
+        #endif
         home?.view.removeFromSuperview()
         home=nil
         arenaButton.isHidden=true
@@ -1108,30 +1043,30 @@ final class ArenaView: ExpoView, MTKViewDelegate, UIAdaptivePresentationControll
     }
     @objc private func showArenas(){showArenaPicker(settings:false)}
     private func showArenaPicker(settings:Bool){
-        guard (settings || ready),picker==nil,let selectedArena,let previews,!arenas.isEmpty else{return}
+        guard (settings || ready),picker==nil,let selectedArena,!arenas.isEmpty else{return}
         var responder:UIResponder?=self
         while let current=responder,!(current is UIViewController){responder=current.next}
         guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
         pauseGame()
-        let sheet=UIHostingController(rootView:NativeArenaPicker(arenas:arenas,current:selectedArena.id,settings:settings,previews:previews,
-            choose:{[weak self] arena in self?.closeArenas(arena)},
-            close:{[weak self] in self?.closeArenas(nil)}))
-        picker=sheet
-        sheet.overrideUserInterfaceStyle = .dark
-        sheet.presentationController?.delegate=self
-        presenter.present(sheet,animated:true)
+        let flow=UIHostingController(rootView:NativeArenaSettings(arenas:arenas,current:selectedArena,
+            fromSettings:settings,previewURL:previewURL,
+            choose:{[weak self] arena in self?.applyArena(arena)},
+            close:{[weak self] in self?.closeArenas()}))
+        picker=flow
+        flow.overrideUserInterfaceStyle = .dark
+        flow.modalPresentationStyle = .fullScreen
+        presenter.present(flow,animated:true)
     }
-    private func closeArenas(_ choice:NativeArena?){
-        if let choice,choice.id != selectedArena?.id {
-            UserDefaults.standard.set(choice.id,forKey:NativeArena.selectionKey)
-            updateArenaTitle(choice)
-            if pendingGame==nil {worker.async { [engine] in engine.selectArena(choice.id) }}
-        }
+    private func applyArena(_ choice:NativeArena){
+        guard choice.id != selectedArena?.id else{return}
+        UserDefaults.standard.set(choice.id,forKey:NativeArena.selectionKey)
+        updateArenaTitle(choice)
+        if pendingGame==nil {worker.async { [engine] in engine.selectArena(choice.id) }}
+    }
+    private func closeArenas(){
         picker?.dismiss(animated:true){ [weak self] in self?.arenasDidClose() }
     }
-    func presentationControllerDidDismiss(_ presentationController:UIPresentationController){arenasDidClose()}
     private func arenasDidClose(){
-        previewRenderer?.close()
         picker=nil
         if UIApplication.shared.applicationState == .active {resumeGame()}
     }

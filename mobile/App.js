@@ -6,7 +6,8 @@ import arenaCatalog from './arenas.generated'
 import home from './home.generated'
 
 const Arena=requireNativeView('Arena')
-const game={source,arenaCatalog,home,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri}
+const game={source,arenaCatalog,home,asset:Image.resolveAssetSource(require('./game.generated.bin')).uri,
+  preview:Image.resolveAssetSource(require('./arena-preview.generated.html')).uri}
 if(__DEV__)console.log('Tramped Metal • slide controls loaded')
 const labels={ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'½ Twist',KeyD:'Pike',KeyS:'Tuck',KeyF:'Straight'}
 function layout(w,h){

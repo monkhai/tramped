@@ -80,13 +80,11 @@ function collect(m,items){
     uv:a.uv?.array??new Float32Array(n*2),index,
     instances:m.instanceMatrix?.array??unit,world:new Float32Array(17)})
 }
-const preview=!!globalThis.arenaPreview
-const previewShot=preview?{focus:1.1,distance:12,span:6.35,lift:2.8}:undefined
 const arenaRoom=new Group()
 let training,roomDirty=false,roomCount=0
 const padColor=new Color(),arenaPad=globalThis.arenaPad=new Float32Array(4)
 const venues={
-  get competing(){return !preview&&selectedArena!==gym},
+  get competing(){return selectedArena!==gym},
   mount(createGym){
     training=createGym
     arenaRoom.add(training())
@@ -196,7 +194,7 @@ globalThis.tick=(now,aspect,magnification=1)=>{
     lastAspect!==aspect||lastZoom!==canvas.magnification){
     needsPose=false;lastStep=game.total;lastBuffer=game.buffer
     lastAspect=aspect;lastZoom=canvas.magnification
-    world.render(game,preview ? .31 : 0,1,previewShot)
+    world.render(game)
   }
   const p=game.releaseTiming&&game.hand?game.charge*game.hand:game.armed||game.charge*game.hand
   const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null

@@ -7,6 +7,7 @@ import {ids} from '../transition/motion.js'
 import {graphics,revision} from './graphics-source.mjs'
 import {shaderSource} from './metal-source.mjs'
 import {nativePoster} from './poster.mjs'
+import {nativeArenaPreview} from './arena-preview.mjs'
 
 const saved={}
 for(const id of ids){
@@ -96,4 +97,5 @@ const game=await compile(cache)
 writeFileSync('game.generated.js','export default '+JSON.stringify(game))
 writeFileSync('arenas.generated.js','export default '+JSON.stringify(JSON.stringify(catalog)))
 writeFileSync('home.generated.js','export default '+JSON.stringify(nativePoster()))
+writeFileSync('arena-preview.generated.html',await nativeArenaPreview(saved))
 console.log('Packed '+revision.slice(0,7)+' · '+game.length+' bytes')

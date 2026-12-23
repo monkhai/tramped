@@ -22,7 +22,7 @@ function training(){
   }
   return scene
 }
-function view(camera,g,mode,x,y,competing){
+function view(camera,g,mode,x,y,competing,preview){
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
     const f=Math.max(1,(competing?1.36:1.61)/ratio)
@@ -50,7 +50,7 @@ function view(camera,g,mode,x,y,competing){
     const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow
     const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
     const distance=10.4
-    const span=Math.max(wide,7.25/ratio)
+    const span=Math.max(wide,(preview?5.55:7.25)/ratio)
     camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
     if(high){
       // See past the near pad at full compression and keep the foot patch
@@ -66,7 +66,7 @@ function view(camera,g,mode,x,y,competing){
   camera.updateProjectionMatrix()
 }
 
-export async function arena(canvas,window,{embedded=false,arenas}={}){
+export async function arena(canvas,window,{embedded=false,arenas,preview=false}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
@@ -154,7 +154,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     // a recovery step are visible against the original touchdown point.
     const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
-    view(camera,g,mode,focusX,y,arenas?.competing)
+    view(camera,g,mode,focusX,y,arenas?.competing,preview)
     renderer.render(scene,camera)
   }
 }

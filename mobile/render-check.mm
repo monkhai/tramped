@@ -22,7 +22,7 @@ static void* bytes(JSValue* v,size_t& n){
   require(p!=nullptr&&n>0,"Invalid buffer");
   return p;
 }
-static JSContext* context(NSString* source,NSData* data,bool preview=false){
+static JSContext* context(NSString* source,NSData* data){
   auto vm=[JSContext new];
   vm.exceptionHandler=^(JSContext*,JSValue* ex){
     fprintf(stderr,"%s %s\n",ex.toString.UTF8String,[ex[@"stack"] toString].UTF8String);
@@ -52,7 +52,6 @@ static JSContext* context(NSString* source,NSData* data,bool preview=false){
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
                      "globalThis.arenaBake={legs:[],feet:[],hinges:[]};"];
-  vm[@"arenaPreview"]=@(preview);
   [vm evaluateScript:source];
   require(![vm[@"tick"] isUndefined],"Game failed to initialise");
   return vm;
@@ -200,15 +199,6 @@ static void checkSeatReturn(JSContext* ctx,int release){
   printf("Metal seat return, largest 0.5 ms torso step %.5f m\n",peak);
   require(peak<.015,"Metal briefly displayed a seated pose on the next feet landing");
 }
-static void checkPreview(JSContext* ctx){
-  tick(ctx,0,nullptr,0);
-  auto original=[ctx evaluateScript:@"viewProjection.slice()"];
-  [ctx[@"selectArena"] callWithArguments:@[@"pamplona-2025"]];
-  tick(ctx,0,nullptr,0);
-  require(difference(original,ctx[@"viewProjection"])<1.e-6,"Arena preview moved the camera");
-  printf("Metal previews use the same camera on both sides of the wipe\n");
-}
-
 static void checkRooms(JSContext* ctx){
   auto select=ctx[@"selectArena"];
   const auto initial=tick(ctx,0,nullptr,0);
@@ -312,7 +302,6 @@ int main(){@autoreleasepool{
   require(twist>.5&&flip>.5,"Replay did not exercise twists and flips");
   printf("%d poses matched across 342 ticks. Maximum vertex error %.8g m\n",checks,largest);
   checkRooms(context(release,data));
-  checkPreview(context(release,data,true));
   checkLanding(context(release,data));
   for(int keyup:{1280,1295,1312})@autoreleasepool{
     checkSeatReturn(context(release,data),keyup);

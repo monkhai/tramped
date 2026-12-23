@@ -1,6 +1,6 @@
 # Tramped Metal
 
-Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. There is no WebAssembly runtime in the app.
+Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. The Metal game uses this native solver for play.
 
 ## Run
 
@@ -28,7 +28,7 @@ Use the left thumb for shapes and the right thumb for flips and twists. Hold a d
 
 ## Championship arenas
 
-Open **Settings** on the split-poster home screen, or tap the arena name above the court, to choose the training gym or one of the 12 World and European Championship venues. Swipe the venue name to browse. Drag the divider to compare the current and preview arenas from the same camera. Tap **Use** to equip the venue, then tap **Trampoline** on the poster to play. The Double Mini panel is a preview in this app. The picker pauses the session. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
+Open **Settings → Arena → Choose arena** on the split-poster home screen, or tap the arena name above the court. Swipe across the full-screen scene to visit the training gym and the 12 World and European Championship venues. The header shows the venue and its badge. Switch between **Trampoline** and **Double Mini** to see an animated demonstration on either apparatus, then tap **Use** to save the arena for play. The browser pauses the active game. The Double Mini panel on the home screen remains a preview. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
 
 The packer renders the shared web venue art at build time and compresses each room separately. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers.
 

@@ -45,3 +45,4 @@ yarn-error.*
 /game.generated.bin
 /arenas.generated.js
 /home.generated.js
+/arena-preview.generated.html
