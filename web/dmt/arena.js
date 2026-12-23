@@ -10,9 +10,9 @@ import {launchHeight} from './approach.js'
 import {smooth,trackHeight,floor,mat} from './course.js'
 
 const lerp=T.MathUtils.lerp
-function training(){
+function training(options){
   const scene=new T.Group()
-  const gym=createGym({lane:true})
+  const gym=createGym({...options,lane:true})
   gym.position.y=1.15
   scene.add(gym)
   for(const x of [-bayWidth,bayWidth]){
@@ -66,8 +66,8 @@ function view(camera,g,mode,x,y,competing,preview){
   camera.updateProjectionMatrix()
 }
 
-export async function arena(canvas,window,{embedded=false,arenas,preview=false}={}){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+export async function arena(canvas,window,{embedded=false,arenas,preview=false,renderer:sharedRenderer}={}){
+  const renderer=sharedRenderer??new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
   const athlete=performanceAthlete()
@@ -95,9 +95,11 @@ export async function arena(canvas,window,{embedded=false,arenas,preview=false}=
     if(!width||!height)return
     if(width!==prevW||height!==prevH){
       camera.aspect=width/height
-      renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
-        Math.sqrt((embedded?950000:3000000)/(width*height))))
-      renderer.setSize(width,height,false)
+      if(!sharedRenderer){
+        renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
+          Math.sqrt((embedded?950000:3000000)/(width*height))))
+        renderer.setSize(width,height,false)
+      }
       prevW=width
       prevH=height
     }

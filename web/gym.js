@@ -35,9 +35,9 @@ function finish(w,h,paintRow){
   return new T.MeshBasicMaterial({map})
 }
 
-function maple(lane){
+function maple(lane,scale){
   const {footX,footZ}=TRAMPOLINE
-  const n=2048
+  const n=2048*scale
   const across=Array.from({length:n},(_,i)=>{
     const x=(i/n-.5)*roomWidth,a=Math.abs(x)
     return {
@@ -49,17 +49,17 @@ function maple(lane){
     }
   })
   let boards=[]
-  return finish(n,1536,(j,w,h,pixel,random)=>{
+  return finish(n,1536*scale,(j,w,h,pixel,random)=>{
     const d=(1-j/h)*length,z=back+d,b=Math.abs(z)
     const foot=bell((b-footZ)/.106),footSoft=bell((b-footZ)/.28)
     const shade=bell(Math.max(0,Math.abs(z-.04)-.72)/.89)
     const mats=bell(Math.max(0,d-1.19)/.117),stands=bell(Math.max(0,d-1.84)/.32)
     const edge=1-.21*bell((d-.173)/.42)-.23*bell((d-.173)/.064)
     const reflection=bell((d-.4)/.68),standReflection=bell((d-1.89)/.77)
-    const row=j%9
+    const row=Math.floor(j/scale)%9
     if(!row){
       boards=[]
-      for(let x=-random()*144;x<w;x+=97+Math.floor(random()*114)){
+      for(let x=-random()*144*scale;x<w;x+=(97+Math.floor(random()*114))*scale){
         boards.push({start:Math.floor(x),tone:(random()-.5)*26})
       }
     }
@@ -87,9 +87,10 @@ function maple(lane){
   })
 }
 
-function masonry(openings=true){
-  const reveal=Array.from({length:1536},(_,i)=>{
-    const a=Math.abs((i/1536-.5)*roomWidth)
+function masonry(openings,scale){
+  const width=1536*scale
+  const reveal=Array.from({length:width},(_,i)=>{
+    const a=Math.abs((i/width-.5)*roomWidth)
     const edge=Math.min(...windowCentres.map(x=>Math.abs(x-a)))-windowWidth/2
     return {
       trim:bell(Math.max(0,edge-.123)/.062),
@@ -98,10 +99,10 @@ function masonry(openings=true){
       corner:bell((a-roomWidth/2)/1.9)+.6*bell((a-roomWidth/2)/.38)
     }
   })
-  return finish(1536,768,(j,w,h,pixel,random)=>{
+  return finish(width,768*scale,(j,w,h,pixel,random)=>{
     const y=ground+j/h*height
-    const band=j%14
-    const offset=(Math.floor(j/14)%2)*29
+    const band=Math.floor(j/scale)%14
+    const offset=(Math.floor(j/(14*scale))%2)*29
     const row=(random()-.5)*2.5+(band===0?-9:band===1?4:0)
       -14*bell((y-.073)/.165)-17*bell((y-8)/2.2)
     const ledge=32*bell((y-sill+.12)/.079)+13*bell((y-sill+.15)/.165)
@@ -109,7 +110,7 @@ function masonry(openings=true){
     const daylight=19*bell((y-2.06)/3.2),lintel=19*(1-smoothstep(y,1.04,1.16))
     let block=0
     for(let i=0;i<w;i++){
-      const joint=(i+offset)%58===0
+      const joint=(i+Math.floor(offset*scale))%(58*scale)===0
       if(joint)block=(random()-.5)*4
       const {trim,glow,door:recess,corner}=reveal[i]
       const indirect=openings?daylight*glow-ledge*trim-lintel*recess:daylight*.62-9
@@ -121,8 +122,8 @@ function masonry(openings=true){
 }
 
 // A diffused view through rippled glass, with the trees out of focus.
-function glass(){
-  return finish(384,640,(j,w,h,pixel,random)=>{
+function glass(scale){
+  return finish(384*scale,640*scale,(j,w,h,pixel,random)=>{
     for(let i=0;i<w;i++){
       const u=i/w,t=j/h,x=u+(random()-.5)*.035,v=t+(random()-.5)*.023
       const haze=Math.sin(x*15+3*v)+Math.sin(21*v+7*x)+.4*Math.sin(x*37-v*52)
@@ -141,7 +142,7 @@ function glass(){
 }
 
 export const bayWidth=roomWidth
-export function createGym({lane=false}={}){
+export function createGym({lane=false,textureScale=1}={}){
   const gym=new T.Group()
   gym.name='Training gym'
   const mesh=(name,geo,mat)=>{
@@ -152,9 +153,9 @@ export function createGym({lane=false}={}){
   }
   const court=new T.PlaneGeometry(roomWidth,length).rotateX(-Math.PI/2)
     .translate(0,ground,back+length/2)
-  mesh('Maple court',court,varnish(maple(lane),room,lane))
+  mesh('Maple court',court,varnish(maple(lane,textureScale),room,lane))
   mesh('Wall',new T.PlaneGeometry(roomWidth,height)
-    .translate(0,ground+height/2,back),masonry())
+    .translate(0,ground+height/2,back),masonry(true,textureScale))
   // Keep the sides of each runway bay open. The same meshes and
   // materials repeat along the approach without a wall across the lane.
   if(!lane){
@@ -162,7 +163,7 @@ export function createGym({lane=false}={}){
       .translate(0,ground+height/2,back+length)]
     for(const side of [-1,1])walls.push(new T.PlaneGeometry(length,height)
       .rotateY(-side*Math.PI/2).translate(side*roomWidth/2,ground+height/2,back+length/2))
-    mesh('Return walls',mergeGeometries(walls),masonry(false))
+    mesh('Return walls',mergeGeometries(walls),masonry(false,textureScale))
   }
 
   // Bake subtle highlights into the trim, slatted seating and padded edges.
@@ -193,7 +194,7 @@ export function createGym({lane=false}={}){
       for(let i=0;i<=8;i++)box(x,sill+windowHeight*i/8,.041,windowWidth,.041,.057,0x958b7f,.01)
     }
   }
-  mesh('Clerestory glazing',mergeGeometries(windows),glass())
+  mesh('Clerestory glazing',mergeGeometries(windows),glass(textureScale))
   box(0,ground+.092,.047,roomWidth,.184,.094,0x726457)
   box(0,ground+.64,.062,roomWidth,1.084,.124,0x42556b)
   for(let i=-20;i<20;i++){

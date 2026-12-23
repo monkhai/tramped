@@ -12,6 +12,11 @@ struct NativeArena: Decodable, Identifiable {
         year.map { "\(city) \($0)" } ?? city
     }
 
+    var badge: UIImage? {
+        guard let art, let data = Data(base64Encoded: art) else { return nil }
+        return UIImage(data: data)
+    }
+
     static let selectionKey = "tramped.arena.v1"
 
     static func badgeKey(_ id: String) -> String {
@@ -25,40 +30,31 @@ struct NativeArena: Decodable, Identifiable {
 
 struct NativeArenaSettings: View {
     let arenas: [NativeArena]
-    let previewURL: URL?
     let choose: (NativeArena) -> Void
     let close: () -> Void
     private let fromSettings: Bool
     @State private var selected: NativeArena
+    @State private var previewPage: ArenaPreviewPage?
 
     init(arenas: [NativeArena], current: NativeArena, fromSettings: Bool, previewURL: URL?,
          choose: @escaping (NativeArena) -> Void, close: @escaping () -> Void) {
         self.arenas = arenas
         self.fromSettings = fromSettings
-        self.previewURL = previewURL
         self.choose = choose
         self.close = close
         _selected = State(initialValue: current)
+        _previewPage = State(initialValue: previewURL.map {
+            ArenaPreviewPage(url: $0, preloadInSettings: fromSettings)
+        })
     }
 
     var body: some View {
         Group {
             if fromSettings {
                 NavigationStack {
-                    List {
-                        Section("Arena") {
-                            NavigationLink {
-                                browser
-                            } label: {
-                                LabeledContent("Choose arena", value: selected.title)
-                            }
-                            .accessibilityIdentifier("chooseArenaSetting")
-                        }
-                    }
-                    .navigationTitle("Settings")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) }
-                    }
+                    ArenaSettingsHome(arena: selected, close: close) { browser }
+                        .toolbar(.hidden, for: .navigationBar)
+                        .onAppear { previewPage?.prepare() }
                 }
             } else {
                 browser
@@ -68,7 +64,7 @@ struct NativeArenaSettings: View {
     }
 
     private var browser: some View {
-        NativeArenaPicker(arenas: arenas, current: selected.id, previewURL: previewURL,
+        NativeArenaPicker(arenas: arenas, current: selected.id, previewPage: previewPage,
                           choose: { arena in
                               selected = arena
                               choose(arena)
@@ -76,9 +72,208 @@ struct NativeArenaSettings: View {
     }
 }
 
+private struct ArenaSettingsHome<Destination: View>: View {
+    let arena: NativeArena
+    let close: () -> Void
+    @ViewBuilder let destination: () -> Destination
+
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .title2) private var venueSize: CGFloat = 30
+    private let chalk = Color(red: 1, green: 0.976, blue: 0.92)
+    private let navy = Color(red: 0.03, green: 0.075, blue: 0.18)
+    private let orange = Color(red: 1, green: 0.71, blue: 0.29)
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("TRAMPED")
+                    .font(.system(.subheadline, design: .default, weight: .black).italic())
+                    .tracking(1.2)
+                    .accessibilityHidden(true)
+                Spacer()
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .frame(width: 44, height: 44)
+                        .background(navy.opacity(0.55), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Done")
+            }
+            Text("Settings")
+                .font(.system(size: titleSize, weight: .black).italic())
+                .textCase(.uppercase)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .padding(.bottom, 44)
+        .background {
+            ZStack {
+                RadialGradient(colors: [Color(red: 0.24, green: 0.49, blue: 0.94),
+                                        Color(red: 0.06, green: 0.19, blue: 0.57)],
+                               center: .topTrailing, startRadius: 5, endRadius: 440)
+                SettingsPrint(ink: chalk, accent: orange)
+            }
+            .ignoresSafeArea(edges: .top)
+            .clipShape(SettingsPanel(cut: 25))
+            .overlay(alignment: .bottom) {
+                Canvas { context, size in
+                    var edge = Path()
+                    edge.move(to: CGPoint(x: 0, y: size.height - 2))
+                    edge.addLine(to: CGPoint(x: size.width, y: 2))
+                    context.stroke(edge, with: .color(orange), lineWidth: 4)
+                }
+                .frame(height: 29)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var arenaCard: some View {
+        NavigationLink(destination: destination) {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .topTrailing) {
+                    LinearGradient(colors: [Color(red: 0.08, green: 0.18, blue: 0.43),
+                                            Color(red: 0.12, green: 0.34, blue: 0.78)],
+                                   startPoint: .bottomLeading, endPoint: .topTrailing)
+                    SettingsPrint(ink: chalk, accent: orange, card: true)
+                    Group {
+                        if let badge = arena.badge {
+                            Image(uiImage: badge).resizable().scaledToFit().padding(10)
+                        } else {
+                            Image(systemName: "sportscourt")
+                                .font(.system(size: 33, weight: .semibold))
+                        }
+                    }
+                    .frame(width: 76, height: 76)
+                    .foregroundStyle(chalk)
+                    .background(navy.opacity(0.64), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(chalk.opacity(0.28)) }
+                    .padding(16)
+                    .accessibilityHidden(true)
+                }
+                .frame(height: 138)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(arena.title)
+                        .font(.system(size: venueSize, weight: .black).italic())
+                        .textCase(.uppercase)
+                        .minimumScaleFactor(0.65)
+                    Text(arena.venue)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(chalk.opacity(0.78))
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+
+                HStack {
+                    Text("Choose arena")
+                        .font(.headline.weight(.bold))
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 15, weight: .bold))
+                }
+                .foregroundStyle(navy)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(orange)
+            }
+            .background(Color(red: 0.065, green: 0.15, blue: 0.32))
+            .clipShape(.rect(cornerRadius: 19))
+            .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(chalk.opacity(0.22)) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("chooseArenaSetting")
+        .accessibilityLabel("Choose arena, current arena \(arena.title)")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                heading
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 9) {
+                        Capsule().fill(orange).frame(width: 22, height: 3)
+                        Text("Arena")
+                            .font(.system(.footnote, design: .monospaced, weight: .bold))
+                            .tracking(2)
+                            .textCase(.uppercase)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    arenaCard
+                }
+                .frame(maxWidth: 540)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+            }
+        }
+        .foregroundStyle(chalk)
+        .background(navy.ignoresSafeArea())
+    }
+}
+
+private struct SettingsPanel: Shape {
+    let cut: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: .zero)
+            path.addLine(to: CGPoint(x: rect.maxX, y: 0))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - cut))
+            path.addLine(to: CGPoint(x: 0, y: rect.maxY))
+            path.closeSubpath()
+        }
+    }
+}
+
+private struct SettingsPrint: View {
+    let ink: Color
+    let accent: Color
+    var card = false
+
+    var body: some View {
+        Canvas { context, size in
+            let width = size.width, height = size.height
+            let origin = CGPoint(x: width * (card ? 0.4 : 0.83), y: height * 0.64)
+            var rings = context
+            rings.translateBy(x: origin.x, y: origin.y)
+            rings.rotate(by: .degrees(-24))
+            for index in 0..<8 {
+                let radius = CGFloat(index) * 10 + (card ? 80 : 110)
+                let ring = Path(ellipseIn: CGRect(x: -radius, y: -radius * 0.44,
+                                                width: radius * 2, height: radius * 0.88))
+                rings.stroke(ring, with: .color(ink.opacity(0.32 - Double(index) * 0.03)),
+                             lineWidth: index == 0 ? 2 : 0.8)
+            }
+            if card {
+                var sweep = Path()
+                sweep.move(to: CGPoint(x: width * 0.03, y: height * 0.95))
+                sweep.addQuadCurve(to: CGPoint(x: width * 0.65, y: height * 0.23),
+                                   control: CGPoint(x: width * 0.28, y: height * 1.04))
+                context.stroke(sweep, with: .color(accent), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            } else {
+                var dots = Path()
+                for x in stride(from: width * 0.54, to: width, by: 5) {
+                    for y in stride(from: 0.0, to: height * 0.53, by: 5) where x + y * 1.5 > width * 0.74 {
+                        dots.addEllipse(in: CGRect(x: x, y: y, width: 1.5, height: 1.5))
+                    }
+                }
+                context.fill(dots, with: .color(ink.opacity(0.22)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct NativeArenaPicker: View {
     let arenas: [NativeArena]
-    let previewURL: URL?
+    let previewPage: ArenaPreviewPage?
     let choose: (NativeArena) -> Void
     let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -87,16 +282,15 @@ private struct NativeArenaPicker: View {
     @State private var previewState: ArenaPreviewState = .loading
     private let badges: [String: UIImage]
 
-    init(arenas: [NativeArena], current: String, previewURL: URL?,
+    init(arenas: [NativeArena], current: String, previewPage: ArenaPreviewPage?,
          choose: @escaping (NativeArena) -> Void, close: (() -> Void)?) {
         self.arenas = arenas
-        self.previewURL = previewURL
+        self.previewPage = previewPage
         self.choose = choose
         self.close = close
         _arenaID = State(initialValue: current)
         badges = Dictionary(uniqueKeysWithValues: arenas.compactMap { arena in
-            guard let art = arena.art, let bytes = Data(base64Encoded: art),
-                  let badge = UIImage(data: bytes) else { return nil }
+            guard let badge = arena.badge else { return nil }
             return (arena.id, badge)
         })
     }
@@ -108,8 +302,8 @@ private struct NativeArenaPicker: View {
     var body: some View {
         ZStack {
             base.ignoresSafeArea()
-            if let previewURL {
-                ArenaPreviewSurface(url: previewURL, arena: arenaID, sport: sport, state: $previewState)
+            if let previewPage {
+                ArenaPreviewSurface(page: previewPage, arena: arenaID, sport: sport, state: $previewState)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
@@ -140,7 +334,7 @@ private struct NativeArenaPicker: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .accessibilityIdentifier("arenaPages")
 
-            if previewURL == nil || previewState == .unavailable {
+            if previewPage == nil || previewState == .unavailable {
                 Text("Arena preview unavailable").font(.callout.weight(.medium))
                     .padding(12).background(base, in: Capsule())
                     .allowsHitTesting(false)

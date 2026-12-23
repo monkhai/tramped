@@ -79,7 +79,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   ]))
   b.onLoad({filter:/web\/scene\.js$/},({path})=>transform(path,[
     ['async function stage','function stage'],
-    [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
+    [/const renderer=sharedRenderer\?\?new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
     ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],
     ['rig=await performanceAthlete()','rig=performanceAthlete()']
   ]))
