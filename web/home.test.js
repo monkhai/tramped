@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {existsSync, readFileSync} from 'node:fs'
 import {gameServer} from './serve.mjs'
-import {games, homeFiles, hostedGame, siteFiles} from './home/site.mjs'
+import {games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
+import {arenas} from './arenas/catalog.js'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -16,6 +17,14 @@ test('the home screen uses only published resources and links to both games', ()
   assert.match(html, /href="\/trampoline\.html" aria-label="Play Trampoline"/)
   assert.match(html, /href="\/dmt\/" aria-label="Play Double Mini"/)
   assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
+})
+
+test('Settings shares one preview per venue, apparatus and orientation with iOS', () => {
+  assert.equal(new Set(previews).size, arenas.length * 4)
+  for (const name of previews) {
+    assert.ok(existsSync(new URL('../mobile/modules/arena/ios/ArenaPreviews/' + name, import.meta.url)), name)
+    assert.ok(siteFiles.includes('arenas/' + name))
+  }
 })
 
 test('the hosted header replaces only the brand in each standalone game', () => {
@@ -52,4 +61,5 @@ test('the site server exposes only the release pages and their assets', async t 
   }
   assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')
   assert.equal((await request('/assets/orbit.svg')).headers.get('content-type'), 'image/svg+xml')
+  assert.equal((await request('/arenas/gym-trampoline-landscape.jpg')).headers.get('content-type'), 'image/jpeg')
 })

@@ -25,6 +25,18 @@ async function exercise(mobile) {
   const status = async (selector, text) => {
     await page.waitForFunction(([id, value]) => document.querySelector(id)?.textContent.trim() === value, [selector, text])
   }
+  const checkControls = async (panel, width, height) => {
+    const fits = await panel.evaluate(dialog => {
+      if (dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth) return false
+      return [...dialog.querySelectorAll('button, label')].every(control => {
+        const {x, y, width, height, right, bottom} = control.getBoundingClientRect()
+        const hit = document.elementFromPoint(x + width/2, y + height/2)
+        return width >= 44 && height >= 44 && x >= 0 && y >= 0 && right <= innerWidth &&
+          bottom <= innerHeight && hit?.closest('button, label') === control
+      })
+    })
+    assert.ok(fits, 'Check ' + await panel.getAttribute('id') + ' controls at ' + width + '×' + height)
+  }
 
   try {
     await page.goto(origin)
@@ -32,7 +44,9 @@ async function exercise(mobile) {
     assert.equal(await page.locator('canvas').count(), 0)
     const initialBytes = await page.evaluate(() => performance.getEntriesByType('resource').reduce((a, r) => a + r.decodedBodySize, 0))
     assert.ok(initialBytes < 900000, 'Home should not download a game bundle')
-    await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())))
+    await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('img[src]'), image => image.decode())))
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+      .some(r => r.name.endsWith('.jpg'))), false, 'Wait for Settings to load arena artwork')
     await snap(page, label + '-home')
     if (mobile) {
       for (const [width, height] of sizes) {
@@ -51,48 +65,88 @@ async function exercise(mobile) {
     await tap('#sound')
     await tap('#settings')
     const preferences = page.getByRole('dialog', {name:'Settings'})
+    const current = page.locator('#choose-arena')
     assert.ok(await preferences.getByRole('button', {name:'Back to games'}).isVisible())
+    await current.locator('img').evaluate(img => img.decode())
     await snap(page, label + '-settings')
     // Include a phone with the browser toolbar visible and a home indicator.
     for (const [width, height, bottom] of mobile ? [[393,712,34], ...sizes] : sizes) {
       await page.setViewportSize({width, height})
       const fits = await preferences.evaluate((dialog, inset) => {
         dialog.style.setProperty('--bottom', inset ? inset + 'px' : '')
-        if (dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth) return false
         const title = dialog.querySelector('h1').getBoundingClientRect()
         const panel = dialog.querySelector('.preferences-panel').getBoundingClientRect()
-        if (title.bottom > panel.top && title.right > panel.left) return false
-        return [...dialog.querySelectorAll('button, label')].every(control => {
-          const {x, y, width, height, right, bottom} = control.getBoundingClientRect()
-          const hit = document.elementFromPoint(x + width/2, y + height/2)
-          return width >= 44 && height >= 44 && x >= 0 && y >= 0 && right <= innerWidth &&
-            bottom <= innerHeight && hit?.closest('button, label') === control
-        })
+        return title.bottom <= panel.top || title.right <= panel.left
       }, bottom)
-      assert.ok(fits, 'Settings should fit without scrolling at ' + width + '×' + height)
+      assert.ok(fits, 'Check Settings heading at ' + width + '×' + height)
+      await checkControls(preferences, width, height)
       if (width === 568) await snap(page, 'landscape-settings')
     }
     assert.equal(await page.isChecked('#audio'), false)
-    assert.equal(await page.getByRole('radio', {name:'Auto'}).isChecked(), true)
-    assert.match(await page.textContent('#controls-note'), mobile ? /Tap Run/ : /Space/)
-    if (mobile) await tap('input[value=keyboard]')
+    const miniPath = mobile ? '/dmt/touch.html' : '/dmt/'
+    const preview = page.getByRole('dialog', {name:'Choose arena'})
+    const venue = async name => assert.equal(await preview.locator('h2').textContent(), name)
+    assert.equal(await page.getAttribute('.mini', 'href'), miniPath)
+    if (mobile) await tap('#choose-arena')
     else {
-      for (const selector of ['#audio', '#reduce', 'input[value=auto]']) {
+      for (const selector of ['#audio', '#reduce', '#choose-arena']) {
         await page.keyboard.press('Tab')
         assert.ok(await page.locator(selector + ':focus-visible').count(), 'Expected focus on ' + selector)
       }
-      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('Enter')
     }
-    assert.match(await page.textContent('#controls-note'), mobile ? /Space/ : /Tap Run/)
+    await venue('Training gym')
+    await tap('[aria-label="Previous arena"]')
+    await venue('Valladolid 2016')
+    await tap('[data-sport=dmt]')
+    assert.equal(await page.getAttribute('[data-sport=dmt]', 'aria-pressed'), 'true')
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({width, height})
+      await checkControls(preview, width, height)
+    }
+    if (mobile) {
+      await page.setViewportSize({width:852, height:393})
+      await page.waitForFunction(() => document.querySelector('.arena-stage img').src.endsWith('dmt-landscape.jpg'))
+      await venue('Valladolid 2016')
+      await tap('.arena-back')
+      await page.setViewportSize(viewport)
+    } else {
+      await page.keyboard.press('Escape')
+      assert.ok(await page.locator('#choose-arena:focus').count())
+    }
+    assert.ok(await preferences.isVisible())
+    assert.equal(await current.locator('strong').textContent(), 'Training gym')
+    await tap('#choose-arena')
+    await venue('Training gym')
+    assert.equal(await page.getAttribute('[data-sport=trampoline]', 'aria-pressed'), 'true')
+    if (mobile) {
+      const touch = await page.context().newCDPSession(page)
+      const swipe = (type, x) => touch.send('Input.dispatchTouchEvent', {
+        type, touchPoints:x ? [{x, y:400}] : []
+      })
+      await swipe('touchStart', 300)
+      await swipe('touchMove', 90)
+      await swipe('touchEnd')
+    } else await page.keyboard.press('ArrowRight')
+    await venue('Pamplona 2025')
+    await preview.locator('.arena-stage img').first().evaluate(img => img.decode())
+    await snap(page, label + '-arena')
+    await tap('.arena-use')
+    const arenaSearch = '?arena=pamplona-2025'
+    assert.equal(await current.locator('strong').textContent(), 'Pamplona 2025')
+    assert.equal(new URL(page.url()).search, arenaSearch)
     await tap('#reduce')
     await tap('.done')
     assert.ok(await preferences.isHidden())
-    await page.reload()
+    await page.goto(origin + '/')
+    await page.waitForSelector('.mini')
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')
-    assert.equal(await page.getAttribute('.mini', 'href'), mobile ? '/dmt/' : '/dmt/touch.html')
+    assert.equal(await page.getAttribute('.mini', 'href'), miniPath + arenaSearch)
+    assert.equal(await page.getAttribute('.trampoline', 'href'), '/trampoline.html' + arenaSearch)
     assert.equal(await page.isChecked('#reduce'), true)
     await tap('#settings')
-    await tap('input[value=auto]')
+    await current.locator('img').evaluate(img => img.decode())
+    await snap(page, label + '-selected')
     await page.keyboard.press('Escape')
     assert.ok(await preferences.isHidden())
     if (!mobile) assert.ok(await page.locator('#settings:focus').count())
@@ -102,7 +156,7 @@ async function exercise(mobile) {
       await page.keyboard.press('ArrowUp')
       await page.keyboard.press('Enter')
     }
-    await page.waitForURL('**/trampoline.html')
+    await page.waitForURL(origin + '/trampoline.html' + arenaSearch)
     await page.waitForFunction(() => document.querySelector('#hint')?.textContent.includes('Hold'))
     assert.equal(await page.textContent('#controlName'), 'High bounce')
     await snap(page, label + '-free-play')
@@ -124,7 +178,8 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).pathname, '/')
     await tap('.mini')
     await page.waitForSelector('body[data-view=ready]')
-    assert.equal(new URL(page.url()).pathname, mobile ? '/dmt/touch.html' : '/dmt/')
+    assert.equal(new URL(page.url()).pathname, miniPath)
+    assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
     await snap(page, label + '-double-mini')
     if (mobile) await tap('[data-key=Space]')
@@ -144,7 +199,7 @@ async function exercise(mobile) {
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
     }
-    console.log(label, '· Home, preferences, High Bounce, Double Mini, return and navigation OK')
+    console.log(label, '· Home, venue previews, preferences, High Bounce, Double Mini and return OK')
   } finally {
     await page.close()
   }

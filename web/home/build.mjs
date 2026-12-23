@@ -1,5 +1,7 @@
 import {copyFile, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
-import {games, homeFiles, hostedGame} from './site.mjs'
+import {fileURLToPath} from 'node:url'
+import {build} from 'esbuild'
+import {games, homeFiles, hostedGame, previews} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
@@ -7,6 +9,17 @@ const dest = path => new URL('../../dist/' + path, import.meta.url)
 await rm(dest('tumbling/index.html'), {force:true})
 await mkdir(dest('assets'), {recursive:true})
 for (const file of homeFiles) await copyFile(source(file), dest(file))
+// Set both game links before the poster accepts a tap, even on a slow connection.
+const bundle = await build({
+  entryPoints:[fileURLToPath(source('home.js'))], bundle:true, target:['es2021','safari16'],
+  format:'iife', minify:true, write:false
+})
+const home = await readFile(source('index.html'), 'utf8')
+await writeFile(dest('index.html'), home.replace('/* BUNDLE */', () => bundle.outputFiles[0].text))
+await mkdir(dest('arenas'), {recursive:true})
+for (const file of previews) {
+  await copyFile(source('../../mobile/modules/arena/ios/ArenaPreviews/' + file), dest('arenas/' + file))
+}
 await copyFile(source('../turntable.html'), dest('turntable.html'))
 for (const [route, file] of Object.entries(games)) {
   await mkdir(new URL('.', dest(route)), {recursive:true})

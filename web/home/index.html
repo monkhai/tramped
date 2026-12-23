@@ -15,7 +15,6 @@
     }
   </script>
   <link rel="stylesheet" href="/home.css">
-  <script type="module" src="/home.js"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -33,7 +32,7 @@
       <svg aria-hidden="true"><use href="#gear"/></svg>
     </button>
   </header>
-  <main aria-label="Choose a game">
+  <main aria-label="Choose a game" inert>
     <a class="poster trampoline" href="/trampoline.html" aria-label="Play Trampoline" draggable="false">
       <span class="dots"></span>
       <img class="lines" src="/assets/orbit.svg" alt="" draggable="false">
@@ -75,20 +74,52 @@
             <input type="checkbox" id="reduce" role="switch">
           </label>
         </div>
-        <fieldset aria-describedby="controls-note">
-          <legend>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/></svg>
-            Double Mini controls
-          </legend>
-          <div class="choices">
-            <label><input type="radio" name="controls" value="auto" checked>Auto</label>
-            <label><input type="radio" name="controls" value="touch">Touch</label>
-            <label><input type="radio" name="controls" value="keyboard">Keyboard</label>
-          </div>
-          <p id="controls-note" aria-live="polite"></p>
-        </fieldset>
+        <button type="button" id="choose-arena" aria-haspopup="dialog" aria-controls="arena-browser">
+          <img alt="" draggable="false">
+          <span class="arena-caption">
+            <span class="arena-action">Choose arena</span>
+            <strong></strong>
+            <span class="venue"></span>
+          </span>
+          <span class="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
+        </button>
       </div>
     </form>
   </dialog>
+  <dialog id="arena-browser" aria-label="Choose arena">
+    <div class="arena-stage" aria-hidden="true">
+      <img alt="" draggable="false">
+      <img alt="" draggable="false">
+      <img alt="" draggable="false">
+    </div>
+    <div class="arena-toolbar">
+      <button class="arena-back" aria-label="Back to settings" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+      </button>
+      <div class="apparatus" role="group" aria-label="Preview apparatus">
+        <button data-sport="trampoline" aria-pressed="true">Trampoline</button>
+        <button data-sport="dmt" aria-pressed="false">Double Mini</button>
+      </div>
+      <button class="arena-use">Use</button>
+    </div>
+    <div class="arena-heading" aria-live="polite" aria-atomic="true">
+      <img class="badge" alt="" hidden>
+      <div>
+        <span class="series"></span>
+        <h2></h2>
+        <span class="venue"></span>
+      </div>
+    </div>
+    <div class="arena-paging">
+      <button aria-label="Previous arena">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+      </button>
+      <span></span>
+      <button aria-label="Next arena">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
+  </dialog>
+  <script>/* BUNDLE */</script>
 </body>
 </html>
