@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {existsSync, readFileSync} from 'node:fs'
 import {gameServer} from './serve.mjs'
-import {games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
+import {games, homeFiles, hostedGame, siteFiles, previews, gymnasts} from './home/site.mjs'
+import {athleteKey, readAthlete, athleteUrl} from './home/options.js'
 import {arenas} from './arenas/catalog.js'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -21,10 +22,34 @@ test('the home screen uses only published resources and links to both games', ()
 
 test('Settings shares one preview per venue, apparatus and orientation with iOS', () => {
   assert.equal(new Set(previews).size, arenas.length * 4)
-  for (const name of previews) {
+  assert.equal(new Set(gymnasts).size, 2 * 4)
+  for (const name of [...previews, ...gymnasts]) {
     assert.ok(existsSync(new URL('../mobile/modules/arena/ios/ArenaPreviews/' + name, import.meta.url)), name)
     assert.ok(siteFiles.includes('arenas/' + name))
   }
+})
+
+test('gymnast links keep the venue and can override storage without writing to it', t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const url = 'https://example.org/dmt/?arena=tokyo-2019#play'
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, get() { throw Error('blocked') }})
+  assert.equal(readAthlete(''), 'male')
+  assert.equal(readAthlete('?athlete=invalid'), 'male')
+  assert.equal(athleteUrl(url, 'male').href, url)
+  const link = athleteUrl(url, 'female')
+  assert.equal(link.searchParams.get('arena'), 'tokyo-2019')
+  assert.equal(link.hash, '#play')
+  assert.equal(readAthlete(link.search), 'female')
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, value: {
+    getItem(key) { return key === athleteKey ? 'female' : null }
+  }})
+  assert.equal(readAthlete(''), 'female')
+  assert.equal(readAthlete(athleteUrl(link, 'male').search), 'male')
+  assert.equal(readAthlete(''), 'female')
 })
 
 test('the hosted header replaces only the brand in each standalone game', () => {
@@ -62,4 +87,5 @@ test('the site server exposes only the release pages and their assets', async t 
   assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')
   assert.equal((await request('/assets/orbit.svg')).headers.get('content-type'), 'image/svg+xml')
   assert.equal((await request('/arenas/gym-trampoline-landscape.jpg')).headers.get('content-type'), 'image/jpeg')
+  assert.equal((await request('/arenas/female-trampoline-landscape.png')).headers.get('content-type'), 'image/png')
 })

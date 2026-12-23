@@ -22,6 +22,7 @@ async function exercise(mobile) {
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
   const tap = selector => mobile ? page.tap(selector) : page.click(selector)
+  const decode = locator => locator.evaluateAll(images => Promise.all(images.map(img => img.decode())))
   const status = async (selector, text) => {
     await page.waitForFunction(([id, value]) => document.querySelector(id)?.textContent.trim() === value, [selector, text])
   }
@@ -67,16 +68,18 @@ async function exercise(mobile) {
     const preferences = page.getByRole('dialog', {name:'Settings'})
     const current = page.locator('#choose-arena')
     assert.ok(await preferences.getByRole('button', {name:'Back to games'}).isVisible())
-    await current.locator('img').evaluate(img => img.decode())
+    await decode(current.locator('img'))
     await snap(page, label + '-settings')
     // Include a phone with the browser toolbar visible and a home indicator.
-    for (const [width, height, bottom] of mobile ? [[393,712,34], ...sizes] : sizes) {
+    const insetSizes = [[360,631,34],[375,633,34],[360,640,34],[375,650,34],[375,667,34],[412,690,34],[393,712,34]]
+    for (const [width, height, bottom] of mobile ? [...insetSizes, ...sizes] : sizes) {
       await page.setViewportSize({width, height})
       const fits = await preferences.evaluate((dialog, inset) => {
-        dialog.style.setProperty('--bottom', inset ? inset + 'px' : '')
+        document.documentElement.style.setProperty('--bottom', inset ? inset + 'px' : '')
         const title = dialog.querySelector('h1').getBoundingClientRect()
         const panel = dialog.querySelector('.preferences-panel').getBoundingClientRect()
-        return title.bottom <= panel.top || title.right <= panel.left
+        return (title.bottom <= panel.top || title.right <= panel.left) &&
+          panel.bottom <= innerHeight - (inset || 0) + 0.5
       }, bottom)
       assert.ok(fits, 'Check Settings heading at ' + width + '×' + height)
       await checkControls(preferences, width, height)
@@ -87,6 +90,21 @@ async function exercise(mobile) {
     const preview = page.getByRole('dialog', {name:'Choose arena'})
     const venue = async name => assert.equal(await preview.locator('h2').textContent(), name)
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath)
+    const male = preferences.getByRole('radio', {name:'Male', exact:true})
+    const female = preferences.getByRole('radio', {name:'Female'})
+    assert.ok(await male.isChecked())
+    if (mobile) await female.tap()
+    else {
+      await page.keyboard.press('Tab')
+      assert.ok(await male.evaluate(el => el.matches(':focus-visible')))
+      await page.keyboard.press('ArrowRight')
+    }
+    assert.ok(await female.isChecked())
+    await decode(page.locator('.athlete, #choose-arena img'))
+    assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
+    assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
+    assert.equal(await current.locator('.preview-gymnast').getAttribute('src'), '/arenas/female-trampoline-landscape.png')
+    await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
     else {
       for (const selector of ['#audio', '#reduce', '#choose-arena']) {
@@ -100,6 +118,7 @@ async function exercise(mobile) {
     await venue('Valladolid 2016')
     await tap('[data-sport=dmt]')
     assert.equal(await page.getAttribute('[data-sport=dmt]', 'aria-pressed'), 'true')
+    assert.match(await preview.locator('.preview-gymnast').getAttribute('src'), /female-dmt-/)
     for (const [width, height] of sizes) {
       await page.setViewportSize({width, height})
       await checkControls(preview, width, height)
@@ -129,12 +148,12 @@ async function exercise(mobile) {
       await swipe('touchEnd')
     } else await page.keyboard.press('ArrowRight')
     await venue('Pamplona 2025')
-    await preview.locator('.arena-stage img').first().evaluate(img => img.decode())
+    await decode(preview.locator('.arena-stage img'))
     await snap(page, label + '-arena')
     await tap('.arena-use')
-    const arenaSearch = '?arena=pamplona-2025'
+    const arenaSearch = '?arena=pamplona-2025&athlete=female'
     assert.equal(await current.locator('strong').textContent(), 'Pamplona 2025')
-    assert.equal(new URL(page.url()).search, arenaSearch)
+    assert.equal(new URL(page.url()).searchParams.get('arena'), 'pamplona-2025')
     await tap('#reduce')
     await tap('.done')
     assert.ok(await preferences.isHidden())
@@ -145,7 +164,8 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('.trampoline', 'href'), '/trampoline.html' + arenaSearch)
     assert.equal(await page.isChecked('#reduce'), true)
     await tap('#settings')
-    await current.locator('img').evaluate(img => img.decode())
+    assert.ok(await female.isChecked())
+    await decode(current.locator('img'))
     await snap(page, label + '-selected')
     await page.keyboard.press('Escape')
     assert.ok(await preferences.isHidden())
@@ -159,6 +179,7 @@ async function exercise(mobile) {
     await page.waitForURL(origin + '/trampoline.html' + arenaSearch)
     await page.waitForFunction(() => document.querySelector('#hint')?.textContent.includes('Hold'))
     assert.equal(await page.textContent('#controlName'), 'High bounce')
+    assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
     await snap(page, label + '-free-play')
     if (mobile) {
       const protocol = await page.context().newCDPSession(page)
@@ -176,11 +197,13 @@ async function exercise(mobile) {
     await tap('.games-link')
     await page.waitForSelector('.mini')
     assert.equal(new URL(page.url()).pathname, '/')
+    assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
     await tap('.mini')
     await page.waitForSelector('body[data-view=ready]')
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
+    assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
     await snap(page, label + '-double-mini')
     if (mobile) await tap('[data-key=Space]')
     else await page.keyboard.press('Space')
@@ -191,9 +214,24 @@ async function exercise(mobile) {
     }
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
+    await tap('#settings')
+    await male.check()
+    await tap('.done')
+    await page.reload()
+    assert.equal(await page.getAttribute('.mini', 'href'), miniPath + '?arena=pamplona-2025')
+    assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp')
+    assert.ok(await page.isChecked('#reduce'))
     if (!mobile) {
+      await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
+      await page.waitForSelector('#loading', {state:'hidden'})
+      assert.equal(await page.getAttribute('#compare', 'aria-pressed'), 'false')
+      await page.locator('#more').click()
+      assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
+      assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
+      assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp',
+        'A shared view must leave the saved preference intact')
       const suffix = '?start=1&feel=spring&bed=return&stats=max&demo=seat#demo'
       await page.goto(origin + '/' + suffix)
       await page.waitForURL(origin + '/trampoline.html' + suffix)

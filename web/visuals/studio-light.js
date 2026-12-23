@@ -1,4 +1,5 @@
 import {windowShadow} from './window-shadow.js'
+import {waistFinish,bodiceFinish,hipFinish} from './female.js'
 
 // Broad window, bounce card and two narrow strips, expressed in camera
 // space. Keep the real directional shadow from the gym but distribute
@@ -88,6 +89,7 @@ const warmth=`
   }
 `
 function finishLight(mesh){
+  if(mesh.material.userData.leotard)return 'outgoingLight=mix(outgoingLight,warmSkin(outgoingLight),legSkin);'
   if(mesh.geometry.attributes.bindPoint)return `
     vec3 kit=outgoingLight;
     float darkDye=1.-smoothstep(.07,.18,dot(clothColor,vec3(.25,.65,.10)));
@@ -113,12 +115,13 @@ function finishLight(mesh){
 export function studioLight(mesh,shader){
   const material=mesh.material.name
   const custom=mesh.geometry.attributes.bindPoint
+  const legs=mesh.material.userData.leotard,leotard=mesh.material.userData.competition
   const fabric=material.startsWith('Silver')
-  const curls=mesh.name==='Curls'
-  const base=custom?'1.0':fabric?'.54':curls?'.052':'.69'
-  const gloss=custom?'(1.-.76*fabric)':curls?'.58':fabric?'1.24':'.84'
+  const curls=mesh.name==='Curls'||mesh.name==='Competition bun'
+  const base=custom||legs?'1.0':fabric?'.54':curls?'.052':'.69'
+  const gloss=custom?'(1.-.76*fabric)':legs?'(.25+.58*legSkin)':curls?'.58':fabric?'1.24':'.84'
   const head=mesh.name==='Featureless study head'||mesh.name==='Ear'
-  const skin=(custom||head)?skinLight.replace('SKIN_MASK',custom?'1.-fabric':'1.')
+  const skin=(custom||head||legs)?skinLight.replace('SKIN_MASK',custom?'1.-fabric':legs?'legSkin':'1.')
     .replace('SKIN_LUSTRE',custom?'(.21+1.29*deltoid+.55*bicep+1.04*clavicleLine+.65*neck+.46*knuckles+.5*extensor)':'0.28')
     .replace('SKIN_CARD',custom?'(.52+.48*limb)':'.27'):''
   const light=studio.replace('STUDIO_BASE',base).replace('STUDIO_GLOSS',gloss).replace('STUDIO_SKIN',skin)
@@ -126,7 +129,8 @@ export function studioLight(mesh,shader){
   // materials can then apply their dye relief, fibre sheen and hair grain.
   const hook='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;'
   if(!shader.fragmentShader.includes(hook))throw Error('Athlete lighting requires the standard Three.js material')
-  shader.fragmentShader=(custom||head?warmth:'')+shader.fragmentShader.replace(hook,'vec3 outgoingLight;'+light)
+  const kit=legs?hipFinish:leotard?bodiceFinish:''
+  shader.fragmentShader=(kit?waistFinish:'')+(custom||head||legs?warmth:'')+shader.fragmentShader.replace(hook,'vec3 outgoingLight;'+light)
     .replace('#include <shadowmap_pars_fragment>',windowShadow)
-    .replace('#include <opaque_fragment>',finishLight(mesh)+'\n#include <opaque_fragment>')
+    .replace('#include <opaque_fragment>',finishLight(mesh)+kit+'\n#include <opaque_fragment>')
 }

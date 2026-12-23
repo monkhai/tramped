@@ -40,6 +40,73 @@ final class ArenaChecks: XCTestCase {
         XCTAssertFalse(app.progressIndicators.firstMatch.exists)
     }
 
+    private func capture(_ name: String) {
+        // Let rotation and the pressed state finish before saving a still.
+        Thread.sleep(forTimeInterval: 0.55)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testGymnastSelection() throws {
+        let gear = app.buttons["Settings"]
+        let female = app.buttons["gymnast-female"], male = app.buttons["gymnast-male"]
+        gear.tap()
+        XCTAssertTrue(female.waitForExistence(timeout: 5))
+        let original = female.isSelected ? female : male
+        male.tap()
+        XCTAssertTrue(male.isSelected)
+        choose.tap()
+        assertVenue("Training gym")
+        let first = try court()
+        app.buttons["closeArenaBrowser"].tap()
+        female.tap()
+        XCTAssertTrue(female.isSelected)
+        XCTAssertFalse(male.isSelected)
+        capture("Settings")
+        choose.tap()
+        assertVenue("Training gym")
+        XCTAssertNotEqual(try court(), first)
+        capture("Arena")
+        app.buttons["Double Mini"].tap()
+        capture("Double Mini preview")
+        app.buttons["closeArenaBrowser"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(female.isSelected && male.isHittable && choose.isHittable)
+        capture("Landscape settings")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(gear.waitForExistence(timeout: 3))
+        capture("Landscape home")
+
+        XCUIDevice.shared.orientation = .portrait
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(gear.waitForExistence(timeout: 10))
+        capture("Home")
+        gear.tap()
+        XCTAssertTrue(female.waitForExistence(timeout: 5) && female.isSelected)
+        app.buttons["Done"].tap()
+        app.buttons["Play Trampoline"].tap()
+        let current = app.buttons["chooseArena"]
+        XCTAssertTrue(current.waitForExistence(timeout: 15))
+        capture("Trampoline")
+        current.tap()
+        assertVenue("Training gym")
+        XCTAssertNotEqual(try court(), first)
+        app.buttons["closeArenaBrowser"].tap()
+        app.buttons["Home"].tap()
+        gear.tap()
+        male.tap()
+        app.buttons["Done"].tap()
+        app.buttons["Play Trampoline"].tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        capture("Resumed with male gymnast")
+        app.buttons["Home"].tap()
+        gear.tap()
+        original.tap()
+    }
+
     func testHomeTapAreas() {
         // These taps land just across the diagonal in the disabled panel.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.54)).tap()

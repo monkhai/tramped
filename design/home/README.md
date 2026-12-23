@@ -14,7 +14,9 @@ Tap anywhere in the blue half for **Trampoline** or the orange half for **Double
 2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
 3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
 
-Open **Settings** with the gear. The blue poster stays in place while the other half shows the menu switches and the current court. **Menu sounds** and **Reduce motion** take effect immediately and apply only to the menu. The desktop Double Mini game has its own sound control.
+Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. The blue poster and current court show the selection immediately. Both games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
+
+**Menu sounds** and **Reduce motion** take effect immediately and apply only to the menu. The desktop Double Mini game has its own sound control.
 
 Open **Choose arena** and swipe, click the arrows or use the left and right keys. Switch between **Trampoline** and **Double Mini** to preview each apparatus. **Use** saves the venue for both games. Back or Escape cancels the preview. The arrow beside the Tramped logo returns to the poster. When local storage is available the browser remembers the venue and switches.
 
@@ -38,7 +40,7 @@ Open [the local preview](http://127.0.0.1:5280/). Set `PORT` to use another port
 | `/trampoline.html` | Free Play |
 | `/dmt/` | Double Mini with keyboard and pointer controls |
 | `/dmt/touch.html` | Double Mini with the two-thumb controls |
-| `/turntable.html` | Existing athlete viewer |
+| `/turntable.html` | Athlete viewer |
 
 Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `demo` still open Free Play with their query and fragment intact. An ordinary tracking parameter leaves the visitor on the poster.
 
@@ -48,10 +50,10 @@ Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `de
 
 The orange panel uses [Watch pass](../../web/dmt/replay.js) from the merged [run and two-foot entry](../../web/dmt/entry.js). The [exporter](../../web/home/render-entry.js) samples the actual hurdle **520 ms after takeoff**. With the current 5 ms simulation step that is replay index 660, 18 steps or 90 ms before first bed contact. The pose comes from `stride`, and `entryAnchor` places the athlete relative to the inclined bed. Both are rendered in one transparent frame so resizing the page preserves the gap under the feet. Camera, lighting and framing are specific to the poster. There are no pose overrides.
 
-With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to regenerate the WebP. The normal build uses the checked-in render. The other panel uses the approved tuck render, and both use the Flight 01 mark.
+With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to regenerate the original Double Mini WebP. Run `npm run poster:entry -- female` for the female entry and tuck. Both panels use the Flight 01 mark. The normal build uses the checked-in renders.
 
 ## Checks
 
 - `npm test` and `npm run test:wasm` cover the release routes, game templates and simulation.
-- `npm run check:site` starts a temporary local server using the built site. It drives phone taps, swipes and desktop keys in Chromium, checks the poster, Settings and arena browser at eight phone and tablet sizes, takes a saved venue into both games and opens the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
+- `npm run check:site` starts a temporary local server using the built site. It drives phone taps, swipes and desktop keys in Chromium, checks short screens and safe areas, takes a saved gymnast and venue into both games and opens the viewer and the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
 - The browser check and art exporter use `playwright-core`. Set `PLAYWRIGHT_PATH` to an existing Playwright module if it is installed outside this checkout.

@@ -14,16 +14,16 @@ import {apparatus} from '../web/dmt/apparatus.js'
 import {materials} from '../web/dmt/materials.js'
 import {Pass} from '../web/dmt/pass.js'
 
-const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
 const scene=new T.Scene()
-scene.background=new T.Color(0xf3e8d9)
+const background=new T.Color(0xf3e8d9)
 const light=lighting(scene,renderer,true)
-const athlete=performanceAthlete()
+const athletes=new Map()
 const person=new T.Group()
 scene.add(person)
 const pass=new Pass()
 
-async function preview(id,sport){
+async function preview(id,sport,athlete){
   const mini=sport==='dmt'
   const entry=arenaById(id)
   const room=entry===gym?createGym({lane:mini}):championship(entry,sport)
@@ -35,8 +35,10 @@ async function preview(id,sport){
   }
   scene.add(room)
 
-  const rig=await athlete
-  person.remove(rig.root)
+  const choice=athlete??'male'
+  if(!athletes.has(choice))athletes.set(choice,await performanceAthlete(choice))
+  const rig=athletes.get(choice)
+  person.clear()
   rig.root.position.set(0,0,0)
   rig.applyPose(mini?poses.tuck:poses.pike)
   rig.root.position.copy(measure(rig,'center').center).negate()
@@ -58,6 +60,11 @@ async function preview(id,sport){
   }
   scene.add(equipment)
 
+  // The camera is identical for every venue. Render the two gymnasts
+  // once per apparatus and let the same stills serve either selection.
+  person.visible=!!athlete
+  room.visible=equipment.visible=!athlete
+  scene.background=athlete?null:background
   function picture(width,height,span,focus){
     const target=new T.Vector3(mini?1.55:0,focus,0)
     const camera=new T.PerspectiveCamera(2*Math.atan(span/24)*180/Math.PI,width/height,.1,110)
@@ -65,7 +72,7 @@ async function preview(id,sport){
     camera.lookAt(target)
     renderer.setSize(width,height,false)
     renderer.render(scene,camera)
-    return renderer.domElement.toDataURL('image/jpeg',.84).split(',')[1]
+    return renderer.domElement.toDataURL(athlete?'image/png':'image/jpeg',.84).split(',')[1]
   }
   const portrait=picture(828,1792,mini?11.5:12.4,mini?2.78:1.92)
   const landscape=picture(1664,832,mini?7.25:6.8,mini?2.74:1.84)

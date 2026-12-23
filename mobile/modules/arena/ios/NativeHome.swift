@@ -1,17 +1,32 @@
 import UIKit
 
+enum Gymnast: String, CaseIterable {
+    case male, female
+
+    static let key = "tramped.athlete.v1"
+    static var current: Self {
+        Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .male
+    }
+
+    func preview(_ sport: ArenaPreviewSport, wide: Bool) -> UIImage? {
+        let name = "\(rawValue)-\(sport.rawValue)-\(wide ? "landscape" : "portrait")"
+        return TrampedArtwork.image(name, type: "png")
+    }
+}
+
 enum TrampedArtwork {
     private static let bundle = Bundle.main.url(forResource: "TrampedArtwork", withExtension: "bundle")
         .flatMap(Bundle.init(url:))
 
-    static func image(_ name: String) -> UIImage? {
-        guard let path = bundle?.path(forResource: name, ofType: "jpg") else { return nil }
+    static func image(_ name: String, type: String = "jpg") -> UIImage? {
+        guard let path = bundle?.path(forResource: name, ofType: type) else { return nil }
         return UIImage(contentsOfFile: path)
     }
 
-    static func posterName(_ screen: String, size: CGSize) -> String {
+    static func posterName(_ screen: String, size: CGSize, athlete: Gymnast) -> String {
         let shape = max(size.width, size.height) > 2 * min(size.width, size.height) ? "tall" : "compact"
-        return "\(screen)-\(shape)-\(size.width > size.height ? "landscape" : "portrait")"
+        let prefix = athlete == .female ? screen + "-female" : screen
+        return "\(prefix)-\(shape)-\(size.width > size.height ? "landscape" : "portrait")"
     }
 }
 
@@ -23,6 +38,9 @@ final class NativeHome: UIView {
     private let mini = UIButton()
     private let settings = UIButton(type: .system)
     private var artwork: String?
+    var athlete = Gymnast.current {
+        didSet { setNeedsLayout() }
+    }
 
     init(play: @escaping () -> Void, openSettings: @escaping () -> Void) {
         super.init(frame: .zero)
@@ -51,7 +69,7 @@ final class NativeHome: UIView {
         let w = bounds.width, h = bounds.height
         guard w > 0, h > 0 else { return }
         let wide = w > h
-        let name = TrampedArtwork.posterName("home", size: bounds.size)
+        let name = TrampedArtwork.posterName("home", size: bounds.size, athlete: athlete)
         if name != artwork {
             poster.image = TrampedArtwork.image(name)
             artwork = name

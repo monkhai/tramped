@@ -4,24 +4,28 @@ import {badgeBook} from '../arenas/badges.js'
 
 const title = arena => arena === gym ? arena.city : arena.city + ' ' + arena.year
 const picture = (arena, sport, view) => '/arenas/' + [arena.id, sport, view].join('-') + '.jpg'
+const overlay = (athlete, sport, view) => '/arenas/' + [athlete, sport, view].join('-') + '.png'
 
 export function venueBrowser(choose) {
   const card = document.querySelector('#choose-arena')
   const browser = document.querySelector('#arena-browser')
   const stage = browser.querySelector('.arena-stage')
-  const [current, previous, next] = stage.children
+  const [current, previous, next, gymnast] = stage.children
   const [back, apparatus, use] = browser.querySelector('.arena-toolbar').children
   const [prevButton, count, nextButton] = browser.querySelector('.arena-paging').children
   const pin = browser.querySelector('.badge')
   const book = badgeBook()
   const wide = matchMedia('(orientation: landscape)')
-  let equipped, index, sport
+  let equipped, index, sport, athlete
 
-  function showCurrent(arena) {
+  function showCurrent(arena, choice) {
     equipped = arena
+    athlete = choice
     card.querySelector('strong').textContent = title(arena)
     card.querySelector('.venue').textContent = arena.venue
     card.querySelector('img').src = picture(arena, 'trampoline', 'landscape')
+    card.querySelector('.preview-gymnast').src = overlay(athlete, 'trampoline', 'landscape')
+    if (browser.open) pictures()
   }
 
   const wrap = i => (i + arenas.length) % arenas.length
@@ -30,6 +34,7 @@ export function venueBrowser(choose) {
     current.src = picture(arenas[index], sport, view)
     previous.src = picture(arenas[wrap(index - 1)], sport, view)
     next.src = picture(arenas[wrap(index + 1)], sport, view)
+    gymnast.src = overlay(athlete, sport, view)
   }
 
   function preview(step) {

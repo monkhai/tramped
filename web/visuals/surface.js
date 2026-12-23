@@ -113,6 +113,10 @@ export function surfaceMaterial(texture,fiber){
       }
       g.setAttribute('sewnUV',new Float32BufferAttribute(coordinates,2))
     }
+    if(m.material.userData.leotard)return shader=>{
+      shader.uniforms.jointFold=uniforms.jointFold
+      shader.fragmentShader='uniform vec2 jointFold;float legSkin;\n'+shader.fragmentShader
+    }
     return shader=>{
       Object.assign(shader.uniforms,uniforms)
       if(skin){

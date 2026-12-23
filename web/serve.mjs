@@ -15,7 +15,7 @@ for(const [slug] of events){
 const siteRoutes=new Map(siteFiles.map(name=>['/'+name,new URL('../dist/'+name,import.meta.url)]))
 siteRoutes.set('/',siteRoutes.get('/index.html'))
 for(const route of ['/dmt','/dmt/'])siteRoutes.set(route,siteRoutes.get('/dmt/index.html'))
-const mime={css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg'}
+const mime={css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg',png:'image/png'}
 
 export function gameServer({site=false}={}){
   const files=site?siteRoutes:routes

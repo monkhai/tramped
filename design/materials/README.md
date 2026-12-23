@@ -12,6 +12,12 @@ These three original studies were made with OpenAI image generation over orthogr
 
 The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The face stays blank.
 
+## Two gymnasts
+
+The [female fit](../../web/visuals/female.js) adjusts the bind mesh before skinning and before the fingers sample the shins. The long-sleeved leotard uses sapphire panels, silver trim and crystals. The [leg profile](../../web/visuals/legs.js) shapes the thighs, knees, calves and ankles and keeps the leg openings and white sock cuffs attached through each jump. The [bun](../../web/visuals/bun.js) follows the head and neck. Both gymnasts use the same measuring rig, poses and scoring.
+
+`npm run bake` computes light visibility and palm shadows for each mesh. The original paintings apply only to the male fit. To regenerate just the female lighting files, run `node scripts/athlete/bake.mjs --female`.
+
 ## What changes during a jump
 
 - **Arms.** The [muscle shapes](../../web/visuals/muscles.js) travel with the upper arm and forearm. As the elbow bends, the biceps shorten toward the shoulder. The triceps, elbow crease and forearm change with them. The raised arms have a separate fit to keep the elbows centred when the palms turn forward.

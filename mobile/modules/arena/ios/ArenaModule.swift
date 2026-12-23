@@ -435,7 +435,7 @@ private final class Simulation {
         z.isDepthWriteEnabled=true
         depth=device.makeDepthStencilState(descriptor:z)!
     }
-    func load(_ game:[String:String],allowProfile:Bool=true){
+    func load(_ game:[String:String],athlete:Gymnast,allowProfile:Bool=true){
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
@@ -511,6 +511,7 @@ private final class Simulation {
         }
         let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
         if trace {context.evaluateScript("globalThis.traceCosts=true")}
+        context.setObject(athlete.rawValue,forKeyedSubscript:"athlete" as NSString)
         context.evaluateScript(source)
         costs=trace ? context.objectForKeyedSubscript("frameCosts"):nil
         if !error.isEmpty{return}
@@ -558,6 +559,10 @@ private final class Simulation {
             pipelines=materials
             if verify {print("Scene and Metal ready ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         }catch{self.error=error.localizedDescription}
+    }
+    func selectAthlete(_ choice:Gymnast){
+        guard error.isEmpty,context.objectForKeyedSubscript("selectAthlete")?.call(withArguments:[choice.rawValue])?.toBool()==true else{return}
+        meshes.removeAll()
     }
     func selectArena(_ id:String){
         guard error.isEmpty,context.objectForKeyedSubscript("selectArena")?.call(withArguments:[id])?.toBool()==true else{return}
@@ -719,12 +724,16 @@ private final class Simulation {
         let info=tick.call(withArguments:[time,aspect,magnification])
         if !error.isEmpty {return nil}
         let measured=verify ? CACurrentMediaTime():0
-        let installingRoom=meshes.isEmpty || refreshRoom
-        if installingRoom {
+        let installingScene=meshes.isEmpty || refreshRoom
+        if installingScene {
             let objects=ctx.objectForKeyedSubscript("drawList")!
             let roomCount=Int(ctx.objectForKeyedSubscript("roomCount").toInt32())
             let blit=cmd.makeBlitCommandEncoder()!
-            roomMeshes=(0..<roomCount).map {Mesh(objects.atIndex($0),gpu,blit)}
+            // A gymnast swap keeps the current room. Its immutable CPU
+            // buffers were released after the original Metal upload.
+            if roomMeshes.isEmpty || refreshRoom {
+                roomMeshes=(0..<roomCount).map {Mesh(objects.atIndex($0),gpu,blit)}
+            }
             if meshes.isEmpty {
                 for i in roomCount..<Int(objects.forProperty("length").toInt32()) {
                     meshes.append(Mesh(objects.atIndex(i),gpu,blit))
@@ -782,7 +791,7 @@ private final class Simulation {
         slots[slot]=cmd
         previous=cmd
         // Keep the poster in place until Metal has finished the first frame.
-        if installingRoom,surface != nil {cmd.waitUntilCompleted()}
+        if installingScene,surface != nil {cmd.waitUntilCompleted()}
         guard time-lastHUD>32 else{return nil}
         lastHUD=time
         return Reading(charge:stats[1],missed:stats[4]>0)
@@ -1003,17 +1012,21 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         showingHome=false
         ready=false
         resumeGame()
-        guard let game=pendingGame else{return}
+        let athlete=home.athlete
+        guard let game=pendingGame else{
+            worker.async { [engine] in engine.selectAthlete(athlete) }
+            return
+        }
         pendingGame=nil
         started=false
         let initial=selectedArena
         generation+=1
         let current=generation
         worker.async { [weak self,engine] in
-            engine.load(game)
+            engine.load(game,athlete:athlete)
             if engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render"){
                 engine.runBenchmark()
-                engine.load(game,allowProfile:false)
+                engine.load(game,athlete:athlete,allowProfile:false)
             }
             if let id=initial?.id {engine.selectArena(id)}
             DispatchQueue.main.async {
@@ -1063,6 +1076,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         if pendingGame==nil {worker.async { [engine] in engine.selectArena(choice.id) }}
     }
     private func closeArenas(){
+        home.athlete = .current
         picker?.dismiss(animated:true){ [weak self] in self?.arenasDidClose() }
     }
     private func arenasDidClose(){

@@ -38,12 +38,15 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onResolve({filter:/^arena-rooms$/},()=>cache?{path:resolve('native-rig.js')}:{path:'rooms',namespace:'reference'})
   b.onLoad({filter:/^rooms$/,namespace:'reference'},()=>({contents:'export function createArenaRoom(){}'}))
   b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
-  // Keep the athlete pinned. Both builds use the live trampoline, its
-  // floor contact shadows and the same bed and suspension geometry.
-  const art=new Set(['./visuals/athlete.js','./visuals/contact-light.js'])
-  b.onResolve({filter:/^\./},({importer,path})=>
-    importer===resolve('../web/scene.js')&&art.has(path)?
-      {path:resolve(graphics,'web',path)}:undefined)
+  // Both cuts use the production contact rig and packet builders. Take
+  // the fits, head and lighting studies from the same sources as the web.
+  const pinned=new Set(['../../pose/athlete.js','./feet.js','./anatomy.js','./positions.js'])
+  b.onResolve({filter:/^\./},({importer,path})=>{
+    if(importer===resolve('../web/visuals/rig.js')&&pinned.has(path))
+      return {path:resolve(graphics,'web/visuals',path)}
+    if(importer===resolve('../web/scene.js')&&path==='./visuals/contact-light.js')
+      return {path:resolve(graphics,'web',path)}
+  })
   b.onLoad({filter:/pose\/body\.js$/},({path})=>{
     if(!path.startsWith(graphics))return
     return transform(path,[
@@ -59,8 +62,8 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   ]))
   b.onLoad({filter:/web\/visuals\/athlete\.js$/},({path})=>transform(path,[
     ['async function performanceAthlete','function performanceAthlete'],
-    [/  const loader=new T\.TextureLoader\(\)[\s\S]*?  shadeAthlete\(rig,shading,\.\.\.maps\)/,
-      '  globalThis.artMaps=[texture,fiber]\n  shadeAthlete(rig,shading,null,null)']
+    [/  const loader=new T\.TextureLoader\(\)[\s\S]*?  shadeAthlete\(/,
+      '  globalThis.artMaps=[texture,fiber]\n  const maps=[null,null]\n  shadeAthlete(']
   ]))
   b.onLoad({filter:/web\/visuals\/shading\.js$/},({path})=>transform(path,[
     [/      shapeC.value.set\([^\n]+/,source(path).match(/      shapeC.value.set\([^\n]+/)[0]+
@@ -79,7 +82,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
     ['async function stage','function stage'],
     [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
     ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],
-    ['rig=await performanceAthlete()','rig=performanceAthlete()']
+    ['rig=await performanceAthlete(athlete)','rig=performanceAthlete(athlete)']
   ]))
   if(capturing)b.onLoad({filter:/\.js$/},({path})=>{
     if(!path.includes('node_modules')&&captureEdits(path,graphics).length)return transform(path,[])

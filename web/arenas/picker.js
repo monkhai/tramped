@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {arenaKey,doubleMiniPath,saveArena} from '../home/options.js'
+import {arenaKey,doubleMiniPath,saveArena,readAthlete,athleteUrl} from '../home/options.js'
 import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './catalog.js'
 import {badge,ticket} from './art.js'
 import {badgeBook} from './badges.js'
@@ -56,6 +56,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   document.body.append(dialog)
 
   const room=new T.Group()
+  const athlete=readAthlete()
   const requested=new URLSearchParams(location.search).get('arena')
   // Hosted links already carry the arena. Keep old shared runs independent
   // of the venue saved on the recipient's home screen.
@@ -147,12 +148,13 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     if(!showLinks)return
     const base=new URL(sport==='trampoline'?'./':'../',url)
     const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
-    if(home)home.href=arenaUrl(new URL('/',url),selected)
+    const destination=path=>athleteUrl(arenaUrl(new URL(path,base),selected),athlete)
+    if(home)home.href=destination('/')
     for(const link of links.children){
       const id=link.dataset.sport
       if(id===sport)continue
       const file=url.protocol==='file:'?'index.html':''
-      link.href=arenaUrl(new URL(paths[id]+file,base),selected)
+      link.href=destination(paths[id]+file)
     }
   }
   function select(entry){
@@ -200,6 +202,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()
   })
   return {
+    athlete,
     get open(){return dialog.open},
     get current(){return selected},
     get competing(){return selected!==gym},

@@ -8,7 +8,8 @@ import {displayRig} from '../../web/visuals/rig.js'
 import {names,setStill} from '../../web/visuals/stills.js'
 
 const dir=new URL('../../web/visuals/',import.meta.url)
-const pivot=new Group(),rig=displayRig()
+const female=process.argv.includes('--female')
+const pivot=new Group(),rig=displayRig(female?'female':'male')
 pivot.add(rig.root)
 const registration={},order=Object.keys(names)
 const data=[],samples=112,grips=[],uncovered=[]
@@ -26,10 +27,12 @@ for(const name of order){
   setStill(pivot,rig,name)
   const model=shape(pivot)
   const {count,list,kind}=model
-  const maps=transfer(name,model)
+  // Only the original athlete has registered paintings. The second fit
+  // shares the fabric atlas but gets its own visibility and grip shadows.
+  const maps=female?null:transfer(name,model)
   const ao=ambient(model,samples)
   const local=contact(model)
-  registration[name]=maps.registration
+  if(maps)registration[name]=maps.registration
   const pattern=list.map(({m})=>m.geometry.attributes.position.count)
   if(layout&&pattern.join()!=layout.join())throw new Error('Mesh order changed')
   layout=pattern
@@ -39,7 +42,7 @@ for(const name of order){
     const tag=kind[i]
     // Arm and leg detail is now carried by the unrolled surface atlas.
     // Keep a low-frequency contribution for the hands and non-UV regions.
-    const detail=maps.detail[i]*textureScale[tag]
+    const detail=maps?maps.detail[i]*textureScale[tag]:0
     sum+=ao[i];texture+=Math.abs(detail)
     plane[i]=brightness(tag,ao[i],local[i],detail)
   }
@@ -57,10 +60,10 @@ for(const name of order){
     uncovered.push(Uint8Array.from(values))
   }
   console.log(name.padEnd(9),'occlusion', (sum/count).toFixed(3),'detail',(texture/count).toFixed(4),
-    'visible skin / trousers / socks (%)',maps.coverage.join(' '))
+    maps?'visible skin / trousers / socks (%) '+maps.coverage.join(' '):'')
   data.push(plane)
 }
-const file=name=>new URL(name,dir)
+const file=name=>new URL((female?'female-':'')+name,dir)
 await writeFile(file('shading.bin'),Buffer.concat([...data,...uncovered]))
 await writeFile(file('shading.json'),JSON.stringify({layout,order,samples,grips})+'\n')
-await writeFile(file('registration.json'),JSON.stringify(registration,null,1)+'\n')
+if(!female)await writeFile(file('registration.json'),JSON.stringify(registration,null,1)+'\n')

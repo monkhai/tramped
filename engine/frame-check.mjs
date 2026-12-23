@@ -31,7 +31,7 @@ function clock(){
   }
 }
 
-async function capture(browser,directory,game,samples,fallback=false){
+async function capture(browser,directory,game,samples,fallback=false,athlete='male'){
   const page=await browser.newPage({viewport:{width:900,height:550},deviceScaleFactor:1})
   const errors=[],images=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -44,7 +44,10 @@ async function capture(browser,directory,game,samples,fallback=false){
     const path=join(directory,'web',free?'':game,'index.html')
     const query=game==='release'?'?start=1&feel=release':
       free?'?start=1&feel=spring&bed=return&stats=max&demo=seat':''
-    await page.goto(pathToFileURL(path).href+query)
+    const url=pathToFileURL(path)
+    url.search=query
+    if(athlete==='female')url.searchParams.set('athlete',athlete)
+    await page.goto(url.href)
     if(game==='release'&&directory===root){
       // The archive predates the taller arena picker. Match its canvas
       // size and wait for the renderer to pick up the layout change.
@@ -250,6 +253,17 @@ await withRelease(async directory=>{
         assert.ok(a[i].data.equals(b[i].data),game+' image changed at '+samples[i])
       }
       console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
+      if(spring||game==='dmt'){
+        // Sample the new mesh at the same instants, including a landing.
+        const ticks=samples.filter((_,i)=>i%3===0)
+        const wasm=await capture(browser,root,game,ticks,false,'female')
+        const js=await capture(browser,root,game,ticks,true,'female')
+        ticks.forEach((t,i)=>{
+          assert.ok(wasm[i].data.equals(js[i].data),game+' female differs between Wasm and JS at '+t)
+          assert.ok(!wasm[i].data.equals(b[samples.indexOf(t)].data),game+' ignored the female gymnast at '+t)
+        })
+        console.log(game+' · '+ticks.length+' female frames match JS fallback and differ from the default')
+      }
     }
   }finally{await browser.close()}
 },['web/index.html','web/build.mjs','web/template.html','web/hud.css',

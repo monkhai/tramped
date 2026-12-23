@@ -70,7 +70,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
-  const athlete=performanceAthlete()
+  const athlete=performanceAthlete(arenas?.athlete)
   const light=lighting(scene,renderer,false),bedAim=new V(1.4,.5,0)
   const shadowTexture=shadowMap()
   let update
@@ -84,6 +84,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     install(scene)
   }
   const person=new T.Group(),rig=await athlete
+  canvas.setAttribute('aria-label',(rig.female?'Female':'Male')+' gymnast on the Double Mini approach and landing zone')
   person.add(rig.root)
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)

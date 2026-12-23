@@ -383,8 +383,8 @@ test('Closed fists put the thumb outside the curled fingers and the finger pads 
   }
 })
 
-test('Both hands touch the trousers without cutting through either held grip',()=>{
-  const rig=displayRig(),v=new Vector3()
+for(const athlete of ['male','female'])test(athlete+' — Both hands touch the legs without cutting through either held grip',()=>{
+  const rig=displayRig(athlete),v=new Vector3()
   const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position,bindPoint:bind}=upper.geometry.attributes
   const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
@@ -421,8 +421,8 @@ test('Both hands touch the trousers without cutting through either held grip',()
   }
 })
 
-test('Hands sweep around the shin when entering or leaving a tuck',()=>{
-  const rig=displayRig(),v=new Vector3()
+for(const athlete of ['male','female'])test(athlete+' — Hands sweep around the shin when entering or leaving a tuck',()=>{
+  const rig=displayRig(athlete),v=new Vector3()
   const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position:p,bindPoint:b}=upper.geometry.attributes
   const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
@@ -480,8 +480,8 @@ test('The grip pulls the fabric over both calves and releases without changing t
   assert.deepEqual(copy(),held)
 })
 
-test('Pike reaches around the calves without hand intersections or a wrist snap',()=>{
-  const rig=displayRig(),v=new Vector3()
+for(const athlete of ['male','female'])test(athlete+' — Pike reaches around the calves without hand intersections or a wrist snap',()=>{
+  const rig=displayRig(athlete),v=new Vector3()
   const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position,bindPoint:b}=upper.geometry.attributes
   const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
@@ -517,6 +517,51 @@ test('Pike reaches around the calves without hand intersections or a wrist snap'
         }
         assert.ok(closest>=0,label+' inside calf by '+(-closest)+' mm')
       }
+    }
+  }
+})
+
+test('The female gymnast has fitted legs and a sock cuff without the trouser folds',()=>{
+  const rig=displayRig('female')
+  rig.applyPose(stillPose('standing'))
+  const legs=rig.root.getObjectsByProperty('isMesh',true).filter(m=>m.material.userData.leotard)
+  assert.equal(legs.length,2)
+  for(const mesh of legs){
+    const {cutPoint,cutHeight,position}=mesh.geometry.attributes
+    assert.equal(mesh.material.userData.drape,undefined)
+    assert.ok(cutHeight.array.every(v=>v===0))
+    function breadth(depth){
+      let lo=Infinity,hi=-Infinity
+      for(let i=0;i<position.count;i++)if(Math.abs(cutPoint.getX(i)-depth)<.0025){
+        lo=Math.min(lo,position.getZ(i))
+        hi=Math.max(hi,position.getZ(i))
+      }
+      assert.ok(hi>lo,'missing section at '+depth)
+      return hi-lo
+    }
+    const thigh=breadth(.218),calf=breadth(.576),ankle=breadth(.797),cuff=breadth(.842)
+    assert.ok(thigh>calf&&calf>cuff&&cuff>ankle)
+  }
+})
+
+test('Both gymnasts keep the same skeleton and grounded soles across all ten light studies',async()=>{
+  const male=displayRig(),female=displayRig('female')
+  assert.ok(male.root.getObjectByName('Curls'))
+  assert.ok(female.root.getObjectByName('Competition bun'))
+  assert.equal(displayRig('unknown').female,false)
+  shadeAthlete(female,await readFile(new URL('visuals/female-shading.bin',import.meta.url)))
+  for(const name of schema.order){
+    const pose=stillPose(name),wrap=Number(name==='puck')
+    for(const rig of [male,female])rig.applyPose(pose,false,wrap)
+    for(const key of Object.keys(male.joints))
+      assert.deepEqual(point(female.joints[key]),point(male.joints[key]),name+' '+key)
+    const a=measure(male),b=measure(female)
+    near(a.minY,b.minY)
+    near(a.center.distanceTo(b.center),0)
+    for(const mesh of female.root.getObjectsByProperty('isMesh',true)){
+      const {position,normal,shadeA}=mesh.geometry.attributes
+      assert.equal(shadeA.count,position.count)
+      assert.ok(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite),name+' '+mesh.name)
     }
   }
 })
@@ -616,11 +661,12 @@ test('A change of the third closest pose fades its relief out before the maps sw
   for(let i=0;i<4;i++)near(a[i],c[i])
 })
 
-for(const mode of ['raw','projected'])test('Seat drop plants both palms on the '+mode+' bed and returns to feet',()=>{
+for(const athlete of ['male','female'])for(const mode of ['raw','projected'])
+test(athlete+' — Seat drop plants both palms on the '+mode+' bed and returns to feet',()=>{
   const meter=bodyMeter()
   const g=new SpringFlight(seatDrop.settings,meter)
   const control=new SpringFlight(seatDrop.settings,meter)
-  const r=displayRig(),world=new Group(),bed=createTrampoline()
+  const r=displayRig(athlete),world=new Group(),bed=createTrampoline()
   const fit=contactSheet(bed,TRAMPOLINE.height)
   world.add(r.root)
   const mesh=r.root.children.find(m=>m.geometry?.attributes.bindPoint)

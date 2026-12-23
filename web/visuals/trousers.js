@@ -1,5 +1,6 @@
 import {Euler,MathUtils,Float32BufferAttribute,Vector4} from 'three'
 import {cutPattern} from './drape.js'
+import {fitLegs,legSurface} from './legs.js'
 import {math} from '../../engine/runtime.js'
 import {legPacket,updateLeg} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
@@ -99,9 +100,11 @@ const threads=`
 
 export function fitLeg(thigh,knee,ankle,side,state){
   return (g,rows,stride,material,px,pz,hinges)=>{
-    material.userData.threads=threads
-    const {map,offset,pikePull,tuckPull}=cutPattern(side)
-    material.userData.drape=map
+    material.userData.threads=state.female?legSurface:threads
+    material.userData.leotard=state.female
+    if(state.female)material.bumpMap=null
+    const drape=state.female?null:cutPattern(side)
+    if(drape)material.userData.drape=drape.map
     material.roughness=.61
     material.bumpScale=.00013
     const {uv,color,position}=g.attributes
@@ -127,9 +130,18 @@ export function fitLeg(thigh,knee,ankle,side,state){
       for(let j=0;j<stride;j++){
         const i=r*stride+j,u=side*sin[j],f=cos[j]
         const flank=s(u,.21,.89),back=Math.max(0,-f),front=Math.max(0,f)
-        const axis=.078-.021*s(d,.12,.445)-.016*s(d,.445,.875)
         seat[i]=.128*hip*(.54+.46*back)
         bend[i]=.151*cap*(.36+.64*front)
+        const t=d+seat[i]+bend[i],a=j/(stride-1)
+        cut.setXYZ(i,d,t,s(d,.175,.315))
+        // Compress the inner knee and the outside of the thigh as the
+        // calf and forearm meet them in the final part of a tuck.
+        const pinch=.014*bell(t-.402,.049)*s(-f,.0,.36)*s(u,.27,.79)
+        const armPress=.0074*bell(d-.177,.068)*bell(f-.16,.74)*flank
+        pressure[i]=pinch+armPress+.014*bell(t-.402,.046)*s(-f,.0,.53)*(1-s(t,.41,.446))*(1-.52*s(u,.27,.79))
+        if(!drape)continue
+        const {offset,pikePull,tuckPull}=drape
+        const axis=.078-.021*s(d,.12,.445)-.016*s(d,.445,.875)
         const cuff=s(d,.705,.849)*(1-s(d,.856,.899))
         const seam=.00083*bell(f,.064)*flank*s(d,-.096,-.081)*(1-s(d,.818,.838))
         const waist=s(d,-.106,-.073)*(1-s(d,.055,.204))
@@ -155,26 +167,18 @@ export function fitLeg(thigh,knee,ankle,side,state){
         const inset=1-.18*s(d,.858,.865)
         fixedX[i]=(lerp(px[i],px[i]*.77-.008,cuff)+contour*f-smoothSeat-glute)*inset
         fixedZ[i]=side*axis+(pz[i]-side*axis)*(1-.02*cuff)*inset+contour*sin[j]+tuck*side
-        const t=d+seat[i]+bend[i],a=j/(stride-1)
         // Give the silhouette the broad component of the folds. Preserve
         // the full-resolution map for the normals and the shadowed troughs.
         const slack=.76-.28*s(d,.56,.68)*(1-s(d,.732,.824))+.13*bell(d-.768,.082)
-        cut.setXYZ(i,d,t,s(d,.175,.315))
         tucked[i]=tuckPull(a,d)
         piked[i]=pikePull(a,d)
         heights.setXYZW(i,offset(a,d,0)*slack,offset(a,d,1)*slack,offset(a,t,2)*slack,offset(a,t,3)*slack)
-        // In a deep tuck the back of the thigh compresses into the
-        // calf. Keep the folded, inner fan underneath the shin surface.
-        const pinch=.014*bell(t-.402,.049)*s(-f,.0,.36)*s(u,.27,.79)
-        // The tucked forearm compresses the lateral thigh in the
-        // deepest knee bend. The shin grip itself stays on its chart.
-        const armPress=.0074*bell(d-.177,.068)*bell(f-.16,.74)*flank
-        pressure[i]=pinch+armPress+.014*bell(t-.402,.046)*s(-f,.0,.53)*(1-s(t,.41,.446))*(1-.52*s(u,.27,.79))
         const z=side*pz[i],inside=s(d,.055,.18)
         const ao=1-.39*inside*(1-s(z,-.004,.014))-.026*bell(d+.088,.006)
         color.setXYZ(i,color.getX(i)*1.135*ao,color.getY(i)*1.171*ao,color.getZ(i)*1.204*ao)
       }
     }
+    if(state.female)fitLegs(rows,stride,side,fixedX,fixedZ,tucked,piked,color,cos,sin)
     const base=color.array.slice()
     state.shins??={}
     const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,folded?tucked:piked)

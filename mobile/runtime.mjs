@@ -30,11 +30,12 @@ export function installRuntime(b,graphics,transform){
   b.onLoad({filter:/web\/visuals\/rig\.js$/},({path})=>transform(path,[
     [/import pike[\s\S]*?import \{fittedPose,fitArms\}/,'import {fittedPose,fitArms}'],
     [/import \{fitUpper\}[\s\S]*?export function displayRig/,'export function displayRig'],
-    [/  const rig=createAthlete\(\{[\s\S]*?  fitHead\(rig.joints.neck\)/,'  const rig=createAthlete({state,arms:fitArms})'],
+    [/  const binding=math[\s\S]*?  fitHead\(rig.joints.neck,female\)/,'  const rig=createAthlete({state,arms:fitArms})\n  rig.female=female'],
     [/  \/\/ Establish the pike[\s\S]*?  rig.applyPose\(\{\}\)/,'  // Calf targets were fitted to the saved pike during the bake.']
   ]))
   b.onLoad({filter:/web\/visuals\/athlete\.js$/},()=>({contents:
     "import {displayRig} from './rig.js'\nimport {shadeAthlete} from './shading.js'\n"+
     "import {read} from 'arena-rig'\nexport function lighting(){}\n"+
-    "export function performanceAthlete(){const rig=displayRig();globalThis.artMaps=[read('map0'),read('map1')];shadeAthlete(rig);return rig}"}))
+    "globalThis.artMaps=[read('map0'),read('map1')]\n"+
+    "export function performanceAthlete(athlete){const rig=displayRig(athlete);shadeAthlete(rig);return rig}"}))
 }

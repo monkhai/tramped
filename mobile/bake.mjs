@@ -11,7 +11,7 @@ export function captureEdits(path,art){
   if(path.endsWith('/pose/athlete.js'))return main?
     [['  const bend = () => {', '  if(shape&&down)arenaBake.hinges.push({rows,stride,bends,rise,cos,lateral})\n  const bend = () => {']]:
     [['  return {root,joints,applyPose,sides,dress}', '  arenaBake.meter={root,joints,sides}\n  return {root,joints,applyPose,sides,dress}']]
-  if(!main&&!path.endsWith('/web/scene.js'))return []
+  if(!main&&!path.endsWith('/web/scene.js')&&!path.endsWith('/web/visuals/trousers.js'))return []
   const records={
     'web/scene.js':[['  person.add(rig.root)','  arenaBake.rig=rig;arenaBake.gym=gym\n  arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty("isMesh",true)[0].geometry.attributes.position.array.slice())\n  person.add(rig.root)']],
     'web/visuals/trousers.js':[['    const base=color.array.slice()', '    arenaBake.legs.push({side,heights:heights.array,fixedX,fixedZ,tucked,piked,pressure,seat,bend,cut:cut.array,sin,cos})\n    const base=color.array.slice()']],
@@ -60,43 +60,59 @@ function packBuffers(start=0){
   return {parts,table,save,append,get size(){return offset}}
 }
 
-export function bake(src,revision){
+function reference(src,athlete){
   const b={legs:[],feet:[],hinges:[]}
   // The generated IIFE exports its inputs and draw list onto its own global.
-  const ctx={performance:globalThis.performance,console}
+  const ctx={performance:globalThis.performance,console,athlete}
   new Function('globalThis','arenaBake',src)(ctx,b)
   ctx.tick(0,1232/2029,1.2)
+  return {b,ctx}
+}
+
+function meshSpec(item,i,bones,save){
+  const {m,mode,dynamic,width,height}=item
+  const mesh={...attached(m,bones),mode,dynamic,width,height}
+  for(const field of ['pos','norm','rgb','uv','index','extra','texture'])mesh[field]=save(i+field,item[field])
+  return mesh
+}
+
+export function bake(src,revision){
+  const male=reference(src,'male'),{b,ctx}=male
   const asset=packBuffers(32)
   const {parts,table,save}=asset
   const meter=b.meter.sides.map(({ankle},i)=>{
     const m=ankle.getObjectsByProperty('isMesh',true).find(o=>o.material.name==='Rib knit socks')
     return {...attached(m,[ankle]),pos:save('meter'+i,m.geometry.attributes.position.array)}
   })
-  const rig=b.rig,bones=[rig.root,rig.joints.neck,rig.joints.hip.children[0],...rig.sides.map(v=>v.ankle)]
-  const objects=[]
-  for(const [i,item] of ctx.drawList.entries()){
-    if(i>=5&&i<13)continue // The bed and suspension stay live.
-    const {m,mode,dynamic,width,height}=item
-    const mesh={...attached(m,i<5?[b.gym]:bones),gym:i<5,mode,dynamic,width,height}
-    for(const field of ['pos','norm','rgb','uv','index','extra','texture'])mesh[field]=save(i+field,item[field])
-    objects.push(mesh)
-  }
-  if(objects.length!==14||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
-  const {skin,body}=bodyPackets(b)
-  save('skin',skin);save('body',body)
+  // The gym is first, then eight live trampoline meshes. Both athletes
+  // share the gym, measuring soles, sock deformations and material maps.
+  const objects=ctx.drawList.slice(0,5).map((item,i)=>meshSpec(item,i,[b.gym],save))
   for(let i=0;i<2;i++){
-    save('leg'+i,legPacket(b.legs[i],b.hinges[i]))
     save('foot'+i,footPacket(b.feet[i]))
     save('flat'+i,b.flat[i])
     save('map'+i,ctx.artMaps[i])
   }
-  const {rooms,catalog}=bakeArenas(build=>{
-    const room=packBuffers()
-    const objects=build(room.save)
-    const compressed=deflateSync(Buffer.concat(room.parts))
+  function compress(build){
+    const block=packBuffers()
+    const objects=build(block.save)
+    const compressed=deflateSync(Buffer.concat(block.parts))
     const offset=asset.append(compressed)
-    return {objects,table:room.table,offset,length:compressed.length,size:room.size}
-  })
+    return {objects,table:block.table,offset,length:compressed.length,size:block.size}
+  }
+  function packAthlete({b,ctx}){
+    const rig=b.rig,bones=[rig.root,rig.joints.neck,rig.joints.hip.children[0],...rig.sides.map(v=>v.ankle)]
+    const block=compress(save=>{
+      const {skin,body}=bodyPackets(b)
+      save('skin',skin);save('body',body)
+      for(let i=0;i<2;i++)save('leg'+i,legPacket(b.legs[i],b.hinges[i]))
+      const meshes=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,save))
+      if(meshes.length!==9||meshes.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
+      return meshes
+    })
+    return {...block,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
+  }
+  const athletes={male:packAthlete(male),female:packAthlete(reference(src,'female'))}
+  const {rooms,catalog}=bakeArenas(compress)
   const offset=asset.size
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)
@@ -107,6 +123,5 @@ export function bake(src,revision){
     writeFileSync('.expo/art-signature',signature)
   }
   console.log('Baked '+revision.slice(0,7)+' · '+(offset/1048576).toFixed(1)+' MiB')
-  const calves=rig.sides.map(s=>s.wrist.userData.calf.toArray())
-  return {catalog,cache:{table,objects,meter,calves,rooms,signature,bytes:offset}}
+  return {catalog,cache:{table,objects,meter,athletes,rooms,signature,bytes:offset}}
 }

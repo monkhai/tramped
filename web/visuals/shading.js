@@ -1,5 +1,6 @@
 import {Uint8BufferAttribute,Vector4,MathUtils} from 'three'
 import profile from './shading.json' with {type:'json'}
+import femaleProfile from './female-shading.json' with {type:'json'}
 import {names,stillPose} from './stills.js'
 import {fittedPose} from './positions.js'
 import {surfaceMaterial} from './surface.js'
@@ -51,7 +52,7 @@ export function openLight(weight,closure){
 }
 
 export function shadeAthlete(rig,data,texture,fiber){
-  const {layout,order,grips}=profile
+  const {layout,order,grips}=rig.female?femaleProfile:profile
   const plane=layout.reduce((x,y)=>x+y)
   const shapeA={value:new Vector4()},shapeB={value:new Vector4()},shapeC={value:new Vector4()}
   const cloth=rig.root.getObjectsByProperty('isMesh',true)

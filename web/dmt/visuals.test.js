@@ -62,9 +62,11 @@ test('The tighter pike keeps leg lengths, the tuck lowers the chin, scoring pose
   assert.deepEqual(poses,raw)
 })
 
-test('the shaded rig preserves the running stride and exact planted sole through a two-step recovery',async()=>{
-  const rig=displayRig(),meter=bodyMeter()
-  const shading=await readFile(new URL('../visuals/shading.bin',import.meta.url))
+for(const athlete of ['male','female'])
+test(athlete+' — the shaded rig preserves the running stride and exact planted sole through a two-step recovery',async()=>{
+  const rig=displayRig(athlete),meter=bodyMeter()
+  const file=rig.female?'female-shading.bin':'shading.bin'
+  const shading=await readFile(new URL('../visuals/'+file,import.meta.url))
   shadeAthlete(rig,shading,new Texture(),new Texture())
   // Move the example dismount's half-out four ticks later.
   const g=new Pass({},meter)

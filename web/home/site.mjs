@@ -4,12 +4,15 @@ import {arenas} from '../arenas/catalog.js'
 export const homeFiles = [
   'home.css', 'return.css',
   ...['tramped.svg', 'mark.svg', 'favicon.svg', 'orbit.svg', 'track.svg',
-    'tuck.webp', 'entry.webp', 'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
+    'tuck.webp', 'entry.webp', 'tuck-female.webp', 'entry-female.webp',
+    'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
 ]
 
 // Share the offline iOS stills. Home fetches its first one when Settings opens.
 export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sport =>
   ['portrait','landscape'].map(view => id + '-' + sport + '-' + view + '.jpg')))
+export const gymnasts = ['male','female'].flatMap(id => ['trampoline','dmt'].flatMap(sport =>
+  ['portrait','landscape'].map(view => id + '-' + sport + '-' + view + '.png')))
 
 export const games = {
   'trampoline.html': '../index.html',
@@ -17,7 +20,7 @@ export const games = {
   'dmt/touch.html': '../../mobile/dmt/build/DoubleMini.html'
 }
 
-export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
+export const siteFiles = ['index.html', ...homeFiles, ...[...previews,...gymnasts].map(name => 'arenas/' + name),
   ...Object.keys(games), 'turntable.html']
 
 // Standalone games have no enclosing site. Replace only their header brand

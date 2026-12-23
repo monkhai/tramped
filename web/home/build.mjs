@@ -1,7 +1,7 @@
 import {copyFile, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {build} from 'esbuild'
-import {games, homeFiles, hostedGame, previews} from './site.mjs'
+import {games, homeFiles, hostedGame, previews, gymnasts} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
@@ -17,7 +17,7 @@ const bundle = await build({
 const home = await readFile(source('index.html'), 'utf8')
 await writeFile(dest('index.html'), home.replace('/* BUNDLE */', () => bundle.outputFiles[0].text))
 await mkdir(dest('arenas'), {recursive:true})
-for (const file of previews) {
+for (const file of [...previews, ...gymnasts]) {
   await copyFile(source('../../mobile/modules/arena/ios/ArenaPreviews/' + file), dest('arenas/' + file))
 }
 await copyFile(source('../turntable.html'), dest('turntable.html'))

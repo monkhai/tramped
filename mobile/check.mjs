@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import {arenas} from '../web/arenas/catalog.js'
-import {loadImage} from '@napi-rs/canvas'
+import {createCanvas,loadImage} from '@napi-rs/canvas'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const src=fs.readFileSync('.expo/reference.js','utf8')
@@ -86,28 +86,42 @@ for(const aspect of [390/620,844/390]){
 }
 console.log('Portrait and landscape zoom preserve the simulation')
 
+// Compare just the blue poster, away from the captions and diagonal.
+// A small amount of JPEG noise is expected at the edges of the crop.
+function tuck(image){
+  const {width:w,height:h}=image,wide=w>h
+  const ctx=createCanvas(80,80).getContext('2d')
+  ctx.drawImage(image,w*(wide?.08:.14),h*(wide?.23:.16),w*(wide?.3:.72),h*(wide?.44:.22),0,0,80,80)
+  return ctx.getImageData(0,0,80,80).data
+}
+const difference=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length
 for(const shape of ['tall','compact']){
   for(const orientation of ['portrait','landscape']){
-    const sizes=[]
-    for(const screen of ['home','settings']){
+    const sizes=[],poses=[]
+    for(const screen of ['home','settings','home-female','settings-female']){
       const file='modules/arena/ios/HomePosters/'+[screen,shape,orientation].join('-')+'.jpg'
       const image=await loadImage(file)
       assert.equal(image.height>image.width,orientation==='portrait',file)
       sizes.push([image.width,image.height])
+      poses.push(tuck(image))
     }
-    assert.deepEqual(sizes[0],sizes[1])
+    for(const size of sizes)assert.deepEqual(size,sizes[0])
+    assert.ok(difference(poses[0],poses[1])<1,'Male gymnast moved in Settings')
+    assert.ok(difference(poses[2],poses[3])<1,'Female gymnast moved in Settings')
+    assert.ok(difference(poses[0],poses[2])>10,'Both choices show the same gymnast')
   }
 }
-console.log('Home and Settings share poster dimensions in both orientations for tall and compact phones')
+console.log('Both Home and Settings gymnasts match in both orientations for tall and compact phones')
 
-for(const {id} of arenas){
+for(const {id} of [...arenas,{id:'male'},{id:'female'}]){
   for(const sport of ['trampoline','dmt']){
     for(const orientation of ['portrait','landscape']){
-      const path='modules/arena/ios/ArenaPreviews/'+[id,sport,orientation].join('-')+'.jpg'
+      const overlay=id==='male'||id==='female'
+      const path='modules/arena/ios/ArenaPreviews/'+[id,sport,orientation].join('-')+(overlay?'.png':'.jpg')
       const image=await loadImage(path)
       const expected=orientation==='portrait'?[828,1792]:[1664,832]
       assert.deepEqual([image.width,image.height],expected,path)
     }
   }
 }
-console.log('All venues include offline Trampoline and Double Mini stills in both orientations')
+console.log('All venues and both gymnasts include offline Trampoline and Double Mini stills in both orientations')

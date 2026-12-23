@@ -22,7 +22,7 @@ static void* bytes(JSValue* v,size_t& n){
   require(p!=nullptr&&n>0,"Invalid buffer");
   return p;
 }
-static JSContext* context(NSString* source,NSData* data){
+static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male"){
   auto vm=[JSContext new];
   vm.exceptionHandler=^(JSContext*,JSValue* ex){
     fprintf(stderr,"%s %s\n",ex.toString.UTF8String,[ex[@"stack"] toString].UTF8String);
@@ -52,6 +52,7 @@ static JSContext* context(NSString* source,NSData* data){
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
                      "globalThis.arenaBake={legs:[],feet:[],hinges:[]};"];
+  vm[@"athlete"]=athlete;
   [vm evaluateScript:source];
   require(![vm[@"tick"] isUndefined],"Game failed to initialise");
   return vm;
@@ -238,18 +239,7 @@ static void checkRooms(JSContext* ctx){
   printf("All 12 Metal venues switched without rebuilding the apparatus; badge requires player input\n");
 }
 
-int main(){@autoreleasepool{
-  auto file=[](NSString* path){
-    NSString* s=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    require(s!=nil,"Run node pack.mjs before the renderer test");
-    return s;
-  };
-  auto js=[file(@"game.generated.js") substringFromIndex:15];
-  NSString* release=[NSJSONSerialization JSONObjectWithData:[js dataUsingEncoding:NSUTF8StringEncoding]
-                                    options:NSJSONReadingFragmentsAllowed error:nil];
-  require([release isKindOfClass:NSString.class],"Invalid packed game source");
-  auto data=[NSData dataWithContentsOfFile:@"game.generated.bin" options:NSDataReadingMappedIfSafe error:nil];
-  auto ref=context(file(@".expo/reference.js"),data),fast=context(release,data);
+static void checkMotion(JSContext* ref,JSContext* fast){
   bool missed=false;int held=0,checks=0,fallFrames=0;
   double largest=0,twist=0,flip=0;
   for(int frame=0;frame<342;frame++)@autoreleasepool{
@@ -301,6 +291,44 @@ int main(){@autoreleasepool{
   }
   require(twist>.5&&flip>.5,"Replay did not exercise twists and flips");
   printf("%d poses matched across 342 ticks. Maximum vertex error %.8g m\n",checks,largest);
+}
+static void checkAthletes(JSContext* ctx){
+  [ctx[@"selectArena"] callWithArguments:@[@"pamplona-2025"]];
+  for(int t=0;t<2000;t+=20)tick(ctx,t,nullptr,0);
+  int pause=9;
+  const auto state=tick(ctx,2000,&pause,1);
+  auto room=ctx[@"drawList"][0],select=ctx[@"selectAthlete"];
+  require(![[select callWithArguments:@[@"unknown"]] toBool],"Accepted unknown gymnast");
+  for(NSString* id in @[@"female",@"male"]){
+    require([[select callWithArguments:@[id]] toBool],"Could not switch gymnast");
+    require(![[select callWithArguments:@[id]] toBool],"Reloaded equipped gymnast");
+    require(tick(ctx,2000,nullptr,0)==state,"Switching gymnast changed the paused run");
+    require([ctx[@"drawList"][0] isEqualToObject:room],"Switching gymnast replaced the venue");
+    const bool female=[id isEqualToString:@"female"];
+    require([ctx[@"metalLight"][31] toBool]==female,"Wrong competition kit");
+    const int count=[ctx[@"roomCount"] toInt32];
+    auto hair=ctx[@"drawList"][count+9][@"m"][@"name"];
+    require([hair isEqualToObject:female?@"Competition bun":@"Curls"],"Wrong gymnast mesh");
+  }
+  printf("Gymnast swaps preserve the paused run and competition venue\n");
+}
+
+int main(){@autoreleasepool{
+  auto file=[](NSString* path){
+    NSString* s=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    require(s!=nil,"Run node pack.mjs before the renderer test");
+    return s;
+  };
+  auto js=[file(@"game.generated.js") substringFromIndex:15];
+  NSString* release=[NSJSONSerialization JSONObjectWithData:[js dataUsingEncoding:NSUTF8StringEncoding]
+                                    options:NSJSONReadingFragmentsAllowed error:nil];
+  require([release isKindOfClass:NSString.class],"Invalid packed game source");
+  auto data=[NSData dataWithContentsOfFile:@"game.generated.bin" options:NSDataReadingMappedIfSafe error:nil];
+  for(NSString* id in @[@"male",@"female"])@autoreleasepool{
+    printf("%s gymnast: ",id.UTF8String);
+    checkMotion(context(file(@".expo/reference.js"),data,id),context(release,data,id));
+  }
+  checkAthletes(context(release,data));
   checkRooms(context(release,data));
   checkLanding(context(release,data));
   for(int keyup:{1280,1295,1312})@autoreleasepool{

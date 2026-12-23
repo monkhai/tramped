@@ -1,6 +1,7 @@
 import * as T from 'three'
-import {attachFace} from '../../pose/face.js'
+import {attachFace,blankHead} from '../../pose/face.js'
 import {hairline} from '../../pose/hair.js'
+import {competitionBun,sweptHairline} from './bun.js'
 const {smoothstep:s,lerp}=T.MathUtils
 const bell=(x,w)=>Math.exp(-x*x/(w*w))
 
@@ -19,7 +20,7 @@ const contours=[
 ]
 const curve=keys=>new T.CatmullRomCurve3(
   contours.map(row=>new T.Vector3(...keys.map(k=>row[k]))),false,'catmullrom')
-function refine(g){
+function refine(g,female=false){
   const {position:p,color:c}=g.attributes
   const profile=curve([0,1,2]),width=curve([0,3,2])
   const scalp=new T.Color(0x34221a),tone=new T.Color(),point=new T.Vector3()
@@ -37,10 +38,16 @@ function refine(g){
       const y=h-9*chin+12*below*side*side
       const z=breadth*side*(1+.035*cheek+.051*below*side*side)
       point.set(x*.001,y*.001,z*.001)
+      if(female){
+        const jaw=bell(h-80,49)
+        point.x*=.972-.043*jaw
+        point.z*=.953-.107*jaw
+        point.y+=.004*chin
+      }
       const light=1-.212*bell(h-36,27)-.082*bell(h-203,23)+
         .058*cheek-.075*below*(1-s(f,.17,.81))-.17*bell(h-146,26)*bell(x-10,21)
       tone.setRGB(.705,.342,.17).multiplyScalar(light)
-      tone.lerp(scalp,s(hairline(point),-.004,.006))
+      tone.lerp(scalp,female?s(r/rows-sweptHairline(a),-.01,.005):s(hairline(point),-.004,.006))
       const i=r*around+j
       p.setXYZ(i,point.x,point.y,point.z)
       c.setXYZ(i,tone.r,tone.g,tone.b)
@@ -109,7 +116,19 @@ function polishFace(m){
   }
 }
 
-export function fitHead(neck){
+export function fitHead(neck,female){
+  if(female){
+    const g=blankHead()
+    refine(g,true)
+    const face=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true}))
+    face.name='Featureless study head'
+    face.castShadow=face.receiveShadow=true
+    polishFace(face)
+    const ears=[ear(1),ear(-1)]
+    for(const m of ears)m.geometry.scale(.94,1,.95)
+    neck.add(face,competitionBun(g),...ears)
+    return
+  }
   attachFace(neck,refine,{spacing:1.0,body:1.115,volume:.87})
   const hair=neck.children.find(m=>m.name==='Curls')
   hair.material.roughness=.61

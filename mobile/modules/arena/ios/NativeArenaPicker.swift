@@ -33,6 +33,7 @@ struct NativeArenaSettings: View {
     let choose: (NativeArena) -> Void
     let close: () -> Void
     private let fromSettings: Bool
+    @AppStorage(Gymnast.key) private var athlete = Gymnast.male
     @State private var selected: NativeArena
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     let images: ArenaPreviewImages
@@ -51,7 +52,7 @@ struct NativeArenaSettings: View {
         Group {
             if fromSettings {
                 NavigationStack {
-                    ArenaSettingsHome(arena: selected, images: images, close: close) { browser }
+                    ArenaSettingsHome(arena: selected, images: images, athlete: $athlete, close: close) { browser }
                         .toolbar(.hidden, for: .navigationBar)
                         .onAppear {
                             // Back can leave an unrelated venue in the preview cache.
@@ -68,7 +69,7 @@ struct NativeArenaSettings: View {
     }
 
     private var browser: some View {
-        NativeArenaPicker(arenas: arenas, current: selected.id, images: images,
+        NativeArenaPicker(arenas: arenas, current: selected.id, images: images, athlete: athlete,
                           choose: { arena in
                               selected = arena
                               choose(arena)
@@ -95,9 +96,67 @@ private struct PosterArrow: View {
     }
 }
 
+// The same camera is used in every venue. A single transparent layer
+// stays centered over the court even while the page edges slide past.
+private struct GymnastPreview: View {
+    let athlete: Gymnast
+    let sport: ArenaPreviewSport
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            if let image = athlete.preview(sport, wide: size.width > size.height) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct GymnastControl: View {
+    @Binding var athlete: Gymnast
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Gymnast")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(Poster.chalk)
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                ForEach(Gymnast.allCases, id: \.self) { choice in
+                    let active = choice == athlete
+                    Button { athlete = choice } label: {
+                        Text(choice.rawValue.capitalized)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(active ? Poster.navy : Poster.chalk)
+                            .frame(maxWidth: 92, minHeight: 36)
+                            .background(active ? Poster.gold : .clear, in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("gymnast-" + choice.rawValue)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+            .background(.black.opacity(0.4), in: Capsule())
+            .overlay { Capsule().strokeBorder(Poster.chalk.opacity(0.23)) }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Gymnast")
+    }
+}
+
 private struct ArenaSettingsHome<Destination: View>: View {
     let arena: NativeArena
     let images: ArenaPreviewImages
+    @Binding var athlete: Gymnast
     let close: () -> Void
     @ViewBuilder let destination: () -> Destination
 
@@ -108,7 +167,7 @@ private struct ArenaSettingsHome<Destination: View>: View {
             let size = geometry.size
             let w = size.width, h = size.height
             let wide = w > h
-            let name = TrampedArtwork.posterName("settings", size: size)
+            let name = TrampedArtwork.posterName("settings", size: size, athlete: athlete)
             ZStack(alignment: .topLeading) {
                 Poster.navy
                 if let image = TrampedArtwork.image(name) {
@@ -125,14 +184,17 @@ private struct ArenaSettingsHome<Destination: View>: View {
                 .accessibilityLabel("Back to games")
                 .position(x: w * (wide ? 0.2 : 0.325), y: h * (wide ? 0.12 : 0.106))
 
-                NavigationLink(destination: destination) {
-                    arenaCard(wide: wide)
-                        .frame(width: w * (wide ? 0.355 : 0.875), height: h * (wide ? 0.62 : 0.35))
+                VStack(spacing: min(16, h * (wide ? 0.035 : 0.017))) {
+                    GymnastControl(athlete: $athlete)
+                    NavigationLink(destination: destination) {
+                        arenaCard(wide: wide)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chooseArenaSetting")
+                    .accessibilityLabel("Choose arena, current arena \(arena.title)")
+                    .accessibilityHint(arena.venue)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("chooseArenaSetting")
-                .accessibilityLabel("Choose arena, current arena \(arena.title)")
-                .accessibilityHint(arena.venue)
+                .frame(width: w * (wide ? 0.36 : 0.875), height: h * (wide ? 0.74 : 0.358))
                 .position(x: w * (wide ? 0.745 : 0.5), y: h * (wide ? 0.5 : 0.765))
             }
             .accessibilityElement(children: .contain)
@@ -178,6 +240,11 @@ private struct ArenaSettingsHome<Destination: View>: View {
         .background {
             if let image = images.image(arena, sport: .trampoline, wide: wide, required: true) {
                 Image(uiImage: image).resizable().scaledToFill()
+                    .overlay {
+                        if let gymnast = athlete.preview(.trampoline, wide: wide) {
+                            Image(uiImage: gymnast).resizable().scaledToFill()
+                        }
+                    }
             }
             LinearGradient(stops: [
                 .init(color: .clear, location: 0.27),
@@ -194,6 +261,7 @@ private struct ArenaSettingsHome<Destination: View>: View {
 private struct NativeArenaPicker: View {
     let arenas: [NativeArena]
     let images: ArenaPreviewImages
+    let athlete: Gymnast
     let choose: (NativeArena) -> Void
     let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -201,10 +269,11 @@ private struct NativeArenaPicker: View {
     @State private var index: Int
     @State private var sport: ArenaPreviewSport = .trampoline
 
-    init(arenas: [NativeArena], current: String, images: ArenaPreviewImages,
+    init(arenas: [NativeArena], current: String, images: ArenaPreviewImages, athlete: Gymnast,
          choose: @escaping (NativeArena) -> Void, close: (() -> Void)?) {
         self.arenas = arenas
         self.images = images
+        self.athlete = athlete
         self.choose = choose
         self.close = close
         _index = State(initialValue: arenas.firstIndex { $0.id == current } ?? 0)
@@ -216,6 +285,7 @@ private struct NativeArenaPicker: View {
         ZStack {
             Poster.navy.ignoresSafeArea()
             ArenaPreviewSurface(arenas: arenas, images: images, sport: sport, index: $index)
+                .overlay { GymnastPreview(athlete: athlete, sport: sport) }
                 .ignoresSafeArea()
                 .accessibilityIdentifier("arenaPages")
 

@@ -14,7 +14,7 @@ import {drops} from './drops.js'
 
 // Only the outer pivot receives world transforms. The athlete's cloth and
 // anatomy both evaluate the untransformed rig before each displayed frame.
-export async function stage(canvas,exporting=false,arenas){
+export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlete){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:exporting})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
   scene.background=new T.Color(0xf3e8d9)
@@ -24,7 +24,8 @@ export async function stage(canvas,exporting=false,arenas){
   }):createGym()
   const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const aim=lighting(scene,renderer,exporting)
-  const person=new T.Group(),rig=await performanceAthlete()
+  const person=new T.Group(),rig=await performanceAthlete(athlete)
+  canvas.setAttribute?.('aria-label',(rig.female?'Female':'Male')+' gymnast on the trampoline')
   const supportSocks=soleSupport(rig,trampoline.bed)
   person.add(rig.root)
   const shadows=contactLight(trampoline,rig)

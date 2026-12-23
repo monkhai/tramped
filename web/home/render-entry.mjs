@@ -5,7 +5,13 @@ import {renderer} from '../../scripts/athlete/offscreen.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
 
 const clips = await savedClips()
-const frame = await renderer('home/render-entry.js', render => render('entry', clips))
-const file = fileURLToPath(new URL('assets/entry.webp', import.meta.url))
-execFileSync('cwebp', ['-quiet', '-q', '93', '-m', '6', '-sharp_yuv', '-o', file, '--', '-'],
-  {input:Buffer.from(frame, 'base64')})
+const athlete = process.argv[2] === 'female' ? 'female' : 'male'
+await renderer('home/render-entry.js', async render => {
+  function save(name, frame) {
+    const file = fileURLToPath(new URL('assets/' + name + '.webp', import.meta.url))
+    execFileSync('cwebp', ['-quiet', '-q', '93', '-m', '6', '-sharp_yuv', '-o', file, '--', '-'],
+      {input:Buffer.from(frame, 'base64')})
+  }
+  if (athlete === 'female') save('tuck-female', await render('tuck', athlete))
+  save(athlete === 'female' ? 'entry-female' : 'entry', await render('entry', clips, athlete))
+})

@@ -1,5 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {graphics} from './graphics-source.mjs'
+import {competitionKit,waistFinish,bodiceFinish,hipFinish} from '../web/visuals/female.js'
+import {legSurface} from '../web/visuals/legs.js'
 
 // Reuse the game's material expressions for markings, dye boundaries,
 // shadows and room light. Only the rasterizer and BRDF are Metal-specific.
@@ -9,7 +11,7 @@ const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface},{Color}]=a
 ])
 const room=createGym(),tramp=createTrampoline()
 const {mat}=makeKit()
-mat.userData.surface={...skinSurface,detail:''}
+mat.userData.surface={...competitionKit(skinSurface,'female'),detail:''}
 function pass(material,token){
   const marker='#include <'+token+'>'
   const shader={vertexShader:'',fragmentShader:'//START\n'+marker+'\n//END',uniforms:{}}
@@ -36,6 +38,8 @@ const pieces={
   BED:pass(tramp.bed.material,'map_fragment'),
   CUSHION:pass(pad,'color_fragment'),
   GLOSS:pass(pad,'opaque_fragment').replace('inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix)','reflect(-geometryViewDir,normal)'),
+  WAIST:waistFinish,BODICE:bodiceFinish,HIP:hipFinish,
+  LEOTARD:legSurface,
   WEAVE:region('web/visuals/trousers.js','const threads=`','`'),
   CONTACT:region('web/visuals/contact-light.js','float soft=','bodyLight=(1.-soft)*(1.-nearContact);').replace('${joints.length}','30'),
 }

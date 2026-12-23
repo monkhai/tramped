@@ -32,6 +32,7 @@ try{
     assert.equal(await modal.isVisible(),false)
     assert.equal(await choice(entry).getAttribute('aria-pressed'),'true')
     assert.equal(new URL(page.url()).searchParams.get('arena'),entry===gym?null:entry.id)
+    assert.equal(new URL(page.url()).searchParams.get('athlete'),'female')
     assert.deepEqual(errors,[])
   }
   async function pick(entry){
@@ -42,7 +43,7 @@ try{
   for(const path of ['/tumbling','/tumbling/','/tumbling/index.html']){
     assert.equal((await page.request.get(base+path)).status(),404)
   }
-  await page.goto(base+'/trampoline.html?stats=max&arena=invalid#practice')
+  await page.goto(base+'/trampoline.html?stats=max&arena=invalid&athlete=female#practice')
   await ready()
   await verify(gym)
   await toggle.click()
@@ -97,6 +98,7 @@ try{
   const destination=new URL(await mini.getAttribute('href'))
   assert.equal(destination.pathname,'/dmt/')
   assert.equal(destination.searchParams.get('arena'),championships[4].id)
+  assert.equal(destination.searchParams.get('athlete'),'female')
   await mini.click()
   await ready()
   await page.locator('#watch').click()
@@ -132,7 +134,7 @@ try{
   // The hosted poster also has a separate Double Mini layout for touch.
   await page.setViewportSize({width:390,height:844})
   await page.locator('.games-link').click()
-  const suffix='?arena='+championships[6].id
+  const suffix='?arena='+championships[6].id+'&athlete=female'
   await page.getByRole('link',{name:'Play Trampoline'}).waitFor()
   assert.equal(new URL(page.url()).search,suffix)
   assert.equal(await page.locator('.trampoline').getAttribute('href'),'/trampoline.html'+suffix)

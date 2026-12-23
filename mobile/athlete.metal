@@ -95,6 +95,7 @@ float grainAt(texture2d<float> fiber,float2 p){
     return (fiber.sample(atlas,p/float2(1792.,1920.)).r-.50196)*.54839;
 }
 
+// @WAIST
 float3 warmSkin(float3 c){
     float3 light=float3(.374,.174,mix(-.018,.108,smoothstep(.061,.165,c.b)));
     float shadows=1.-smoothstep(.10,.73,c.g);
@@ -137,6 +138,7 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
     texture2d<float> fabricDetails [[texture(1)]],texture2d<float> fiber [[texture(2)]],
     constant Light& light [[buffer(1)]], constant float4& padTint [[buffer(2)]]) {
     const float3 cameraPosition=light.eye.xyz,roomPoint=hasPoint?in.point:float3(0);
+    const bool female=light.eye.w>.5;
     const float3 vViewPosition=cameraPosition-roomPoint,geometryViewDir=safeUnit(vViewPosition);
     float3 normal=hasNormal?safeUnit(in.normal):float3(0);
     float4 diffuseColor=float4(in.rgb,1);
@@ -199,12 +201,23 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         float lit=smoothstep(.013,.043,dot(outgoingLight,float3(.25,.65,.10)));
         float3 reflected=outgoingLight*float3(1.11,.96,.858)+lit*(.009+outgoingLight*float3(.127,.183,.286));
         outgoingLight=mix(outgoingLight,reflected,fabric*(1.-max(ink,binding)));
+        if(female){
+            // @BODICE
+        }
         return float4(outgoingLight,1);
     }
     if(mode==4){
         float2 clothUV=in.uv,jointFold=light.shape.yz;
         float3 fit=in.detail.xyz;
         float legSign=in.bind.w;
+        if(female){
+            float legSkin;
+            // @LEOTARD
+            outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,
+                mix(.68,.55,legSkin),saturate(in.rgb.r),legSkin);
+            // @HIP
+            return float4(outgoingLight,1);
+        }
         // @WEAVE
         float relief=studyAt(fabricDetails,in.bind.xy,light);
         float fil=grainAt(fiber,float2(1010.+fit.x*903.8,1080.-908.*fit.y));
