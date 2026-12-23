@@ -145,15 +145,12 @@ export class Pass extends SpringFlight{
     super.launchRotation()
     this.momentum=this.spin
   }
-  // Use Free Play's pose clock without adding a fresh angular impulse on
-  // each fold. The current shape also applies to an arrow released late.
-  finishShape(){
-    this.activeShape=this.nextShape
-    this.blendElapsed=0
-  }
+  // Double Mini changes the rate of a single impulse instead of adding kicks.
+  changeSpin(){}
   updateShape(dt){
     super.updateShape(dt)
-    let form=this.nextShape
+    const spin=this.spinBlend
+    let form=spin.nextShape
     // An empty shape tap before the arrow release cannot brake a flip
     // that hasn't started. Neutral still gives the basic single.
     if(form==='open'&&(!this.flipped||this.spinForm==='neutral'))form='neutral'
@@ -167,7 +164,7 @@ export class Pass extends SpringFlight{
     // the shape name changes. Track the visible arm/hip preparation too.
     let u=1
     if(this.preparing)u=smooth(1+(this.t-turn.start)/turn.delay)
-    else if(this.activeShape!==this.nextShape)u=smooth(1-(blendTime-this.blendElapsed)/this.motionDuration)
+    else if(spin.activeShape!==spin.nextShape)u=smooth(1-(blendTime-spin.blendElapsed)/spin.motionDuration)
     this.gain=this.gainFrom+(this.rates[form]-this.gainFrom)*u
   }
   posture(dt){

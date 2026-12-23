@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Pass} from './pass.js'
-import {bodyMeter,standing} from '../flight.js'
+import {bodyMeter,poses,standing} from '../flight.js'
 import {SpringFlight,maxStats,springDefaults} from '../spring-flight.js'
 import {releaseTick} from '../release-flight.js'
 import {inputClock} from '../input-clock.js'
@@ -219,6 +219,61 @@ test('one arrow impulse survives folding before release, with the same rate in e
     until(early,g=>g.t>=.55)
     near(Math.abs(early.spin),peak,.002)
   }
+})
+test('the mount reaches pike speed on the original schedule while the hips keep folding',()=>{
+  for(const delay of [0,5,10,19,20]){
+    const g=mount('KeyF')
+    g.release('KeyF')
+    for(let i=0;i<delay;i++)g.step()
+    g.press('KeyD')
+    const start=g.gain,ticks=delay===20?20:20-delay
+    for(let i=1;i<=20;i++){
+      const {hip}=g.pose
+      g.step()
+      const u=Math.min(1,i/ticks)
+      near(g.gain,start+(g.rates.pike-start)*u*u*(3-2*u))
+      assert.ok(g.pose.hip>hip&&g.pose.hip-hip<10)
+    }
+  }
+})
+test('releasing pike early begins slowing the mount before the visual fold is complete',()=>{
+  const g=mount('KeyF')
+  g.release('KeyF')
+  for(let i=0;i<19;i++)g.step()
+  g.press('KeyD')
+  g.step()
+  near(g.gain,g.rates.pike)
+  g.release('KeyD')
+  for(let i=1;i<=20;i++){
+    g.step()
+    const u=i/20
+    near(g.gain,g.rates.pike+(g.rates.open-g.rates.pike)*u*u*(3-2*u))
+    if(i===19)near(g.pose.hip,poses.pike.hip)
+  }
+})
+test('a double Arabian pike still lands on the flat bed after a late fold',()=>{
+  const g=hurdle()
+  g.press('ArrowLeft')
+  bedContact(g)
+  g.release('ArrowLeft')
+  until(g,s=>s.phase==='air'&&s.t>=.04)
+  g.press('KeyF')
+  for(let i=0;i<23;i++)g.step()
+  g.press('ArrowUp')
+  g.release('ArrowUp')
+  until(g,s=>s.twist===.5)
+  g.release('KeyF')
+  for(let i=0;i<19;i++)g.step()
+  g.press('KeyD')
+  for(let i=0;i<100;i++)g.step()
+  g.release('KeyD')
+  bedContact(g)
+  const [mount]=g.steps
+  assert.equal(mount.to,'feet')
+  assert.equal(mount.shape,'pike')
+  assert.equal(mount.direction,'back')
+  near(mount.twist,.5)
+  near(mount.flip*360,722.86,.01)
 })
 test('releasing a shape before starting a flip cannot spend its momentum',()=>{
   const g=hurdle()
