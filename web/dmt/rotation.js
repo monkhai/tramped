@@ -12,12 +12,17 @@ function moments(meter){
   return measurements.get(meter)
 }
 const reserve=.69
-export function spinRates(meter,worlds=false){
-  const mass=moments(meter),key=worlds?'worlds':'practice'
+// Keep the old gains for recorded passes. The same meter can be used to
+// play a new pass and scrub an older one in either order.
+const classic={mountTuck:.54,flatTuck:.31,pikeReserve:.43,kick:.80,inertiaBlend:0,brake:1}
+const competition={mountTuck:.56,flatTuck:.315,pikeReserve:.435,kick:.79,inertiaBlend:.25,brake:.77}
+export function spinRates(meter,worlds=false,version=2){
+  const mass=moments(meter),key=!worlds?'practice':version===1?'classic':'worlds'
   if(mass[key])return mass[key]
   const layout=worlds?1.51:1.84,wrap=worlds?1.10:1.045
   const folded=moment=>layout*(1+reserve)/(moment+reserve)
   const rates=Object.freeze({
+    ...(key==='worlds'?competition:classic),
     neutral:.86,open:worlds?.86:.34,straight:layout,twist:layout*wrap,
     puck:folded(mass.puck)*wrap,pike:folded(mass.pike),tuck:folded(mass.tuck)
   })
@@ -35,9 +40,19 @@ export function loadedRates(rates,meter,load,dismount){
     const r=reserve+(limit-reserve)*load
     return rates.straight*(1+r)/(mass[shape]+r)
   }
-  const tuck=dismount?.31:.54
-  return {...rates,twist:rates.twist*(1+.14*load),pike:fold('pike',.43),tuck:fold('tuck',tuck),
+  const tuck=dismount?rates.flatTuck:rates.mountTuck
+  return {...rates,twist:rates.twist*(1+.14*load),pike:fold('pike',rates.pikeReserve),tuck:fold('tuck',tuck),
     puck:fold('puck',tuck)*rates.twist/rates.straight}
+}
+
+// At constant angular momentum, speed varies inversely with inertia.
+// Interpolating part of the change in inertia delays the speed gain
+// until the hips close. An interrupted fold starts at its current gain.
+export function blendRate(from,to,u,weight){
+  const rate=from+(to-from)*u
+  if(!weight||u===0||u===1||from===to)return rate
+  const inverse=1/((1-u)/from+u/to)
+  return rate+(inverse-rate)*weight
 }
 
 // The reach, fold, half turn and opening each have their own duration.
@@ -58,7 +73,7 @@ export function kickRate(g){
   const pike=g.leg==='Mount'&&g.activeShape==='pike'
   const tuck=g.leg==='Dismount'&&g.activeShape==='tuck'&&!g.twistGoal
   if(!pike&&!tuck)return 0
-  const line=pike?g.rates.twist:g.rates.tuck*.80
+  const line=pike?g.rates.twist:g.rates.tuck*g.rates.kick
   return g.rates.open+(line-g.rates.open)*smooth(2*g.load-1)
 }
 

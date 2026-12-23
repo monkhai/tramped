@@ -53,7 +53,7 @@ Live play shows your inputs, charge and rotation. The direction key shows how mu
 
 After a landing or miss, select **Save run** beside **Replay**. The download icon in your own replay saves the same full attempt, even when paused. Save before you reset or try again. Attach the `.jsonl` file to a message and say which skills you meant to connect. The game never uploads the file.
 
-The first line has the settings, arena, control layout and, when available, the build revision. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
+The first line has the settings, arena, control layout and, when available, the build revision. Worlds saves its rotation model in `settings.rotationVersion`. Keep the header and the `type` field on each input so older files replay with their original rotation rates. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
 
 For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. New saves record automatic rebound in `settings.auto`. Each `takeoff` row reports whether the bed was powered. Older files without `auto` replay with manual Lift. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. The final row records the result.
 

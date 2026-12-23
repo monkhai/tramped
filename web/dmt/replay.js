@@ -20,7 +20,7 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 // tracking, endpoint correction or use of the landing signal before contact.
 const examples={
   mount:[{shape:'KeyS',half:975},{shape:'KeyD',half:600}],
-  spotter:[{shape:'KeyD',half:605,worlds:1135},{shape:'KeyS',half:950,worlds:710}]
+  spotter:[{shape:'KeyD',half:605,worlds:1155},{shape:'KeyS',half:950,worlds:730}]
 }
 export function example(g){
   const time=Math.round(g.t*1000)
@@ -88,9 +88,9 @@ export function replay(options,meter,events,clips,capture=frame){
 // Scrubbing and run files use the same clock and event order. A diagnostic
 // can inspect the charge just before key-up, without saving the mesh per tick.
 export function visitPass(options,meter,events,clips,onTick,beforeInput){
-  // Earlier JSONL files used manual Lift and omitted the auto setting.
-  // Live input arrays have no row type and follow the current defaults.
-  if(events?.[0]?.type==='input'&&options?.auto===undefined)options={...options,auto:false}
+  // Fill in only the settings absent from older JSONL headers. Live
+  // input arrays have no row type and follow the current defaults.
+  if(events?.[0]?.type==='input')options={auto:false,rotationVersion:1,...options}
   const g=new Pass(options,meter,clips)
   g.recording=false
   let index=0

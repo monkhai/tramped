@@ -170,6 +170,24 @@ test('Worlds stretches out of both beds and carries the last somersault through 
   }
 })
 
+test('Worlds builds rotation as the hips close and brakes progressively on the final reach',()=>{
+  const pass=rotationVersion=>replay({flatBed:'worlds',rotationVersion},meter,undefined,undefined,
+    g=>g.phase==='air'?{leg:g.leg,ms:Math.round(g.t*1000),speed:Math.abs(g.spin),hip:g.pose.hip}:null)
+  const old=pass(1),now=pass(2)
+  for(const leg of ['Mount','Dismount']){
+    const sample=(frames,ms)=>frames.find(f=>f?.leg===leg&&f.ms===ms)
+    const early=sample(now,100),before=sample(old,100)
+    near(early.hip,before.hip)
+    assert.ok(early.speed<.95*before.speed&&early.speed>.85*before.speed)
+    const closed=sample(now,350).speed,peak=sample(old,350).speed
+    assert.ok(closed<peak&&closed>.98*peak)
+    const line=sample(now,1400),reach=sample(now,1600)
+    assert.ok(line.hip<8&&line.speed<closed&&reach.speed<line.speed)
+    const last=now.findLast(f=>f?.leg===leg)
+    assert.ok(last.speed<reach.speed&&last.speed>.35*closed&&last.speed<.45*closed)
+  }
+})
+
 test('a full-charge pike still stretches out of the flat bed in either direction',()=>{
   // Isolate the pike from the example's quad tuck and half-out mount.
   // Take a straight mount and hold the pike uninterrupted through the apex.
@@ -188,9 +206,9 @@ test('a full-charge pike still stretches out of the flat bed in either direction
       fastest=Math.max(fastest,Math.abs(s.spin)*s.timeScale*180/Math.PI)
     })
     near(foldedAt,.22,.01)
-    near(firstInversion,.32,.01)
-    near(fastest,777,10)
-    near(Math.abs(g.angle)*180/Math.PI,596,10)
+    near(firstInversion,.335,.01)
+    near(fastest,775,5)
+    near(Math.abs(g.angle)*180/Math.PI,588,10)
   }
 })
 
@@ -230,7 +248,10 @@ test('interrupting a layout opening with a pike keeps rotation with the hips',()
   near(g.gain,before,.005)
   assert.ok(g.pose.hip<1)
   until(g,s=>s.t-start>=.15-1e-7)
-  near(g.gain,(before+g.rates.pike)/2)
+  // Half the hip travel mixes the midpoints in speed and inertia.
+  const linear=(before+g.rates.pike)/2
+  const reciprocal=2/(1/before+1/g.rates.pike)
+  near(g.gain,.75*linear+.25*reciprocal)
   assert.ok(g.pose.hip>45&&g.pose.hip<65)
   until(g,s=>s.activeShape==='pike')
   near(g.t-start,.30)
@@ -392,7 +413,7 @@ test('Worlds starts a charged flip on extension, leaving the player in control o
 })
 
 test('each shape can be opened by hand for a feet-first dismount',()=>{
-  for(const [key,at] of [['KeyF',1.470],['KeyD',1.275],['KeyS',1.225]]){
+  for(const [key,at] of [['KeyF',1.470],['KeyD',1.300],['KeyS',1.225]]){
     const g=approach('worlds','ArrowRight')
     g.release('ArrowRight')
     g.press(key)

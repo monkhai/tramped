@@ -25,6 +25,7 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
   if(!game.ended||!game.inputs.length)throw Error('Finish a run before saving.')
   const {flatBed='current',spotter=false,speed,strictness,jump,flip,twist,focus,unload,auto}=game.settings
   const settings={flatBed,spotter,speed,strictness,jump,flip,twist,focus,unload,auto}
+  if(game.worlds)settings.rotationVersion=game.settings.rotationVersion
   const revision=typeof __DMT_REVISION__==='string'?__DMT_REVISION__:undefined
   const rows=[{type:'run',format:'tramped.dmt',version:1,revision,tickMs,arena,layout,settings}]
   const add=(type,at,fields)=>rows.push({type,at,ms:at*tickMs,...fields})

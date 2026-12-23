@@ -1,5 +1,5 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
-import {spinRates,loadedRates,shapeTime,wrapTime,takeoffSet,kickRate} from './rotation.js'
+import {spinRates,loadedRates,blendRate,shapeTime,wrapTime,takeoffSet,kickRate} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
@@ -50,7 +50,7 @@ function support(g){
 export class Pass extends SpringFlight{
   constructor(options={},meter=bodyMeter(),clips){
     // Run the whole Worlds pass in real time, including the runway.
-    if(options.flatBed==='worlds')options={speed:1,...options}
+    if(options.flatBed==='worlds')options={speed:1,rotationVersion:2,...options}
     // Pass.step keeps Run and Jump manual. Once on the apparatus, use
     // the spring's regular powered stroke on every return to the bed.
     super({...maxStats,unload:true,auto:true,...options,recover:false,progressive:false},meter,clips)
@@ -213,7 +213,7 @@ export class Pass extends SpringFlight{
     this.load=0
     this.lineRate=0
     this.halves=[]
-    this.rates=spinRates(this.inertia,this.worlds)
+    this.rates=spinRates(this.inertia,this.worlds,this.settings.rotationVersion)
     // The second flight starts higher relative to its landing surface.
     if(this.worlds)this.rates={...this.rates,neutral:this.count ? .668 : .72}
     this.momentum=0
@@ -324,7 +324,7 @@ export class Pass extends SpringFlight{
     if(this.preparing)u=smooth(1+(this.t-turn.start)/turn.delay)
     else if(spin.activeShape!==spin.nextShape)u=smooth(1-(blendTime-spin.blendElapsed)/spin.motionDuration)
     const rate=this.lineRate||this.rates[form]
-    this.gain=this.gainFrom+(rate-this.gainFrom)*u
+    this.gain=blendRate(this.gainFrom,rate,u,this.rates.inertiaBlend)
   }
   posture(dt){
     super.posture(dt)
@@ -340,7 +340,9 @@ export class Pass extends SpringFlight{
   rotationStep(dt){
     this.spin=this.momentum
     this.momentum=super.rotationStep(dt)
-    if(this.lineRate)return this.momentum*(this.gain+(this.rates.open-this.gain)*this.prepared)
+    // The legs are already straight on a kick-out. The final arm reach
+    // only sheds part of the remaining speed before the feet meet support.
+    if(this.lineRate)return this.momentum*(this.gain+(this.rates.open-this.gain)*this.prepared*this.rates.brake)
     return this.momentum*this.gain
   }
   step(dt=releaseTick){

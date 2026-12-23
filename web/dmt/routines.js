@@ -2,10 +2,10 @@
 // these examples only have access to the buttons and the pass clock.
 export const routines={
   quad:{title:'Quad tuck',shape:'KeyS',open:1230},
-  split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1165,open:1210},
-  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1455},
-  puck:{title:'3× puck · full in',shape:'KeyS',entry:2,open:1150},
-  single:{title:'Full puck · 1×',shape:'KeyS',entry:2,open:1150,chargeAt:1585}
+  split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1175,open:1220},
+  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1470},
+  puck:{title:'3× puck · full in',shape:'KeyS',entry:2,open:1165},
+  single:{title:'Full puck · 1×',shape:'KeyS',entry:2,open:1165,chargeAt:1585}
 }
 const mount={shape:'KeyD',out:1115,open:1160}
 

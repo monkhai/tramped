@@ -18,12 +18,12 @@ The spring’s change of direction starts the release clock on each bed. Compres
 
 | Worlds example | Dip | To bottom | Bed phase | Flight | Peak above bed | Turn at apex |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Triple front pike half-out | 37 cm | 75 ms | 155 ms | 1.65 s | 3.35 m | 574° of 1080° |
-| Quad back tuck | 53 cm | 90 ms | 190 ms | 1.75 s | 3.53 m | 739° of 1440° |
+| Triple front pike half-out | 37 cm | 75 ms | 155 ms | 1.65 s | 3.35 m | 566° of 1080° |
+| Quad back tuck | 53 cm | 90 ms | 190 ms | 1.75 s | 3.55 m | 728° of 1440° |
 
 The bed phase runs from first contact to the last supported sample. The first airborne sample includes another 5 ms. The flat bed stays at least 30 cm below rest for about 105 ms. All five examples use the same jump, mount and second contact.
 
-The [Pamplona checkpoint](https://github.com/monkhai/tramped/tree/lyr-132-worlds-checkpoint) had the quad still tucked at 1260°. The example now releases Tuck 1.23 s into the dismount, 240 ms earlier. It carries the extended body through vertical before reaching for the mat. Scrub the example near frames 964 and 1366 to see both kick-outs. At 12 o’clock the ankles, hips and head line up, feet uppermost.
+The [Pamplona checkpoint](https://github.com/monkhai/tramped/tree/lyr-132-worlds-checkpoint) had the quad still tucked at 1260°. The example now releases Tuck 1.23 s into the dismount, 240 ms earlier. It carries the extended body through vertical before reaching for the mat. Scrub the example near frames 967 and 1370 to see both kick-outs. At 12 o’clock the ankles, hips and head line up, feet uppermost.
 
 | Bed setting | Dip at second contact | To bottom | Bed phase | Time below 30 cm | Flight |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -52,7 +52,20 @@ These are selected readable live sequences in seconds from the start of each rec
 
 - **The push.** The [Tokyo final](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=719s) and [Sofia 2022 final](https://www.youtube.com/watch?v=NkD9WH_0sfM&t=13s) reach the bottom about 0.10–0.12 s after loading. The [Tokyo replay](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=737s) shows the arms overhead by the low point. Depth is much harder to judge. The [FIG apparatus dimensions](https://dutchgymnastics.nl/assets/Documenten/Vereisten/EN_Apparatus-Norms-comp..pdf#page=95) put the dismount end 70 cm above the floor. The 53 cm dip is a game setting. Footage alone cannot establish exact depth, force or spring stiffness.
 - **The double.** In [Soehn’s side view](https://www.youtube.com/watch?v=g2nghEoc47Q&t=17s), the body extends into a slight arch before folding. Between release at 17.88 and landing at 20.30, the two inversions occur near 18.48 and 19.70, about ¼ and ¾ through the flight. Compare [Orr](https://www.youtube.com/watch?v=gDLWnPLy_5Q&t=19s), [Kim Beattie](https://www.youtube.com/watch?v=lqFMlH2z8YE&t=12s) and [Sofia qualifying](https://www.youtube.com/watch?v=8jw88T35bdE&t=19s). The double pike lesson inverts at about 25% and 67%.
-- **The triple.** In the [2026 mount](https://www.youtube.com/watch?v=tTTTUj_Y6qY&t=15s), the athlete is still long at 15.65. Inversions near 15.82, 16.33 and 16.78 occupy the rise, apex and descent before the chest pitches forward into the next contact. The triple pike example inverts at about 19%, 48% and 77%.
+- **The triple.** In the [2026 mount](https://www.youtube.com/watch?v=tTTTUj_Y6qY&t=15s), the athlete is still long at 15.65. Inversions near 15.82, 16.33 and 16.78 occupy the rise, apex and descent before the chest pitches forward into the next contact. The triple pike example inverts at about 20%, 48% and 78%.
+
+### Rotation through a change of shape
+
+In [Ruben Padilla’s pike](https://www.youtube.com/watch?v=NkD9WH_0sfM&t=82s), the arms and hips are still travelling after the feet leave the bed. The legs extend through the last inversion. [Austin Nacey’s quad](https://www.youtube.com/watch?v=nRMTzjyYKPc&t=130s) builds speed quickly once he gets compact and stays tucked much later. The game keeps the earlier kick-out so a player can open before the final vertical. [Mikhail Zalomin’s slow replay](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=734s) shows the legs lengthening while the arms are still wrapped. Compare [Tomas Minc](https://www.youtube.com/watch?v=NkD9WH_0sfM&t=125s) and [Aleksandr Odintsov](https://www.youtube.com/watch?v=6EQSqx1fi3Q&t=27s) for other takeoffs.
+
+These comparisons guide the order and relative timing of the movements. The speeds below come from the game at 1×, using the same inputs as the [first automatic rebound build](https://github.com/monkhai/tramped/commit/a0345ab430355d633b973b6a646bb615a2915523). Each pair shows the previous and current somersault speed in degrees per second.
+
+| Skill | 100 ms into flight | Fully folded | Last airborne sample |
+| --- | ---: | ---: | ---: |
+| Triple pike half-out | 356 → 331 | 777 → 775 | 250 → 319 |
+| Quad tuck | 504 → 449 | 938 → 934 | 250 → 362 |
+
+The first part of the fold contributes less speed. A quarter of the transition now interpolates the effective moment of inertia at fixed angular momentum. The rest follows the existing joint timing. On an extended kick-out the final arm reach removes 77% of the speed difference between that line and the open pose. The remaining spin goes into the next contact and affects balance.
 
 ## Implementation and checks
 
