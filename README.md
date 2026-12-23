@@ -16,7 +16,7 @@ For the two web games, run `npm ci`, `npm run build` and `npm run play` from the
 
 ## Championship arenas
 
-Open the arena picker in the game header to switch between six World Championships, six European Championships and the training gym. On wide screens, use the arrows to move between venues. The picker pauses play and lets you change disciplines.
+On the split poster, open **Settings → Choose arena**. Swipe or use the arrows to preview six World Championships, six European Championships and the training gym. Choose **Use** to take the venue into either game. You can also switch arenas from the game header. The picker pauses play and lets you change disciplines.
 
 Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
 

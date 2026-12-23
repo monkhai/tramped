@@ -99,6 +99,27 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(app.buttons["Trampoline"].isSelected)
     }
 
+    func testLandscapeSettingsAndPageButtons() {
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(choose.isHittable)
+        XCTAssertTrue(app.buttons["Done"].isHittable)
+        choose.tap()
+        assertVenue("Training gym")
+        app.buttons["Previous arena"].tap()
+        assertVenue("Valladolid 2016")
+        app.buttons["Next arena"].tap()
+        assertVenue("Training gym")
+        app.buttons["Next arena"].tap()
+        assertVenue("Pamplona 2025")
+        use.tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 3))
+        XCTAssertEqual(choose.label, "Choose arena, current arena Pamplona 2025")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Play Trampoline"].waitForExistence(timeout: 3))
+    }
+
     func testUseAndReopenFromGame() {
         openPicker()
         app.swipeLeft()

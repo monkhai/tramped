@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {doubleMiniPath} from '../home/options.js'
+import {arenaKey,doubleMiniPath,saveArena} from '../home/options.js'
 import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './catalog.js'
 import {badge,ticket} from './art.js'
 import {badgeBook} from './badges.js'
@@ -57,7 +57,9 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
 
   const room=new T.Group()
   const requested=new URLSearchParams(location.search).get('arena')
-  let selected=arenaById(requested??storage?.getItem('tramped.arena.v1')),replace,timer
+  // Hosted links already carry the arena. Keep old shared runs independent
+  // of the venue saved on the recipient's home screen.
+  let selected=arenaById(requested??storage?.getItem(arenaKey)),replace,timer
   const options=new Map()
   function option(entry){
     const b=document.createElement('button')
@@ -157,7 +159,8 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     if(entry===selected)return
     replace(entry)
     selected=entry
-    storage?.setItem('tramped.arena.v1',entry.id)
+    if(home)saveArena(entry.id)
+    else storage?.setItem(arenaKey,entry.id)
     reflect()
     refresh()
   }
