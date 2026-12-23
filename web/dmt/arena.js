@@ -80,7 +80,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     let y=motion.y??g.airY
     let anchor=x,patch
     if(g.phase==='bed'&&g.flatStroke){
-      patch={level:g.footLevel,strength:smooth(g.depth/.08)}
+      patch={level:g.footLevel,strength:g.worlds?smooth(-g.hullY/.04):smooth(g.depth/.08)}
     }
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)

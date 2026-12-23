@@ -1,4 +1,5 @@
 import {clamp,start} from '../../web/dmt/course.js'
+import {skillName} from '../../web/dmt/routines.js'
 
 export const position=x=>100*(1-Math.sqrt(clamp((-x-2.7)/(-start-2.7))))
 export const stages=s=>s.ready?'Ready':s.run?'Run-up':s.phase==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
@@ -7,8 +8,8 @@ export const atGreen=s=>s.run&&s.x>=s.window.early&&s.x<=s.window.late
 export function available(s,key){
   if(s.ended)return false
   if(s.ready)return key==='Space'
-  if(key==='ArrowUp')return s.flight
-  if(key.startsWith('Arrow'))return true
+  if(key==='ArrowUp')return s.flight||!!(s.worlds&&(s.settingUp||s.phase==='bed'))
+  if(key.startsWith('Arrow'))return !s.worlds||s.canCharge
   return !s.run
 }
 
@@ -29,11 +30,14 @@ export function guide(s){
     const result=s.result
     return [result.message,result.ok?'Zone '+result.zone+' on the landing mat.':'Replay the pass to check your timing.',result.ok?'Zone '+result.zone:'Miss',result.ok?'go':'warn']
   }
+  if(s.quad&&s.halfOut===3)return ['Hold for 4× tuck','Tap ½ Twist for a triple half-out.',turn]
   if(s.halfOut)return ['Tap ½ Twist',s.halfOut+'× '+s.shape+' · open after the tap.',turn,'go']
+  if(s.queued)return [s.queued===1?'½ twist set':s.queued/2+' twist set','Keep holding your shape through the turn.',turn,'go']
+  if(s.entryTwist&&shape)return [press(shape),'Stay folded after the twist.',turn]
   if(s.turning&&shape)return [close(shape),'Stay open through the turn.',turn,'go']
-  if(s.open&&shape)return [close(shape),'Open out before the bed.',turn,'go']
+  if(s.open&&shape)return [close(shape),s.leg==='Dismount'?'Open for the mat.':'Open out before the bed.',turn,'go']
   if(s.hand){
-    const side=s.hand>0?'Back':'Front',level=Math.round(s.charge*100)+'%'
+    const side=(s.hand>0)!==!!s.reversed?'Back':'Front',level=Math.round(s.charge*100)+'%'
     if(s.canRelease)return [close(side),'Start the flip as the bed loads.',level,'go']
     return [side+' charging','Let go on bed contact.',level]
   }
@@ -42,6 +46,11 @@ export function guide(s){
   if(s.worlds&&s.armed&&shape)return [shape+' set','Hold through takeoff.',Math.round(Math.abs(s.armed)*100)+'%','go']
   if(s.armed)return ['Choose a shape','Tuck or pike to rotate faster.','Set','go']
   if(s.phase==='bed')return [s.powered?'Push off':'Tap Lift','Time your flip with the rebound.',s.powered?'Set':'Lift']
+  if(s.worlds&&s.flipped&&shape){
+    if(s.quad)return ['Hold for 4× tuck','Release on the opening cue.',turn]
+    if(s.leg!=='Dismount'&&!power)return [press(shape),'Tap Lift for the flat bed.',turn]
+    return [press(shape),'Wait for the next cue.',turn]
+  }
   if(s.shape)return [shape,s.leg==='Dismount'?'Open for the mat.':'Tap ½ Twist on the cue.',turn]
   if(s.stage==='fall'&&s.leg!=='Dismount')return [power?'Lift ready':'Tap Lift',power?'Charge the next flip or jump straight.':'Power the next contact.',turn,power?'go':'']
   if(s.leg==='Dismount')return ['Land feet first','Open before touching the mat.',turn]
@@ -59,9 +68,5 @@ export function details(s){
       default:return 'Watch the replay to check your timing.'
     }
   }
-  return s.steps.filter(k=>k.leg!=='Entry').map(k=>{
-    const n=Math.round(k.flip)
-    const flip=n?(n>1?n+'× ':'')+(k.direction==='back'?'back':'front')+' '+(k.shape==='straight'?'layout':k.shape):'Straight'
-    return flip+(Math.round(2*k.twist)===1?' ½ out':k.twist?' + '+k.twist+' twist':'')
-  }).join('   /   ')
+  return s.steps.filter(k=>k.leg!=='Entry').map(k=>skillName(k,true)).join('   /   ')
 }

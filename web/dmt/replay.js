@@ -1,5 +1,6 @@
 import {Pass} from './pass.js'
 import {halfOutCue} from './rotation.js'
+import {worldsExample} from './routines.js'
 import {releaseTick} from '../release-flight.js'
 import {contactPlane} from './rebound.js'
 import {missFeedback} from '../practice-controls.js'
@@ -9,18 +10,23 @@ import {missFeedback} from '../practice-controls.js'
 export const stepFrame=releaseTick
 
 export function replayIndex({frames,i,speed},seconds,timeScale){
-  return Math.min(frames.length-1,i+seconds*timeScale*speed/stepFrame)
+  const next=i+seconds*timeScale*speed/stepFrame
+  // At 24 Hz three frames are exactly 25 ticks. Don't present tick 24
+  // because the sum of three fractional advances landed a few ulps short.
+  const tick=Math.round(next)
+  return Math.min(frames.length-1,Math.abs(next-tick)<1e-9?tick:next)
 }
 
 // The example is a player, not an animation. No state edits, waypoint
 // tracking, endpoint correction or use of the landing signal before contact.
 const examples={
-  mount:[{shape:'KeyS',half:975,worlds:1085},{shape:'KeyD',half:600,worlds:1215}],
-  spotter:[{shape:'KeyD',half:605,worlds:1135},{shape:'KeyS',half:950,worlds:1000}]
+  mount:[{shape:'KeyS',half:975},{shape:'KeyD',half:600}],
+  spotter:[{shape:'KeyD',half:605,worlds:1135},{shape:'KeyS',half:950,worlds:710}]
 }
 export function example(g){
   const time=Math.round(g.t*1000)
   const spotter=g.settings.spotter
+  if(g.worlds&&!spotter)return worldsExample(g)
   const trick=examples[spotter?'spotter':'mount'][g.nextLeg==='Dismount'?1:0]
   if(g.phase==='ready')g.press('Space')
   if(g.phase==='run'){
@@ -35,7 +41,7 @@ export function example(g){
   if(!g.keys.has('Space'))g.press('Space')
   // A double needs less momentum than a triple. Start its charge later
   // on the descent so the pike can stay closed past the top of the arc.
-  const chargeAt=g.worlds?(g.leg==='Entry'?1345:g.leg==='Mount'?1365:0):0
+  const chargeAt=g.worlds&&g.leg==='Entry'?1345:0
   if(g.leg!=='Dismount'&&g.v<0&&!g.hand&&time>=chargeAt)g.press('ArrowRight')
   if(g.leg==='Entry')return
   const half=g.worlds?trick.worlds:trick.half
@@ -51,7 +57,7 @@ export function frame(g,copy=true){
   const stage=g.phase==='bed'?g.nextLeg:g.leg
   const roll=g.phase==='bed'?g.steps.at(-1)?.flip*360||0:Math.abs(g.angle-g.startAngle)*degrees
   // Don't leave a previous twist prompt covering the last safe opening.
-  const open=g.openNow,halfOut=g.worlds&&open?0:halfOutCue(g)
+  const cue=g.openingCue,open=cue?.open??false,halfOut=g.worlds&&open?0:halfOutCue(g)
   return {
     phase:g.phase,stage:g.stage,leg:stage,spotter:g.settings.spotter,x:g.x,vx:g.vx,v:g.v,
     t:g.t,total:g.total,airY:g.airY,pose:g.pose,yaw:g.yaw,angle:g.angle,
@@ -61,13 +67,17 @@ export function frame(g,copy=true){
     footfalls:g.footfalls,stance:g.stance,landingLoad:g.landing?.load,landingX:g.landing?.x,
     arrival:g.landing?g.impact:null,stepTravel:g.landing?g.matX-g.landing.support:0,
     hullY:g.phase==='bed'?g.bodyHeight-contactPlane:0,
-    ...(g.worlds?{worlds:true,extension:g.extension}:null),
+    ...(g.worlds?{worlds:true,extension:g.extension,settingUp:g.settingUp,clearance:g.clearance,
+      canCharge:g.canCharge,quad:stage==='Dismount'&&g.heldShape==='tuck'&&cue?.goal===4,
+      reversed:Math.cos(flight&&g.v<0&&g.leg!=='Dismount'?g.yawGoal:g.startYaw)<0,
+      queued:g.setup?.halves??(g.phase==='bed'?g.twistQueued:0),
+      entryTwist:!!g.turns[0]?.entryTwist}:null),
     ...(g.flatStroke?{flatStroke:true,footLevel:g.footLevel}:null),
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
-    hand:g.hand,charge:g.charge,armed:g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
+    hand:g.hand,charge:g.charge,armed:g.setup?.flip??g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
     halfOut,turning:!!g.turns.length,
     twist:g.twist,puckWeight:g.puckWeight,roll,powered:g.powered,
-    canRelease:g.phase==='bed'&&!g.entry&&!g.queuedFlip||flight&&g.stage==='rise'&&!g.flipped&&g.leg!=='Entry',
+    canRelease:g.settingUp&&!g.setup?.flip||g.phase==='bed'&&!g.entry&&!g.queuedFlip||flight&&g.stage==='rise'&&!g.flipped&&g.leg!=='Entry',
     reminder:g.reminder?.until>g.total?g.reminder.message:null,open,shape:g.heldShape,notice:g.notice,
     result:g.outcome,reason:g.ended&&!g.outcome.ok?missFeedback(g.lastLanding,g.notice):'',
     ready:g.phase==='ready',ended:g.ended,run,flight

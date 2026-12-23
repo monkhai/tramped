@@ -1,3 +1,12 @@
+#routine{color-scheme:dark;border:1px solid #ffffff40;border-radius:11px;min-width:0;
+  background:#0f2036eb;color:#fff;min-height:42px;padding:0 8px;cursor:pointer;
+  font:650 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+#routine:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#setup #routine{flex:1;min-height:38px;font-size:13px}
+#setup #watch{flex:none}
+@media(orientation:landscape) and (max-width:830px){
+  #setup #routine{font-size:12px;padding:0 3px}
+}
 /* Kept out of the live controls. Open between passes or while replaying. */
 #bedToggle{margin-left:auto;border:1px solid #ffffff30;background:#12243af2;color:#fff;
   gap:7px;padding:0 13px;min-height:44px;font-size:14px;line-height:1;flex-shrink:0}

@@ -38,7 +38,7 @@ export function view(camera,g,mode,x,y,detail,topInset=0,competing=false){
     const focus=high?1.03+(g.worlds?1.4*pan+.20*zoom:follow*.75):
       lerp(1.23,1.74,attention)-.41*finish*(1-follow)+pan-(g.worlds ? .10 : .39)*zoom
     const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+room
-    const distance=10.4
+    let distance=10.4
     // In phone landscape the timing bar overlays the top of the canvas.
     // Reserve room above the hands while keeping the same lower edge.
     const inset=g.worlds?topInset:0
@@ -47,21 +47,23 @@ export function view(camera,g,mode,x,y,detail,topInset=0,competing=false){
     const span=crop/(1-inset)
     // Ease the close-up towards the body as the lens widens. Otherwise
     // the zoom can briefly reverse the apparent direction of travel.
-    const track=g.worlds&&detail ? .7*(1-crop/full)*smooth((y-1.6)/.7) : 0
+    const study=detail&&g.worlds&&mode===0
+    const track=g.worlds&&detail ? (study?.85:.7)*(1-crop/full)*smooth((y-1.6)/.7) : 0
     const target=lerp(focus,y,track)+span*inset*.5
-    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
-    if(high){
-      // See past the near pad at full compression and keep the foot patch
-      // and landing zones in view while scrubbing a pass.
+    if(high||study){
+      // The ¼× study needs a clear line from the near sock over the
+      // padded rail at full depth. Keep that vantage for the whole clip.
       // Swing back around the target instead of climbing through the rafters.
       const pitch=g.worlds?9.01-target:7.98
-      const back=g.worlds?Math.sqrt(6.62**2+7.98**2-pitch**2):6.62
+      const back=study?4.5:g.worlds?Math.sqrt(6.62**2+7.98**2-pitch**2):6.62
+      if(study)distance=Math.hypot(1.34,pitch,back)
       camera.position.set(aim-1.34,target+pitch,back)
       camera.lookAt(aim,target,0)
     }else{
       camera.position.set(aim+distance*Math.sin(azimuth),target+(side?.85:1.68)+finish*.86,distance*Math.cos(azimuth))
       camera.lookAt(aim,target,0)
     }
+    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
   }
   camera.updateProjectionMatrix()
 }

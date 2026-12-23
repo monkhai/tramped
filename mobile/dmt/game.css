@@ -125,6 +125,9 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .dock{padding-top:10px;row-gap:9px}
  .pad{grid-template-rows:48px 55px}
  #track{margin-block:9px}
+ /* A single row of turn angles can cover the gymnast at the apex. */
+ #badge{top:8px;left:9px;flex-direction:column;align-items:start;gap:2px;padding:6px 8px}
+ #badge,#badge b{font-size:11px}
 }
 @media(orientation:landscape) and (min-width:520px){
  body{--safeL:max(16px,var(--l));--safeR:max(16px,var(--r));--w:clamp(155px,22.5vw,255px);display:block}

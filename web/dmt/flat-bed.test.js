@@ -62,7 +62,8 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
     example(s)
     example(reference)
     assert.equal(s.phase,reference.phase)
-    for(const k of ['x','airY','vx','v','timeScale','total'])near(s[k],reference[k])
+    for(const k of ['x','airY','vx','v','total'])near(s[k],reference[k])
+    near(s.timeScale,1)
     reference.step()
   })
   assert.equal(reference.phase,'bed')
@@ -88,23 +89,23 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
     const contact=g.contacts.at(-1)
     near(g.timeScale,speed)
     near(g.total-start,contact.duration+stepFrame)
-    near(contact.duration/speed,leg==='Mount'?.212:.26,.01)
+    near(contact.duration/speed,leg==='Mount'?.155:.19,.006)
     assert.ok(contact.launch>7.9)
     until(g,s=>s.ended||s.phase==='bed',example)
   }
   assert.equal(g.outcome.message,'Stuck it')
   assert.equal(g.outcome.zone,'A')
-  assert.ok(Math.abs(g.outcome.tilt)<1)
+  assert.ok(Math.abs(g.outcome.tilt)<5)
   const frames=replay(g.settings,meter,g.inputs)
   assert.deepEqual(frames.at(-1).steps,g.steps)
   const {bed,depth,duration,flight,peak}=stroke(frames)
   const bottom=bed.find(s=>s.depth===depth)
-  near(depth,.53,.01)
+  near(depth,.523,.005)
   near(bottom.t,.09,.0051)
   near(duration,.19,.0051)
-  near(flight,1.76,.01)
-  near(peak,3.60,.03)
-  assert.equal(dipReading(bottom).motion,'53 cm dip')
+  near(flight,1.75,.006)
+  near(peak,3.55,.02)
+  assert.equal(dipReading(bottom).motion,'52 cm dip')
   assert.ok(bed[0].pose.lean>30&&bed[0].pose.shoulder>115)
   assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
   assert.ok(bed.filter(s=>s.depth>.30).length*stepFrame>=.10)
@@ -148,7 +149,7 @@ test('every green jump timing keeps the flat bed deep and the powered dismount h
 
 test('Worlds stretches out of both beds and carries the last somersault through the descent',()=>{
   const frames=replay({flatBed:'worlds'},meter)
-  for(const [leg,turns] of [['Mount',3],['Dismount',2]]){
+  for(const [leg,turns] of [['Mount',3],['Dismount',4]]){
     const air=frames.filter(s=>s.leg===leg&&s.flight)
     const peak=air.find(s=>s.v<=0)
     // In the side replays the halfway point of the skill is near the
@@ -161,16 +162,17 @@ test('Worlds stretches out of both beds and carries the last somersault through 
     const reach=air.find(s=>s.t>=.060)
     assert.ok(reach.pose.hip<10&&reach.pose.knee<10&&reach.pose.shoulder>150)
     const folded=air.find(s=>s.pose.hip>85)
-    assert.ok(folded.t>=(turns===3?.14:.21))
-    assert.ok(air.filter(s=>s.twist>0&&s.twist<.5).length*stepFrame>.22)
+    assert.ok(folded.t>=(turns===3?.21:.14))
+    if(leg==='Mount')assert.ok(air.filter(s=>s.twist>0&&s.twist<.5).length*stepFrame>.22)
+    else assert.ok(air.every(s=>!s.twist))
     const fastest=Math.max(...air.slice(1).map((s,i)=>(s.roll-air[i].roll)/stepFrame))
-    assert.ok(fastest<(turns===3?780:510))
+    assert.ok(fastest<(turns===3?780:945))
     assert.ok(air.at(-1).pose.knee<15)
   }
 })
 
 test('a full-charge pike still stretches out of the flat bed in either direction',()=>{
-  // Isolate the physics from the example's lighter charge and half twist.
+  // Isolate the pike from the example's quad tuck and half-out mount.
   // Take a straight mount and hold the pike uninterrupted through the apex.
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const g=approach('worlds',arrow)
@@ -186,10 +188,10 @@ test('a full-charge pike still stretches out of the flat bed in either direction
       if(Math.abs(s.angle)>=Math.PI)firstInversion??=seconds
       fastest=Math.max(fastest,Math.abs(s.spin)*s.timeScale*180/Math.PI)
     })
-    near(foldedAt,.30,.03)
-    near(firstInversion,.47,.03)
-    near(fastest,508,25)
-    near(Math.abs(g.angle)*180/Math.PI,540,20)
+    near(foldedAt,.22,.01)
+    near(firstInversion,.32,.01)
+    near(fastest,777,10)
+    near(Math.abs(g.angle)*180/Math.PI,596,10)
   }
 })
 
@@ -301,7 +303,7 @@ test('Lift adds energy and a coasting rebound creates no rotation',()=>{
 test('Worlds starts a charged flip on extension, leaving the player in control of the opening',()=>{
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const sign=arrow==='ArrowLeft'?1:-1
-    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.46],['KeyD',3,1.495],['KeyS',3,1.31]]){
+    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.46],['KeyD',3,1.275],['KeyS',4,1.475]]){
       const g=approach('worlds',arrow)
       until(g,s=>s.t>=.055)
       g.release(arrow)
@@ -348,6 +350,8 @@ test('the half-out prompts lead a triple mount and double dismount without scrip
   until(g,s=>s.x>=-3.85)
   g.release('Space')
   for(const [key,goal] of [['KeyS',3],['KeyD',2]]){
+    // A double stays folded across the apex with a lighter charge.
+    if(goal===2)until(g,s=>s.t>=1.31-1e-7)
     g.press('ArrowRight')
     until(g,s=>s.phase==='bed')
     g.release('ArrowRight')
@@ -412,7 +416,7 @@ test('Worlds keeps one pace across hurdle, rebound, rotation and replay',()=>{
       const now=n*1000/hz
       while(event<events.length&&events[event].ms<=now){
         const {ms,key,down}=events[event++]
-        if(down){clock.at(ms,true);g.press(key)}
+        if(down)clock.press(g,key,ms)
         else clock.release(g,key,ms)
       }
       clock.at(now)

@@ -1,12 +1,13 @@
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
-import {Pass} from './pass.js'
+import {LivePass,picture} from './presentation.js'
 import {gymSound} from './sound.js'
 import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,replayIndex} from './replay.js'
+import {skillName} from './routines.js'
 import {activate,onPress,primaryAction} from './action.js'
 import {bedPreview,dipReading} from './bed-preview.js'
 
@@ -22,7 +23,7 @@ const bed=bedPreview(meter,clips,frame,frames=>{
   reset()
   if(frames)startReplay(frames,true,true)
 },()=>{clock.reset();previous=null;dirty=true})
-let game=new Pass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=new LivePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true})
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
@@ -33,16 +34,8 @@ const replayKeys=badges.map(b=>{
 })
 const shapeKey={tuck:'S',pike:'D',straight:'F'}
 const count=v=>Number(v.toFixed(1))
-const visibleShape=s=>s==='straight'?'layout':s
-function skill(s){
-  const n=Math.round(s.flip),half=Math.round(2*s.twist)
-  const twist=half===1?'½ twist':half?half/2+' twist':''
-  if(!n)return twist||'Straight jump'
-  const direction=s.direction==='back'?'Back':'Front'
-  return [n>1?n+'×':'',direction,visibleShape(s.shape),twist].filter(Boolean).join(' ')
-}
 function describe(s){
-  if(s.result.ok)return s.steps.filter(a=>a.leg!=='Entry').map(skill).join('  /  ')
+  if(s.result.ok)return s.steps.filter(a=>a.leg!=='Entry').map(k=>skillName(k)).join('  /  ')
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
     case 'Hurdle too early':return 'Keep running until you reach the green stripe.'
@@ -73,14 +66,17 @@ function recovery({travel,tilt,spin}){
   return distance+'  ·  '+angle+'° '+(spin*tilt>0?'past':'short of')+' upright'
 }
 function cue(s){
+  if(s.quad&&s.halfOut===3)return 'Hold S for 4×  ·  ↑ for 3× ½ out'
   if(s.halfOut)return '↑ Half out · '+s.halfOut+'× '+s.shape
+  if(s.entryTwist&&s.shape)return 'Hold '+shapeKey[s.shape]+' through the twist'
   if(s.turning&&s.shape)return 'Release '+shapeKey[s.shape]+' to stay open'
   if(s.open&&s.shape)return 'Release '+shapeKey[s.shape]+' to open'
   if(s.reminder&&!s.hand&&!s.flipped&&!s.armed)return s.reminder
-  if(s.stage==='hurdle')return s.hand?'Keep charging until bed contact':'Hold ← or → to charge'
+  if(s.queued)return (s.queued===1?'½ twist':s.queued/2+' twist')+' set · hold your shape'
   if(s.worlds&&s.armed&&s.shape)return 'Hold '+shapeKey[s.shape]+' through takeoff'
   if(s.armed)return 'Flip queued · hold S, D or F'
   if(s.hand&&s.canRelease)return 'Release '+(s.hand>0?'←':'→')+' to flip'
+  if(s.stage==='hurdle')return s.hand?'Keep charging until bed contact':'Hold ← or → to charge'
   if(s.hand)return 'Hold the arrow until bed contact'
   if(s.notice)return s.notice
   if(s.stage==='compression'||s.stage==='rebound'){
@@ -89,6 +85,12 @@ function cue(s){
   }
   if(s.flight&&s.stage==='fall'&&s.leg!=='Dismount'&&!s.shape){
     return s.keys.has('Space')?'Hold ← or → for the next flip':'Tap Lift to power the next bounce'
+  }
+  if(s.worlds&&s.flipped&&s.shape){
+    const hold='Hold '+shapeKey[s.shape]
+    if(s.quad)return hold+' for 4× tuck'
+    if(s.leg!=='Dismount'&&!s.keys.has('Space'))return hold+'  ·  tap Lift for the flat bed'
+    return hold+' until the cue'
   }
   if(s.flipped&&s.shape)return 'Release the shape to slow down'
   if(s.flipped)return s.stage==='fall'?'Land feet first':'S tuck   ·   D pike   ·   F straight'
@@ -165,7 +167,7 @@ function display(s){
 }
 function reset(){
   review=null
-  game=new Pass(bed.settings,meter,clips)
+  game=new LivePass(bed.settings,meter,clips)
   clock.reset()
   dirty=true
   previous=null
@@ -189,7 +191,7 @@ function switchCamera(){
 }
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
-  const frames=replay(game.settings,meter,demo?null:game.inputs,clips)
+  const frames=replay({...game.settings,routine:bed.routine},meter,demo?null:game.inputs,clips)
   startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
@@ -251,6 +253,7 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT')return
   if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
   if(!ready||bed.open||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
@@ -275,8 +278,7 @@ addEventListener('keydown',e=>{
   if(key==='KeyP'&&game.ended)return showReplay(false)
   if(!simKeys.has(key))return
   if(key==='Space')return primary(e.timeStamp)
-  clock.at(e.timeStamp,true)
-  game.press(key)
+  clock.press(game,key,e.timeStamp)
   dirty=true
 })
 addEventListener('keyup',e=>{
@@ -313,7 +315,7 @@ function loop(now){
     const was=Math.floor(review.i)
     if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===end)review.play=false
-    if(was===Math.floor(review.i)&&!dirty&&review.play)return
+    if(!game.worlds&&was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
@@ -322,7 +324,7 @@ function loop(now){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(s,camera,review?.dip)
+  render(picture(game,s,review),camera,review?.dip)
   display(s)
   dirty=false
 }

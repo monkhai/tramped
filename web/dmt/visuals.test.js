@@ -7,7 +7,8 @@ import {displayRig} from '../visuals/rig.js'
 import {shadeAthlete} from '../visuals/shading.js'
 import {stillPose} from '../visuals/stills.js'
 import {measure} from '../anatomy.js'
-import {matHeight} from './course.js'
+import {matHeight,bedWidth,flatHeight} from './course.js'
+import {padThickness} from './dimensions.js'
 import {Pass} from './pass.js'
 import {example,replay} from './replay.js'
 import {stride} from './stride.js'
@@ -42,6 +43,24 @@ test('Worlds keeps the full reach in frame through both higher flights and the c
         last={leg:f.leg,y:f.airY,screen}
       }
     }
+  }
+})
+
+test('Watch dip keeps a clear sightline over the near pad to the loaded foot',()=>{
+  const camera=new PerspectiveCamera()
+  const frames=replay({flatBed:'worlds'},bodyMeter())
+  const bottom=frames.filter(f=>f.phase==='bed'&&f.leg==='Dismount')
+    .reduce((p,f)=>p.depth>f.depth?p:f)
+  const sock=new Vector3(bottom.plant,flatHeight-bottom.depth,.125)
+  for(const [aspect,inset] of [[1180/720,0],[844/390,74/390],[393/472,0]]){
+    camera.aspect=aspect
+    view(camera,bottom,0,bottom.x,bottom.airY,true,inset)
+    camera.updateMatrixWorld()
+    const eye=camera.position
+    const rail=sock.clone().lerp(eye,(bedWidth/2-sock.z)/(eye.z-sock.z))
+    assert.ok(rail.y>flatHeight+.021+padThickness)
+    const foot=sock.clone().project(camera)
+    assert.ok(foot.y>-.65&&Math.abs(foot.x)<.52,'foot obscured by replay controls')
   }
 })
 

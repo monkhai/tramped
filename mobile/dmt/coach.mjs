@@ -1,5 +1,6 @@
 import {Pass} from '../../web/dmt/pass.js'
 import {activate} from '../../web/dmt/action.js'
+import {inputClock} from '../../web/input-clock.js'
 import {pads} from './pads.mjs'
 
 // One thumb taps Run, Jump and Lift and holds a pike. The other charges a
@@ -9,7 +10,7 @@ export function lesson(meter,clips,options){
   const game=new Pass(options,meter,clips)
   const chargeAt=game.worlds?285:50,half=game.worlds?1060:600
   const pad=pads((key,down)=>down?game.press(key):game.release(key))
-  const currentTick={at(){},release:(game,key)=>game.release(key)}
+  const currentTick=inputClock(()=>{})
   const tap=()=>activate(game,currentTick,game.total*1000/game.timeScale)
   tap()
   for(let i=0;i<3300&&!game.ended;i++){

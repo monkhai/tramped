@@ -1,48 +1,33 @@
 # Double Mini rebound and rotation
 
-[LYR-132](https://linear.app/lyr-software/issue/LYR-132/double-mini-tune-the-flat-bed-rebound-and-dismount-rotation) covers both pushes in **Worlds**. The last build gained height but sped the clock up 25% as soon as the feet hit the incline. The gymnast folded almost immediately and had already turned 626° of a 720° double at the top. The revised example reaches the top at 372°, with the second somersault still to come.
+[LYR-132](https://linear.app/lyr-software/issue/LYR-132/double-mini-tune-the-flat-bed-rebound-and-dismount-rotation) tunes the **Worlds** setting. The run, hurdle, two rebounds and landing share one real-time clock. The gymnast rises with the bed before folding. A fully charged triple front pike half-out can lead into a quad back tuck.
 
 ## Try it
 
-Run `npm run build:site` and `npm run preview`. Open `/dmt/` for keyboard or `/dmt/touch.html` for touch. Worlds is the web default. The standalone file and native wrapper still start on Current. Use `?bed=current`, `?bed=deep` or `?bed=worlds` to compare. Add `&contact=1` to start the flat-bed close-up.
+Run `npm run build:site` and `npm run preview`. Open `/dmt/` for keyboard or `/dmt/touch.html` for touch. Worlds is the web default. The standalone file and native wrapper still start on Current. Use `?bed=current`, `?bed=deep` or `?bed=worlds` to compare.
 
-- **Watch dip** in the bed menu starts 180 ms of game time before the second landing at ¼ speed. Pause and drag through compression. Look for the arm swing, feet rolling up off the sheet and the stretch before the pike.
-- **Watch pass** on desktop shows a triple front tuck half-out into a double back pike half-out. Both close-ups use this pass. The touch lesson teaches a double front pike half-out followed by a straight dismount.
-- **Play** uses the same simulation. Tap Jump in the green and Lift before returning to the flat bed. For the triple, use full charge. For a double pike half-out, try about ¾ charge, hold the pike through the top and tap the half twist on the cue. The [controls](README.md) cover keyboard timing.
+- **Watch dip** starts 180 ms before the second contact at ¼ speed. Pause and drag through compression. Look for the arms reaching overhead, the toes rolling up off the bed and the stretch before the tuck. Add `&contact=1` to open this view directly.
+- **Watch pass** plays a triple pike half-out into the selected dismount. Choose a quad tuck, a triple pike with a half-in half-out or full-in, a full-in triple puck or a full-twisting single in puck. The URL option `&routine=quad`, `split`, `full`, `puck` or `single` sets the initial choice. Touch also offers a double pike lesson.
+- **Play** uses the same controls as the example. Selecting a routine never chooses a skill for you. Follow the [timing guide](README.md#half-outs-from-the-incline) to set the flip, choose a shape and open. Earlier or later inputs change the result.
 
 ## What changed in play
 
-Measurements are for each version’s example at 1×. The revised example starts the second charge later and releases at 69%. Both run through ordinary inputs. Rise is measured from standing height above the takeoff bed. Turn is measured from upright at the first descending tick, including the turn earned on the bed.
+At 1× the middle of the green band arrives at 2.78 s, down from 3.80 s in `f259017`. The quad example lands at 7.15 s. A full charge takes about half a second. A release as the powered bed loads gives the strongest flip. A late release during extension, a partial charge or a missed Lift leaves less time or momentum for the skill.
 
-| Powered example | Incline contact | Mount rise | Triple at apex | Flat contact | Dip | Dismount rise | Double at apex |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Previous build](https://github.com/monkhai/tramped/commit/9fefd73b386548bb72ae63b7897509060ec290f4) | 153 ms | 3.36 m | 713° | 208 ms | 52 cm | 3.55 m | 626° |
-| Revised | 212 ms | 3.35 m | 574° | 260 ms | 53 cm | 3.60 m | 372° |
-
-The two low points arrive after about 102 and 123 ms on screen. Peak somersault speed in the example drops from 833 to 547°/s on the triple and from 774 to 351°/s on the double. A stronger charge can still turn faster. The game deliberately keeps the high arcs and time to react. The dismount takes about 2.40 s on screen, longer than the roughly 1.2–1.5 s in the competition passes below. The useful comparison is **where each turn occurs in the flight**.
-
-### Holding charge constant
-
-For a direct comparison, take a straight mount, press Lift and charge an arrow on the descent. Release at full charge 60 ms of simulation time into the flat contact. Hold the pike through the apex without twisting. This isolates the physics from the example’s different inputs.
-
-| At 1×, measured from toe-off | Previous build | Revised |
-| --- | ---: | ---: |
-| Hips fold past 85° | 87 ms | 301 ms |
-| First inversion | 257–262 ms | 464–471 ms |
-| Peak somersault speed | 774°/s | 508°/s |
-| Rotation at the apex | 684–699° | 526–540° |
-
-The ranges cover both directions across all 33 green Jump ticks. At full charge a sustained pike carries enough rotation for a triple. Opening or twisting earlier changes the result.
-
-### Comparing bed settings
-
-The bed menu reports simulation time. One step is 5 ms. All three settings advance 0.732026 simulation seconds per second of play throughout the pass. Contact includes the last unloaded sample. Flight runs from the first airborne tick to the landing.
-
-| Flat bed | Dip | To bottom | On bed | Below 30 cm | Vertical launch | Flight |
+| Worlds example | Dip | To bottom | Bed phase | Flight | Peak above bed | Turn at apex |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Current | 37 cm | 70 ms | 170 ms | 50 ms | 7.36 m/s | 1.59 s |
-| Deeper | 53 cm | 100 ms | 220 ms | 110 ms | 7.37 m/s | 1.59 s |
-| Worlds | 53 cm | 90 ms | 190 ms | 105 ms | 8.35 m/s | 1.76 s |
+| Triple front pike half-out | 37 cm | 75 ms | 155 ms | 1.65 s | 3.35 m | 574° of 1080° |
+| Quad back tuck | 52 cm | 90 ms | 190 ms | 1.75 s | 3.54 m | 739° of 1440° |
+
+The bed phase runs from first contact to the last supported sample. The first airborne sample includes another 5 ms. The flat bed stays at least 30 cm below rest for about 105 ms. All five examples use the same jump, mount and second contact.
+
+| Bed setting | Dip at second contact | To bottom | Bed phase | Time below 30 cm | Flight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Current | 37 cm | 70 ms | 170 ms | 50 ms | 1.59 s |
+| Deeper | 53 cm | 100 ms | 220 ms | 110 ms | 1.59 s |
+| Worlds | 52 cm | 90 ms | 190 ms | 105 ms | 1.75 s |
+
+Each row uses that setting’s powered example in simulation time. Current and Deeper retain their slower playback and original skills. Depth and airtime vary with approach timing, landing position and Lift. The game trades a shorter contact and longer flight than the sampled competition passes for responsive controls and time to make decisions.
 
 ## Championship references
 
@@ -62,12 +47,15 @@ These are selected readable live sequences in seconds from the start of each rec
 | [2026 men, TG Planet](https://www.youtube.com/watch?v=tTTTUj_Y6qY&t=15s) | 15.36 → 15.56 | 17.03 → 17.25 | — |
 
 - **The push.** The [Tokyo final](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=719s) and [Sofia 2022 final](https://www.youtube.com/watch?v=NkD9WH_0sfM&t=13s) reach the bottom about 0.10–0.12 s after loading. The [Tokyo replay](https://www.youtube.com/watch?v=PlnQHYwuK_I&t=737s) shows the arms overhead by the low point. Depth is much harder to judge. The [FIG apparatus dimensions](https://dutchgymnastics.nl/assets/Documenten/Vereisten/EN_Apparatus-Norms-comp..pdf#page=95) put the dismount end 70 cm above the floor. The 53 cm dip is a game setting. Footage alone cannot establish exact depth, force or spring stiffness.
-- **The double.** In [Soehn’s side view](https://www.youtube.com/watch?v=g2nghEoc47Q&t=17s), the body extends into a slight arch before folding. Between release at 17.88 and landing at 20.30, the two inversions occur near 18.48 and 19.70, about ¼ and ¾ through the flight. Compare [Orr](https://www.youtube.com/watch?v=gDLWnPLy_5Q&t=19s), [Kim Beattie](https://www.youtube.com/watch?v=lqFMlH2z8YE&t=12s) and [Sofia qualifying](https://www.youtube.com/watch?v=8jw88T35bdE&t=19s). The game example inverts at about 26% and 69%.
-- **The triple.** In the [2026 mount](https://www.youtube.com/watch?v=tTTTUj_Y6qY&t=15s), the athlete is still long at 15.65. Inversions near 15.82, 16.33 and 16.78 occupy the rise, apex and descent before the chest pitches forward into the next contact. The game example inverts at about 18%, 47% and 78%.
+- **The double.** In [Soehn’s side view](https://www.youtube.com/watch?v=g2nghEoc47Q&t=17s), the body extends into a slight arch before folding. Between release at 17.88 and landing at 20.30, the two inversions occur near 18.48 and 19.70, about ¼ and ¾ through the flight. Compare [Orr](https://www.youtube.com/watch?v=gDLWnPLy_5Q&t=19s), [Kim Beattie](https://www.youtube.com/watch?v=lqFMlH2z8YE&t=12s) and [Sofia qualifying](https://www.youtube.com/watch?v=8jw88T35bdE&t=19s). The double pike lesson inverts at about 25% and 67%.
+- **The triple.** In the [2026 mount](https://www.youtube.com/watch?v=tTTTUj_Y6qY&t=15s), the athlete is still long at 15.65. Inversions near 15.82, 16.33 and 16.78 occupy the rise, apex and descent before the chest pitches forward into the next contact. The triple pike example inverts at about 19%, 48% and 77%.
 
 ## Implementation and checks
 
-- The run, Jump window and first plant stay fixed. The 600 Hz spring solver uses a scale of 5.6 on the incline and 3.0 at the flat centre. Tension increases near the join and far edge for clearance. It stays fixed through each stroke. Release follows the first unloaded step near rest, ignoring gaps deep in the dip.
+- The approach distance, green band and first plant stay fixed in simulation space. The 600 Hz spring solver uses a scale of 5.6 on the incline and 3.0 at the flat centre. Tension increases near the join and far edge for clearance. It stays fixed through each stroke. Release follows the first unloaded step near rest, ignoring gaps deep in the dip.
 - The soles follow the incline and roll over the webbing as the body rises. A charged arrow starts the turn during extension. The same impulse carries into flight. An uncharged rebound stays straight.
 - Rotation follows the visible change of shape. A tuck takes 225 ms of simulation time, a pike 300 ms and opening 150 ms. The opening and half-out cues allow about 170 ms of player reaction time. The player can still miss the rotation or take a step.
-- Run `node --test web/dmt/flat-bed.test.js` and repeat with `node --import ./engine/enable.mjs --test web/dmt/flat-bed.test.js`. The tests check contact, clearance, timing of inversions, interrupted shapes, delayed inputs and landings. After building, `node mobile/dmt/check-browser.mjs` drives touch and keyboard through the pass. `npm run check:frames` compares rendered frames across both engines.
+- A fresh charge release, shape press or twist tap up to 80 ms before a valid bed contact prepares the next skill. The incoming skill must still land feet first and finish its twist. Taps extend the current turn or start a new one as it brakes. The result records the shape and somersault position of each half turn so a full-in and a half-in half-out score distinct descriptions.
+- At 200 Hz the closest tick can have only a fraction of a normal step left before a collision. Live play and replay share that short travel between the last two visual intervals and interpolate between samples. Inputs, contact points, scoring and playback events stay on the physics clock.
+
+Run `node --test web/dmt/*.test.js mobile/dmt/*.test.mjs` and repeat with `node --import ./engine/enable.mjs --test web/dmt/*.test.js mobile/dmt/*.test.mjs`. These cover the spring, clearance, rig continuity, skill timing, failed attempts and replay. After building, `node mobile/dmt/check-browser.mjs` plays all five connections on touch and keyboard. `npm run check:frames` compares rendered frames across engines.

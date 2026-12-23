@@ -10,8 +10,12 @@ export function primaryAction(s){
   return null
 }
 
+const lift=g=>primaryAction(g)==='Lift'
 export function activate(game,clock,time){
   const action=primaryAction(game)
+  // A tap can arrive on either side of takeoff between display frames.
+  if(game.worlds&&(action==='Lift'||game.phase==='bed'&&game.nextLeg==='Mount'))
+    return clock.press(game,'Space',time,lift)
   if(!action)return false
   if(action==='Jump')clock.release(game,'Space',time)
   else{

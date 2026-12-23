@@ -15,8 +15,8 @@ function copyInto(to,from){
   return Object.assign(to,from)
 }
 function remember(frame,game,time,now){
-  const f=frame??{state:{},keys:new Set(),turns:[],curve:{},releases:[],turnPool:[],bed:{}}
-  f.time=time;f.end=now;f.game=game;f.releases.length=0
+  const f=frame??{state:{},keys:new Set(),turns:[],curve:{},events:[],turnPool:[],bed:{}}
+  f.time=time;f.end=now;f.game=game;f.events.length=0
   const state=copyInto(f.state,game)
   f.keys.clear()
   for(const key of game.keys)f.keys.add(key)
@@ -27,6 +27,13 @@ function remember(frame,game,time,now){
   state.curve=game.curve&&copyInto(f.curve,game.curve)
   f.restore=game.dynamics?.checkpoint(f.bed)
   return f
+}
+
+function applyButton(game,{key,down,allowed}){
+  if(!down){game.release(key);return true}
+  if(allowed&&!allowed(game,key))return false
+  game.press(key)
+  return game.keys.has(key)
 }
 
 export function inputClock(advance, liveGame = () => null) {
@@ -45,36 +52,39 @@ export function inputClock(advance, liveGame = () => null) {
       const now = localTime(timestamp)
       if (previous !== null && now < previous) return false
       const elapsed = previous === null ? 0 : (now - previous) / 1000
-      // A keyup may arrive after a frame whose timestamp is already past
-      // liftoff. Keep a short history only while an arrow is held. New
-      // presses, pauses and resets are hard boundaries for replay.
+      // Worlds also needs the timestamp of Jump, twist and fold presses
+      // between holds. Pauses and resets remain hard replay boundaries.
       const game = liveGame()
       // A release can be inside the replay window even when the last
       // frame *before* that release started outside it.
       while (recent.length && recent[0].end < now-historyMs) recycle(recent.shift())
-      if (!input && game?.hand && !game.fall && elapsed > 0 && elapsed <= 1) {
+      if (!input && elapsed > 0 && elapsed <= 1 && game && !game.fall &&
+          (game.hand || (game.worlds && game.phase!=='ready' && !game.ended))) {
         recent.push(remember(available.pop(),game,previous,now))
       }
       previous = now
       return advance(elapsed)
     },
-    release(game, key, timestamp) {
+    release(game,key,timestamp){this.button(game,key,timestamp,false)},
+    press(game,key,timestamp,allowed){return this.button(game,key,timestamp,true,allowed)},
+    button(game,key,timestamp,down,allowed) {
       const time = localTime(timestamp)
-      if (time < previous && previous-time <= historyMs && liveGame() === game) {
+      const input={time,key,down,allowed}
+      if ((!down||game.worlds) && time < previous && previous-time <= historyMs && liveGame() === game) {
         const index = recent.findLastIndex(frame => frame.time <= time && frame.game === game)
         if (index >= 0) {
-          // A delayed Space or shape keyup can precede the arrow in the
-          // same batch. Replay every release from an immutable checkpoint.
+          // A batch can contain both the end of a charge and the start of
+          // the fold. Resolve each button at its own timestamp, in order.
           const match = recent[index]
-          const releases = recent.slice(index).flatMap(frame=>frame.releases)
-          releases.push({time,key})
-          releases.sort((a,b)=>a.time-b.time)
+          const events = recent.slice(index).flatMap(frame=>frame.events)
+          events.push(input)
+          events.sort((a,b)=>a.time-b.time)
           const replay = Object.assign(Object.create(Object.getPrototypeOf(game)),snapshot(match.state))
           if(match.restore)replay.dynamics=match.restore()
           let cursor = match.time
-          for (const event of releases) {
+          for (const event of events) {
             replay.advance((event.time-cursor)/1000)
-            replay.release(event.key)
+            if(!applyButton(replay,event)&&event===input)return false
             cursor = event.time
           }
           replay.advance((previous-cursor)/1000)
@@ -82,18 +92,22 @@ export function inputClock(advance, liveGame = () => null) {
           // when it reproduces that landing. Never replay the session clock.
           const {lastLanding} = game
           if (replay.lastLanding === lastLanding || (match.state.phase === 'air' &&
-              releases.every(e=>e.key==='ArrowLeft'||e.key==='ArrowRight') &&
+              events.every(e=>!e.down&&(e.key==='ArrowLeft'||e.key==='ArrowRight')) &&
               lastLanding && Object.keys(lastLanding).every(k=>lastLanding[k]===replay.lastLanding?.[k]))) {
             Object.assign(game,replay,{lastLanding})
             truncate(index+1)
-            match.releases = releases
+            match.events = events
             match.end = previous
-            return
+            return true
           }
         }
       }
+      if(allowed){
+        this.at(timestamp)
+        if(!allowed(game,key))return false
+      }
       this.at(timestamp,true)
-      game.release(key)
+      return applyButton(game,{key,down})
     }
   }
 }

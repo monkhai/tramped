@@ -20,7 +20,8 @@ function clock(){
     window.addEventListener(type,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
   }
   window.renderTick=tick=>{
-    const next=800+tick*5/.732026
+    const speed=new URLSearchParams(location.search).get('bed')==='worlds'?1:.732026
+    const next=800+tick*5/speed
     do{
       time=Math.min(next,time+350)
       const batch=Array.from(queue.values())
@@ -50,7 +51,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?'combo-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
@@ -102,7 +103,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
         await page.keyboard.up('ArrowUp')
       }else await touch()
     }
-    if(combo)await halfOut(566,690,'KeyS',926)
+    if(combo)await halfOut(566,690,'KeyD',931)
     else if(mobile){
       await tick(worlds?613:566)
       await touch(await centre('[data-key=ArrowRight]',1))
@@ -122,11 +123,46 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await tick(twist+9)
       await touch()
     }
-    await tick(worlds?942:859)
+    await tick(combo?945:worlds?942:859)
     assert.equal(await actionName(),'Lift')
     await press()
     await release()
-    if(combo)await halfOut(982,1052,'KeyD',1321)
+    if(combo){
+      const tuck=combo==='quad'||combo==='puck'||combo==='single'
+      const shape=tuck?'KeyS':'KeyD',key=tuck?'s':'d'
+      await tick(combo==='single'?1013:948)
+      if(keyboard)await page.keyboard.down('ArrowRight')
+      else await touch(await centre('[data-key=ArrowRight]',1))
+      await tick(1052)
+      const hold=mobile&&await centre('[data-key='+shape+']')
+      if(keyboard){
+        await page.keyboard.up('ArrowRight')
+        await page.keyboard.down(key)
+      }else{
+        assert.equal(await page.locator('#rightFlip').innerText(),'Back')
+        await touch()
+        await touch(hold)
+      }
+      async function twist(at){
+        await tick(at)
+        const pad=mobile&&await centre('[data-key=ArrowUp]',1)
+        if(keyboard)await page.keyboard.down('ArrowUp')
+        else await touch(hold,pad)
+        await tick(at+8)
+        if(keyboard)await page.keyboard.up('ArrowUp')
+        else{
+          // Lift just the twisting thumb. The other stays on the shape.
+          await protocol.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[pad]})
+        }
+      }
+      if(combo!=='quad')await twist(1063)
+      await tick(1079)
+      await snap('takeoff')
+      if(combo!=='quad')await twist(combo==='split'?1311:1093)
+      await tick({quad:1372,split:1320,full:1369,puck:1308,single:1308}[combo])
+      if(keyboard)await page.keyboard.up(key)
+      else await touch()
+    }
     else{
       await tick(1008)
       await snap('lift')
@@ -136,8 +172,28 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     const result=await page.locator('#result').innerText()
     assert.match(result,/Zone A/i)
     assert.match(result,/Stuck it/i)
-    if(combo)assert.match(result,/3× front tuck ½ .*2× back pike ½ /i)
+    if(combo){
+      assert.match(result,/3× front pike ½ out/i)
+      assert.match(result,{quad:/4× back tuck/i,full:/3× back pike full in/i,
+        split:/3× back pike ½ in ½ out/i,puck:/3× back puck full in/i,single:/back puck full twist/i}[combo])
+    }
     else if(mobile)assert.match(result,/2× front pike ½ out/i)
+    if(mobile&&combo==='full'){
+      // Both turn angles used to stretch the badge over the gymnast's
+      // head on a short portrait screen. Check the player's own replay.
+      await page.setViewportSize({width:320,height:568})
+      await page.locator('#review').evaluate(el=>el.click())
+      await tick(1671)
+      await page.locator('#seek').evaluate(el=>{
+        el.value=1221
+        el.dispatchEvent(new Event('input'))
+      })
+      await tick(1672)
+      assert.match(await page.locator('#metric').innerText(),/360°/)
+      const badge=await page.locator('#badge').boundingBox()
+      assert.ok(badge.x+badge.width<140,'replay badge covers the dismount')
+      await snap('portrait')
+    }
     console.log(worlds?'Worlds':'Current',mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
@@ -148,6 +204,8 @@ try{
   await exercise({keyboard:true})
   await exercise({mobile:true,worlds:true})
   await exercise({keyboard:true,worlds:true})
-  await exercise({mobile:true,worlds:true,combo:true})
-  await exercise({keyboard:true,worlds:true,combo:true})
+  for(const combo of ['quad','split','full','puck','single']){
+    await exercise({mobile:true,worlds:true,combo})
+    await exercise({keyboard:true,worlds:true,combo})
+  }
 }finally{await browser.close()}

@@ -183,3 +183,41 @@ test('both fitted soles load the incline together through compression and extens
     if(arrow)assert.ok(Math.abs(g.angle)>.24)
   }
 })
+
+test('Worlds fitted ankles descend into the bed and rise continuously through toe-off',()=>{
+  const rig=displayRig()
+  function ankleY(f){
+    const legs=stride(f)
+    rig.applyPose(legs?.pose??f.pose,false,f.puckWeight??0,legs?.placement?.contact?null:legs)
+    const {center}=measure(rig,'center')
+    const y=legs?.placement?entryAnchor(f,rig,center,legs.placement).y:f.airY
+    const m=rig.sides[0].ankle.matrixWorld.elements
+    return y+Math.sin(f.angle)*(m[12]-center.x)+Math.cos(f.angle)*(m[13]-center.y)
+  }
+  for(let tick=541;tick<=573;tick++){
+    const g=new Pass({flatBed:'worlds'},meter)
+    g.press('Space')
+    for(let i=0;i<tick;i++)g.step()
+    g.release('Space')
+    let last
+    while(g.phase==='hurdle'){
+      last=frame(g,false)
+      g.step()
+    }
+    assert.equal(g.phase,'bed')
+    const drop=ankleY(last)-ankleY(frame(g,false))
+    assert.ok(drop>.015&&drop<.030,`release ${tick}, contact drop ${drop}`)
+    let previous
+    while(g.phase==='bed'){
+      const f=frame(g,false)
+      if(f.extension>.95){
+        const y=ankleY(f)
+        if(previous!=null)near(y-previous,.036,.014)
+        previous=y
+      }
+      g.step()
+    }
+    assert.equal(g.phase,'air')
+    near(ankleY(frame(g,false))-previous,.041,.018)
+  }
+})

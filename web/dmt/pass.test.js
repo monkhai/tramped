@@ -407,8 +407,8 @@ test('Free Play and DMT share the release impulse, pose clock, twist and in-flig
   }
   assert.equal(d.twist,1)
 })
-test('both demo routes land a tucked triple and a piked double, each with a half twist out',()=>{
-  for(const flatBed of ['current','worlds'])for(const spotter of [false,true]){
+test('the practice mount and both spotter demos land a tucked triple and a piked double, each with a half twist out',()=>{
+  for(const [flatBed,spotter] of [['current',false],['current',true],['worlds',true]]){
     const g=until(make({spotter,flatBed}),s=>s.ended,example)
     assert.ok(g.outcome.ok,g.notice)
     assert.deepEqual(g.contacts.map(c=>c.leg),spotter?['Entry','Spotter','Dismount']:['Mount','Dismount'])

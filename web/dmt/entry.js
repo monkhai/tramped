@@ -3,7 +3,7 @@
 import {standing,poses} from '../flight.js'
 import {releaseTick} from '../release-flight.js'
 import {clamp,smooth,trackHeight,incline,mountHeight} from './course.js'
-import {blend,hurdleSpeed,launchHeight,plantPose} from './approach.js'
+import {blend,hurdleSpeed,launchHeight,plantPose,hurdlePose} from './approach.js'
 import {soleCenter} from './landing.js'
 
 const rad=Math.PI/180,slope=Math.tan(incline),thigh=.445,shin=.430
@@ -15,13 +15,22 @@ const gather={...standing,lean:-3,lumbar:3,middle:2,chest:2,neck:-4,
 // The player can jump at different places on the runway. Project the
 // descending arc onto the incline to phase the swing. Only the actual
 // collision can start the block, stop forward motion or change the score.
-function entryTime(g,foot){
-  if(!g.t)return 0
+function entryTime(g,foot,atTime){
+  if(!g.t)return {u:0,correction:0}
   const gravity=(hurdleSpeed-g.v)/g.t
   const start=launchHeight-mountHeight-foot.height-(g.releaseX+foot.dx)*slope
   const v=hurdleSpeed-.5*gravity*releaseTick-g.vx*slope
   const until=(v+Math.sqrt(Math.max(0,v*v+2*gravity*start)))/gravity
-  return clamp(g.t/Math.max(releaseTick,until))
+  if(!g.worlds)return {u:clamp(g.t/Math.max(releaseTick,until)),correction:0}
+  // Collision snaps the descending feet to the incline on the first
+  // intersecting tick. Absorb that fractional tick over the gather.
+  let t=Math.ceil(until/releaseTick)*releaseTick
+  const target=t<.59?atTime(t):foot
+  const floor=mountHeight+(g.releaseX+target.dx)*slope+target.height
+  const clearance=t=>launchHeight+t*(v-.5*gravity*t)-floor
+  if(clearance(t)>0)t+=releaseTick
+  const u=clamp(g.t/t)
+  return {u,correction:(target.height-foot.height-clearance(t))*smooth((u-.75)/.25)}
 }
 
 // Rows are phases of the hurdle. Angles run from the vertical downwards.
@@ -70,6 +79,13 @@ function support(p,sole){
 }
 export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
   const foot=meter.sole(plantPose,0,0),hit=support(gather,sole)
+  // Only a few discrete hurdle poses can reach the incline before the
+  // gather is complete. Measure each once, including during replay.
+  const feet=new Map()
+  function atTime(t){
+    if(!feet.has(t))feet.set(t,meter.sole(hurdlePose(t),0,0))
+    return feet.get(t)
+  }
   const last=meter.sole(poses.takeoff,0,0,(rig,center,sole)=>
     rig.joints.ankle.matrixWorld.elements[12]-center.x-sole.dx)
   const travel=foot.dx+hit.ankle-reachX(gather)
@@ -103,7 +119,7 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       return {pose:p,near:p,far:p,weight:1,grip:0,placement:{
         x:g.plant+ankle-reachX(p,g.angle),a,contact:true}}
     }
-    const u=entryTime(g,foot)
+    const {u,correction}=entryTime(g,foot,atTime)
     const follow=Math.min(g.t,.063)
     const takeoff=run(x),step=run(x+g.vx*follow*(1-.5*follow/.063))
     const ease=smooth(u/.25)
@@ -131,6 +147,6 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       hipHeight:takeoff.hipHeight,placement:{
         x:g.x+weight*travel*smooth(u),
         y:g.airY+mix((base?.hipHeight??takeoff.hipHeight)+trackHeight-launchHeight,
-          g.worlds?hipHeight:hipHeight-.92*u*(1-u),weight),a}}
+          g.worlds?hipHeight+correction:hipHeight-.92*u*(1-u),weight),a}}
   }
 }

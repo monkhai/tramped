@@ -14,26 +14,33 @@ npm run play
 
 ## First pass
 
-1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again in the green band, about 3.8 seconds into the run. Lifting your finger has no effect on the hurdle. Two separate presses of **Space** also work.
+1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again in the green band, about 2.8 seconds into the run on Worlds and 3.8 on Current or Deeper. Lifting your finger has no effect on the hurdle. Two separate presses of **Space** also work.
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
 3. Tap **Lift** or press **Space** once before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
 
-**Watch pass** shows a tucked triple half-out from the incline and a piked double half-out off the flat bed. The example uses ordinary inputs. The [iPhone review build](../../mobile/dmt/README.md) uses the same simulation with two-thumb controls and a shorter first lesson.
+**Watch pass** uses ordinary inputs. In Worlds the selector changes the example dismount. Your own run is always free play. The [touch version](../../mobile/dmt/README.md) also has a double pike lesson.
 
 ## Half-outs from the incline
 
-The left gauge shows the hurdle window. The right gauge shows how much flip charge you have and which way it will turn. Start during the run for a full charge or partway through the hurdle for less rotation. Wait for bed contact before releasing the arrow.
+1. In Worlds, press **Jump** in the green. Hold **→** through the hurdle for a full charge. Release as the bed dips and hold **D** for a triple front pike. A charge around ¾ is enough for the double pike half-out.
+2. For the triple, tap **↑** at the **3× pike** cue and let go of **D** during the half twist. Tap **Lift** or **Space** in the air to power the flat bed. You can do this before the twist.
+3. Charge **→** again on the descent. The half-out has turned the gymnast around, so this direction now gives a back flip. Release at 100% as the flat bed dips and hold the shape for your dismount.
 
-1. In **Mount**, release **→** on the incline. For a tucked triple, use full charge and hold **S**. For a piked double in **Worlds**, try about ¾ charge and hold **D**. You can hold the shape before releasing the arrow.
-2. Tap **↑** when the green **2× pike** or **3× tuck** prompt appears. For a triple, keep holding through the earlier double prompt. Release the shape while the half twist is in progress to stay open.
-3. Tap **Lift** or press **Space** before the flat bed. For the example dismount in **Worlds**, start charging **→** late on the descent. Release at about ¾ charge on the bed, hold **D** and tap **↑** on the double cue. Full charge carries more rotation into the first half of the flight.
+| Dismount | Shape | Twist taps |
+| --- | --- | --- |
+| Quad tuck | Hold **S** until the opening cue | None |
+| Triple pike half-in half-out | Hold **D** until the second tap | Tap **↑** on the flat bed and again at the **3×** cue |
+| Full-in triple pike | Hold **D** until the opening cue | Tap **↑** twice around takeoff |
+| Full-in triple puck | Hold **S** until the opening cue | Tap **↑** twice around takeoff |
+
+For a **full puck** with one somersault, start charging later and release at about 38%. Use the same tuck and two taps as the full-in triple. At about 76% you can get a double.
 
 The prompt uses your current angular speed and remaining flight time. It gives you about 170 ms to react. You can ignore it and choose your own opening.
 
 | Key | Action |
 | --- | --- |
 | Space | Press once to run, again to jump and once more for lift. Press after a result to start a new run. |
-| ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. An early release during the hurdle gives no rotation. |
+| ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. Worlds accepts releases up to 80 ms before contact. An earlier release during the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |

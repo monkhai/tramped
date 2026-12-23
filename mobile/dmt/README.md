@@ -24,10 +24,10 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 ## First pass
 
 1. Tap **Run** and lift your thumb. The athlete keeps running.
-2. About 3.8 seconds in, tap the same button, now **Jump**, as the cursor enters the green band. An early tap or a missed window still counts.
+2. About 2.8 seconds into Worlds or 3.8 seconds into Current or Deeper, tap the same button, now **Jump**, as the cursor enters the green band. An early tap or a missed window still counts.
 3. For a straight pass, tap **Lift** in the first flight to power the flat bed. Leave the other buttons alone and aim for Zone A.
 
-**Watch pass** shows a double front pike with a half twist and a straight dismount. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
+**Watch pass** on Current shows a double front pike half-out and a straight dismount. On Worlds, choose this lesson or a triple front pike half-out into one of five [dismounts](../../web/dmt/README.md#half-outs-from-the-incline). The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
 
 | Left thumb | Right thumb |
 | --- | --- |

@@ -1,7 +1,7 @@
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
-import {Pass} from '../../web/dmt/pass.js'
+import {LivePass,picture} from '../../web/dmt/presentation.js'
 import {frame,replay,replayIndex} from '../../web/dmt/replay.js'
 import {clamp} from '../../web/dmt/course.js'
 import {bodyMeter,poses} from '../../web/flight.js'
@@ -27,7 +27,7 @@ const bed=bedPreview(meter,clips,phoneFrame,frames=>{
   reset()
   if(frames)startReplay(frames,true,true)
 },()=>{clock.reset();previous=null;dirty=true})
-let game=new Pass(bed.settings,meter,clips),camera=0,draw=null,review=null
+let game=new LivePass(bed.settings,meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
 let dirty=true,previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
@@ -43,7 +43,7 @@ function reset(){
   clock.reset()
   lastFeedback=''
   previous=null
-  game=new Pass(bed.settings,meter,clips)
+  game=new LivePass(bed.settings,meter,clips)
   dirty=true
 }
 function primary(at){
@@ -54,13 +54,12 @@ function primary(at){
   }
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
+const allowed=(g,key)=>available(frame(g,false),key)
 function send(key,down,at){
   if(!draw||review||game.ended)return false
   if(down){
-    if(arenas?.open||help.open||!available(frame(game,false),key))return false
-    clock.at(at,true)
-    game.press(key)
-    if(!game.keys.has(key))return false
+    if(arenas?.open||help.open)return false
+    if(!clock.press(game,key,at,allowed))return false
     haptic('press')
   }else if(arenas?.open||help.open)game.release(key)
   else clock.release(game,key,at)
@@ -84,8 +83,8 @@ function phoneFrame(g,copy=true){
 function watch(demo){
   if(!draw||!demo&&!game.ended)return
   controller.clear()
-  const events=demo?lesson(meter,clips,game.settings):game.inputs
-  const frames=replay(game.settings,meter,events,clips,phoneFrame)
+  const events=!demo?game.inputs:!bed.routine||bed.routine==='lesson'?lesson(meter,clips,game.settings):null
+  const frames=replay({...game.settings,routine:bed.routine},meter,events,clips,phoneFrame)
   startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
@@ -139,6 +138,8 @@ function display(s){
     }
   }
   const running=s.run||s.ready
+  text('leftFlip',s.reversed?'Front':'Back')
+  text('rightFlip',s.reversed?'Back':'Front')
   const [cue,hint,value,tone='']=guide(s)
   const green=atGreen(s),feedback=s.ended?(done?(s.result.ok?'land':'miss'):''):green?'green':s.hand&&s.canRelease?'flip':''
   if(!review&&lastFeedback!==feedback&&feedback)haptic(feedback)
@@ -193,10 +194,12 @@ function bind(id,fn){
 for(const b of buttons){
   if(b.dataset.key==='Space')continue
   b.addEventListener('pointerdown',e=>{
-    if(e.button!==0||!draw||review||b.getAttribute('aria-disabled')==='true')return
+    // The last drawn frame can still show a disabled twist pad when
+    // this tap is already on the bed. Validate at the event time in send.
+    if(e.button!==0||!draw||review)return
     e.preventDefault()
-    b.setPointerCapture(e.pointerId)
     controller.down(e.pointerId,b.dataset.key,e.timeStamp)
+    if(controller.owns(e.pointerId))b.setPointerCapture(e.pointerId)
   })
   b.addEventListener('pointermove',e=>{
     if(!controller.owns(e.pointerId))return
@@ -236,6 +239,7 @@ bind('guide',()=>{help.showModal();clock.reset();previous=null})
 for(const id of ['dismiss','understood'])bind(id,()=>help.close())
 help.onclose=()=>{dirty=true;clock.reset();previous=null}
 addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT')return
   if(e.ctrlKey||e.altKey||e.metaKey||arenas?.open||help.open||bed.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
   if(!controls.includes(e.code)&&!['Space','KeyC','KeyR','KeyV','Escape'].includes(e.code))return
@@ -273,7 +277,7 @@ function loop(now){
     s=phoneFrame(game,false)
   }
   previous=now
-  draw(s,camera,review?.dip)
+  draw(picture(game,s,review),camera,review?.dip)
   display(s)
   dirty=false
 }

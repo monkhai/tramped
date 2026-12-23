@@ -58,8 +58,12 @@ export function flatPose({touch,t,depth,maxDepth,extension,worlds}){
 // Ease back to the free sheet before the athlete separates.
 export function flatLevel(hull,sheet,worlds){
   const loaded=smooth(-hull/.14)
-  const correction=(hull+.04-sheet)*loaded
+  if(!worlds)return sheet+(hull+.04-sheet)*loaded
+  // At first contact the moving body has already loaded the padding
+  // while the spring nodes are still catching up. Taper only the thickness
+  // correction at both ends of the push.
+  const level=hull+.04*(1-(1-clamp(-hull/.14))**2)
   // A single rising node can move ahead of the athlete near the trough.
   // Keep the foot patch within 24 mm of the local weave on hard returns.
-  return sheet+(worlds?clamp(correction,-.024,.024):correction)
+  return sheet+clamp(level-sheet,-.024,.024)
 }

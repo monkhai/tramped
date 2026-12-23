@@ -1,10 +1,11 @@
 import {replay,stepFrame} from './replay.js'
 import {tunedBed} from './flat-bed.js'
+import {routines} from './routines.js'
 
 const profiles={
   current:['Current','The live game’s spring tension, arm swing and flight.'],
   deep:['Deeper','Softer bed and an earlier arm swing. Keeps the familiar flight and flip timing.'],
-  worlds:['Worlds','Stretch out of the deep dip. Try ¾ charge for a double pike half-out.']
+  worlds:['Worlds','Use full charge for a triple pike half-out. Tap Lift to power the dismount.']
 }
 export function dipReading(s){
   if(s.leg!=='Dismount'||s.ended)return null
@@ -38,6 +39,19 @@ export function bedPreview(meter,clips,capture,apply,pause){
   const settings={flatBed:mode==='current'||tunedBed(mode)?mode:hosted?'worlds':'current'}
   // Keep native file bundles on their shipping settings during the web trial.
   if(!hosted&&!mode)return {settings}
+  // The selector only changes Watch pass. Run always takes live inputs.
+  const routine=document.createElement('select')
+  routine.id='routine'
+  routine.setAttribute('aria-label','Choose an example pass')
+  const group=document.createElement('optgroup')
+  group.label='After a triple pike ½ out'
+  for(const [key,{title}] of Object.entries(routines))group.append(new Option(title,key))
+  routine.append(group)
+  const lesson=document.getElementById('lessonName')
+  if(lesson)routine.add(new Option(lesson.textContent,'lesson'))
+  if(Object.hasOwn(routines,url.searchParams.get('routine')))routine.value=url.searchParams.get('routine')
+  routine.onchange=()=>routine.blur()
+  document.getElementById('watch').before(routine)
   const button=document.createElement('button')
   button.id='bedToggle'
   button.setAttribute('aria-haspopup','dialog')
@@ -75,6 +89,9 @@ export function bedPreview(meter,clips,capture,apply,pause){
   let selected
   function label(){
     const name=profiles[settings.flatBed][0]
+    routine.hidden=settings.flatBed!=='worlds'
+    for(const tip of document.querySelectorAll('[data-worlds-tip]'))tip.hidden=routine.hidden
+    if(lesson)lesson.hidden=!routine.hidden
     button.querySelector('span').textContent=name
     button.setAttribute('aria-label','Flat bed settings, '+name)
   }
@@ -136,5 +153,6 @@ export function bedPreview(meter,clips,capture,apply,pause){
   find('#watchDip').onclick=()=>commit(true)
   find('#playBed').onclick=()=>commit(false)
   return {settings,get open(){return dialog.open},
+    get routine(){return routine.hidden?undefined:routine.value},
     start(){if(url.searchParams.get('contact')==='1')apply(sample(settings.flatBed).frames)}}
 }

@@ -70,6 +70,7 @@ export class TimedFlight extends ReleaseFlight {
   // A late tap can cause an unfinished twist on landing. Extend an active
   // turn all the way to its final tick without a second pose transition.
   get twistDeadline(){return Infinity}
+  get extendThroughBraking(){return true}
   twistPreparation(shape){
     // A fresh tap can reverse a fold, including a recovery from the last
     // twist. Budget enough time to travel back from the pose on screen.
@@ -83,7 +84,7 @@ export class TimedFlight extends ReleaseFlight {
   }
   requestTwist(){
     const turn=this.turns[0]
-    if(!turn)return super.requestTwist()
+    if(!turn||!this.extendThroughBraking)return super.requestTwist()
     turn.halves++
     turn.end+=turn.cruise
     this.twistGoal+=.5
