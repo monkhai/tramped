@@ -1117,6 +1117,7 @@ final class ArenaView: ExpoView, MTKViewDelegate, UIAdaptivePresentationControll
             choose:{[weak self] arena in self?.closeArenas(arena)},
             close:{[weak self] in self?.closeArenas(nil)}))
         picker=sheet
+        sheet.overrideUserInterfaceStyle = .dark
         sheet.presentationController?.delegate=self
         presenter.present(sheet,animated:true)
     }

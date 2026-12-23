@@ -118,14 +118,17 @@ struct NativeArenaPicker: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
-                .background(.regularMaterial)
+                .background(base)
             }
             .navigationTitle(settings ? "Settings" : "Choose arena")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(base, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) }
             }
         }
+        .tint(.white)
         .preferredColorScheme(.dark)
         .onAppear { previews.load(equipped.id) }
         .task(id: candidate.id) { previews.load(candidate.id) }
