@@ -14,7 +14,7 @@ npm run play
 
 ## First pass
 
-1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again in the green band, about 2.8 seconds into the run on Worlds and 3.8 on Current or Deeper. Lifting your finger has no effect on the hurdle. Two separate presses of **Space** also work.
+1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again as the gymnast crosses the green stripe on the runway. That takes about 2.8 seconds on Worlds and 3.8 on Current or Deeper. Two separate presses of **Space** also work.
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
 3. Tap **Lift** or press **Space** once before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
 
@@ -22,20 +22,20 @@ npm run play
 
 ## Half-outs from the incline
 
-1. In Worlds, tap **Run** and hold **→**. Jump in the green and hold **D** during the hurdle. Release **→** at 100% as the incline loads. Keep holding **D**. A charge around ¾ is enough for the double pike half-out.
-2. Look for **3× pike**. As the kick-out marker enters green, tap **↑** and release **D**. Start opening before the last inversion so the feet point straight up at 12 o’clock.
-3. During the half-out, hold **→** again and tap **Lift** or **Space**. The gymnast now faces the other way, so **→** gives a back flip. Release at 100% as the flat bed loads. Hold the shape for your dismount.
+1. In Worlds, start the run and hold **→**. Jump on the runway stripe and hold **D** during the hurdle. Let go of **→** as the feet load the incline. Keep holding **D**.
+2. For a triple front pike half-out, tap **↑** and release **D** just after two somersaults, while the feet are still rising. The legs take time to extend. In replay, check that the body is straight when the feet point up at 12 o’clock.
+3. During the half-out, hold **→** again and press **Space** for Lift. The gymnast now faces the other way, so **→** gives a back flip. Let go of **→** when the feet load the flat bed. Hold the shape for your dismount.
 
 | Dismount | Shape | Twist taps |
 | --- | --- | --- |
-| Quad tuck | Hold **S** and release as the marker enters green | None |
-| Triple pike half-in half-out | Hold **D** until the second tap | Tap **↑** on the flat bed and again at the **3×** cue |
-| Full-in triple pike | Hold **D** until the opening cue | Tap **↑** twice around takeoff |
-| Full-in triple puck | Hold **S** until the opening cue | Tap **↑** twice around takeoff |
+| Quad tuck | Hold **S** and release after three somersaults | None |
+| Triple pike half-in half-out | Hold **D** until the second tap | Tap **↑** on the flat bed and again during the last somersault |
+| Full-in triple pike | Hold **D** through the twist and pike, then release to open | Tap **↑** twice around takeoff |
+| Full-in triple puck | Hold **S** through the twist and tuck, then release to open | Tap **↑** twice around takeoff |
 
 For a **full puck** with one somersault, start charging later and release at about 38%. Use the same tuck and two taps as the full-in triple. At about 76% you can get a double.
 
-The triple pike mount and quad tuck prompts appear about a quarter second before the predicted kick-out. The green band shows when to act. Your angular speed and remaining flight time determine its position. Opening earlier costs rotation. Waiting too long can carry the gymnast past upright.
+Live play shows your inputs, charge and rotation. The direction key shows how much charge you have built, then keeps the committed value through push-off. In Worlds you can use the whole charge during compression and the first part of the rebound. The available amount tapers as you leave the bed. Opening earlier costs rotation. Waiting too long can carry the gymnast past upright.
 
 | Key | Action |
 | --- | --- |
@@ -53,7 +53,9 @@ The triple pike mount and quad tuck prompts appear about a quarter second before
 
 After a landing or miss, select **Save run** beside **Replay**. The download icon in your own replay saves the same full attempt, even when paused. Save before you reset or try again. Attach the `.jsonl` file to a message and say which skills you meant to connect. The game never uploads the file.
 
-The first line has the settings, arena, control layout and, when available, the build revision. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`. Compare the half twist and shape release with `kickWindowMs`, then check the hip and knee angles at the last `inversion` of each flight. The takeoff rows show whether Lift powered the second bounce. The final row records the result.
+The first line has the settings, arena, control layout and, when available, the build revision. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
+
+For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. The takeoff rows show whether Lift powered the second bounce. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. The final row records the result.
 
 To reconstruct the pass with the same build, body meter and transition clips, use the existing replay function in `replay.js` with the file contents as `text`.
 

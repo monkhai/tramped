@@ -12,7 +12,9 @@ Run `npm run build:site` and `npm run preview`. Open `/dmt/` for keyboard or `/d
 
 ## What changed in play
 
-At 1× the middle of the green band arrives at 2.78 s, down from 3.80 s in `f259017`. The quad example lands at 7.15 s. A full mount charge takes about half a second. The next charge takes 330 ms so the twisting thumb can move back to the direction button. A late release during extension, a partial charge or a missed Lift costs rotation.
+At 1× the gymnast crosses the middle of the runway stripe at 2.78 s, down from 3.80 s in `f259017`. The quad example lands at 7.15 s. A full mount charge takes about half a second. The next charge takes 330 ms so the twisting thumb can move back to the direction button.
+
+The spring’s change of direction starts the release clock on each bed. Compression and the first 60 ms of rebound preserve the charge. Over the next 180 ms the part above 72% fades smoothly, even if the feet have just left the bed. The available charge sets both the impulse and how tightly the gymnast can fold. An early release starts rotating over the planted feet sooner. Contact angle, Lift and the timing of the opening still affect the next flight.
 
 | Worlds example | Dip | To bottom | Bed phase | Flight | Peak above bed | Turn at apex |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -56,7 +58,7 @@ These are selected readable live sequences in seconds from the start of each rec
 
 - The approach distance, green band and first plant stay fixed in simulation space. The 600 Hz spring solver uses a scale of 5.6 on the incline and 3.0 at the flat centre. Tension increases near the join and far edge for clearance. It stays fixed through each stroke. Release follows the first unloaded step near rest, ignoring gaps deep in the dip.
 - The soles follow the incline and roll over the webbing as the body rises. A charged arrow starts the turn during extension. The same impulse carries into flight. An uncharged rebound stays straight.
-- Rotation follows the visible change of shape. A tuck takes 225 ms of simulation time, a pike 300 ms and opening 150 ms. On a strong pike mount or untwisted tuck dismount, the gymnast extends first and slows further as the arms reach. The cue estimates when to open from angular speed, time left and the length of that reach. It gives about 250 ms of warning. The green band marks the input window. The forecast never changes the rotation.
+- Rotation follows the visible change of shape. A tuck takes 225 ms of simulation time, a pike 300 ms and opening 150 ms. On a strong pike mount or untwisted tuck dismount, the gymnast extends first and slows further as the arms reach. During a pike half-out, the legs can prepare for contact while the upper body finishes the twist. The landing check still measures the actual rotation and twist.
 - Worlds saves a fresh direction release or shape press up to 230 ms before contact. A twist tap only switches to the next flight in the last 80 ms of a return. The incoming skill must still land feet first and finish its twist. The result records the shape and somersault position of each half turn so a full-in and a half-in half-out score distinct descriptions.
 - At 200 Hz the closest tick can have only a fraction of a normal step left before a collision. Live play and replay share that short travel between the last two visual intervals and interpolate between samples. Inputs, contact points, scoring and playback events stay on the physics clock.
 

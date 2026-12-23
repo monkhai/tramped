@@ -1,6 +1,6 @@
 // One button, one edge per tap. The game already models Space as a held
 // approach and its release as a hurdle. Only the second press releases
-// that hold. Use the original input clock so the marker and plant agree.
+// that hold. Use the original input clock for the actual plant.
 export function primaryAction(s){
   if(s.ended)return null
   if(s.phase==='ready')return 'Run'
@@ -8,6 +8,14 @@ export function primaryAction(s){
   if(s.phase==='air'&&s.leg==='Mount'&&!s.keys.has('Space'))return 'Lift'
   if(s.phase==='bed'&&(s.nextLeg??s.leg)==='Dismount'&&s.v<0&&!s.powered&&!s.keys.has('Space'))return 'Lift'
   return null
+}
+
+// Show the charge on the direction the player actually held. A queued
+// release keeps the committed value until toe-off.
+export function chargeLabel(s,key){
+  const direction=key==='ArrowLeft'?1:key==='ArrowRight'?-1:0
+  const charge=s.armed||s.hand*s.charge
+  return !s.ended&&direction*charge>0?Math.round(Math.abs(charge)*100)+'%':''
 }
 
 const lift=g=>primaryAction(g)==='Lift'

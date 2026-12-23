@@ -15,7 +15,7 @@
     <button id="sound" title="Sound (A)" aria-label="Sound" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>
     </button>
-    <button id="help" title="Controls (H)" aria-label="Controls and timing">
+    <button id="help" title="Controls (H)" aria-label="Controls">
       <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.5M9.5 9h.5M14 9h.5M18.5 9h.5M5 12.3h.5M9.5 12.3h.5M14 12.3h.5M18.5 12.3h.5M8.5 16h7"/></svg>
     </button>
   </nav>
@@ -24,25 +24,12 @@
 <div id="load">Setting up the gym…</div>
 <button id="action" title="Run, jump or lift (Space)" aria-keyshortcuts="Space" hidden>Run</button>
 <section id="intro" hidden>
-  <div class="intro-row">
-    <div><h1>Tap Run, then Jump</h1><p>Jump in the green. You can also tap Space.</p></div>
-    <div class="watch-row"><button id="watch"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch pass</button></div>
-  </div>
+  <button id="watch"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch pass</button>
 </section>
-<section id="live" hidden>
-  <div id="runup" hidden>
-    <div class="line"><strong id="runCue"></strong><span id="distance"></span></div>
-    <div class="track"><i id="green"></i><b id="runner"></b></div>
-  </div>
-  <div id="air" hidden>
-    <div id="advice"></div>
-    <div class="keys"><kbd data-key="Space">Space</kbd><kbd data-key="KeyS">S</kbd><kbd data-key="KeyD">D</kbd><kbd data-key="KeyF">F</kbd><kbd data-key="ArrowUp">↑</kbd></div>
-  </div>
-  <div id="flip">
-    <div class="line"><strong id="gauge">Flip charge</strong><span id="chargeValue"></span></div>
-    <div class="keys" id="arrows"><kbd data-key="ArrowLeft">←</kbd><div class="bar"><i id="fill"></i></div><kbd data-key="ArrowRight">→</kbd></div>
-    <div class="track" id="kick" hidden><i id="target"></i><b id="marker"></b></div>
-  </div>
+<section id="live" class="keys" aria-label="Controls" hidden>
+  <kbd data-key="Space">Space</kbd><kbd data-key="KeyS">S</kbd><kbd data-key="KeyD">D</kbd>
+  <kbd data-key="KeyF">F</kbd><kbd data-key="ArrowUp">↑</kbd>
+  <kbd data-key="ArrowLeft">←<span></span></kbd><kbd data-key="ArrowRight">→<span></span></kbd>
 </section>
 <section id="result" hidden>
   <small id="label"></small>
@@ -72,16 +59,13 @@
   </div>
 </section>
 <dialog id="guide">
-  <div class="line"><h2>Controls & timing</h2><button id="dismiss" aria-label="Close controls">×</button></div>
+  <div class="line"><h2>Controls</h2><button id="dismiss" aria-label="Close controls">×</button></div>
   <p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
   <dl>
-    <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. Tap Lift before the flat bed to power the rebound. Space does the same thing.</dd>
-    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. The flip gauge turns green when you can release. For your first front flip, charge → in the hurdle and release on contact with no shape key held.</dd>
-    <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
-    <dt><kbd>↑</kbd></dt><dd>Tap once per half twist. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
-    <dt data-worlds-tip hidden>Triple pike</dt><dd data-worlds-tip hidden>Hold → during the run. Jump in green and hold D. Release → at full charge as the incline loads. When the kick-out marker enters green, tap ↑ and let go of D. Your legs should be straight by 12 o’clock.</dd>
-    <dt data-worlds-tip hidden>Quad tuck</dt><dd data-worlds-tip hidden>Hold → again during the half-out and tap Lift. Release → at full charge as the flat bed loads. Hold S and release in the next green band.</dd>
-    <dt data-worlds-tip hidden>Twists</dt><dd data-worlds-tip hidden>Hold D and tap ↑ twice around takeoff for a full-in triple pike. For a half-in half-out, save the second tap for the 3× cue. For a single full puck, use about 38% charge, tuck and tap ↑ twice.</dd>
+    <dt><kbd>Space</kbd></dt><dd>Run, Jump and Lift share one button. Each press triggers one action. The stripe on the runway marks the jump area.</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Hold a direction to charge a flip. Release to commit. The percentage on the key shows the available charge.</dd>
+    <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold for tuck, pike or layout. Release to open.</dd>
+    <dt><kbd>↑</kbd></dt><dd>Each tap adds a half twist. A tuck twists in puck. A pike straightens for the twist.</dd>
     <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
     <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
     <dt>Save run</dt><dd>After a landing or miss, save a JSONL file of your inputs, timing and result. Attach it to a message for feedback.</dd>

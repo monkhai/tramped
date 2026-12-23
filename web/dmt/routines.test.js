@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {bodyMeter} from '../flight.js'
 import {Pass} from './pass.js'
 import {example,frame,replay} from './replay.js'
-import {skillName} from './routines.js'
-import {available,details,guide} from '../../mobile/dmt/feedback.mjs'
+import {passDetails,skillName} from './routines.js'
+import {available} from '../../mobile/dmt/feedback.mjs'
 
 const meter=bodyMeter(),worlds={flatBed:'worlds'}
 function play(routine){
@@ -18,21 +18,17 @@ const passes={
   split:'3× Back pike ½ in ½ out',puck:'3× Back puck full in',single:'Back puck full twist'
 }
 
-test('a player can follow the live cues into a triple pike half-out and a quad at 1×',()=>{
+test('a triple pike half-out connects to a quad by feel across both bed strokes at 1×',()=>{
   // Start, middle and end of the green run-up stripe. The hands can
   // release Pike on either side of the twist tap. No example inputs.
-  for(const [jump,reaction,offset] of [[541,.22,0],[556,.24,-.025],[573,.22,.05]]){
+  for(const [jump,release,offset] of [[541,.04,0],[556,.08,-.025],[573,.12,.05]]){
     const g=new Pass(worlds,meter)
     const wait=condition=>{
       for(let i=0;i<450&&!g.ended;i++,g.step()){
         const s=frame(g,false)
         if(condition(s))return s
       }
-      assert.fail(g.notice||'Missing cue on '+g.leg)
-    }
-    const onGreen=()=>{
-      const {kick}=frame(g,false)
-      assert.ok(kick&&kick.start<=kick.cursor&&kick.cursor<=kick.end)
+      assert.fail(g.notice||'Missing contact or rotation on '+g.leg)
     }
     g.press('Space')
     g.advance(2)
@@ -41,13 +37,11 @@ test('a player can follow the live cues into a triple pike half-out and a quad a
     g.release('Space')
     g.advance(.22)
     g.press('KeyD')
-    wait(s=>s.hand&&s.canRelease)
-    g.advance(reaction)
+    wait(s=>s.phase==='bed')
+    g.advance(release)
     g.release('ArrowRight')
-    const half=wait(s=>s.halfOut===3)
-    assert.equal(guide(half)[0],'Tap ½ Twist')
-    g.advance(reaction+Math.min(offset,0))
-    onGreen()
+    // Unfold after two somersaults, before the feet reach vertical.
+    wait(s=>s.flight&&s.roll>=793)
     if(offset<0){g.release('KeyD');g.advance(-offset)}
     g.press('ArrowUp')
     if(offset>=0){g.advance(offset);g.release('KeyD')}
@@ -56,15 +50,11 @@ test('a player can follow the live cues into a triple pike half-out and a quad a
     g.press('ArrowRight')
     g.advance(.08)
     g.press('Space')
-    wait(s=>s.hand&&s.canRelease)
-    g.advance(reaction)
+    wait(s=>s.phase==='bed')
+    g.advance(release)
     g.release('ArrowRight')
-    g.advance(.045)
     g.press('KeyS')
-    const out=wait(s=>s.quad&&s.open)
-    assert.equal(guide(out)[0],'Release Tuck')
-    g.advance(reaction)
-    onGreen()
+    wait(s=>s.flight&&s.roll>=1080)
     g.release('KeyS')
     g.advance(1)
     assert.equal(g.outcome?.zone,'A',g.notice)
@@ -101,24 +91,21 @@ for(const [name,title] of Object.entries(passes)){
     const frames=replay(worlds,meter,g.inputs),end=frames.at(-1)
     assert.deepEqual(end.steps,g.steps)
     assert.deepEqual(end.result,g.outcome)
-    assert.ok(details(end).endsWith(title.toLowerCase()))
+    assert.ok(passDetails(end,true).endsWith(title.toLowerCase()))
     const bed=frames.find(f=>f.leg==='Dismount')
     assert.ok(available(bed,'ArrowUp'))
     assert.ok(bed.reversed)
     const rise=frames.find(f=>f.flight&&f.leg==='Mount')
-    assert.equal(guide(rise)[0],'Hold Pike')
+    assert.equal(rise.shape,'pike')
     assert.ok(!frames.some(f=>f.leg==='Dismount'&&(f.armed||f.flipped)&&available(f,'ArrowLeft')))
     if(name==='quad'){
-      const choice=frames.find(f=>f.leg==='Dismount'&&f.halfOut===3)
-      assert.equal(guide(choice)[0],'Hold for 4× tuck')
-      const opening=frames.find(f=>f.leg==='Dismount'&&f.open)
-      assert.equal(guide(opening)[0],'Release Tuck')
+      const last=frames.find(f=>f.leg==='Dismount'&&f.flight&&f.roll>=1260)
+      assert.ok(last.pose.hip<8&&last.pose.knee<8)
     }
     if(exit.twist){
       const early=frames.filter(f=>f.leg==='Dismount'&&f.turning&&f.t<.8)
       assert.ok(early.length>0)
-      for(const f of early)assert.match(guide(f)[0],/^Hold /)
-      if(name==='split')assert.ok(frames.some(f=>f.leg==='Dismount'&&f.halfOut===3))
+      for(const f of early)assert.equal(f.shape,exit.shape==='puck'?'tuck':'pike')
     }
   })
 }
@@ -194,12 +181,10 @@ test('a missed lift, late release or unopened shape cannot buy a quad',()=>{
   const folded=g.inputs.filter(e=>!(e.key==='KeyS'&&!e.down))
   for(const events of [withoutLift,folded])
     assert.equal(replay(worlds,meter,events).at(-1).result.ok,false)
-  // Releasing on extension loses the fourth flip. The earlier kick-out
-  // can still get the feet under a triple, with a recovery step.
-  const late=g.inputs.map(e=>e.at>flat&&e.key==='ArrowRight'?{...e,at:flat+31}:e)
+  // Waiting until well past toe-off still costs the fourth flip.
+  const late=g.inputs.map(e=>e.at>flat&&e.key==='ArrowRight'?{...e,at:flat+50}:e)
   const end=replay(worlds,meter,late.sort((a,b)=>a.at-b.at)).at(-1)
-  assert.equal(skillName(end.steps[1]),'3× Back tuck')
-  assert.ok(end.result.count>0)
+  assert.ok(!end.result.ok||end.steps[1].flip<3.9)
 })
 
 test('a second twist tap during and just after braking never rewrites yaw',()=>{

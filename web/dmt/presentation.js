@@ -3,7 +3,7 @@ import {frame,stepFrame} from './replay.js'
 import {blend,hurdleSpeed} from './approach.js'
 
 // Use the same adjacent 5 ms samples for live play and slow motion.
-// Inputs, cues, audio and scoring always read the current simulation tick.
+// Inputs, audio and scoring always read the current simulation tick.
 export class LivePass extends Pass{
   reset(){
     super.reset()

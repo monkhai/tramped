@@ -54,3 +54,14 @@ export function skillName(s,compact=false){
   const shape=s.shape==='straight'?'layout':s.shape
   return [n>1?n+'×':'',compact?direction.toLowerCase():direction,shape,turn].filter(Boolean).join(' ')
 }
+
+// Describe the completed attempt without prescribing the next input.
+export function passDetails(s,compact=false){
+  if(s.result.ok)return s.steps.filter(k=>k.leg!=='Entry').map(k=>skillName(k,compact)).join('  /  ')
+  if(s.reason&&s.reason!==s.result.message)return s.reason
+  if(s.result.message.startsWith('Hurdle')&&s.releaseX!=null)
+    return (-s.releaseX).toFixed(2)+' m from the bed'
+  if(s.result.message==='Twist unfinished')return Math.round(s.twist*360)+'° of twist'
+  if(s.result.angle)return Math.round(Math.abs(s.result.angle))+'° of rotation'
+  return ''
+}

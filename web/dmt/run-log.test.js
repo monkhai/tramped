@@ -42,7 +42,7 @@ function saved(g,options){
   return rows
 }
 
-test('the saved quad records the two charges, both green windows and each kick-out at 12 o’clock',()=>{
+test('the saved quad records the two charges, both reversals and each kick-out at 12 o’clock',()=>{
   const g=play({...worlds,routine:'quad',unrelated:'private'})
   const options={layout:'touch',arena:'pamplona-2025'}
   const rows=saved(g,options)
@@ -50,17 +50,19 @@ test('the saved quad records the two charges, both green windows and each kick-o
   assert.equal(rows[0].layout,options.layout)
   assert.equal(rows[0].settings.unrelated,undefined)
   assert.equal(rows[0].settings.routine,undefined)
-  assert.deepEqual(rows.filter(r=>r.chargePct!==undefined).map(r=>[r.control,r.chargePct,r.canRelease]),
-    [['Front',100,true],['Back',100,true]])
+  assert.deepEqual(rows.filter(r=>r.chargePct!==undefined).map(r=>[r.control,r.chargePct,r.effectiveChargePct,r.canRelease]),
+    [['Front',100,100,true],['Back',100,100,true]])
   assert.equal(rows.find(r=>r.control==='Jump').inGreen,true)
   assert.equal(rows.filter(r=>r.type==='contact').length,2)
   const flat=rows.filter(r=>r.type==='takeoff').at(-1)
   assert.equal(flat.powered,true)
   assert.ok(flat.dipCm>50&&flat.bedMs>150)
-  for(const [leg,turn,action] of [['Mount',3,'half-out'],['Dismount',4,'open']]){
-    const cue=rows.find(r=>r.leg===leg&&r.action===action)
-    assert.equal(cue.flips,turn)
-    assert.ok(cue.ms<cue.kickWindowMs[0]&&cue.kickWindowMs[0]<cue.kickWindowMs[1])
+  assert.ok(!rows.some(r=>r.type==='cue'))
+  for(const [leg,turn] of [['Mount',3],['Dismount',4]]){
+    const [contact,rebound,takeoff]=rows.filter(r=>r.leg===leg&&['contact','rebound','takeoff'].includes(r.type))
+    assert.equal(rebound.type,'rebound')
+    assert.ok(contact.ms<rebound.ms&&rebound.ms<takeoff.ms)
+    assert.ok(rebound.dipCm>25)
     const top=rows.find(r=>r.type==='inversion'&&r.leg===leg&&r.turn===turn)
     assert.ok(Math.abs(top.rollDeg-(360*turn-180))<5)
     assert.ok(Math.abs(top.hipDeg)<8&&Math.abs(top.kneeDeg)<8)
@@ -88,9 +90,9 @@ test('a missed hurdle exports the rejected button and focus cancellation without
 
 test('a missed mount retains the completed twist even if touchdown cleared the counter',()=>{
   const shifted=play(worlds).inputs.map(e=>{
-    if(e.key==='ArrowUp')return {...e,at:e.down?952:962}
-    if(e.key==='KeyD'&&!e.down)return {...e,at:957}
-    if(e.key==='ArrowRight'&&e.down&&e.at>900)return {...e,at:970}
+    if(e.key==='ArrowUp')return {...e,at:e.down?973:983}
+    if(e.key==='KeyD'&&!e.down)return {...e,at:978}
+    if(e.key==='ArrowRight'&&e.down&&e.at>900)return {...e,at:986}
     return e
   })
   const g=play(worlds,(g,i)=>{
@@ -99,9 +101,28 @@ test('a missed mount retains the completed twist even if touchdown cleared the c
   const rows=saved(g)
   const tap=rows.find(r=>r.key==='ArrowUp'&&r.down)
   assert.equal(tap.heldShape,'pike')
-  assert.ok(tap.ms>rows.find(r=>r.action==='half-out').kickWindowMs[1])
+  assert.ok(tap.rollDeg>850)
   assert.equal(rows.at(-1).message,'Feet first')
+  assert.equal(g.twist,0)
   assert.equal(rows.at(-1).twistDeg,180)
+})
+
+test('a saved late release distinguishes the held charge from the impulse used on the rise',()=>{
+  let strength
+  const g=play(worlds,(g,i)=>{
+    if(i===0)g.press('Space')
+    if(i===400)g.press('ArrowRight')
+    if(i===556)g.release('Space')
+    if(g.hand&&g.phase==='air'&&g.total-g.turnaround>=.15){
+      g.release('ArrowRight')
+      strength=Math.abs(g.pendingSpin/g.fullSpin)
+    }
+  })
+  const rows=saved(g),release=rows.find(r=>r.chargePct!==undefined)
+  assert.equal(release.chargePct,100)
+  assert.ok(release.ms>rows.find(r=>r.type==='takeoff').ms)
+  assert.ok(release.effectiveChargePct>80&&release.effectiveChargePct<90)
+  assert.equal(release.effectiveChargePct,Math.round(strength*10000)/100)
 })
 
 test('missing Lift shows an unpowered second takeoff and an unfinished dismount',()=>{

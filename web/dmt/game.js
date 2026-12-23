@@ -2,13 +2,13 @@ import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
 import {LivePass,picture} from './presentation.js'
 import {gymSound} from './sound.js'
-import {clamp,start} from './course.js'
+import {clamp} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,replayIndex} from './replay.js'
-import {skillName} from './routines.js'
-import {activate,onPress,primaryAction} from './action.js'
+import {passDetails} from './routines.js'
+import {activate,chargeLabel,onPress,primaryAction} from './action.js'
 import {bedPreview,dipReading} from './bed-preview.js'
 import {runSaver} from './save-run.js'
 
@@ -25,7 +25,7 @@ const bed=bedPreview(meter,clips,frame,frames=>{
   if(frames)startReplay(frames,true,true)
 },()=>{clock.reset();previous=null;dirty=true})
 let game=new LivePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
-let render
+let render,keyboardHurdle=false
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true})
 const pressed=runSaver('desktop',()=>review?.demo?null:game,()=>arenas.current.id)
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
@@ -34,23 +34,7 @@ const replayKeys=badges.map(b=>{
   $('replayKeys').append(key)
   return key
 })
-const shapeKey={tuck:'S',pike:'D',straight:'F'}
 const count=v=>Number(v.toFixed(1))
-function describe(s){
-  if(s.result.ok)return s.steps.filter(a=>a.leg!=='Entry').map(k=>skillName(k)).join('  /  ')
-  switch(s.reason){
-    case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
-    case 'Hurdle too early':return 'Keep running until you reach the green stripe.'
-    case 'Twist unfinished':return 'Start the twist sooner or tap ↑ fewer times.'
-    case 'Lost balance':return 'Your feet touched down, but the landing carried you beyond reach.'
-    case 'No room to step':return 'Your next step would have gone beyond the edge of the mat.'
-    case 'Feet first':return 'Open your shape before contact and land feet first.'
-    case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
-    case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
-    case 'Release the shape before landing':return 'Let go of S, D or F before touchdown.'
-    default:return s.reason||'Land with both feet on the bed.'
-  }
-}
 function horizontal(x,label){return x<0?'← '+label:label+' →'}
 const distanceText=x=>horizontal(x,Math.round(Math.abs(x)*100)+' cm')
 function landingInfo(s,done){
@@ -67,81 +51,17 @@ function recovery({travel,tilt,spin}){
   if(!angle||Math.abs(spin)<.01)return distance
   return distance+'  ·  '+angle+'° '+(spin*tilt>0?'past':'short of')+' upright'
 }
-function cue(s){
-  if(s.quad&&s.halfOut===3)return 'Hold S for 4×  ·  ↑ for 3× ½ out'
-  if(s.kick&&s.halfOut)return s.halfOut+'× pike · Tap ↑ and release D'
-  if(s.halfOut)return '↑ Half out · '+s.halfOut+'× '+s.shape
-  if(s.entryTwist&&s.shape)return 'Hold '+shapeKey[s.shape]+' through the twist'
-  if(s.turning&&s.shape)return 'Release '+shapeKey[s.shape]+' to stay open'
-  if(s.open&&s.quad)return '4× tuck · Release S to kick out'
-  if(s.open&&s.shape)return 'Release '+shapeKey[s.shape]+' to open'
-  if(s.reminder&&!s.hand&&!s.flipped&&!s.armed)return s.reminder
-  if(s.queued)return (s.queued===1?'½ twist':s.queued/2+' twist')+' set · hold your shape'
-  if(s.worlds&&s.armed&&s.settingUp)return 'Flip set · hold your shape through takeoff'
-  if(s.worlds&&s.armed&&s.shape)return 'Hold '+shapeKey[s.shape]+' through takeoff'
-  if(s.armed)return 'Flip queued · hold S, D or F'
-  if(s.hand&&s.canRelease)return 'Release '+(s.hand>0?'←':'→')+' to flip'
-  if(s.worlds&&s.stage==='hurdle'&&s.hand&&!s.shape)return 'Keep charging · hold D for pike'
-  if(s.stage==='hurdle')return s.hand?'Keep charging until bed contact':'Hold ← or → to charge'
-  if(s.worlds&&s.hand&&s.flight&&s.leg==='Mount'&&!s.keys.has('Space'))return 'Keep charging · tap Lift'
-  if(s.hand)return 'Hold the arrow until bed contact'
-  if(s.notice)return s.notice
-  if(s.stage==='compression'||s.stage==='rebound'){
-    if(s.leg!=='Mount'&&!s.powered&&s.v<0)return 'Tap Lift for power'
-    return 'Release an arrow to flip'
+function showKeys(keys,s){
+  for(const b of keys){
+    const key=b.dataset.key
+    // The run is latched internally between two taps of Space.
+    b.classList.toggle('active',s.keys.has(key)&&!(key==='Space'&&s.run))
+    const value=b.firstElementChild
+    if(value){
+      const label=chargeLabel(s,key)
+      if(value.textContent!==label)value.textContent=label
+    }
   }
-  if(s.flight&&s.stage==='fall'&&s.leg!=='Dismount'&&!s.shape){
-    if(s.worlds&&s.turning&&s.reversed&&s.keys.has('Space'))return 'Hold → for the back flip'
-    return s.keys.has('Space')?'Hold ← or → for the next flip':'Tap Lift to power the next bounce'
-  }
-  if(s.worlds&&s.flipped&&s.shape){
-    const hold='Hold '+shapeKey[s.shape]
-    if(s.quad)return hold+' for 4× tuck'
-    if(s.leg!=='Dismount'&&!s.keys.has('Space'))return hold+'  ·  tap Lift for the flat bed'
-    return hold+' until the cue'
-  }
-  if(s.flipped&&s.shape)return 'Release the shape to slow down'
-  if(s.flipped)return s.stage==='fall'?'Land feet first':'S tuck   ·   D pike   ·   F straight'
-  return s.stage==='fall'?'Land feet first':'Charge ← or → and release before the peak'
-}
-function live(s){
-  visible('runup',s.run)
-  visible('air',!s.run)
-  const direction=s.armed||s.charge*s.hand
-  const kick=s.kick
-  visible('kick',!!kick)
-  visible('arrows',!kick)
-  text('gauge',kick?'Kick out in green':'Flip charge')
-  const ready=kick?s.open:s.canRelease||s.armed
-  const state=ready?'ready':'loading'
-  if($('flip').dataset.state!==state)$('flip').dataset.state=state
-  if(kick){
-    text('chargeValue',Math.round(s.roll)+'°')
-    $('target').style.left=100*kick.start+'%'
-    $('target').style.width=100*(kick.end-kick.start)+'%'
-    $('marker').style.left=100*kick.cursor+'%'
-  }else{
-    text('chargeValue',s.armed&&!s.worlds?'Set':Math.round(Math.abs(direction)*100)+'%')
-    $('fill').style.width=Math.abs(direction)*50+'%'
-    $('fill').style.left=(50-Math.max(direction,0)*50)+'%'
-  }
-  for(const b of badges)b.classList.toggle('active',s.keys.has(b.dataset.key))
-  if(s.run){
-    const now=s.x>=s.window.early&&s.x<=s.window.late
-    const prompt=s.worlds&&!s.spotter&&!s.hand?'Hold → for a flip · Jump in green':'Tap Jump in the green'
-    text('runCue',now?'Jump now':s.x>s.window.late?'Late jump':prompt)
-    $('runCue').classList.toggle('urgent',now)
-    text('distance',(-s.x).toFixed(1)+' m')
-    // Zoom the last few metres into a wider, more readable timing bar.
-    const position=x=>100*(1-Math.sqrt(clamp((-x-2.7)/(-start-2.7))))
-    $('green').style.left=position(s.window.early)+'%'
-    $('green').style.width=position(s.window.late)-position(s.window.early)+'%'
-    $('runner').style.left=position(s.x)+'%'
-    return
-  }
-  text('advice',cue(s))
-  $('advice').classList.toggle('urgent',!!s.halfOut||!!s.open||!!(s.hand&&s.canRelease))
-  $('air').classList.toggle('half',!!s.halfOut)
 }
 function display(s){
   const done=s.ended&&s.t>(s.result.readyAt??.31)
@@ -154,10 +74,11 @@ function display(s){
   visible('progress',view==='live'||view==='replay')
   visible('transport',!!review)
   const action=primaryAction(s)
-  visible('action',!!action&&!review)
-  if(action){
-    text('action',action)
-    $('action').classList.toggle('go',s.run&&s.x>=s.window.early&&s.x<=s.window.late)
+  const showAction=!review&&!s.ended&&(s.ready||s.run||!keyboardHurdle)
+  visible('action',showAction)
+  if(showAction){
+    text('action',action??(s.phase==='hurdle'?'Jump':'Lift'))
+    $('action').setAttribute('aria-disabled',String(!action))
   }
   if(view==='ready')return
   if(view==='result'){
@@ -166,7 +87,7 @@ function display(s){
     text('verdict',s.result.message)
     visible('recovery',!!s.result.count)
     if(s.result.count)text('recovery',recovery(s.result))
-    text('detail',describe(s))
+    text('detail',passDetails(s))
     return
   }
   const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
@@ -183,8 +104,8 @@ function display(s){
     text('speed',review.speed+'×')
     text('source',review.dip?'Flat bed':review.demo?'Example':'Your pass')
     text('time',review.dip?'Game time · Frame '+i:(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
-    for(const b of replayKeys)b.classList.toggle('active',s.keys.has(b.dataset.key))
-  }else if(!s.ended)live(s)
+    showKeys(replayKeys,s)
+  }else if(!s.ended)showKeys(badges,s)
 }
 function reset(){
   review=null
@@ -250,11 +171,14 @@ function bind(id,fn){
     if(ready)fn()
   })
 }
-function primary(time){
+function primary(time,keyboard=false){
   if(!ready||review||$('guide').open)return
   if(game.ended)reset()
   if(pressed('Space',activate(game,clock,time))){
-    if(game.phase==='hurdle')arenas.earn()
+    if(game.phase==='hurdle'){
+      keyboardHurdle=keyboard
+      arenas.earn()
+    }
     dirty=true
   }
 }
@@ -299,7 +223,7 @@ addEventListener('keydown',e=>{
   if(key==='KeyV'&&game.phase==='ready')return showReplay(true)
   if(key==='KeyP'&&game.ended)return showReplay(false)
   if(!simKeys.has(key))return
-  if(key==='Space')return primary(e.timeStamp)
+  if(key==='Space')return primary(e.timeStamp,true)
   pressed(key,clock.press(game,key,e.timeStamp))
   dirty=true
 })

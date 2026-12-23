@@ -54,12 +54,10 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
-    const checkKick=async(at,name,instruction)=>{
+    const checkFlight=async(at,name)=>{
       await tick(at)
-      assert.match(await page.locator(mobile?'#cue':'#advice').innerText(),instruction)
-      const zone=await page.locator(mobile?'#zone':'#target').boundingBox()
-      const marker=await centre(mobile?'#cursor':'#marker')
-      assert.ok(zone&&marker.x>=zone.x&&marker.x<=zone.x+zone.width,name+' outside green')
+      assert.equal(await page.locator('#cue,#advice,#runCue,#kick,#target,#marker,[data-go],[data-charged]').count(),0)
+      assert.doesNotMatch(await page.locator('body').innerText(),/tap lift|hold |release |kick out|jump now/i)
       await snap(name)
     }
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
@@ -111,7 +109,11 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
         await touch()
         await touch(await centre('[data-key='+shape+']'))
       }
-      if(combo==='quad')await checkKick(twist-2,'half-out',/Tap (½ Twist|↑)/)
+      if(combo==='quad'){
+        await tick(release+4)
+        assert.equal(await page.locator(mobile?'#rightCharge':'#live [data-key=ArrowRight] span').innerText(),'100%')
+        await checkFlight(twist-2,'half-out')
+      }
       await tick(twist)
       if(keyboard)await page.keyboard.down('ArrowUp')
       else await touch(await centre('[data-key='+shape+']'),await centre('[data-key=ArrowUp]',1))
@@ -142,7 +144,8 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await touch()
     }
     await tick(combo?945:worlds?942:859)
-    assert.equal(await actionName(),'Lift')
+    if(keyboard)assert.equal(await page.locator(primary).isVisible(),false)
+    else assert.equal(await actionName(),'Lift')
     await press()
     await release()
     if(combo){
@@ -177,7 +180,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
       await tick(1079)
       await snap('takeoff')
       if(combo!=='quad')await twist(combo==='split'?1311:1093)
-      else await checkKick(1320,'kick-out',/Release (Tuck|S)/)
+      else await checkFlight(1320,'kick-out')
       await tick({quad:1324,split:1320,full:1369,puck:1308,single:1308}[combo])
       if(keyboard)await page.keyboard.up(key)
       else await touch()

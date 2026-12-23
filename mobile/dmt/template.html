@@ -51,11 +51,6 @@
     </div>
   </div>
 
-  <div class="readout">
-    <div class="instruction"><strong id="cue">Tap Run to start</strong><span id="value"></span></div>
-    <div id="track"><i id="distance"></i><b id="zone"></b><em id="cursor"></em></div>
-    <div id="hint">Tap Jump when the marker reaches green.</div>
-  </div>
   <div class="left pad">
     <div class="row shape">
       <button data-key="KeyS"><svg viewBox="0 0 32 26"><use href="#tuck"/></svg>Tuck</button>
@@ -67,8 +62,8 @@
   <div class="right pad">
     <button data-key="ArrowUp"><svg><use href="#twist"/></svg>½ Twist</button>
     <div class="row flip">
-      <button data-key="ArrowLeft"><svg><use href="#turn"/></svg><span id="leftFlip">Back</span></button>
-      <button data-key="ArrowRight"><svg><use href="#turn"/></svg><span id="rightFlip">Front</span></button>
+      <button data-key="ArrowLeft"><span class="charge" id="leftCharge"></span><svg><use href="#turn"/></svg><span id="leftFlip">Back</span></button>
+      <button data-key="ArrowRight"><span class="charge" id="rightCharge"></span><svg><use href="#turn"/></svg><span id="rightFlip">Front</span></button>
     </div>
   </div>
   <div class="toolbar">
@@ -89,13 +84,9 @@
 <dialog id="helpSheet">
   <div><h1>How to play</h1><button id="dismiss" aria-label="Close"><svg><use href="#close"/></svg></button></div>
   <ol>
-    <li><b>Run and jump</b><p>Tap Run once. Tap the same button, now Jump, when the marker reaches the green band.</p></li>
-    <li><b>Charge a flip</b><p>Hold Front or Back on the way to the slope. Let go when your feet touch the bed.</p></li>
-    <li><b>Shape and twist</b><p>Hold a shape or slide between shapes. Tap ½ Twist for each half turn. Release the shape to open.</p></li>
-    <li><b>Lift and land</b><p>Tap Lift before the flat bed for a stronger rebound. Open out for a feet-first landing.</p></li>
-    <li data-worlds-tip hidden><b>Triple pike half-out</b><p>Hold Front during the run. Jump in green and hold Pike. Release Front at full charge as the slope loads. Tap ½ Twist and release Pike as the marker enters green. Your legs should be straight by 12 o’clock.</p></li>
-    <li data-worlds-tip hidden><b>Quad tuck</b><p>The Front button now says Back. Hold it during the half-out and tap Lift. Release Back at full charge as the flat bed loads. Hold Tuck until the next green band, then let go.</p></li>
-    <li data-worlds-tip hidden><b>Twisting dismounts</b><p>Hold Pike and tap ½ Twist twice around takeoff for a full-in triple. For a half-in half-out, save the second tap for the 3× cue. For a single full puck, use about 38% charge, tuck and tap twice.</p></li>
+    <li><b>Run, Jump and Lift</b><p>Each tap triggers one action. The stripe on the runway marks the jump area. Lift powers the flat bed.</p></li>
+    <li><b>Front and Back</b><p>Hold to charge a flip. The percentage shows the available charge. Release to commit.</p></li>
+    <li><b>Shape and twist</b><p>Hold a shape or slide between shapes. Release to open. Each tap of ½ Twist adds half a turn.</p></li>
     <li><b>Save run</b><p>After a landing or miss, save your inputs, timing and result as a JSONL file. Attach it to a message for feedback.</p></li>
   </ol>
   <button id="understood" class="primary">Got it</button>

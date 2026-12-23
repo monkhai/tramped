@@ -18,12 +18,6 @@ function posture(s,twist=s.twist){
     hipDeg:round(s.pose.hip),kneeDeg:round(s.pose.knee)}
 }
 
-function timing(g,s){
-  if(!s.kick)return
-  const {start,end}=s.kick
-  return [start,end].map(u=>Math.round(1000*(g.total-g.t+u*g.duration)))
-}
-
 // Only serialize gameplay fields. A pass file never includes a URL, a
 // device identifier, wall-clock times or events from outside the controls.
 // "at" is the exact replay tick. All ms fields are on the simulation clock.
@@ -41,11 +35,12 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
     add('input',event.at,{...event,control:control(s,event),phase:s.phase,leg:s.leg||undefined,heldShape:s.shape,
       ...(jump?{xM:round(s.x),greenM:[s.window.early,s.window.late].map(round),
         inGreen:s.x>=s.window.early&&s.x<=s.window.late}:null),
-      ...(arrow&&!event.down?{chargePct:round(s.charge*100),canRelease:s.canRelease}:null),
-      ...(s.flight?posture(s):null),kickWindowMs:timing(g,s)})
+      ...(arrow&&!event.down?{chargePct:round(g.charge*100),effectiveChargePct:s.canRelease?round(s.charge*100):0,
+        canRelease:s.canRelease}:null),
+      ...(s.flight?posture(s):null)})
   }
 
-  let previous,priorCue,missed=0
+  let previous,missed=0
   function tick(g,at){
     while(ignored[missed]?.at===at)add('ignored',at,ignored[missed++])
     const s=frame(g,false)
@@ -65,6 +60,9 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
       const {x,v,tilt,spin}=g.impact
       add('contact',at,{leg,xM:round(x),verticalMps:round(v),tiltDeg:round(tilt),spinDegPerSec:round(spin*degrees)})
     }
+    // Match the spring's confirmed turning point used by the release calculation.
+    if(s.phase==='bed'&&s.stage==='rebound'&&previous?.stage==='compression')
+      add('rebound',at,{leg,dipCm:round(s.depth*100)})
     if(s.flight){
       if(!previous?.flight){
         const c=g.contacts.at(-1)
@@ -75,11 +73,6 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
       if(turn&&previous.roll<turn*360-180)
         add('inversion',at,{leg,turn,...posture(s)})
     }
-    const cue=s.quad&&s.halfOut===3?'hold':s.halfOut?'half-out':s.open&&s.shape?'open':
-      s.hand&&s.canRelease?'release':undefined
-    if(cue&&cue!==priorCue)add('cue',at,{leg,phase:s.phase,action:cue,shape:s.shape,
-      flips:s.quad?4:s.halfOut||g.openingCue?.goal,kickWindowMs:s.open?timing(g,s):undefined})
-    priorCue=cue
     previous=s
   }
   // Reconstruct only on explicit export, never during a live frame. The

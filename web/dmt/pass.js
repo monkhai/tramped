@@ -1,5 +1,5 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
-import {spinRates,loadedRates,shapeTime,openingTime,wrapTime,takeoffSet,kickRate,kickCue} from './rotation.js'
+import {spinRates,loadedRates,shapeTime,wrapTime,takeoffSet,kickRate} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
@@ -12,6 +12,7 @@ import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,rel
 
 const rad=Math.PI/180
 const setupTime=.23
+const baseCharge=.72
 const shapeKeys={KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
 const bend={...standing,hip:20,knee:48,ankle:-23,lean:10,lumbar:6,neck:-12,shoulder:74,spread:8,elbow:9}
 const blockBend={...bend,hip:18,knee:29,ankle:0,lean:4,lumbar:2,neck:-5,shoulder:151,elbow:3}
@@ -74,7 +75,6 @@ export class Pass extends SpringFlight{
     this.footAnchor=0
     this.outcome=null
     this.releaseX=null
-    this.reminder=null
     this.footfalls=this.matX=0
     this.stance=null
     this.prepared=0
@@ -89,7 +89,7 @@ export class Pass extends SpringFlight{
   }
   get destination(){return this.leg==='Dismount'?matHeight:flatHeight}
   get worlds(){return this.settings.flatBed==='worlds'}
-  // Show the release before the feet arrive. Only the next bed can use
+  // Buffer a release before the feet arrive. Only the next bed can use
   // the saved charge. A held fold or a missed landing still costs the pass.
   get settingUp(){
     if(!this.worlds||this.entry)return false
@@ -165,21 +165,31 @@ export class Pass extends SpringFlight{
     if(!this.worlds||this.leg!=='Mount')return super.advanceCharge(dt)
     if(this.total-this.chargeStarted>dt+1e-9)this.charge=Math.min(1,this.charge+dt/.33)
   }
+  // A held direction can use the block throughout compression and for
+  // the first 60 ms of the rise. Fade the extra charge over 180 ms,
+  // including across toe-off, so a single tick never drops the bonus.
+  // A new airborne charge doesn't belong to the previous bed.
+  get releasingBlock(){
+    return this.worlds&&(this.phase==='bed'||this.stage==='rise'&&!this.flipped&&
+      this.chargeStarted<=this.turnaround)
+  }
+  usableCharge(charge){
+    if(!this.releasingBlock||this.phase==='bed'&&this.status==='compression')return charge
+    const late=smooth((this.total-this.turnaround-.060)/.180)
+    return charge-Math.max(0,charge-baseCharge)*late
+  }
   commitFlip(request){
     if(request&&this.settingUp){
       if(!this.setup?.flip)this.setup={...this.setup,flip:request}
       return
     }
     if(this.leg==='Entry'&&this.phase==='air')return
-    if(request&&!this.flipped&&!this.queuedFlip){
-      if(this.worlds&&this.phase==='bed'){
-        this.load=(1-this.extension)*smooth((Math.abs(request)-.72)/.28)
-      }
-      const early=this.phase==='run'||this.phase==='hurdle'
-      if(early||this.stage==='fall'){
-        const message=early?'Early release · wait for bed contact':'Release on the bed or on the rise'
-        this.reminder={message,until:this.total+.86}
-      }
+    if(request&&!this.flipped&&!this.queuedFlip&&this.releasingBlock){
+      const strength=this.usableCharge(Math.abs(request))
+      request=Math.sign(request)*strength
+      this.load=smooth((strength-baseCharge)/(1-baseCharge))
+      if(this.phase==='air'&&this.powered)
+        this.rates=loadedRates(this.rates,this.inertia,this.load,this.leg==='Dismount')
     }
     super.commitFlip(request)
   }
@@ -223,15 +233,7 @@ export class Pass extends SpringFlight{
       this.setup={...this.setup,halves:(this.setup?.halves??0)+1}
       return true
     }
-    const previous=this.turns.at(-1)
-    const accepted=super.requestTwist()
-    const turn=this.turns.at(-1)
-    if(this.worlds&&turn&&turn!==previous){
-      // A full-in can finish just beyond the first somersault. Keep the
-      // hold cue through the whole turn, including a linked second tap.
-      turn.entryTwist=previous?.entryTwist??(this.t<.65&&Math.abs(this.angle-this.startAngle)<2*Math.PI)
-    }
-    return accepted
+    return super.requestTwist()
   }
   advanceYaw(){
     super.advanceYaw()
@@ -338,28 +340,6 @@ export class Pass extends SpringFlight{
     this.momentum=super.rotationStep(dt)
     if(this.lineRate)return this.momentum*(this.gain+(this.rates.open-this.gain)*this.prepared)
     return this.momentum*this.gain
-  }
-  get openNow(){return this.openingCue?.open??false}
-  get openingCue(){
-    if(this.phase!=='air'||!this.spin||!this.heldShape||this.turns.length)return
-    // The first few ticks of a fold still have the takeoff speed. A
-    // projection from that rate can flash a false single opening cue.
-    if(this.worlds&&this.activeShape!==this.heldShape)return
-    const line=kickRate(this)
-    if(line)return kickCue(this,line)
-    // Project a short human response and the mean rate of the symmetric
-    // opening blend. This is a cue only. It never alters angular velocity.
-    const remaining=Math.max(0,this.duration-this.t)
-    const speed=Math.abs(this.spin),slow=Math.abs(this.momentum)*this.rates.open
-    const turn=2*Math.PI,progress=this.openingProgress
-    // The last turn at full speed may require staying folded into the mat.
-    // Leave time for a complete opening and a short feet-first approach.
-    const open=this.worlds?openingTime:blendTime
-    const braking=this.worlds?(speed-slow)*(.5*open+.06):0
-    const goal=Math.max(1,Math.floor((progress+speed*remaining-braking+10*rad)/turn))
-    const reaction=this.worlds ? .17*this.timeScale : .105
-    const fast=Math.min(remaining,reaction+open*.5)
-    return {goal,open:remaining<.15||progress+speed*fast+slow*(remaining-fast)>=goal*turn}
   }
   step(dt=releaseTick){
     if(this.ended){
@@ -579,7 +559,7 @@ export class Pass extends SpringFlight{
     super.takeoff()
     // Count the turn earned on the bed as part of the same skill.
     if(this.worlds)this.startAngle-=this.blockAngle
-    // Forecast the cues from an open arrival. The shoulders and hips
+    // Estimate the time left for an open arrival. The shoulders and hips
     // sit lower than on takeoff. Only intersect() ends a flight.
     const height=this.worlds?this.inertia.sole(this.leg==='Dismount'?matReach(this.vx):returnPose(this),0,0).height:centerHeight
     this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*(this.airY-height-this.destination)))/this.gravity

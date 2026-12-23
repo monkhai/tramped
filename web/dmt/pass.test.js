@@ -165,7 +165,7 @@ test('holding through takeoff costs no charge, releasing too early never spins a
   for(let i=0;i<100;i++)early.step()
   early.release('ArrowLeft')
   until(early,h=>h.count===1)
-  assert.match(frame(early).reminder,/Early/)
+  near(early.armed,0)
   near(early.spin,0)
 })
 test('run position and directional charge advance independently through the hurdle',()=>{
@@ -330,13 +330,11 @@ test('tighter shapes outrotate a twisting layout and extra half twists cannot pu
   near(speeds.KeyFWrap,speeds.KeyDWrap)
   assert.ok(speeds.KeyS>1.5*speeds.KeyFWrap)
 })
-test('half-out cues track the mount and allow a double pike or triple tuck onto the flat bed',()=>{
+test('a double pike or triple tuck with a half-out reaches the flat bed across the runway stripe',()=>{
   for(const [key,shape,goal] of [['KeyD','pike',2],['KeyS','tuck',3]]){
-    for(const [x,late,response,release] of [[-4.40,0,.105,.04],[-3.85,.13,.125,.17],[-3.2,0,.145,.21]]){
+    for(const [x,late,pikeAt,tuckAt,release] of [[-4.40,0,.600,.955,.04],[-3.85,.13,.730,1.080,.17],[-3.2,0,.640,.995,.21]]){
       const g=mount(key,{x,late})
-      until(g,s=>frame(s).halfOut===goal||s.ended)
-      assert.ok(!g.ended)
-      const at=g.t+response
+      const at=goal===2?pikeAt:tuckAt
       until(g,s=>s.t>=at-1e-8)
       g.press('ArrowUp')
       g.release('ArrowUp')

@@ -9,7 +9,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [id][hidden], [hidden]{display:none!important}
 body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;
-  display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-top:var(--t);-webkit-touch-callout:none}
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding-top:var(--t);-webkit-touch-callout:none}
 button{touch-action:manipulation;cursor:pointer;display:flex;justify-content:center;align-items:center;position:relative;
  color:var(--paper);font:inherit;font-weight:650;letter-spacing:-.12px;min-height:44px;border:0;padding:0;
  background:none;border-radius:12px;gap:7px}
@@ -18,7 +18,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 button:active{background-color:#ffffff17}
 svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 svg.library{position:absolute;width:0;height:0;overflow:hidden}
-header,.brand,.tools,.instruction,.row,.toolbar>div,#result>div,#helpSheet>div{display:flex;align-items:center}
+header,.brand,.tools,.row,.toolbar>div,#result>div,#helpSheet>div{display:flex;align-items:center}
 header{background:var(--base);padding:6px 9px 7px 16px;justify-content:space-between;gap:4px;position:relative;z-index:2}
 .brand{gap:11px;letter-spacing:-.85px;font:italic 950 17px/1 Arial,sans-serif}
 .brand b{display:block;font:750 9px/1.05 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:1.35px;color:var(--gold);margin-top:3px}
@@ -43,21 +43,10 @@ body[data-view=loading] :is(.dock,.tools){visibility:hidden}
 @keyframes spin{to{transform:rotate(360deg)}}
 .dock{padding:16px 14px max(var(--b),10px);
   position:relative;background:linear-gradient(180deg,#15263d 0%,var(--base) 85%);
-  display:grid;grid-template-columns:1.22fr 1fr;grid-template-areas:'cue cue' 'left right' 'bottom bottom';gap:14px 13px}
-.readout{grid-area:cue}
-.instruction{justify-content:space-between;gap:5px;line-height:1.2;font-size:clamp(16px,4.7vw,20px)}
-.instruction strong{font-weight:715;letter-spacing:-.4px}
-#value{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#track{position:relative;margin:12px 3px 11px;height:7px;border-radius:8px;background:#425673}
-#track i,#track b,#track em{height:100%;position:absolute;top:0;left:0;border-radius:5px}
-#distance{background:var(--gold);width:0}
-#zone{background:var(--green);box-shadow:0 0 0 3px #64eabd22}
-#cursor{height:19px!important;top:-6px!important;width:5px;transform:translateX(-50%);background:var(--paper);box-shadow:0 0 0 1.5px #0d192aaa}
-#hint{font-size:13px;color:var(--muted);letter-spacing:-.06px;line-height:1.25;min-height:1.25em}
-.readout[data-tone=go] #cue,.readout[data-tone=go] #value{color:var(--green)}
-.readout[data-tone=go] #distance{background:var(--green)}
-.readout[data-tone=warn] #cue{color:#ff997e}
+  display:grid;grid-template-columns:1.22fr 1fr;grid-template-areas:'left right' 'bottom bottom';gap:14px 13px}
 .left{grid-area:left}.right{grid-area:right}
+.flip .charge{height:24px;line-height:24px;font-size:15px;font-variant-numeric:tabular-nums}
+.flip .charge:empty,.flip .charge:not(:empty)+svg{display:none}
 .pad{display:grid;grid-template-rows:clamp(54px,7vh,68px) clamp(62px,8.3vh,80px);gap:9px;min-width:0;touch-action:none}
 .pad button{background:var(--button);border:1px solid var(--edge);height:100%;min-width:0;box-shadow:0 3px 0 #060f1d99,inset 0 1px 0 #ffffff0f;
  border-radius:15px;font-size:16px;touch-action:none;isolation:isolate}
@@ -73,14 +62,13 @@ body[data-view=loading] :is(.dock,.tools){visibility:hidden}
 button.primary{background:var(--gold);color:var(--base);border-color:#ffd89b}
 .pad button[aria-disabled=true]{color:#95a9c4;background:#1b2e47;border-color:#2e425d}
 .pad button[aria-pressed=true]{color:#0b2332;background:var(--green);border-color:#98ffe0;box-shadow:0 0 0 3px #67edbd25;transform:translateY(1px)}
-.pad button[data-charged=true]{box-shadow:0 0 0 3px #e1fff8,0 0 20px #5decbd5e}
-.pad button[data-key=Space][data-go=true]{background:var(--green);border-color:#96fbe0;color:#082438}
+body[data-view=live] .pad button.primary[aria-disabled=false]{background:var(--button);color:var(--paper);border-color:var(--edge)}
 body[data-view=demo] .pad,body[data-view=replay] .pad{pointer-events:none}
 body[data-view=demo] button[data-key][aria-pressed=true]::after,
 body[data-view=replay] button[data-key][aria-pressed=true]::after{
  content:'';position:absolute;top:3px;right:3px;width:8px;height:8px;background:white;border:2px solid var(--base);
  border-radius:50%;box-shadow:0 0 0 3px #ffffff66}
-.toolbar{grid-area:bottom}
+.toolbar{grid-area:bottom;min-width:0}
 .toolbar>div{width:100%;justify-content:space-between;gap:10px;min-height:44px}
 .toolbar button{font-size:14px}
 #watch,#restart{padding:0 9px}
@@ -121,12 +109,10 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .dock{padding-inline:9px;gap:10px}
  .pad .shape button{font-size:11px}
  .row{gap:4px}
- #hint{font-size:12px}
 }
 @media(orientation:portrait) and (max-height:700px){
  .dock{padding-top:10px;row-gap:9px}
  .pad{grid-template-rows:48px 55px}
- #track{margin-block:9px}
  /* A single row of turn angles can cover the gymnast at the apex. */
  #badge{top:8px;left:9px;flex-direction:column;align-items:start;gap:2px;padding:6px 8px}
  #badge,#badge b{font-size:11px}
@@ -141,18 +127,14 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  #badge,#cameraName{top:calc(68px + var(--t));left:var(--safeL)}
  #cameraName{left:auto;right:var(--safeR)}
  .dock{position:absolute;inset:auto 0 0;grid-template-columns:var(--w) minmax(0,1fr) var(--w);
- grid-template-areas:'left cue right' 'left bottom right';align-items:stretch;gap:0 12px;
+ grid-template-areas:'left bottom right';align-items:stretch;gap:0 12px;
  background:linear-gradient(transparent,#06132551 50%,#071222bb);
  padding:18px var(--safeR) max(11px,var(--b)) var(--safeL);pointer-events:none}
  .dock>*{pointer-events:auto;align-self:end}
  .pad{grid-template-rows:clamp(49px,13vh,62px) clamp(55px,15vh,75px);gap:7px}
  .row{gap:5px}
- .readout,.toolbar{background:#0e1b30ed;min-width:0;width:100%;max-width:450px;justify-self:center}
- .readout{padding:10px 14px 7px;border-radius:17px 17px 0 0}
- .readout .instruction{font-size:16px}
- #track{margin:10px 2px 5px}
- #hint{display:none}
- .toolbar{padding:1px 8px 5px;border-radius:0 0 17px 17px}
+ .toolbar{background:#0e1b30ed;min-width:0;width:100%;max-width:450px;justify-self:center}
+ .toolbar{padding:5px 8px;border-radius:17px}
  .toolbar button{font-size:13px}
  .toolbar>div{gap:3px}
  #watch{padding:0 5px}
@@ -167,15 +149,11 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  body[data-view=result] .dock{background:none}
  body:is([data-view=demo],[data-view=replay],[data-view=live]) .brand{visibility:hidden}
  #badge{top:calc(14px + var(--t));max-width:calc(25vw - var(--safeL) + 14px)}
- body:is([data-view=demo],[data-view=replay],[data-view=live]) .readout{
-   position:fixed;z-index:4;top:calc(8px + var(--t));left:50%;transform:translateX(-50%);width:42vw;
-   padding:8px 15px 9px;border-radius:14px}
  body:is([data-view=demo],[data-view=replay],[data-view=live]) .toolbar{border-radius:15px;padding-block:1px}
  body[data-view=live] .toolbar{background:none}
  #attempt{justify-content:center}
  #attempt span{display:none}
  #restart{background:#0e1b30e6;padding-inline:18px}
- body:not([data-view=ready]) #hint{display:none}
  body:is([data-view=demo],[data-view=replay]) #bedToggle{padding:0;width:44px}
  body:is([data-view=demo],[data-view=replay]) #bedToggle span{display:none}
  #badge{flex-direction:column;align-items:start;gap:2px;padding:6px 8px;
@@ -183,26 +161,15 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
 }
 @media(orientation:landscape) and (min-width:960px){
  #lens{display:block}#view{padding-inline:13px}
- #hint{display:block;margin-top:12px}
- .readout{padding:13px 18px 6px}.toolbar{padding:3px 12px 10px}
- .readout .instruction{font-size:19px}
+ .toolbar{padding:3px 12px 10px}
  .pad{grid-template-rows:64px 78px}
  .pad .shape button{font-size:14px}
-}
-/* Leave the bed, arena, camera and help controls tappable beside the replay. */
-@media(orientation:landscape) and (min-width:520px) and (max-width:920px){
- body:is([data-view=demo],[data-view=replay]) #lens{display:none}
- body:is([data-view=demo],[data-view=replay]) .readout{
-  transform:none;left:29vw;width:min(42vw,calc(71vw - var(--safeR) - 204px))}
 }
 @media(orientation:landscape) and (max-width:760px){
  #lens{display:none}
  #badge,#badge b{font-size:11px}
  body{--w:clamp(142px,21vw,160px);--safeL:max(7px,var(--l));--safeR:max(7px,var(--r))}
  .dock{column-gap:6px}
- .readout{padding:9px 9px 6px}
- .readout .instruction{font-size:13px}
- #value{font-size:11px}
  .toolbar{padding-inline:5px}
  #watch{font-size:12px;gap:3px}
  .pad .shape button{font-size:11px}
@@ -214,7 +181,10 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  body[data-view=replay] #seek{grid-column:1/-1;grid-row:1;width:100%;height:32px}
 }
 
+@media (max-width:500px){
+  .offline #lens{display:none}
+}
 @media (min-width:360px) and (max-width:850px){
-  .offline .arena-controls .arena-label{display:block;max-width:78px}
+  .offline .arena-controls .arena-label{display:block;max-width:min(78px,100vw - 310px)}
   .offline .arena-controls strong{font-size:12px;overflow:hidden;text-overflow:ellipsis}
 }

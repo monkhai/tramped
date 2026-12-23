@@ -1,5 +1,5 @@
 import {arenaPicker} from '../../web/arenas/picker.js'
-import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
+import {activate,chargeLabel,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
 import {LivePass,picture} from '../../web/dmt/presentation.js'
 import {frame,replay,replayIndex} from '../../web/dmt/replay.js'
@@ -11,7 +11,8 @@ import {pads,controls} from './pads.mjs'
 import {lesson} from './coach.mjs'
 import {bedPreview,dipReading} from '../../web/dmt/bed-preview.js'
 import {runSaver} from '../../web/dmt/save-run.js'
-import {available,position,guide,stages,atGreen,details} from './feedback.mjs'
+import {passDetails} from '../../web/dmt/routines.js'
+import {available,stages} from './feedback.mjs'
 
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v}
@@ -21,10 +22,9 @@ const show=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
 const icon=(id,name)=>attr($(id),'href','#'+name)
 const buttons=[...document.querySelectorAll('[data-key]')]
 const help=$('helpSheet'),canvas=document.querySelector('canvas')
-const panel=document.querySelector('.readout')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)
-const bed=bedPreview(meter,clips,phoneFrame,frames=>{
+const bed=bedPreview(meter,clips,frame,frames=>{
   reset()
   if(frames)startReplay(frames,true,true)
 },()=>{clock.reset();previous=null;dirty=true})
@@ -88,17 +88,11 @@ function cancel(){
   dirty=true
   clock.reset()
 }
-// The phone shows a countdown without changing the desktop replay format.
-function phoneFrame(g,copy=true){
-  const snapshot=frame(g,copy)
-  if(snapshot.flight)snapshot.duration=g.duration
-  return snapshot
-}
 function watch(demo){
   if(!draw||!demo&&!game.ended)return
   controller.clear()
   const events=!demo?game.inputs:!bed.routine||bed.routine==='lesson'?lesson(meter,clips,game.settings):null
-  const frames=replay({...game.settings,routine:bed.routine},meter,events,clips,phoneFrame)
+  const frames=replay({...game.settings,routine:bed.routine},meter,events,clips)
   startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
@@ -149,41 +143,23 @@ function display(s){
     if(view==='result'){
       text('outcome',s.result.message)
       text('place',s.result.ok?'Zone '+s.result.zone+'   /   Mount':'Try again   /   '+(s.leg||'Run-up'))
-      text('details',details(s))
+      text('details',passDetails(s,true))
     }
   }
-  const running=s.run||s.ready
   text('leftFlip',s.reversed?'Front':'Back')
   text('rightFlip',s.reversed?'Back':'Front')
-  const [cue,hint,value,tone='']=guide(s)
-  const green=atGreen(s),feedback=s.ended?(done?(s.result.ok?'land':'miss'):''):green?'green':s.hand&&s.canRelease?'flip':''
+  const feedback=done?(s.result.ok?'land':'miss'):''
   if(!review&&lastFeedback!==feedback&&feedback)haptic(feedback)
   lastFeedback=feedback
   const dip=review?.dip&&dipReading(s)
-  text('cue',dip?dip.action:cue)
-  text('hint',dip?'Game time · Drag the replay bar to scrub.':hint)
-  text('value',dip?dip.time:s.flight&&!s.hand&&s.duration?Math.max(0,(s.duration-s.t)/game.timeScale).toFixed(1)+' s left':value)
-  if(panel.dataset.tone!==tone)panel.dataset.tone=tone
-  const mark=running?position(s.x):s.hand?100*s.charge:s.armed?100*Math.abs(s.armed):
-    s.ended?100:s.flight?clamp(s.t/s.duration)*100:0
-  const percent=dip&&dip.progress!=null?clamp(dip.progress)*100:mark
-  $('distance').style.width=percent+'%'
-  $('cursor').style.left=percent+'%'
-  const kick=!dip&&s.kick
-  show('zone',running||!!kick)
-  if(running){
-    $('zone').style.left=position(s.window.early)+'%'
-    $('zone').style.width=position(s.window.late)-position(s.window.early)+'%'
-  }else if(kick){
-    $('zone').style.left=100*kick.start+'%'
-    $('zone').style.width=100*(kick.end-kick.start)+'%'
-  }
+  text('leftCharge',chargeLabel(s,'ArrowLeft'))
+  text('rightCharge',chargeLabel(s,'ArrowRight'))
   const action=primaryAction(s)
   const lift=!s.ready&&!s.run&&s.keys.has('Space')&&s.leg!=='Dismount'
-  text('action',action??(s.phase==='hurdle'?'Jump':lift?'Lift set':'Lift'))
+  text('action',action??(s.phase==='hurdle'?'Jump':'Lift'))
   icon('actionIcon',s.ready?'run':s.run||s.phase==='hurdle'?'jump':'lift')
-  text('leg',(review?(review.demo?'Demo':'Replay')+'  ·  ':'')+stages(s))
-  text('metric',dip?dip.motion:s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.ok?'Zone '+s.result.zone:'Miss':
+  text('leg',(review?(review.demo?'Demo':'Replay')+'  ·  ':'')+(dip?dip.action:stages(s)))
+  text('metric',dip?dip.motion+' · '+dip.time:s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.ok?'Zone '+s.result.zone:'Miss':
     s.phase==='bed'?'Contact':s.phase==='hurdle'?'Entry':Math.round(s.roll)+'°'+(s.twist?'   /   '+Math.round(s.twist*360)+'°':''))
   const elapsed=(s.total/game.timeScale).toFixed(2)
   text('method','Pass time   '+elapsed+' s')
@@ -192,8 +168,6 @@ function display(s){
     const held=!s.ended&&(isMain?lift:s.keys.has(key))
     select(button,held)
     attr(button,'aria-disabled',!!review||(isMain?!action:!held&&!available(s,key)))
-    attr(button,'data-charged',held&&s.canRelease&&!!s.hand&&key.startsWith('Arrow')&&key!=='ArrowUp')
-    if(key==='Space')attr(button,'data-go',green)
   }
   if(review){
     $('seek').value=Math.floor(review.i)
@@ -293,7 +267,7 @@ function loop(now){
   }else{
     if(!dirty&&(game.phase==='ready'||game.ended&&game.t>=Math.max(2.6,game.landing?.duration??0)))return
     clock.at(now)
-    s=phoneFrame(game,false)
+    s=frame(game,false)
   }
   previous=now
   draw(picture(game,s,review),camera,review?.dip)

@@ -49,10 +49,11 @@ function simulate(a,b,backend){
     for(let i=0;i<3500&&!x.ended;i++){
       a.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
       compare(x,y)
-      // The display now needs the vertical contact coordinate already
-      // present on the archived body. Compare it with the original too.
+      // The archived HUD predicted the next input. Omit only those three
+      // prompts and compare the contact coordinate with the archived body.
+      const {halfOut,open,reminder,...archived}=a.dReplay.frame(x)
       const hullY=x.phase==='bed'?x.bodyHeight-a.rebound.contactPlane:0
-      assert.deepEqual(b.dReplay.frame(y),{...a.dReplay.frame(x),hullY})
+      assert.deepEqual(b.dReplay.frame(y),{...archived,hullY})
     }
     assert.ok(x.outcome?.ok)
   }

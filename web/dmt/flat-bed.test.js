@@ -300,6 +300,69 @@ test('Lift adds energy and a coasting rebound creates no rotation',()=>{
   }
 })
 
+test('both Worlds plants keep a full charge through compression and early rebound, then fade across toe-off',()=>{
+  for(const mount of [true,false]){
+    for(const delay of [0,.04,.06,.15,.24]){
+      const g=mount?new Pass({flatBed:'worlds'},meter):approach('worlds','ArrowRight')
+      if(mount){
+        g.press('Space')
+        g.advance(2)
+        g.press('ArrowRight')
+        g.advance(.78)
+        g.release('Space')
+        until(g,s=>s.phase==='bed')
+      }
+      until(g,s=>s.stage==='rebound',s=>near(frame(s,false).charge,1))
+      let last=1
+      until(g,s=>s.total-s.turnaround>=delay-1e-8,s=>{
+        const {charge}=frame(s,false)
+        assert.ok(charge<=last&&last-charge<.012)
+        last=charge
+      })
+      const s=frame(g,false)
+      near(s.charge,delay<=.06?1:delay===.15?.86:.72)
+      near(g.charge,1)
+      g.release('ArrowRight')
+      near(s.charge,Math.abs(s.flight?g.pendingSpin/g.fullSpin:g.armed))
+      near(g.load,delay<=.06?1:delay===.15?.5:0)
+    }
+  }
+})
+
+test('a fresh airborne charge does not inherit the previous bed’s fade or tight fold',()=>{
+  const g=approach('worlds')
+  until(g,s=>s.phase==='air')
+  g.press('ArrowLeft')
+  g.advance(.52)
+  near(frame(g,false).charge,1)
+  g.release('ArrowLeft')
+  near(g.pendingSpin,g.fullSpin)
+  near(g.load,0)
+})
+
+test('the legs can reach as a half-out finishes without erasing an overrotation',()=>{
+  for(const [tap,lands] of [[1.16,true],[1.23,false]]){
+    const g=new Pass({flatBed:'worlds'},meter)
+    until(g,s=>s.phase==='air',example)
+    until(g,s=>s.t>=tap-1e-8)
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    g.advance(.07)
+    g.release('KeyD')
+    let previous=0,overlap=false
+    until(g,s=>s.phase!=='air',s=>{
+      assert.ok(s.prepared>=previous)
+      previous=s.prepared
+      if(s.prepared&&s.twist<.5)overlap=true
+    })
+    assert.ok(overlap)
+    if(lands){
+      assert.equal(g.phase,'bed')
+      near(g.steps[0].twist,.5)
+    }else assert.equal(g.notice,'Rotation unfinished')
+  }
+})
+
 test('Worlds starts a charged flip on extension, leaving the player in control of the opening',()=>{
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const sign=arrow==='ArrowLeft'?1:-1
@@ -329,14 +392,12 @@ test('Worlds starts a charged flip on extension, leaving the player in control o
   assert.equal(held.outcome.ok,false)
 })
 
-test('the visible opening cue leads the kick-out and leaves time to finish straightening',()=>{
-  for(const key of ['KeyF','KeyD','KeyS']){
+test('each shape can be opened by hand for a feet-first dismount',()=>{
+  for(const [key,at] of [['KeyF',1.470],['KeyD',1.275],['KeyS',1.225]]){
     const g=approach('worlds','ArrowRight')
     g.release('ArrowRight')
     g.press(key)
-    until(g,s=>s.openNow)
-    assert.equal(frame(g,false).halfOut,0)
-    g.advance(key==='KeyS'?.23:.17)
+    until(g,s=>s.phase==='air'&&s.t>=at-1e-7)
     g.release(key)
     until(g,s=>s.ended)
     assert.equal(g.outcome.zone,'A',key+' '+g.notice)
@@ -344,7 +405,7 @@ test('the visible opening cue leads the kick-out and leaves time to finish strai
   }
 })
 
-test('the half-out prompts lead a triple mount and double dismount without scripted tap times',()=>{
+test('a triple tuck half-out can connect to a lighter double pike half-out',()=>{
   const g=new Pass({flatBed:'worlds'},meter)
   g.press('Space')
   until(g,s=>s.x>=-3.85)
@@ -356,8 +417,7 @@ test('the half-out prompts lead a triple mount and double dismount without scrip
     until(g,s=>s.phase==='bed')
     g.release('ArrowRight')
     g.press(key)
-    until(g,s=>frame(s,false).halfOut===goal)
-    g.advance(.17)
+    until(g,s=>s.phase==='air'&&s.t>=(goal===3?.975:1.195)-1e-7)
     g.press('ArrowUp')
     g.release('ArrowUp')
     g.advance(.09)

@@ -19,14 +19,19 @@ export function flatTension(x,mode){
 
 // A gymnast opening into another bounce reaches down over long legs.
 // The arms are already swinging forward when the socks meet the sheet.
-// A held fold or unfinished twist gets no help preparing for contact.
+// A pike half-out can extend the legs while the arms finish the wrap.
 const catchPose={...standing,hip:7,knee:6,ankle:10,lean:35,lumbar:7,middle:5,
   chest:3,neck:-14,shoulder:132,spread:15,elbow:8}
 const reach={...standing,hip:7,knee:6,ankle:10,lean:11,neck:-6,shoulder:76,spread:13}
 export const returnPose=g=>g.flipped?catchPose:reach
 export function prepareReturn(g,dt){
   const free=!g.heldShape&&!g.turns.length&&g.nextShape==='open'
-  const ready=free?smooth((.215-(g.duration-g.t))/.215):0
+  // Once the legs have straightened and the player has let go, the
+  // last part of the twist can overlap the reach. The arms still follow
+  // the turn, and touchdown still checks the actual remaining yaw.
+  const opening=!g.heldShape&&g.lineRate&&g.activeShape==='twist'&&g.turns[0]?.shape==='straight'
+  const lead=free ? .215 : opening ? .165 : 0
+  const ready=lead?smooth((lead-(g.duration-g.t))/lead):0
   g.prepared+=clamp(ready-g.prepared,-dt/.12,dt/.13)
   if(g.prepared)g.pose=blend(g.pose,returnPose(g),g.prepared)
 }

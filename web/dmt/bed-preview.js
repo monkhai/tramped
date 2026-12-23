@@ -5,14 +5,14 @@ import {routines} from './routines.js'
 const profiles={
   current:['Current','The live game’s spring tension, arm swing and flight.'],
   deep:['Deeper','Softer bed and an earlier arm swing. Keeps the familiar flight and flip timing.'],
-  worlds:['Worlds','Use full charge for a triple pike half-out. Tap Lift to power the dismount.']
+  worlds:['Worlds','A deep, fast rebound with a longer flight at real-time speed.']
 }
 export function dipReading(s){
   if(s.leg!=='Dismount'||s.ended)return null
   const time=Math.round(s.t*1000)+' ms'
   if(s.phase==='bed')return {
     action:s.v<0?'Compression':'Rebound',time,
-    motion:Math.round(s.depth*100)+' cm dip',progress:s.depth/.60
+    motion:Math.round(s.depth*100)+' cm dip'
   }
   return {action:'In flight',time,motion:Math.round(s.roll)+'° turned'}
 }
@@ -90,7 +90,6 @@ export function bedPreview(meter,clips,capture,apply,pause){
   function label(){
     const name=profiles[settings.flatBed][0]
     routine.hidden=settings.flatBed!=='worlds'
-    for(const tip of document.querySelectorAll('[data-worlds-tip]'))tip.hidden=routine.hidden
     if(lesson)lesson.hidden=!routine.hidden
     button.querySelector('span').textContent=name
     button.setAttribute('aria-label','Flat bed settings, '+name)
