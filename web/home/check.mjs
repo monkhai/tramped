@@ -68,9 +68,27 @@ async function exercise(mobile) {
       await page.keyboard.press('Enter')
     }
     await page.waitForURL('**/trampoline.html')
-    await page.waitForFunction(() => document.querySelector('#hint')?.textContent.includes('Hold'))
-    assert.equal(await page.textContent('#controlName'), 'High bounce')
+    await status('#hint', 'Hold ' + (mobile ? 'Jump' : 'Space') + ' to drop and bounce')
+    const canvas = page.locator('#stage canvas')
+    assert.equal(await canvas.getAttribute('data-feel'), 'spring')
+    assert.equal(await page.locator('#controlName, .scoreboard, .flight, .telemetry').count(), 0)
+    for (const id of ['timer', 'playback', 'charge']) assert.equal(await page.isVisible('#' + id), false)
+    const checkControls = async () => {
+      assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
+        const {left,right,top,bottom,height} = button.getBoundingClientRect()
+        return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
+          document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
+      })), 'Game controls fit inside the viewport and can be pressed')
+    }
+    await checkControls()
     await snap(page, label + '-free-play')
+    if (mobile) {
+      for (const [width,height] of [[320,568], [568,320], [852,393], [393,852]]) {
+        await page.setViewportSize({width,height})
+        await checkControls()
+        if (width === 852) await snap(page, 'landscape-free-play')
+      }
+    }
     await tap('#pause')
     assert.deepEqual(await page.locator('#menu .tabs button').allTextContents(), ['Free play', 'Keys'])
     assert.equal(await page.locator('#menu input').count(), 0)
@@ -82,13 +100,16 @@ async function exercise(mobile) {
     await tap('[data-page=play]')
     await tap('#showSeat')
     await status('#mode', 'Seat drop')
+    await page.waitForSelector('#playback')
     await tap('#rate')
     await status('#rate', '0.5×')
+    assert.equal(await page.getAttribute('#rate', 'aria-pressed'), 'true')
     await tap('#demo')
-    await status('#mode', 'Free play')
+    await page.waitForSelector('#playback', {state:'hidden'})
     await tap('#pause')
     await tap('[data-minutes="1"]')
     await tap('#new')
+    await page.waitForSelector('#timer')
     await status('#clock', '1:00')
     if (mobile) {
       const protocol = await page.context().newCDPSession(page)
@@ -96,19 +117,24 @@ async function exercise(mobile) {
       await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
         x:box.x + box.width/2, y:box.y + box.height/2
       }]})
-      await page.waitForFunction(() => Number(document.querySelector('#jumpNo').textContent) >= 2)
+      await page.waitForFunction(() => Number(document.querySelector('#stage canvas').dataset.bounce) >= 2)
       await protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
     } else {
       await page.keyboard.down('Space')
-      await page.waitForFunction(() => Number(document.querySelector('#jumpNo').textContent) >= 2)
+      await page.waitForFunction(() => Number(document.querySelector('#stage canvas').dataset.bounce) >= 2)
       await page.keyboard.up('Space')
     }
+    await page.keyboard.down('ArrowLeft')
+    await page.waitForSelector('#charge')
+    assert.match(await page.textContent('#chargeTitle'), /^(Charge \d+%|Full power)$/)
+    await page.keyboard.up('ArrowLeft')
+    await tap('#reset')
+    await page.waitForSelector('#charge', {state:'hidden'})
     await page.goto(origin + '/trampoline.html?controls=hold&feel=release&bed=unload&lift=previous')
-    const canvas = page.locator('#stage canvas')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.equal(await canvas.getAttribute('data-controls'), 'release')
-    await status('#controlName', 'High bounce')
+    assert.equal(await page.isVisible('#timer'), false)
     await tap('.games-link')
     await page.waitForSelector('.mini')
     assert.equal(new URL(page.url()).pathname, '/')

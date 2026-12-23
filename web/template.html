@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101b2b">
-<title>Tramped · Free Play · High bounce</title>
+<title>Tramped · Free Play</title>
 <style>/* STYLE */</style>
 </head>
 <body>
@@ -14,55 +14,37 @@
   <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
   <symbol id="time-icon" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.5"/><path d="M10 2h4m-2 7v5l3 1.5M19 6l1-1"/></symbol>
   <symbol id="play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z" fill="currentColor"/></symbol>
-  <symbol id="flip-icon" viewBox="0 0 24 24"><path d="M5 18a9 9 0 1 1 14 0m-6-1 6 1 1-6"/></symbol>
-  <symbol id="twist-icon" viewBox="0 0 24 24"><path d="M12 2v20M7 8C-4 11 3 16 12 16s16-5 5-8M8 5 7 8l3 1"/></symbol>
+  <symbol id="stop-icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
 </svg>
 <main>
 <header>
-  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg>TRAMPED</div>
-  <div class="mode" id="mode">Free play</div>
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
   <nav aria-label="Game">
-    <button id="demo" class="demo" aria-label="Watch height run"><svg><use href="#play-icon"/></svg><span>Height run</span></button>
-    <button id="camera" aria-label="Change camera"><svg><use href="#camera-icon"/></svg><span>Camera</span><kbd data-bind="KeyC">C</kbd></button>
-    <button id="reset" aria-label="Recenter athlete"><svg><use href="#reset-icon"/></svg><span>Reset</span><kbd data-bind="KeyR">R</kbd></button>
-    <button id="pause" aria-label="Pause and options"><svg><use href="#pause-icon"/></svg><span>Menu</span><kbd>Esc</kbd></button>
+    <button id="demo" aria-label="Watch height run" title="Watch height run"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
+    <button id="camera" aria-label="Change camera"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="reset" aria-label="Recenter athlete"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
+    <button id="pause" aria-label="Pause and options" title="Menu (Esc)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
 </header>
 <section id="stage" aria-label="Practice hall">
   <canvas aria-label="3D gymnast on the trampoline"></canvas>
-  <div class="shade"></div>
-  <div class="hud">
-    <div class="scoreboard">
-      <div class="eyebrow" id="scoreTitle">Score</div>
-      <div id="score">0</div>
-      <div class="best">Best <b id="best">0</b></div>
-    </div>
-    <div class="clock"><svg><use href="#time-icon"/></svg><span id="clock">0:00</span><button id="rate" aria-label="Toggle half-speed replay" hidden>1×</button></div>
-    <div class="flight">
-      <div class="eyebrow">Jump <b id="jumpNo">01</b></div>
-      <div class="height"><span id="height">0.00</span> m</div>
-      <div id="flightSpeeds" hidden>
-        <div aria-label="Vertical velocity"><b id="verticalSpeed">0.00</b> m/s</div>
-        <div>Launch <b id="takeoffSpeed">—</b> m/s</div>
-        <div>Peak <b id="lastPeak">—</b> m</div>
-      </div>
-      <div id="facing">Facing right</div>
-      <div id="controlName">High bounce</div><span id="simRate" aria-label="Game speed" hidden></span>
-    </div>
+  <div class="stage-pill" id="timer" hidden>
+    <svg aria-hidden="true"><use href="#time-icon"/></svg><span id="clock" role="timer" aria-label="Time remaining"></span>
   </div>
-  <div id="award" hidden><strong id="skill"></strong><b id="gain"></b><span id="chain"></span></div>
-  <div id="hint" role="status">Loading gym…</div>
-  <button id="retry" hidden>Try again</button>
+  <div class="stage-pill" id="playback" hidden>
+    <span id="mode"></span><button id="rate" aria-label="Half-speed demo" aria-pressed="false">1×</button>
+  </div>
+  <div class="feedback">
+    <div class="charge" id="charge" hidden>
+      <strong id="chargeTitle"></strong>
+      <div class="track" aria-hidden="true"><i id="power"></i></div>
+    </div>
+    <div id="award" hidden><strong id="skill"></strong><b id="gain"></b><span id="chain"></span></div>
+    <div id="hint" role="status">Loading gym…</div>
+    <button id="retry" hidden>Try again</button>
+  </div>
 </section>
 <section class="deck" aria-label="Game controls">
-  <div class="telemetry">
-    <div class="metric" id="flipStat"><svg><use href="#flip-icon"/></svg><div><div class="eyebrow">Flip</div><div class="reading" id="flipAngle">0°</div></div></div>
-    <div class="charge">
-      <div class="eyebrow"><span id="leftName">Back</span><strong id="chargeTitle">Flip charge</strong><span id="rightName">Front</span></div>
-      <div class="track" aria-hidden="true"><i id="power"></i><i id="ticks"></i></div>
-    </div>
-    <div class="metric" id="twistStat"><svg><use href="#twist-icon"/></svg><div><div class="eyebrow">Twist</div><div class="reading" id="twistAngle">0°</div></div></div>
-  </div>
   <div class="pads">
     <button data-key="KeyS"><kbd data-bind="KeyS">S</kbd><span>Tuck</span></button>
     <button data-key="KeyD"><kbd data-bind="KeyD">D</kbd><span>Pike</span></button>
@@ -82,6 +64,7 @@
       <button data-page="keys" aria-pressed="false">Keys</button>
     </div>
     <div class="panel" id="play">
+      <p id="sessionScore" hidden></p>
       <h2>Session length</h2>
       <div id="lengths" role="group" aria-label="Session length">
         <button data-minutes="0" aria-pressed="true">Forever</button>

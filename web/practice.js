@@ -17,6 +17,7 @@ const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
+const touch=matchMedia('(pointer: coarse)')
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -41,22 +42,19 @@ function clear(keepJump=false){
   updated=true
   return jumpHeld
 }
-function updateDemoButton(){
-  $('demo').querySelector('span').textContent=run.example?'End demo':strongHeightRun.label
-  $('demo').setAttribute('aria-label',run.example?'End demo':'Watch height run')
-}
 function change(next){
   clear()
   run=next
-  $('mode').textContent=run.example?.label||'Free play'
-  $('controlName').hidden=Boolean(run.example)
-  updateDemoButton()
-  $('scoreTitle').textContent=run.example?'Demo score':'Score'
-  $('score').textContent=run.board.score
-  $('best').textContent=run.board.best
-  $('rate').hidden=!run.example
+  const demo=Boolean(run.example)
+  const action=demo?'End demo':'Watch height run'
+  $('demo').setAttribute('aria-label',action)
+  $('demo').title=action
+  $('demo').querySelector('use').setAttribute('href',demo?'#stop-icon':'#play-icon')
+  $('playback').hidden=!demo
+  $('mode').textContent=run.example?.label??''
   $('rate').textContent='1×'
-  document.querySelector('.best').hidden=Boolean(run.example)
+  $('rate').setAttribute('aria-pressed','false')
+  $('timer').hidden=!run.board.minutes
   clock.reset()
 }
 function startDemo(which){
@@ -88,6 +86,7 @@ $('rate').onclick=()=>{
   const rate=run.game.settings.speed===normal?.5:1
   run.game.settings.speed=normal*rate
   $('rate').textContent=rate+'×'
+  $('rate').setAttribute('aria-pressed',String(rate===.5))
 }
 $('reset').onclick=()=>recenter()
 $('retry').onclick=()=>recenter(true)
@@ -116,6 +115,9 @@ function openMenu(){
   if(!ready||menu.open)return
   clear()
   chooseMinutes(player.board.minutes)
+  const {score,best}=run.board
+  $('sessionScore').hidden=Boolean(run.example)||(!score&&!best)
+  $('sessionScore').textContent='Score '+score+' · Best '+best
   $('title').textContent=run.example?'Demo paused':run.board.ended?'Time’s up':'Paused'
   $('resume').textContent=run.board.ended?'Close':'Resume'
   tab('play')
@@ -260,44 +262,22 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()
 
 const degrees=v=>Math.round(Math.abs(v)*360)+'°'
 const timeString=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
-function displaySpeeds(s){
-  $('flightSpeeds').hidden=$('simRate').hidden=false
-  const peak=s.count&&s.stage==='fall'?s.peak:(s.pendingLanding??s.lastLanding)?.peak
-  $('lastPeak').textContent=peak?peak.toFixed(2):'—'
-  const vertical=Math.round(s.v*100)/100
-  $('verticalSpeed').textContent=(vertical<0?'−':vertical>0?'+':'')+Math.abs(vertical).toFixed(2)
-  $('takeoffSpeed').textContent=s.takeoffSpeed>0?s.takeoffSpeed.toFixed(2):'—'
-  $('simRate').textContent=s.timeScale.toFixed(2)+'×'
-}
 function display(stats){
-  const {game:s,board,elapsed,example,awardUntil}=run
-  const bed=s.phase==='bed',idle=s.phase==='ready',miss=s.phase==='miss'
-  const result=bed?(s.pendingLanding??s.lastLanding):null
-  $('score').textContent=board.score
-  $('best').textContent=board.best
-  $('clock').textContent=timeString(board.minutes?Math.ceil(board.remaining):Math.floor(elapsed))
-  $('jumpNo').textContent=String(Math.max(1,s.count+Number(bed))).padStart(2,'0')
-  $('height').textContent=(bed?(-stats.depth).toFixed(2).replace('-','−'):s.h.toFixed(2))
-  displaySpeeds(s)
-  const onBody=(idle||bed)&&s.support!=='feet'
-  // Scoring keeps the takeoff facing until touchdown. Show the actual
-  // facing as soon as a half twist finishes, including on the descent.
-  const right=s.twisting?s.facing==='right':Math.cos(s.yaw)>=0
-  $('facing').textContent=onBody?(s.support==='front'?'Front drop':s.support==='seat'?'Seat drop':'Back drop'):
-    s.twisting?'Twisting':s.preparing?'Preparing':right?'Facing right':'Facing left'
-  $('flipAngle').textContent=degrees(result?.flip??(s.angle-s.startAngle)/(2*Math.PI))
-  $('twistAngle').textContent=degrees(result?.twist??s.twist)
-  $('flipStat').classList.toggle('active',Boolean(s.spin||s.armed||result?.flip>.5))
-  $('twistStat').classList.toggle('active',Boolean(s.twistGoal||result?.twist))
-  // Directional charge is relative to the screen. A half turn swaps front
-  // and back, so label the next charge from the current landing direction.
-  $('leftName').textContent=right?'Back':'Front'
-  $('rightName').textContent=right?'Front':'Back'
-  const p=s.releaseTiming&&s.hand?s.charge*s.hand:s.armed||s.charge*s.hand
-  $('power').style.left=(50-Math.max(0,p)*50)+'%'
-  $('power').style.width=Math.abs(p)*50+'%'
+  const {game:s,board,example,awardUntil}=run
+  const idle=s.phase==='ready',miss=s.phase==='miss'
+  if(board.minutes){
+    const time=timeString(Math.ceil(board.remaining))
+    if($('clock').textContent!==time)$('clock').textContent=time
+  }
   const charge=chargeFeedback(s,map)
-  $('chargeTitle').textContent=charge.title
+  const showCharge=!miss&&!board.ended&&Boolean(s.hand||s.armed)
+  $('charge').hidden=!showCharge
+  if(showCharge){
+    const power=s.hand?s.charge*s.hand:s.armed
+    $('power').style.left=(50-Math.max(0,power)*50)+'%'
+    $('power').style.width=Math.abs(power)*50+'%'
+    $('chargeTitle').textContent=charge.title
+  }
   let message=miss?missFeedback(s.lastLanding,s.notice):s.notice
   const queue=degrees(s.twistGoal)
   if(board.ended)message='Time’s up · '+board.score+' points'
@@ -308,10 +288,9 @@ function display(stats){
       s.turns[0].entry.hip>55&&s.turns[0].entry.knee<30?'Pike → straight':'Opening to straight'
     else if(s.twisting)message=(s.twistShape==='puck'?'Puck':'Straight')+' · '+queue+' twist'
     else if(s.twistQueued)message=queue+' twist queued'
-    else if(idle)message='Hold '+label(map.Space)+' to drop and bounce'
+    else if(idle)message='Hold '+(touch.matches?'Jump':label(map.Space))+' to drop and bounce'
     else if(!example)message=charge.hint
   }
-  $('stage').classList.toggle('miss',miss||board.ended)
   $('retry').hidden=!miss&&!board.ended
   $('retry').textContent=board.ended?'Play again':'Try again'
   if($('hint').textContent!==message)$('hint').textContent=message
