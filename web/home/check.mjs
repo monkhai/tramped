@@ -16,6 +16,8 @@ let origin
 async function exercise(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
+  const sizes = mobile ? [[320,568], [480,320], [568,320], [852,393], [768,1024], [1024,768], [393,852]]
+    : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
@@ -33,7 +35,7 @@ async function exercise(mobile) {
     await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())))
     await snap(page, label + '-home')
     if (mobile) {
-      for (const [width, height] of [[320,568], [568,320], [852,393], [768,1024], [1024,768], [393,852]]) {
+      for (const [width, height] of sizes) {
         await page.setViewportSize({width, height})
         const clear = await page.evaluate(() => [...document.querySelectorAll('.poster')].every(p => {
           const title = p.querySelector('.title').getBoundingClientRect()
@@ -49,9 +51,28 @@ async function exercise(mobile) {
     await tap('#sound')
     await tap('#settings')
     await snap(page, label + '-settings')
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({width, height})
+      const fits = await page.locator('#preferences').evaluate(dialog =>
+        dialog.scrollHeight <= dialog.clientHeight && dialog.scrollWidth <= dialog.clientWidth &&
+        [...dialog.querySelectorAll('button, label')].every(control => {
+          const {x, y, width, height} = control.getBoundingClientRect()
+          const hit = document.elementFromPoint(x + width/2, y + height/2)
+          return width >= 44 && height >= 44 && hit?.closest('button, label') === control
+        }))
+      assert.ok(fits, 'Settings should fit without scrolling at ' + width + '×' + height)
+      if (width === 568) await snap(page, 'landscape-settings')
+    }
     assert.equal(await page.isChecked('#audio'), false)
+    assert.equal(await page.getByRole('radio', {name:'Auto'}).isChecked(), true)
+    assert.match(await page.textContent('#controls-note'), mobile ? /Tap Run/ : /Space/)
+    if (mobile) await tap('input[value=keyboard]')
+    else {
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('ArrowRight')
+    }
+    assert.match(await page.textContent('#controls-note'), mobile ? /Space/ : /Tap Run/)
     await tap('#reduce')
-    await tap('input[value=' + (mobile ? 'keyboard' : 'touch') + ']')
     await tap('.done')
     await page.reload()
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')

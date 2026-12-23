@@ -1,11 +1,13 @@
 import {key, readOptions, doubleMiniPath} from './options.js'
 
 const sound = document.querySelector('#sound')
+const soundIcons = document.querySelectorAll('.sound-icon')
 const audio = document.querySelector('#audio')
 const reduce = document.querySelector('#reduce')
 const settings = document.querySelector('#settings')
 const dialog = document.querySelector('#preferences')
 const controls = dialog.querySelector('form').elements.controls
+const controlsNote = document.querySelector('#controls-note')
 const mini = document.querySelector('.mini')
 const posters = [...document.querySelectorAll('.poster')]
 const coarse = matchMedia('(pointer: coarse)')
@@ -15,13 +17,14 @@ if (arena) document.querySelector('.trampoline').href = '/trampoline.html' + suf
 
 function applyOptions() {
   sound.setAttribute('aria-pressed', String(audio.checked))
-  sound.querySelector('use').setAttribute('href', audio.checked ? '#speaker' : '#muted')
+  for (const icon of soundIcons) icon.setAttribute('href', audio.checked ? '#speaker' : '#muted')
   document.body.classList.toggle('reduce', reduce.checked)
   const path = doubleMiniPath(controls.value)
   mini.href = path + suffix
-  document.querySelector('#controls-note').textContent = path === '/dmt/touch.html'
-    ? 'Tap Run, then tap Jump when the marker reaches green.'
-    : 'Press Space to run, then press it again in the green to jump.'
+  const hint = path === '/dmt/touch.html'
+    ? 'Tap Run, then Jump when the marker enters the green band.'
+    : 'Press Space to run, then again to jump in the green band.'
+  if (controlsNote.textContent !== hint) controlsNote.textContent = hint
 }
 
 function restore() {
