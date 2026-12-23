@@ -135,3 +135,7 @@ dd{margin:0;font-size:14px}
  #live{right:50%;transform:translateX(50%);bottom:calc(80px + var(--gutter))}
  #action{height:66px}
 }
+@media(max-width:350px){
+ #live{gap:2px;padding-inline:6px}
+ #live kbd{font-size:12px}
+}

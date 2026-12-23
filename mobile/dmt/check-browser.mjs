@@ -40,6 +40,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     await page.addInitScript(clock)
     const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
     if(worlds)url.searchParams.set('bed','worlds')
+    if(combo==='quad')url.searchParams.set('arena','pamplona-2025')
     await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
     const primary=mobile?'[data-key=Space]':'#action'
@@ -94,6 +95,17 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     await press()
     await tick(563)
     await release()
+    if(combo==='quad'){
+      // A first jump still earns a badge, without a flash during flight.
+      assert.equal(await page.locator('.arena-controls .earned').count(),1)
+      assert.equal(await page.locator('.arena-controls.awarded').count(),0)
+      assert.equal(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible(),false)
+      if(keyboard){
+        await page.setViewportSize({width:320,height:568})
+        assert.ok(await page.locator('#live kbd').evaluateAll(keys=>keys.every(k=>k.scrollWidth<=k.clientWidth+1)))
+        await page.setViewportSize({width:1180,height:720})
+      }
+    }
     // Drive the two-skill example through the real controls. Keep the
     // shape held while a second finger taps the half-out.
     async function halfOut(start,release,shape,twist){
@@ -201,6 +213,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false}={
     }
     else if(mobile)assert.match(result,/2× front pike ½ out/i)
     if(combo==='quad'){
+      assert.ok(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible())
       // Exercise the file fallback even on systems with a native share sheet.
       await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{value:()=>false}))
       const download=async selector=>{

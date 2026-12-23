@@ -206,6 +206,9 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     earn(){
       if(!book.earn(selected))return
       choose.classList.add('earned')
+      // The hurdle earns the badge during a live connection. Keep the
+      // venue label steady and let the player see the star after the pass.
+      if(sport==='dmt')return
       controls.classList.add('awarded')
       choose.querySelector('small').textContent='Badge earned!'
       status.textContent=name(selected)+' badge earned!'
