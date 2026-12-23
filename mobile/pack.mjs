@@ -35,6 +35,8 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
  loader:{'.bin':'binary','.png':'binary','.metal':'text'},
  plugins:[{name:'metal',setup(b){
   if(cache)installRuntime(b,graphics,transform)
+  b.onResolve({filter:/^arena-rooms$/},()=>cache?{path:resolve('native-rig.js')}:{path:'rooms',namespace:'reference'})
+  b.onLoad({filter:/^rooms$/,namespace:'reference'},()=>({contents:'export function createArenaRoom(){}'}))
   b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
   // Keep the athlete pinned. Both builds use the live trampoline, its
   // floor contact shadows and the same bed and suspension geometry.
@@ -86,9 +88,10 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
 return result.outputFiles[0].text
 }
 const reference=await compile()
-const cache=bake(reference,revision)
+const {cache,catalog}=bake(reference,revision)
 writeFileSync('.expo/cache.json',JSON.stringify(cache))
 writeFileSync('.expo/reference.js',reference)
 const game=await compile(cache)
 writeFileSync('game.generated.js','export default '+JSON.stringify(game))
+writeFileSync('arenas.generated.js','export default '+JSON.stringify(JSON.stringify(catalog)))
 console.log('Packed '+revision.slice(0,7)+' · '+game.length+' bytes')

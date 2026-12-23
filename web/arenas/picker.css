@@ -132,3 +132,5 @@
   .arena-sports{margin:4px var(--inset) 7px}
   .arena-progress{margin-bottom:6px}
 }
+
+#arenas .arena-sports[hidden]{display:none}

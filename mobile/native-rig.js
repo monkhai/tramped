@@ -21,21 +21,33 @@ export function read(name,reserve=0){
 function output(packet,key,n){
   return new Float32Array(packet.buffer,packet.byteOffset+data.table[key][1]*8,n)
 }
-function attach(spec,parents){
+function attach(spec,parents,load=read){
   const m=new T.Mesh()
   m.name=spec.name
   m.material.name=spec.material
   m.matrixAutoUpdate=false
   m.matrix.fromArray(spec.matrix)
-  const position=new T.BufferAttribute(read(spec.pos),3)
+  const position=new T.BufferAttribute(load(spec.pos),3)
   m.geometry.setAttribute('position',position)
   if(spec.norm){
     const {mode,dynamic,width,height}=spec
     const entry=m.readyMesh={m,pos:position.array,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
-    for(const slot of ['norm','uv','index','texture','rgb','extra'])entry[slot]=read(spec[slot])
+    for(const slot of ['norm','uv','index','texture','rgb','extra'])entry[slot]=load(spec[slot])
   }
   parents[spec.parent].add(m)
   return m
+}
+export function createArenaRoom(id){
+  const group=new T.Group()
+  const {objects,table,offset,length,size}=data.rooms[id]
+  const bytes=new Uint8Array(size)
+  if(!globalThis.arenaReadRoom(offset,length,bytes))throw Error('Missing arena data for '+id)
+  const load=name=>{
+    const [offset,count,type]=table[name]
+    return new types[type](bytes.buffer,offset,count).slice()
+  }
+  for(const spec of objects)attach(spec,[group],load)
+  return group
 }
 export function createGym(){
   const group=new T.Group()
