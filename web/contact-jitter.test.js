@@ -183,11 +183,16 @@ test('late pike entry and release use the same contact verdict without snapping 
   const bed=createBed(TRAMPOLINE),fit=contactSheet(bed,TRAMPOLINE.height)
   // On successive release ticks the same jump goes from a feet verdict
   // to a seat verdict. Also fold one tick before the bed confirms contact.
-  for(const [down,up,support] of [[965,1284,'feet'],[965,1285,'seat'],[965,1294,'seat'],[1301,1320,'seat']]){
+  // A player can also keep layout held while pressing and releasing pike.
+  for(const [down,up,support,layout] of [
+    [965,1284,'feet'],[965,1285,'seat'],[965,1294,'seat'],[1301,1320,'seat'],
+    [1275,1294,'feet',1257],[1275,1295,'seat',1257]
+  ]){
     const game=new PlayableSpring(seatDrop.settings),control=new SpringFlight(seatDrop.settings)
     game.press('Space');control.press('Space')
     let hip,first
     for(let i=1;i<=1360;i++){
+      if(i===layout){game.press('KeyF');control.press('KeyF')}
       if(i===down){game.press('KeyD');control.press('KeyD')}
       if(i===up){game.release('KeyD');control.release('KeyD')}
       game.step();control.step()
@@ -208,6 +213,34 @@ test('late pike entry and release use the same contact verdict without snapping 
     assert.equal(first,support)
     assert.deepEqual(game.lastLanding,control.lastLanding)
   }
+})
+
+test('a last-moment layout to pike keeps folding through a brief loss of contact',()=>{
+  const game=jump()
+  const bed=createBed(TRAMPOLINE),fit=contactSheet(bed,TRAMPOLINE.height)
+  let hip=0,separated=false
+  for(let tick=1;tick<=560&&game.count<2;tick++){
+    if(tick===417)game.press('KeyF')
+    if(tick===436){
+      game.release('KeyF')
+      game.press('KeyD')
+    }
+    game.step()
+    if(tick<436)continue
+    if(game.phase==='bed'){
+      assert.equal(game.support,'seat')
+      if(game.stage==='fall')separated=true
+    }
+    const frame=springFrame(game)
+    Object.assign(frame,fit(frame))
+    const current=seatView(frame,bed.heightAt).hip
+    assert.ok(Math.abs(current-hip)<12,'Hip jumped at '+tick)
+    hip=current
+  }
+  assert.ok(separated)
+  assert.equal(game.count,2)
+  assert.equal(game.liftoffSupport,'seat')
+  assert.ok(hip>90)
 })
 
 test('a coasting athlete never performs a full arm swing on a momentary separation',()=>{

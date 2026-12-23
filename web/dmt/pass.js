@@ -185,15 +185,14 @@ export class Pass extends SpringFlight{
     return this.worlds?age+.1:age
   }
   motionStep(dt){return super.motionStep(this.shapeStep(dt))}
-  // Keep one angular impulse per flight. The current shape also applies
-  // to an arrow released late.
-  finishShape(){
-    this.activeShape=this.nextShape
-    this.blendElapsed=0
-  }
+  // Double Mini changes the rate of a single impulse instead of adding kicks.
+  changeSpin(){}
   updateShape(dt){
     super.updateShape(this.shapeStep(dt))
-    let form=this.nextShape
+    // An interrupted pike still gets its full joint path. In Worlds its
+    // speed follows that path too. Keep the original timing for practice.
+    const spin=this.worlds?this:this.spinBlend
+    let form=spin.nextShape
     // An empty shape tap before the arrow release cannot brake a flip
     // that hasn't started. Neutral still gives the basic single.
     if(form==='open'&&(!this.flipped||this.spinForm==='neutral'))form='neutral'
@@ -207,7 +206,7 @@ export class Pass extends SpringFlight{
     // the shape name changes. Track the visible arm/hip preparation too.
     let u=1
     if(this.preparing)u=smooth(1+(this.t-turn.start)/turn.delay)
-    else if(this.activeShape!==this.nextShape)u=smooth(1-(blendTime-this.blendElapsed)/this.motionDuration)
+    else if(spin.activeShape!==spin.nextShape)u=smooth(1-(blendTime-spin.blendElapsed)/spin.motionDuration)
     this.gain=this.gainFrom+(this.rates[form]-this.gainFrom)*u
   }
   posture(dt){

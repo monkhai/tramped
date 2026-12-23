@@ -44,6 +44,15 @@ async function capture(browser,directory,game,samples,fallback=false,query=''){
     const path=join(directory,'web',free?'':game,'index.html')
     if(free)query=game==='release'?'?start=1&feel=release':'?start=1&feel=spring&bed=return&stats=max&demo=seat'
     await page.goto(pathToFileURL(path).href+query)
+    if(game==='release'&&directory===root){
+      // The archive predates the taller arena picker. Match its canvas
+      // size and wait for the renderer to pick up the layout change.
+      await page.addStyleTag({content:'.arena-controls{display:none!important}'})
+      await page.waitForFunction(()=>{
+        const canvas=document.querySelector('canvas')
+        return canvas.height===canvas.clientHeight
+      },null,{polling:80})
+    }
     await page.waitForFunction(()=>window.readyToDraw(),null,{timeout:45000,polling:80})
     await page.evaluate(([free,game])=>{
       window.draw(0)

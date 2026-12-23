@@ -82,6 +82,24 @@ test('contact must persist for four samples and a rising brush cannot add a jump
   assert.equal(passive.vx,vx)
 })
 
+test('switching to pike on the last tick of a layout release shortens the collision shape gradually',()=>{
+  const g=flight({...maxStats,unload:true,progressive:true})
+  g.press('Space')
+  until(g,()=>g.count===1&&g.t>=.2)
+  g.press('KeyF')
+  until(g,()=>g.activeShape==='straight')
+  g.release('KeyF')
+  for(let i=0;i<19;i++)g.step()
+  g.press('KeyD')
+  for(let i=0;i<20;i++){
+    const reach=g.airY-g.hullY
+    g.step()
+    const change=reach-(g.airY-g.hullY)
+    assert.ok(change>0&&change<.05,'reach changed by '+change+' m on tick '+i)
+  }
+  assert.equal(g.activeShape,'pike')
+})
+
 test('feet and flat windows, pose lock, seat, twist cutoff and half-turn facing',()=>{
   const land=(a,y=0,s='open',t='open',r=0)=>landingSurface(a,y,s,t,r)
   for(const a of [-23,23.001,62,118.001,-118,-61.999,180])assert.ok(land(a).reason)
