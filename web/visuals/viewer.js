@@ -19,9 +19,10 @@ const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')
 const params=new URLSearchParams(location.search)
 const athlete=readAthlete()
+const gymnast=athlete==='female'?'Female gymnast':'Male gymnast'
 const gameLink=document.querySelector('.brand')
 gameLink.href=athleteUrl(gameLink.href,athlete)
-canvas.setAttribute('aria-label','Drag to rotate the '+athlete+' gymnast')
+canvas.setAttribute('aria-label',gymnast+'. Drag to rotate.')
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
 let name=Object.hasOwn(names,params.get('pose'))?params.get('pose'):'seat'
 let angle=degrees(Number(params.get('angle'))||0),pitch=0,zoom=1,offset=0
@@ -83,7 +84,7 @@ function draw(){
   range.style.setProperty('--progress',angle*100/359+'%')
   range.setAttribute('aria-valuetext',angle+' degrees')
   for(const a of angles)marks[a].setAttribute('aria-pressed',angle===a)
-  canvas.setAttribute('aria-label',names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
+  canvas.setAttribute('aria-label',gymnast+'. '+names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
   el('loading').hidden=true
   if(playing)request()
 }
