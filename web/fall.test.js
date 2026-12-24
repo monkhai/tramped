@@ -12,6 +12,7 @@ import {Score} from './score.js'
 import {createAthlete} from '../pose/athlete.js'
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {measure} from './anatomy.js'
+import {fittedPose} from './visuals/positions.js'
 
 const close=(a,b,eps=1e-8)=>assert.ok(Math.abs(a-b)<eps,`${a} should be within ${eps} of ${b}`)
 function miss(trial=fallTrials[0]){
@@ -133,18 +134,30 @@ test('championship wings catch falls on both ends and release the athlete when r
   for(const side of [-1,1]){
     const f=new Fall({pose:poses.straight,angle:side*Math.PI/2,rotation:0,x:side*platformPad.x,
       yaw:side<0?Math.PI:0,gravity:9.8,vx:0,v:-8,airY:.8,safetyPlatforms:true})
+    assert.equal(f.pose.hipSide,0)
     for(let i=0;i<120&&!f.settled;i++){
       f.advance(1/24)
       assert.ok(f.y>wingTop+.05,'athlete fell through a championship wing')
     }
     assert.ok(f.settled&&f.y<wingTop+.25)
     assert.ok(Math.abs(f.x-side*platformPad.x)<platformPad.length/2)
+    assert.equal(f.pose.ragdoll,1)
+    assert.ok(f.pose.spread>20&&f.pose.hipSide>8)
     close(f.depth,0)
 
     f.setSafetyPlatforms(false)
     for(let i=0;i<120&&!f.settled;i++)f.advance(1/24)
     assert.ok(f.settled&&f.y<-.8,'athlete did not fall to the training gym floor')
   }
+})
+
+test('a bent arm on a wing follows the ragdoll through the twist grip range',()=>{
+  const pose={...poses.straight,shoulder:-6,spread:32,elbow:150,wrist:29}
+  assert.equal(fittedPose(pose).hold,1)
+  assert.equal(fittedPose({...pose,ragdoll:.5}).hold,.5)
+  const loose=fittedPose({...pose,ragdoll:1})
+  assert.equal(loose.hold,0)
+  for(const key of ['shoulder','spread','elbow','wrist'])close(loose[key],pose[key])
 })
 
 test('an off-center spring landing enters the fall solver above the wing',()=>{

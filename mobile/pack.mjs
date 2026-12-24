@@ -44,6 +44,9 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onResolve({filter:/^\./},({importer,path})=>
     importer===resolve('../web/scene.js')&&art.has(path)?
       {path:resolve(graphics,'web',path)}:undefined)
+  // Use the game's pose fitting rules with the pinned athlete artwork.
+  b.onResolve({filter:/^\.\/positions\.js$/},({importer})=>
+    importer===resolve(graphics,'web/visuals/rig.js')?{path:resolve('../web/visuals/positions.js')}:undefined)
   b.onLoad({filter:/pose\/body\.js$/},({path})=>{
     if(!path.startsWith(graphics))return
     return transform(path,[

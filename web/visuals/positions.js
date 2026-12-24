@@ -9,6 +9,7 @@ export function fittedPose(source,wrap=0){
   // The rig also accepts partial poses, including a neutral bind pose
   // for material work. Keep every interpolation weight finite there.
   const p={hip:0,knee:0,ankle:0,lean:0,shoulder:0,elbow:0,...source}
+  const fit=1-(p.ragdoll??0)
   const tuck=ease(p.knee,76,144)*ease(p.hip,65,115)
   const pike=(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97)
   const high=ease(p.shoulder,93,179)
@@ -19,7 +20,7 @@ export function fittedPose(source,wrap=0){
   // in front of the shin and needs no extra swing.
   const low=(1-ease(p.shoulder,40,60))*(1-wrap)
   const sweep=ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low
-  const add=(key,d)=>{p[key]=(source[key]??0)+d}
+  const add=(key,d)=>{p[key]=(source[key]??0)+d*fit}
   if(tuck||pike){
     const closed=ease(tuck,.73,1)*(1-wrap)
     // Fitted across the eight paintings. As the knees close, roll the
@@ -61,14 +62,15 @@ export function fittedPose(source,wrap=0){
   // Straight twisting uses a smooth elbow pull. Puck carries an explicit
   // entry/exit weight. Neither depends on the athlete's current facing.
   const straight=ease(p.elbow,24,146)*(1-ease(p.hip,4,55))*(1-ease(p.shoulder,20,70))
-  p.hold=Math.max(straight,wrap)
-  p.reach=high
-  p.sit=sit
-  p.grab=ease(tuck,.72-.21*low,1)*(1-p.hold)
-  p.gripArc=low
+  const hold=Math.max(straight,wrap)
+  p.hold=hold*fit
+  p.reach=high*fit
+  p.sit=sit*fit
+  p.grab=ease(tuck,.72-.21*low,1)*(1-hold)*fit
+  p.gripArc=low*fit
   // Release the calf before the knee bends away from the straight-leg fit.
   p.cradle=ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90)
-    *(1-p.hold)*(1-sit)*(1-ease(p.knee,1,54))
+    *(1-hold)*(1-sit)*(1-ease(p.knee,1,54))*fit
   return p
 }
 
