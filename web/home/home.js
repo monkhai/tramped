@@ -1,4 +1,5 @@
-import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena} from './options.js'
+import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
+  athleteKey, readAthlete, athleteUrl} from './options.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
 import {wardrobe,readLeotard,saveLeotard,leotardKey,leotardUrl} from '../arenas/wardrobe.js'
@@ -9,12 +10,14 @@ const audio = document.querySelector('#audio')
 const reduce = document.querySelector('#reduce')
 const settings = document.querySelector('#settings')
 const dialog = document.querySelector('#preferences')
+const athletes = dialog.querySelector('form').elements.athlete
 const trampoline = document.querySelector('.trampoline')
 const mini = document.querySelector('.mini')
 const posters = [...document.querySelectorAll('.poster')]
 const coarse = matchMedia('(pointer: coarse)')
 const requested = () => new URLSearchParams(location.search).get('arena')
 let arena = arenaById(requested() ?? readArena())
+let athlete = readAthlete()
 let leotard = readLeotard(location.search)
 let showLeotard
 function equip(entry) {
@@ -35,12 +38,18 @@ const venues = venueBrowser(entry => {
 })
 
 function updateGames() {
-  const suffix = leotardUrl(arenaUrl(new URL('/',location.href),arena),leotard).search
+  const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
   trampoline.href = '/trampoline.html' + suffix
   mini.href = doubleMiniPath() + suffix
+  for (const poster of posters) {
+    const img = poster.querySelector('.athlete')
+    const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
+    if (img.getAttribute('src') !== src) img.src = src
+  }
+  athletes.value = athlete
   if (dialog.open) {
-    venues.showCurrent(arena, leotard)
-    showLeotard(leotard)
+    venues.showCurrent(arena, leotard, athlete)
+    showLeotard(leotard, athlete)
   }
 }
 
@@ -93,14 +102,27 @@ sound.addEventListener('click', () => {
 settings.addEventListener('click', () => {
   note(370)
   showLeotard ??= wardrobe(document.querySelector('#choose-leotard'),equip)
-  showLeotard(leotard)
-  venues.showCurrent(arena, leotard)
+  showLeotard(leotard, athlete)
+  venues.showCurrent(arena, leotard, athlete)
   dialog.showModal()
 })
-dialog.addEventListener('change', save)
+dialog.addEventListener('change', e => {
+  if (e.target.name !== 'athlete') return save()
+  athlete = athletes.value
+  try { localStorage.setItem(athleteKey, athlete) }
+  catch { /* Links still carry the current selection. */ }
+  try { history.replaceState(history.state, '', athleteUrl(location.href, athlete)) }
+  catch { /* Restricted web views can block history changes. */ }
+  updateGames()
+  note(460)
+})
 coarse.addEventListener('change', updateGames)
 window.addEventListener('storage', e => {
   if (e.key === key) restore()
+  if (e.key === athleteKey && !new URLSearchParams(location.search).has('athlete')) {
+    athlete = readAthlete()
+    updateGames()
+  }
   if (e.key === leotardKey) {
     leotard = readLeotard(location.search)
     updateGames()
@@ -128,6 +150,7 @@ window.addEventListener('pageshow', e => {
   for (const poster of posters) poster.removeAttribute('aria-busy')
   if (e.persisted) {
     arena = arenaById(requested() ?? readArena())
+    athlete = readAthlete()
     leotard = readLeotard(location.search)
     updateGames()
     restore()

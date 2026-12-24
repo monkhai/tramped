@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {arenaKey,doubleMiniPath,saveArena} from '../home/options.js'
+import {arenaKey,doubleMiniPath,saveArena,readAthlete,athleteUrl} from '../home/options.js'
 import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './catalog.js'
 import {badge,ticket} from './art.js'
 import {badgeBook} from './badges.js'
@@ -59,6 +59,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   document.body.append(dialog)
 
   const room=new T.Group()
+  const athlete=readAthlete()
   const params=new URLSearchParams(location.search)
   // Hosted links carry both choices. Old shared runs stay independent of
   // the venue and leotard saved on the recipient's home screen.
@@ -140,7 +141,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     choose.querySelector('small').textContent=selected===gym?'Arenas':selected.series===worlds?'Worlds':'Europeans'
   }
   function reflect(){
-    const link=url=>leotardUrl(arenaUrl(url,selected),leotard)
+    const link=url=>leotardUrl(athleteUrl(arenaUrl(url,selected),athlete),leotard)
     const url=link(location.href)
     if(!storage&&url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}
@@ -188,7 +189,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     refresh()
     book.sync()
     updateBook()
-    showLeotard(leotard)
+    showLeotard(leotard,athlete)
     showBadges(false)
     dialog.showModal()
     if(selected!==gym)options.get(selected).focus()
@@ -213,6 +214,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()
   })
   return {
+    athlete,
     get open(){return dialog.open},
     get current(){return selected},
     get competing(){return selected!==gym},

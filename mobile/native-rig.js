@@ -24,8 +24,8 @@ function unpack([offset,n,t,length],reserve=0){
 export function read(name,reserve=0){
   return unpack(data.table[name],reserve)
 }
-function output(packet,key,n){
-  return new Float32Array(packet.buffer,packet.byteOffset+data.table[key][1]*8,n)
+function output(packet,key,n,table=data.table){
+  return new Float32Array(packet.buffer,packet.byteOffset+table[key][1]*8,n)
 }
 function attach(spec,parents,load=read){
   const m=new T.Mesh()
@@ -50,7 +50,7 @@ export function createArenaRoom(id){
 }
 export function createGym(){
   const group=new T.Group()
-  for(const spec of data.objects)if(spec.gym)attach(spec,[group])
+  for(const spec of data.objects)attach(spec,[group])
   return group
 }
 
@@ -62,20 +62,20 @@ function measureOnly(sides){
 }
 // The three independent mesh jobs share one bridge call. Each gets its own
 // disjoint view, with a private output and scratch region after its bind data.
-function poseBatch(legs,torso){
+function poseBatch(legs,torso,table,load){
   const count=torso.geometry.attributes.position.count
   const sizes=[legs[0].geometry.attributes.position.count*4,legs[1].geometry.attributes.position.count*4,0,count*3+140]
   const keys=['leg0','leg1','skin','body']
   const offsets=[8]
-  for(let i=0;i<4;i++)offsets.push(offsets[i]+data.table[keys[i]][1]+sizes[i])
+  for(let i=0;i<4;i++)offsets.push(offsets[i]+table[keys[i]][1]+sizes[i])
   const work=new Float64Array(offsets[4])
   work[0]=6;work.set(offsets,2)
   const parts=keys.map((key,i)=>{
     const p=work.subarray(offsets[i],offsets[i+1])
-    p.set(read(key))
+    p.set(load(key))
     return p
   })
-  return {work,parts}
+  return {work,parts,table}
 }
 
 function legMesh(mesh,sock,index,side,state,batch){
@@ -84,7 +84,7 @@ function legMesh(mesh,sock,index,side,state,batch){
   // neutral inspection stance as the original display rig.
   feet.array.set(read('flat'+index))
   const leg=batch.parts[index],foot=read('foot'+index,2*feet.count)
-  const points=output(leg,'leg'+index,pos.count*5),uv=points.subarray(pos.count*3)
+  const points=output(leg,'leg'+index,pos.count*5,batch.table),uv=points.subarray(pos.count*3)
   const xyz=points.subarray(0,pos.count*3),sole=output(foot,'foot'+index,feet.count*3)
   const {thigh,knee,ankle}=side
   let first=true
@@ -111,12 +111,12 @@ function legMesh(mesh,sock,index,side,state,batch){
 function upperMesh(mesh,bones,joints,sides,state,batch){
   const p=mesh.geometry.attributes.position,n=p.count
   const skin=batch.parts[2],body=batch.parts[3]
-  const out=output(body,'body',n*3)
+  const out=output(body,'body',n*3,batch.table)
   const transforms=bones.map(transform),chest=transforms[3].t
   const armRotation=new T.Quaternion()
   const curl=[0,0]
   for(let i=0;i<2;i++)sides[i].wrist.userData.curl=v=>{curl[i]=v}
-  body[2]=data.table.body[1]
+  body[2]=batch.table.body[1]
   const inputs=torsoInputs(skin,body,transforms,joints,sides,state)
   state.plantHands=(heightAt,weight)=>{
     const grid=bedGrid(heightAt)
@@ -144,14 +144,16 @@ function upperMesh(mesh,bones,joints,sides,state,batch){
 
 export function nativeRig(root,base,joints,sides,finish){
   if(!finish||finish.contactsOnly)return measureOnly(sides)
+  const athlete=data.athletes[finish.state.female?'female':'male']
+  const load=name=>unpack(athlete.table[name])
   // Wrist-to-shin transforms are calibrated from the complete pike on the
   // build host, never from the first interrupted grip during a live run.
-  for(let i=0;i<2;i++)sides[i].wrist.userData.calf=new T.Matrix4().fromArray(data.calves[i])
+  for(let i=0;i<2;i++)sides[i].wrist.userData.calf=new T.Matrix4().fromArray(athlete.calves[i])
   const bindings=[root,joints.neck,base,...sides.map(s=>s.ankle)]
   const legs=[],feet=[]
   let torso
-  for(const spec of data.objects)if(!spec.gym){
-    const m=attach(spec,bindings)
+  for(const spec of athlete.objects){
+    const m=attach(spec,bindings,load)
     if(spec.mode===3)torso=m
     else if(spec.mode===4)legs.push(m)
     else if(spec.dynamic)feet.push(m)
@@ -162,7 +164,8 @@ export function nativeRig(root,base,joints,sides,finish){
   root.updateMatrixWorld(true)
   const bones=[base,joints.lumbar,joints.middle,joints.chest,joints.neck,
     ...sides.flatMap(s=>[s.shoulder,s.elbow,s.wrist])]
-  const batch=poseBatch(legs,torso)
+  const batch=poseBatch(legs,torso,athlete.table,load)
+  if(finish.state.female)finish.state.hips={1:sides[0].thigh,[-1]:sides[1].thigh}
   const a=legMesh(legs[0],feet[0],0,sides[0],finish.state,batch)
   const b=legMesh(legs[1],feet[1],1,sides[1],finish.state,batch)
   const c=upperMesh(torso,bones,joints,sides,finish.state,batch)

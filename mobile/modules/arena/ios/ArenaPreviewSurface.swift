@@ -10,6 +10,7 @@ enum ArenaPreviewSport: String {
 // A single small cutout stays put while the rooms scroll underneath.
 struct PreviewAthlete: View {
     let leotard: NativeArena
+    let athlete: Gymnast
     let sport: ArenaPreviewSport
     let wide: Bool
 
@@ -18,7 +19,8 @@ struct PreviewAthlete: View {
             let size = geometry.size
             let height = max(size.height, size.width * (wide ? 0.5 : 1792.0 / 828.0))
             let side = height * (wide ? 0.5 : 0.3)
-            if let image = TrampedArtwork.image("\(leotard.id)-\(sport.rawValue)-athlete", type: "webp") {
+            let layer = athlete == .female ? "female" : "athlete"
+            if let image = TrampedArtwork.image("\(leotard.id)-\(sport.rawValue)-\(layer)", type: "webp") {
                 Image(uiImage: image).resizable()
                     .frame(width: side, height: side)
                     .position(x: size.width / 2, y: size.height / 2)

@@ -40,6 +40,86 @@ final class ArenaChecks: XCTestCase {
         XCTAssertFalse(app.progressIndicators.firstMatch.exists)
     }
 
+    private func capture(_ name: String) {
+        // Let rotation and the pressed state finish before saving a still.
+        Thread.sleep(forTimeInterval: 0.55)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testGymnastSelection() throws {
+        let gear = app.buttons["Settings"]
+        let female = app.buttons["gymnast-female"], male = app.buttons["gymnast-male"]
+        gear.tap()
+        XCTAssertTrue(female.waitForExistence(timeout: 5))
+        let original = female.isSelected ? female : male
+        func defaultKit(_ name: String) throws -> Data {
+            app.buttons["chooseLeotardSetting"].tap()
+            let apply = app.buttons["useLeotard"]
+            XCTAssertTrue(apply.waitForExistence(timeout: 3))
+            XCTAssertEqual(apply.label, "Use Tramped leotard")
+            capture(name)
+            let sample = try court()
+            app.buttons["closeLeotards"].tap()
+            XCTAssertTrue(choose.waitForExistence(timeout: 3))
+            return sample
+        }
+        male.tap()
+        XCTAssertTrue(male.isSelected)
+        let singlet = try defaultKit("Original kit")
+        choose.tap()
+        assertVenue("Training gym")
+        let first = try court()
+        app.buttons["closeArenaBrowser"].tap()
+        female.tap()
+        XCTAssertTrue(female.isSelected)
+        XCTAssertFalse(male.isSelected)
+        capture("Settings")
+        XCTAssertNotEqual(try defaultKit("Competition kit"), singlet)
+        choose.tap()
+        assertVenue("Training gym")
+        XCTAssertNotEqual(try court(), first)
+        capture("Arena")
+        app.buttons["Double Mini"].tap()
+        capture("Double Mini preview")
+        app.buttons["closeArenaBrowser"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(female.isSelected && male.isHittable && choose.isHittable)
+        capture("Landscape settings")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(gear.waitForExistence(timeout: 3))
+        capture("Landscape home")
+
+        XCUIDevice.shared.orientation = .portrait
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(gear.waitForExistence(timeout: 10))
+        capture("Home")
+        gear.tap()
+        XCTAssertTrue(female.waitForExistence(timeout: 5) && female.isSelected)
+        app.buttons["Done"].tap()
+        app.buttons["Play Trampoline"].tap()
+        let current = app.buttons["chooseArena"]
+        XCTAssertTrue(current.waitForExistence(timeout: 15))
+        capture("Trampoline")
+        current.tap()
+        assertVenue("Training gym")
+        XCTAssertNotEqual(try court(), first)
+        app.buttons["closeArenaBrowser"].tap()
+        app.buttons["Home"].tap()
+        gear.tap()
+        male.tap()
+        app.buttons["Done"].tap()
+        app.buttons["Play Trampoline"].tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        capture("Resumed with male gymnast")
+        app.buttons["Home"].tap()
+        gear.tap()
+        original.tap()
+    }
+
     func testHomeTapAreas() {
         // These taps land just across the diagonal in the disabled panel.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.54)).tap()
@@ -120,13 +200,6 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(app.buttons["Play Trampoline"].waitForExistence(timeout: 3))
     }
 
-    private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
     func testLeotardIndependentOfVenue() {
         openPicker()
         app.buttons["Next arena"].tap()
@@ -159,7 +232,14 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(choose.waitForExistence(timeout: 3))
         XCTAssertEqual(choose.label, "Choose arena, current arena Nanjing 2026")
         XCTAssertEqual(leotard.label, "Choose leotard, current leotard Sofia 2022")
-        capture("Settings")
+        let female = app.buttons["gymnast-female"]
+        let male = app.buttons["gymnast-male"]
+        let original = female.isSelected ? female : male
+        male.tap()
+        female.tap()
+        XCTAssertTrue(female.isSelected)
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Sofia 2022")
+        capture("Sofia settings")
         choose.tap()
         assertVenue("Nanjing 2026")
         app.buttons["Double Mini"].tap()
@@ -184,6 +264,11 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(current.waitForExistence(timeout: 3))
         XCTAssertEqual(current.label, "Choose arena, current arena Nanjing 2026")
         capture("Nanjing wearing Baku")
+        app.buttons["Home"].tap()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(female.waitForExistence(timeout: 3) && female.isSelected)
+        original.tap()
+        XCTAssertEqual(leotard.label, "Choose leotard, current leotard Baku 2021")
 
         app.terminate()
         app.launchArguments = []

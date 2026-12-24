@@ -29,7 +29,7 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise(mobile,keyboard=false){
+async function exercise(mobile,keyboard=false,athlete='male'){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
@@ -37,7 +37,9 @@ async function exercise(mobile,keyboard=false){
     const protocol=await page.context().newCDPSession(page)
     page.on('pageerror',e=>errors.push(e.message))
     await page.addInitScript(clock)
-    await page.goto(new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url).href)
+    const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
+    if(athlete==='female')url.searchParams.set('athlete',athlete)
+    await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
     const primary=mobile?'[data-key=Space]':'#action'
     const tick=at=>page.evaluate(at=>window.renderTick(at),at)
@@ -48,11 +50,13 @@ async function exercise(mobile,keyboard=false){
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      const prefix=athlete==='female'?'female-':''
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+prefix+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
     await tick(0)
+    assert.ok((await page.locator('canvas').first().getAttribute('aria-label')).toLowerCase().startsWith(athlete+' gymnast'))
     assert.doesNotMatch(await page.locator('body').innerText(),/Spotter/i)
     assert.equal(await actionName(),'Run')
     const run=await centre(primary)
@@ -101,12 +105,13 @@ async function exercise(mobile,keyboard=false){
     assert.match(result,/Zone A/i)
     assert.match(result,/Stuck it/i)
     if(mobile)assert.match(result,/2× front pike ½ out/i)
-    console.log(mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    console.log(athlete,mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
 try{
   await exercise(true)
+  await exercise(true,false,'female')
   await exercise(false)
   await exercise(false,true)
 }finally{await browser.close()}

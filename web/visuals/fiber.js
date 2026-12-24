@@ -42,6 +42,25 @@ const garment=`
     return (face*a+rear*b+side*c+diagonal*d)/max(.29,a+b+c+d);
   }
 `
-export function details(type){
+// The fitted kit has a 1.30 m tall upper-body study. Project the arms
+// onto the profile only on the outward-facing half of each sleeve.
+const fitted=`
+  uniform sampler2D fiber;
+  float fittedSample(vec2 p){
+    return (texture2D(fiber,p/vec2(1536.,2048.)).r-.50196)*.54839;
+  }
+  float skinSample(vec3 center,vec3 n,float arm){
+    float scale=1024./1.30;
+    float row=(.99-center.y)*scale;
+    float profile=fittedSample(vec2(768.+center.x*scale,row));
+    float anterior=fittedSample(vec2(256.-center.z*scale,row));
+    float posterior=fittedSample(vec2(1280.+center.z*scale,row));
+    float frontal=mix(posterior,anterior,smoothstep(-.49,.49,n.x));
+    float lateral=smoothstep(.27,.93,n.z*sign(center.z))*arm;
+    return mix(frontal,profile,lateral)*mix(smoothstep(.05,.6,abs(n.x)),1.,lateral);
+  }
+`
+export function details(type,female){
+  if(female)return fitted+(type==='body'?arm:'')
   return common+(type==='garment'?garment:body+(type==='body'?arm:''))
 }

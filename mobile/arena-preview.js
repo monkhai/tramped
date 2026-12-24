@@ -19,10 +19,26 @@ const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuf
 const scene=new T.Scene()
 const background=new T.Color(0xf3e8d9)
 const light=lighting(scene,renderer,true)
-const model=performanceAthlete().then(rig=>({rig,dress:fitLeotard(rig)}))
+const model=async name=>{
+  const rig=await performanceAthlete(name)
+  return {rig,dress:fitLeotard(rig)}
+}
+const original=model('male'),fitted=model('female')
 const person=new T.Group()
 scene.add(person)
 const pass=new Pass()
+
+function pose(rig,mini){
+  person.clear()
+  rig.root.position.set(0,0,0)
+  rig.applyPose(mini?poses.tuck:poses.pike)
+  rig.root.position.copy(measure(rig,'center').center).negate()
+  person.add(rig.root)
+  person.rotation.z=mini?1.15:.46
+  person.position.set(mini?1.4:0,mini?3.46:2.42,0)
+  person.updateMatrixWorld(true)
+  light(person.position)
+}
 
 async function preview(id,sport){
   const mini=sport==='dmt'
@@ -36,16 +52,8 @@ async function preview(id,sport){
   }
   scene.add(room)
 
-  const {rig,dress}=await model
-  person.remove(rig.root)
-  rig.root.position.set(0,0,0)
-  rig.applyPose(mini?poses.tuck:poses.pike)
-  rig.root.position.copy(measure(rig,'center').center).negate()
-  person.add(rig.root)
-  person.rotation.z=mini?1.15:.46
-  person.position.set(mini?1.4:0,mini?3.46:2.42,0)
-  person.updateMatrixWorld(true)
-  light(person.position)
+  const {rig,dress}=await original
+  pose(rig,mini)
 
   const equipment=new T.Group()
   if(mini){
@@ -81,7 +89,11 @@ async function preview(id,sport){
   person.visible=true
   dress(entry)
   const athlete=picture(512,512,3.6,.91)
-  return {portrait,landscape,athlete}
+  const woman=await fitted
+  pose(woman.rig,mini)
+  woman.dress(entry)
+  const female=picture(512,512,3.6,.91)
+  return {portrait,landscape,athlete,female}
 }
 
 window.renderStudy={preview}

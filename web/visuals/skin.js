@@ -1,5 +1,6 @@
-// Shader additions for the game only. The dyes, printed sweep and their
-// coordinates still come from the editable kit in pose/leotard.js.
+import {teamFabric,singletPrint} from './team-kit.js'
+
+// Shader additions for the game only. The editor keeps its dye controls.
 export const reliefNormals=`
   // A height gradient in metres, transported in the triangle's current
   // frame. Derivatives are of height rather than unwrapped UV, so the
@@ -12,7 +13,8 @@ export const reliefNormals=`
     return normalize(n-delta*inversesqrt(1.+5.*dot(delta,delta)));
   }
 `
-const parameters=reliefNormals+`
+const parameters=reliefNormals+teamFabric+`
+  uniform bool homeDesign;
   uniform sampler2D jersey;
   uniform vec2 shirtTension;
   float gauss(float d,float w) {float t=d/w;return exp(-t*t);}
@@ -290,7 +292,7 @@ const sheen=`
 `
 const roughness='roughnessFactor=mix(.52+.055*hands+.03*pores-.144*nail,.695,fabric)-.13*cord;'
 
-export const skinSurface={parameters,opening,panels,detail,sheen,roughness,trim,waist:'',armFinish:'1.'}
+export const skinSurface={parameters,opening,panels,detail,sheen,roughness,trim,waist:singletPrint('homeDesign'),armFinish:'1.'}
 export const raiseSkin=`
   #include <normal_fragment_maps>
   normal=emboss(-vViewPosition,normal,height);

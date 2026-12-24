@@ -10,14 +10,14 @@ import {entryAnchor} from '../dmt/entry-contact.js'
 import {doubleMini} from '../dmt/apparatus.js'
 import {materials} from '../dmt/materials.js'
 
-async function entry(saved) {
+async function entry(saved, athlete) {
   const clips = session(poses, saved).clips
   const pass = replay({}, bodyMeter(), null, clips)
   const g = pass.find(s => s.phase === 'hurdle' && Math.round(s.t * 1000) === 520)
   if (!g) throw Error('The demo no longer has the selected airborne entry frame')
 
   const scene = new T.Scene()
-  const rig = await performanceAthlete()
+  const rig = await performanceAthlete(athlete)
   const person = new T.Group()
   person.add(rig.root)
   scene.add(person)
@@ -52,4 +52,30 @@ async function entry(saved) {
   return png
 }
 
-window.renderStudy = {entry}
+// The blue panel uses a tight crop of the actual rotating tuck. Include
+// the bun and pointed socks in the bounds, even at the edge of the poster.
+async function tuck(athlete) {
+  const rig = await performanceAthlete(athlete)
+  rig.applyPose(poses.tuck)
+  const scene = new T.Scene(), pivot = new T.Group()
+  pivot.add(rig.root)
+  // Show the singlet's back panel or the long sleeve and chest crest.
+  if (athlete === 'female') pivot.rotation.set(0, -.48, 2.30, 'ZXY')
+  else pivot.rotation.set(0, .38, 2.20, 'ZXY')
+  scene.add(pivot)
+  const bounds = new T.Box3().setFromObject(pivot, true)
+  const target = bounds.getCenter(new T.Vector3()), size = bounds.getSize(new T.Vector3())
+  const aspect = 1060 / 960, height = .522 * Math.max(size.y, size.x / aspect)
+  const camera = new T.OrthographicCamera(-height * aspect, height * aspect, height, -height, .05, 20)
+  camera.position.copy(target)
+  camera.position.z += 4
+  const renderer = new T.WebGLRenderer({alpha:true, antialias:true, preserveDrawingBuffer:true})
+  renderer.setSize(1060, 960, false)
+  lighting(scene, renderer, true)(target)
+  renderer.render(scene, camera)
+  const png = renderer.domElement.toDataURL().split(',')[1]
+  renderer.dispose()
+  return png
+}
+
+window.renderStudy = {entry, tuck}

@@ -20,7 +20,7 @@ await writeFile(dest('index.html'), home.replace('/* BUNDLE */', () => bundle.ou
 await mkdir(dest('arenas'), {recursive:true})
 // Incremental builds can still contain the old full-frame JPEGs.
 for (const name of await readdir(dest('arenas'))) {
-  if (/^[a-z0-9-]+-(trampoline|dmt)-(portrait|landscape|athlete)\.(jpg|webp)$/.test(name) && !previews.includes(name)) {
+  if (/^[a-z0-9-]+-(trampoline|dmt)-(portrait|landscape|athlete|female)\.(jpg|png|webp)$/.test(name) && !previews.includes(name)) {
     await rm(dest('arenas/' + name))
   }
 }

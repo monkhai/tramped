@@ -51,6 +51,9 @@ export function fitSinglet(mesh,joints,state,bind){
   knit??=cutJersey()
   mesh.material.userData.jersey=knit.map
   const tension=mesh.material.userData.shirtTension=new Vector2(0,1)
+  // The one-piece suit is stretched lengthwise even at rest. Scale the
+  // baked fold offsets and the shader's relief by the same amount.
+  const slack=state.female?.24:1
   const {bindPoint:b,position:p}=mesh.geometry.attributes
   const profile=[]
   for(let i=0;i<b.count;i++){
@@ -79,7 +82,7 @@ export function fitSinglet(mesh,joints,state,bind){
     const row=Math.round(h*1000)-80
     const at=(dx,dy)=>knit.field[(row+dy)*columns+((u+dx)&(columns-1))]
     const ridge=.28*at(0,0)+.18*(at(0,4)+at(0,-4)+at(7,0)+at(-7,0))
-    const lift=.00067*amount*ridge
+    const lift=.00067*slack*amount*ridge
     if(Math.abs(lift)<.000015)continue
     const node=h<.22?joints.lumbar:h<.33?joints.middle:joints.chest
     profile.push({j:3*i,node,x:Math.cos(angle)*lift,z:Math.sin(angle)*lift,back})
@@ -89,12 +92,12 @@ export function fitSinglet(mesh,joints,state,bind){
     const arc=Math.max(grab,cradle)
     const stretch=s(ankle,12,70)*(1-s(hip,2,71))
     const release=(1-.81*stretch)*(1-.51*reach-.46*hold)
-    tension.set(arc,release)
+    tension.set(arc,slack*release)
+    return release
   }
   if(bind)Object.assign(bind,{jersey:profile,setTension})
   return ()=>{
-    setTension()
-    const {x:arc,y:release}=tension
+    const release=setTension(),arc=tension.x
     const a=p.array
     for(const {j,node,x,z,back} of profile){
       const w=release*(1+arc*(.32-1.21*back))

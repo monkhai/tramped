@@ -41,7 +41,7 @@ The field uses a common layout to keep the athlete in view. Only the active appa
 
 ## Champion leotards
 
-The wardrobe follows the senior men's individual trampoline final at each competition. Both disciplines use that collection. Choose **Tramped** for the original kit. The [front panels](leotards.js) are original drawings based on the references below. The game repeats the print on the back, simplifies patches and trims, omits sponsors and keeps the existing trousers. No reference images or video ship with the game.
+The wardrobe follows the senior men's individual trampoline final at each competition. Both gymnasts use the same collection in both disciplines. Choose **Tramped** to restore the [steel-blue training kit](../visuals/team-kit.js). The singlet and long-sleeved leotard share pinstripes, crossed waist panels and a white crest. The singlet has a few silver stitches across the chest. The long-sleeved cut has reflective crystal rows on the torso and forearms. The [front panels](leotards.js) are original drawings based on the references below. The game repeats the print on the back, simplifies patches and trims, omits sponsors and keeps the original cut of each outfit. On the [fitted leotard](../../design/materials/female.md), the print runs between the sleeves and continues over the hips to the leg openings. No reference images or video ship with the game.
 
 The European designs from 2012, 2014 and 2016 are estimates. The two press photographs may be archival. For Guimarães 2014 the result is confirmed, but the exact front panel is unclear, so the design uses Belarus team colours.
 
@@ -79,7 +79,7 @@ Each championship has one collectible badge. Press and hold Jump for a powered b
 
 Run `npm run build:site` to generate the standalone pages and stage them in `dist/` for Vercel. The training gym is the default. The `arena` query accepts a city and year from the table, for example `/dmt/?arena=baku-2021`. The picker updates the current URL and links to the same arena in the other game.
 
-On the hosted site, **Settings → Choose arena** previews the same artwork bundled with the iOS app. **Choose leotard** is available in Settings and the in-game arena picker. The poster remembers both choices. An explicit query parameter takes priority over that saved choice. Try `/trampoline.html?arena=birmingham-2011&leotard=sofia-2022`. Double Mini picks the touch or keyboard layout from the browser’s primary pointer.
+On the hosted site, **Settings → Choose arena** previews the same artwork bundled with the iOS app. **Choose leotard** is available in Settings and the in-game arena picker. The poster remembers the gymnast, venue and print separately. An explicit query parameter takes priority over that saved choice. Try `/trampoline.html?arena=birmingham-2011&athlete=female&leotard=sofia-2022`. Double Mini picks the touch or keyboard layout from the browser’s primary pointer.
 
 Run `node --test web/arenas.test.js` for catalogue, URL, badge storage, bed and resource disposal checks. With [the optional Chromium renderer](../../README.md#develop) installed, run `node scripts/check-arenas.mjs` after the build. It starts a temporary loopback server and tests the games in WebGL. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 

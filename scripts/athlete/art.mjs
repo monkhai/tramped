@@ -18,7 +18,7 @@ export const zone=(r,g,b)=>{
   return 0
 }
 
-export function tile(image,column,row,columns,rows){
+export function tile(image,column,row,columns,rows,classify=zone){
   const {width:w,height:h,data}=image
   const left=Math.round(column*w/columns),top=Math.round(row*h/rows)
   const W=Math.round((column+1)*w/columns)-left,H=Math.round((row+1)*h/rows)-top
@@ -35,7 +35,7 @@ export function tile(image,column,row,columns,rows){
       X[x]++;Y[y]++
     }
     lum[i]=.28*r+.64*g+.08*b
-    type[i]=zone(r,g,b)
+    type[i]=classify(r,g,b,y)
   }
   const l=X.findIndex(n=>n>=3),t=Y.findIndex(n=>n>=3)
   const r=X.findLastIndex(n=>n>=3),b=Y.findLastIndex(n=>n>=3)

@@ -13,7 +13,9 @@ export function armVolumes(geometry,sides,state,bind){
     const w=b.getW(i),h=b.getY(i)*1000
     if(w<.015||h>563||h<-34)continue
     const x=b.getX(i)*1000,z=b.getZ(i)*1000,az=Math.abs(z),side=z>0?1:-1
-    const weight=s(w,.018,.79)*s(h,-34,18)*(1-s(h,503,563))
+    // The taut sleeve bridges the individual heads of the deltoid.
+    const sleeve=state.female?1-.54*s(h,246,410):1
+    const weight=s(w,.018,.79)*s(h,-34,18)*(1-s(h,503,563))*sleeve
     const axisZ=185-13*bell(h-343,71)
     const axisX=-9*bell(h-146,80)-13*bell(h-373,91)+6*bell(h-239,54)
     const a=x-axisX,c=az-axisZ,r=Math.hypot(a,c)
