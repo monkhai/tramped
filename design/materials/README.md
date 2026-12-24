@@ -2,20 +2,28 @@
 
 [Inspect the cloth and arms in motion](../renders/material-study.mp4) · [Compare with the paintings](../renders/comparisons) · [See the athlete in the gym](../renders/before-after.mp4)
 
-These three original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supply surface detail for the [playable gymnast](../../web/visuals/athlete.js).
+These original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supply surface detail for the [playable gymnast](../../web/visuals/athlete.js).
 
 | Artwork | Views | Detail |
 | --- | --- | --- |
 | [Upper body](upper.png) | Front, side, back | Skin, singlet weave and small gathers |
 | [Arms](arms.png) | Five views from the front to the back of the right arm | Deltoid contour, forearm tendons, wrist and knuckles |
 | [Trousers](trousers.png) | Front, diagonal, side, back | Satin, seams and folds under tension |
+| [Leotard](leotard.png) | Front, side, back | Stretch knit, sleeve creases and hair |
+| [Legs](legs.png) | Front, diagonal, outside, back, inside | Knees, calf relief and skin texture |
 
 The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The face stays blank.
+
+## Two gymnasts
+
+The [female fit](../../web/visuals/female.js) adjusts the bind mesh before skinning and before the fingers sample the shins. The long-sleeved leotard uses steel blue, vertical crystal trails and crossed waist panels. The [leg profile](../../web/visuals/legs.js) shapes the thighs, knees, calves and ankles and keeps the leg openings and white sock cuffs attached through each jump. The [bun](../../web/visuals/bun.js) follows the head and neck. Both gymnasts use the same measuring rig, poses and scoring.
+
+`npm run bake` computes light visibility and palm shadows for each mesh. Only the original fit uses the ten full-pose paintings. See the [leotard and leg studies](female.md) for the female material bake, source guides and prompts. To regenerate just the female lighting files, run `node scripts/athlete/bake.mjs --female`.
 
 ## What changes during a jump
 
 - **Arms.** The [muscle shapes](../../web/visuals/muscles.js) travel with the upper arm and forearm. As the elbow bends, the biceps shorten toward the shoulder. The triceps, elbow crease and forearm change with them. The raised arms have a separate fit to keep the elbows centred when the palms turn forward.
-- **Singlet.** The [jersey](../../web/visuals/singlet.js) spans the chest and shoulder blades. The fabric gathers at the waist at rest and pulls taut overhead. The [armhole trim](../../web/visuals/binding.js) follows distances measured along the surface in both stances. The print, body colour and binding remain editable in [the leotard material](../../pose/leotard.js).
+- **Singlet.** The [jersey](../../web/visuals/singlet.js) spans the chest and shoulder blades. The fabric gathers at the waist at rest and pulls taut overhead. The [armhole trim](../../web/visuals/binding.js) follows distances measured along the surface in both stances. The [Tramped print](../../web/visuals/team-kit.js) raises the crossed panels above the waistband and fades the pinstripes into the shoulder straps. Both outfits sample the same crest from the corner of their respective detail maps. The pose editor retains its [editable designs](../../pose/leotard.js).
 - **Trousers.** Each leg has a [sewing pattern](../../web/visuals/drape.js) with four sets of folds for a relaxed leg, a straight leg with a pointed foot, a partial bend and a deep bend. The hip and knee blend these independently. A pike can have deep folds at the hip with the knee still straight. The broad folds change the mesh silhouette. Smaller folds, stitching and the direction of the sheen follow the same fabric coordinates.
 - **Grip.** The palm, thumb and finger pads fit the actual shin surface in tuck and pike. The hands travel around the outside of the shins as they close and release. Short shadows fade in as the fingers approach the cloth. Each palm pulls a shallow fan of folds into the fabric beneath it. A pike loads the underside of the calf. A tuck presses the front of the shin. Both the fitted hands and the trouser panels use the same surface, including up to 4.4 mm of compression.
 

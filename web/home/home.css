@@ -161,12 +161,25 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   display:grid;gap:clamp(8px,1.5dvh,18px);
   margin:8px var(--right) max(8px,var(--bottom)) var(--left)
 }
-.toggle{
-  display:flex;align-items:center;gap:.65em;font-weight:680;letter-spacing:-.02em
+.toggle,.gymnast{
+  display:flex;align-items:center;gap:.65em;font-weight:680;letter-spacing:-.02em;
+  min-height:clamp(44px,6dvh - var(--bottom) / 4,70px)
 }
-.toggle{min-height:clamp(44px,6dvh - var(--bottom) / 4,74px)}
-.toggle+.toggle{border-top:1px solid #a6c5ff30}
-.toggle svg{width:1.25em;height:1.25em;flex:none;color:var(--gold)}
+.toggle{border-top:1px solid #a6c5ff30}
+.toggle svg,.gymnast svg{width:1.25em;height:1.25em;flex:none;color:var(--gold)}
+.athlete-picker{
+  display:flex;align-items:center;margin-left:auto;border-radius:32px;
+  background:#08142ad9;box-shadow:inset 0 0 0 1px #ffffff45;
+  font-size:clamp(14px,.78em,19px);font-weight:700
+}
+.athlete-picker label{
+  position:relative;display:grid;flex:1;min-height:44px;min-width:4.95em;padding:4px
+}
+.athlete-picker input{position:absolute;inset:0;opacity:0;margin:0}
+.athlete-picker span{display:grid;place-items:center;border-radius:24px}
+.athlete-picker input:checked+span{background:var(--gold);color:var(--navy)}
+.athlete-picker input:focus-visible+span{outline:2px solid var(--chalk);outline-offset:2px}
+.athlete-picker label:hover input:not(:checked)+span{background:#ffffff19}
 .toggle input{
   appearance:none;margin:0 0 0 auto;padding:3px;flex:none;border-radius:30px;
   background:#314567;border:1px solid #ffffff38;width:54px;height:32px
@@ -179,7 +192,7 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 /* The selected venue doubles as the way into the full-screen browser. */
 #choose-arena{
   position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:flex-end;
-  gap:8px;padding:clamp(14px,2dvh,24px);height:clamp(82px,min(16dvh,43vw),205px);
+  gap:8px;padding:clamp(14px,2dvh,24px);height:clamp(82px,22dvh - 78px,205px);
   background:var(--navy);text-align:left;border-radius:18px;box-shadow:0 5px 16px #030b2140
 }
 #choose-arena img,#choose-arena::before,#choose-arena::after,.arena-stage,.arena-stage>*,#arena-browser::before{
@@ -214,6 +227,10 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   border-radius:50%;background:var(--chalk);color:#103b96
 }
 .arena-open svg,.arena-back svg,.arena-paging svg{width:50%;height:50%;stroke-width:3}
+@media(orientation:portrait){
+  .arena-caption strong{font-size:clamp(17px,5.65cqw,28px)}
+  .arena-caption .venue{font-size:clamp(12px,4cqw,17px)}
+}
 @media(orientation:landscape){
   form{
     grid-template:1fr / 56vw minmax(0,1fr);padding-right:max(4.5vw,env(safe-area-inset-right) + 8px);
@@ -225,10 +242,10 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   }
   #choose-arena{height:clamp(92px,min(21vw,30dvh),235px)}
 }
-@media(max-height:740px) and (orientation:portrait),(max-height:510px) and (orientation:landscape){
+@media(max-height:820px) and (orientation:portrait),(max-height:510px) and (orientation:landscape){
   .preferences-panel{gap:8px}
-  .toggle{min-height:44px}
-  #choose-arena{padding:10px;border-radius:14px;height:clamp(82px,14dvh,105px)}
+  .toggle,.gymnast{min-height:44px}
+  #choose-arena{padding:10px;border-radius:14px;height:clamp(82px,21dvh - 65px,105px)}
   #preferences .preferences-panel .kit-choice{padding:5px 10px;min-height:50px;border-radius:14px}
   #preferences .preferences-panel .kit-choice canvas{width:30px;height:38px}
 }
@@ -241,13 +258,21 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 }
 @media(max-width:740px) and (orientation:landscape),(max-height:630px) and (orientation:portrait){
   .preferences-panel{font-size:15px;gap:5px}
-  .toggle{gap:.45em}
+  .toggle,.gymnast{gap:.45em}
+  .athlete-picker{font-size:13px}
+  .athlete-picker label{min-width:4.55em}
+  .athlete-picker label:last-child{min-width:5.15em}
   .toggle input{width:46px;height:28px}
   .toggle input::after{width:20px;height:20px}
   .toggle input:checked::after{transform:translateX(18px)}
   .arena-open{width:30px;height:30px}
   .arena-caption strong{font-size:clamp(15px,3.25vw,17px)}
   .venue{font-size:12px}
+}
+@media(max-width:570px) and (orientation:landscape){
+  .gymnast svg,.toggle svg{display:none}
+  .gymnast{gap:3px}
+  .athlete-picker label{min-width:4em}
 }
 @media(max-width:740px) and (orientation:landscape){
   .arena-open{position:absolute;bottom:8px;right:10px}
@@ -259,12 +284,28 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   #preferences .preferences-panel .kit-choice svg{width:14px}
   #preferences .preferences-panel .kit-choice canvas{width:24px;height:30px}
 }
-@media(orientation:portrait) and (max-height:560px){
-  body:has(#preferences[open]){background:var(--navy)}
-  body:has(#preferences[open]) main{height:85dvh}
-  body:has(#preferences[open]) .mini::after{background:var(--navy)}
-  form{grid-template-rows:calc(85dvh * .56) 1fr}
-  h1{margin-bottom:6dvh;width:25dvh}
+@media(orientation:portrait) and (max-height:820px){
+  /* Keep the three preference rows, venue and leotard above the home
+     indicator. The poster and heading stay on the same diagonal. */
+  body:has(#preferences[open]){
+    --poster-height:clamp(64dvh,(100dvh - 304px - max(8px,var(--bottom))) / .56,100dvh)
+  }
+  body:has(#preferences[open]) .trampoline{height:calc(var(--poster-height) * .56)}
+  body:has(#preferences[open]) .mini{
+    top:calc(var(--poster-height) * .506);height:auto;
+    clip-path:polygon(0 calc(var(--poster-height) * .494 * .119),100% 0,100% 100%,0 100%)
+  }
+  form{grid-template-rows:calc(var(--poster-height) * .56) 1fr}
+}
+@media(orientation:portrait) and (max-height:630px){
+  h1{margin-bottom:5.4dvh;width:23dvh}
+  #choose-arena{height:82px}
+}
+@media(orientation:landscape) and (max-height:360px){
+  .preferences-panel{margin:6px 0 max(6px,var(--bottom))}
+  #choose-arena{height:88px;padding:6px 8px}
+  .arena-caption strong{font-size:14px}
+  .arena-caption .venue{min-height:25px}
 }
 
 #arena-browser{
@@ -350,6 +391,7 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   .toggle svg{color:CanvasText}
   .toggle input{appearance:auto}
   .toggle input::after{display:none}
+  .athlete-picker input:checked+span{outline:2px solid Highlight}
   .done,.apparatus [aria-pressed=true]{border:2px solid ButtonText}
   .arena-caption,.arena-heading{background:Canvas}
 }

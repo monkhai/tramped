@@ -1,8 +1,10 @@
 # Tramped
 
-Trampoline and Double Mini share an athlete, a gym and a set of body shapes. Both browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
+Trampoline and Double Mini share two gymnasts, a gym and a set of body shapes. Both browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
 
 **Play from the [split poster](design/home/README.md)** on a phone or computer. Run `npm ci`, `npm run build:site` and `npm run preview` from the repository root. Open [the home screen](http://127.0.0.1:5280/) and choose Trampoline or Double Mini. The arrow beside the Tramped logo returns to the poster.
+
+Open **Settings → Gymnast** to choose **Male** (the original default) or **Female**. The poster and arena previews update right away. The browser remembers the choice for both games. Append `?athlete=female` or `?athlete=male` to a game or viewer URL to try that model without changing the saved preference.
 
 ## Standalone games
 
@@ -69,6 +71,8 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
 
 ## Athlete study
+
+[Inspect the female gymnast](http://127.0.0.1:5280/turntable.html?athlete=female&pose=standing&angle=60) in the same poses. This view starts with Compare off because the paintings depict the original male gymnast.
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)
 

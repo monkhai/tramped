@@ -1,6 +1,6 @@
 // Original front panels, in a 200 × 250 sewing pattern. Draw the same print
 // on the game's fitted fabric and on the cut-out in the wardrobe. No photos,
-// logos or per-pose maps. See README.md for the finals and reference images.
+// sponsor logos or per-pose maps. See README.md for the finals and references.
 const red='#db1831',gold='#ffcb22',white='#fcfaf6',green='#037755'
 const cut='M31 7 L62 1 C63 65 137 65 138 1 L169 7 Q162 79 198 94 C176 154 172 165 185 200 Q145 203 121 248 L79 248 Q55 203 15 200 C28 165 24 154 2 94 Q38 79 31 7Z'
 
@@ -43,9 +43,26 @@ function print(c,{id,team}){
   }
   switch(id){
     case 'gym':
-      fill('#202d50')
-      fill('#f47319','M194 0 C177 125 57 131 4 209 L0 151 C68 75 117 78 132 0Z')
-      pair(()=>fill('#f47319','M0 0H68L19 55L0 210Z'))
+      // The singlet's pinstripes fade into the straps and waistband.
+      gradient('#1d2e4a','#51769b','#365275','#192c48')
+      for(let i=-14;i<=14;i++){
+        const x=100+i*7
+        const start=32+(i*i)%16
+        fill('#102541b0',`M${x} ${start}l2 42 -1.4 62 .5 51 -1.1 25 -1 -79 -1.3 -59Z`)
+        c.fillStyle='#b4cfdfaa'
+        for(let y=52+(i*i)%13;y<104;y+=11)
+          if((y+i)%3&&Math.hypot(x-135,y-75)>13)c.fillRect(x-.8,y,1.6,1.7)
+      }
+      fill('#606a87','M0 108L200 192V108L0 192Z')
+      line('#172b46',1.4,'M0 108L200 192M0 192L200 108')
+      pair(()=>{
+        line('#172b46',17,'M31 7Q38 79 2 94')
+        line('#83a6c8',1.2,'M38 6Q45 83 5 100')
+      })
+      // A small monochrome version of the Tramped crest.
+      fill(white,'M130 82C134 85 143 83 144 75Q142 77 139 77L137 80Q139 77 136 75L131 71Q130 70 128 72L135 78Q133 81 130 82Z'+
+        'M134 78L129 77Q126 76 128 73ZM139 76L131 70Q137 66 143 66L135 70Q145 70 143 75Q142 76 139 76Z')
+      c.beginPath();c.arc(128,79.5,1.9,0,Math.PI*2);c.fill()
       break
     case 'nanjing-2026':
     case 'portimao-2026':
@@ -225,23 +242,69 @@ function print(c,{id,team}){
   if(team==='CHN')china()
 }
 
+// The raglan sleeves frame a single print down to the leg binding.
+const fittedCut='M76 4Q100 22 124 4L154 16Q165 21 169 58L198 196L174 202L143 83Q134 120 157 204C135 202 120 233 105 247H95C80 233 65 202 43 204Q66 120 57 83L26 202L2 196L31 58Q35 21 46 16Z'
+function fittedSwatch(c,entry){
+  const suit=c.createLinearGradient(0,0,0,230)
+  suit.addColorStop(0,'#3d5074');suit.addColorStop(1,'#14243e')
+  c.fillStyle=suit
+  c.fillRect(0,0,200,250)
+  c.save()
+  c.clip(new Path2D('M75 5Q100 21 125 5L143 66L143 83L166 250H34L57 83L57 66Z'))
+  const steel=c.createLinearGradient(0,0,0,245)
+  steel.addColorStop(0,'#5b83ad');steel.addColorStop(1,'#214064')
+  c.fillStyle=steel
+  c.fillRect(0,0,200,250)
+  for(let i=-10;i<=10;i++){
+    c.fillStyle='#102541aa'
+    c.fillRect(99+i*5,3,1.2,245)
+    for(let y=30+(i*i)%9;y<180;y+=8){
+      c.fillStyle=(y+i)%3?'#c5daed':'white'
+      c.fillRect(99+i*5,y,1.6,1.8)
+    }
+  }
+  if(entry.id==='gym'){
+    c.fillStyle='#606a87'
+    c.fill(new Path2D('M52 102L148 146V102L52 146Z'))
+    c.fillStyle='white'
+    c.fill(new Path2D('M111 47L121 41L129 48L118 55Z'))
+  }else{
+    // Keep the badges at chest height. As on the rig, the lower part
+    // of the pattern gets more stretch from the waist to the binding.
+    for(const [top,scale] of [[0,.8],[120,1.8]]){
+      c.save()
+      c.beginPath();c.rect(0,top,200,250-top);c.clip()
+      c.translate(41,top);c.scale(.59,scale);c.translate(0,-top/.8)
+      print(c,entry)
+      c.restore()
+    }
+  }
+  c.restore()
+  c.fillStyle='#dce9f7'
+  for(let y=112;y<192;y+=6)for(let dx=-6;dx<=6;dx+=6){
+    const x=34-(y-112)*.23+dx
+    c.fillRect(x,y,1.7,1.7);c.fillRect(198-x,y,1.7,1.7)
+  }
+}
+
 // Cut and light the catalogue swatches only. Gameplay uses the uncut print
 // and gets the armholes, binding, seam highlights and folds from the rig.
-export function leotardArt(canvas,entry,swatch=false){
+export function leotardArt(canvas,entry,swatch=false,female=false){
   const c=canvas.getContext('2d')
   c.save()
   c.scale(canvas.width/200,canvas.height/250)
   c.clearRect(0,0,200,250)
-  const outline=swatch?new Path2D(cut):null
+  const outline=swatch?new Path2D(female?fittedCut:cut):null
   if(swatch)c.clip(outline)
-  print(c,entry)
+  if(swatch&&female)fittedSwatch(c,entry)
+  else print(c,entry)
   if(swatch){
     const shade=c.createLinearGradient(0,0,200,0)
     for(const [offset,color] of [[0,'#020417af'],[.28,'#fff6'],[.46,'#fff0'],[.74,'#0000'],[1,'#030617b0']])
       shade.addColorStop(offset,color)
     c.fillStyle=shade;c.fillRect(0,0,200,250)
     c.lineWidth=9;c.strokeStyle='#0a122b66';c.stroke(outline)
-    c.lineWidth=4;c.strokeStyle=entry.id==='gym'?'#fb731c':'#ffffff88';c.stroke(outline)
+    c.lineWidth=4;c.strokeStyle=female||entry.id==='gym'?'#192d48':'#ffffff88';c.stroke(outline)
   }
   c.restore()
   return canvas

@@ -21,7 +21,7 @@
     "preview": "node web/serve.mjs --site",
     "check:site": "node web/home/check.mjs",
     "poster:entry": "node web/home/render-entry.mjs",
-    "bake": "node scripts/athlete/bake.mjs && node scripts/athlete/surface.mjs && node scripts/athlete/fiber.mjs",
+    "bake": "node scripts/athlete/bake.mjs && node scripts/athlete/bake.mjs --female && node scripts/athlete/surface.mjs && node scripts/athlete/fiber.mjs",
     "turns": "node scripts/render-turns.mjs",
     "compare": "node scripts/compare-render.mjs",
     "studio": "node pose/build.mjs && node pose/server.mjs",

@@ -4,13 +4,14 @@ import {arenas} from '../arenas/catalog.js'
 export const homeFiles = [
   'home.css', 'return.css',
   ...['tramped.svg', 'mark.svg', 'favicon.svg', 'orbit.svg', 'track.svg',
-    'tuck.webp', 'entry.webp', 'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
+    'tuck.webp', 'entry.webp', 'tuck-female.webp', 'entry-female.webp',
+    'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
 ]
 
 // Share the offline iOS stills. Only the selected background and the
 // independent athlete layer are needed when Settings opens.
 export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sport =>
-  ['portrait','landscape','athlete'].map(view => id + '-' + sport + '-' + view + '.webp')))
+  ['portrait','landscape','athlete','female'].map(view => id + '-' + sport + '-' + view + '.webp')))
 
 export const games = {
   'trampoline.html': '../index.html',

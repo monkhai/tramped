@@ -139,6 +139,12 @@ function socks(ankle,s,{loft,node,bump,cloth,smooth,finish}) {
   return finish?.sock?.(foot.children[0],ankle,s)
 }
 
+// The waist rings rise at the sides. The fitted suit also needs their
+// actual height to meet the torso along the same cross-section.
+export function waistRise(t,f){
+  return (.009-.013*Math.max(f,0)-.006*Math.max(-f,0))*(1-THREE.MathUtils.smoothstep(t,-.095,-.018))
+}
+
 export function addLeg(base,thigh,knee,ankle,s,helpers) {
   if(helpers.finish?.contactsOnly){
     socks(ankle,s,helpers)
@@ -146,14 +152,14 @@ export function addLeg(base,thigh,knee,ankle,s,helpers) {
   }
   const {loft,fan,bump,smooth,cloth} = helpers
   const axis = t=>.078-.021*smooth(t,.12,.445)-.016*smooth(t,.445,.875)
-  const bend = loft(base,legProfile(fan),t=>t<-.096?elastic:t>.858?white:t>.838?0xc6beba:silver,{
-    down:true, steps:72, spacing:.004, material:fabric(cloth,s),
+  const pelvis=helpers.finish?.pelvis
+  const rows=legProfile(fan)
+  const bend = loft(base,pelvis?rows.filter(([d])=>d>=pelvis.join):rows,t=>t<-.096?elastic:t>.858?white:t>.838?0xc6beba:silver,{
+    down:true, steps:pelvis?.steps??72, extension:pelvis?.count, spacing:.004, material:fabric(cloth,s),
     finish:helpers.finish?.leg?.(thigh,knee,ankle,s),
     hinges:[[0,thigh,.028],[.445,knee,.028]],
     centerZ:t=>s*axis(t),
-    rise(t,f){
-      return (.009-.013*Math.max(f,0)-.006*Math.max(-f,0))*(1-smooth(t,-.095,-.018))
-    },
+    rise:waistRise,
     sectionZ(t,width,sin) {
       // Each upper ring gives one half of the waist. Below the seat,
       // the centre seam opens gradually into two full cross-sections.

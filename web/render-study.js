@@ -96,11 +96,11 @@ function pikeCamera(tick,close){
 const routines={pike:pikes,seat:seats,twist:rotation,tuck:samples}
 
 window.renderStudy={
-  async start(){
+  async start(athlete){
     record()
     seatRecord()
     twistRecord()
-    world=await stage(canvas,true)
+    world=await stage(canvas,true,undefined,athlete)
     return Object.keys(shots)
   },
   motion(name,tick,close){

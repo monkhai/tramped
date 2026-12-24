@@ -24,22 +24,24 @@ export function leotardUrl(url,entry){
 const arrow=forward=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+(forward?'M9 5l7 7-7 7':'M15 5l-7 7 7 7')+'"/></svg>'
 
 export function wardrobe(button,equip){
-  let equipped
+  let equipped,female
   button.classList.add('kit-choice')
   button.setAttribute('aria-haspopup','dialog')
   button.innerHTML='<canvas aria-hidden="true" width="80" height="100"></canvas>'+
     '<span><small>Choose leotard</small><strong></strong></span>'+arrow(true)
-  button.onclick=()=>browse(equipped,equip)
-  return entry=>{
-    if(equipped===entry)return
+  button.onclick=()=>browse(equipped,equip,female)
+  return (entry,athlete)=>{
+    const fitted=athlete==='female'
+    if(equipped===entry&&female===fitted)return
+    female=fitted
     equipped=entry
-    leotardArt(button.querySelector('canvas'),entry,true)
+    leotardArt(button.querySelector('canvas'),entry,true,female)
     button.querySelector('strong').textContent=leotardName(entry)
     button.setAttribute('aria-label','Choose leotard, current leotard '+leotardName(entry))
   }
 }
 
-function browse(equipped,equip){
+function browse(equipped,equip,female){
   const dialog=document.createElement('dialog')
   dialog.id='wardrobe'
   dialog.setAttribute('aria-label','Choose leotard')
@@ -69,7 +71,7 @@ function browse(equipped,equip){
     item.setAttribute('aria-label',leotardName(entry)+(entry.winner?', '+entry.winner:''))
     item.title=item.getAttribute('aria-label')
     item.innerHTML='<canvas width="96" height="120" aria-hidden="true"></canvas>'+(entry.year??'Home')
-    leotardArt(item.firstChild,entry,true)
+    leotardArt(item.firstChild,entry,true,female)
     if(entry===equipped)item.setAttribute('aria-current','true')
     item.onclick=()=>preview(i)
     strip.append(item)
@@ -79,7 +81,7 @@ function browse(equipped,equip){
   function preview(i){
     index=(i+arenas.length)%arenas.length
     const entry=arenas[index]
-    leotardArt(hero,entry,true)
+    leotardArt(hero,entry,true,female)
     series.textContent=entry.series??'Training'
     title.textContent=leotardName(entry)
     winner.textContent=entry.winner?entry.winner+' · '+entry.team:'Original leotard'

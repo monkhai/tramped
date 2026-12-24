@@ -81,9 +81,9 @@ export function bakeArenas(save){
       if(entry!==gym)rooms[entry.id]=bakeRoom(entry,save)
       const {id,city,year,venue,series,winner,team}=entry
       // The full-screen wardrobe needs finer edges than the torso in play.
-      const print=swatch=>leotardArt(swatch?createCanvas(512,640):createCanvas(256,320),entry,swatch)
+      const print=(swatch,female=false)=>leotardArt(swatch?createCanvas(512,640):createCanvas(256,320),entry,swatch,female)
         .toBuffer('image/webp',swatch?80:94).toString('base64')
-      catalog.push({id,city,year,venue,series,winner,team,swatch:print(true),
+      catalog.push({id,city,year,venue,series,winner,team,swatch:print(true),femaleSwatch:print(true,true),
         fabric:entry===gym?undefined:print(false),
         art:entry===gym?undefined:badge(entry,'image/webp').split(',')[1]})
     }

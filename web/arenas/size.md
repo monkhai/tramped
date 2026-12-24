@@ -1,38 +1,38 @@
 # Keeping the arena and leotard collection small
 
-There are 21 venue choices and 21 leotard choices including the originals. The game can show all 441 combinations in both sports without storing a scene or photograph for each one. This matters twice, when downloading the game and when decoding art in memory.
+There are 21 venue choices and 21 leotard choices including the originals. Each gymnast can use all 441 combinations in either sport. This matters twice, when downloading the game and when decoding art in memory.
 
 ## Files on disk
 
-Local builds of `9c403d3` and this change, using the same tooling. One MiB is 1,048,576 bytes. The iOS rows cover the generated game assets, excluding the app executable, system libraries, Expo, and the unchanged home posters.
+Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB is 1,048,576 bytes. The iOS rows cover the generated game assets, excluding the app executable, system libraries, Expo, and the Home posters.
 
-| Asset | 12 championships | 20 championships |
-| --- | ---: | ---: |
-| iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB |
-| iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB |
-| Shared preview files | 9.69 MiB | 8.11 MiB |
-| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** |
-| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B |
-| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B |
-| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B |
+| Asset | 12 championships | 20 championships | 20 championships, both gymnasts |
+| --- | ---: | ---: | ---: |
+| iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB | 35.61 MiB |
+| iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB | 2.43 MiB |
+| Shared preview files | 9.69 MiB | 8.11 MiB | 8.32 MiB |
+| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **46.36 MiB** |
+| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,093,348 B |
+| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,092,073 B |
+| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,092,577 B |
 
-The three HTML pages are alternatives. A player downloads the page they open. Gzip is a local comparison using Node's `gzipSync` defaults. Actual transfer sizes depend on the server and cache. The iOS total is a file comparison before distribution or App Store compression. The full unsigned Release simulator app, including frameworks and the home posters, occupied about 97.5 MiB on disk.
+The three HTML pages are alternatives. A player downloads the page they open. Gzip is a local comparison using Node's `gzipSync` defaults. Actual transfer sizes depend on the server and cache. The iOS total is a file comparison before distribution or App Store compression. At `ba59c50` the full unsigned Release simulator app, including frameworks and the home posters, occupied about 97.5 MiB on disk.
 
 ### What saves space
 
 * **Venue geometry.** The [iOS packer](../../mobile/bake.mjs) stores identical byte sequences once, across rooms and within the base game. It DEFLATE-compresses a stream if it exceeds 96 bytes and saves at least 5%. Of 1,960 venue streams, 283 are unique. Their payload is 6.31 MiB, down from 11.63 MiB if each compressed stream were stored separately. The rest of the game also benefits from compressing the athlete and geometry data. Inflation costs CPU when first loading the game or switching a room, so it stays off the drawing path.
-* **Previews.** Baking every combination in two sports and two orientations would take 1,764 full frames. Instead there are 84 room backgrounds plus 42 transparent gymnast cutouts. The cutouts add just 0.20 MiB across all outfits and both sports. [WebP supports alpha](https://developers.google.com/speed/webp), so a single gymnast can be positioned over every background at the same camera scale. The browser requests no preview images on the initial poster.
-* **Prints.** The web game draws the [patterns](leotards.js) with paths and gradients on a 480 × 600 swatch and 96 × 120 thumbnails. The offline Metal build renders the same patterns at pack time. Its selected swatch uses a 512 × 640 image and its strip requests 144 × 180 thumbnails. Both games use a 256 × 320 texture on the athlete. The original kit still uses its procedural material. All prints use the same rig and reuse its animation, cloth shading and contact shadows.
+* **Previews.** Baking every combination in two sports and two orientations for both gymnasts would take 3,528 full frames. There are 84 room backgrounds and 84 transparent gymnast cutouts. The cutouts total 0.41 MiB across all outfits and both sports. [WebP supports alpha](https://developers.google.com/speed/webp), so a single gymnast can be positioned over every background at the same camera scale. The browser requests no preview images on the initial poster.
+* **Prints.** The web game draws the [patterns](leotards.js) with paths and gradients on a 480 × 600 swatch and 96 × 120 thumbnails. The offline Metal build renders the same patterns at pack time. Its selected swatch uses a 512 × 640 image and its strip requests 144 × 180 thumbnails. Both games use a 256 × 320 texture on the athlete. The two Tramped cuts share a procedural print and use their existing detail maps for the crest. All prints use the same rig and reuse its animation, cloth shading and contact shadows.
 
 ## Live memory
 
-File compression alone cannot bound graphics memory. [Three.js explains texture sizing](https://threejs.org/manual/pages/textures.html) and [how to release graphics resources](https://threejs.org/manual/pages/how-to-dispose-of-objects.html). For example, a 256 × 320 RGBA print uses 320 KiB before mipmaps, about 427 KiB with a full mip chain. WebGL reuses one print texture. Metal swaps the torso texture on the game queue. Switching venue releases the outgoing venue's geometry, materials, instance buffers and maps.
+File compression alone cannot bound graphics memory. [Three.js explains texture sizing](https://threejs.org/manual/pages/textures.html) and [how to release graphics resources](https://threejs.org/manual/pages/how-to-dispose-of-objects.html). For example, a 256 × 320 RGBA print uses 320 KiB before mipmaps, about 427 KiB with a full mip chain. WebGL and Metal each use one print texture, shared across the torso and both hips on the fitted suit. Metal swaps the texture on the game queue. Switching venue releases the outgoing venue's geometry, materials, instance buffers and maps.
 
 The 20 competition rooms would take 171 MiB just for uncompressed numeric data if unpacked together. The active room requires 7.95–8.86 MiB for those arrays. [The native reader](../../mobile/native-rig.js) inflates directly into the requested arrays, avoiding a second full-room scratch buffer. This estimate excludes GPU copies, the athlete and the rest of the scene.
 
 An 828 × 1792 background costs about 5.66 MiB at four bytes per pixel. The [web picker](../home/venues.js) keeps three canvases for the current and adjacent rooms, plus the Settings card. On each swipe it reuses two canvases, cancels the obsolete request and releases the old backing store. It [closes the temporary bitmap](https://developer.mozilla.org/en-US/docs/Web/API/ImageBitmap/close) immediately after drawing. WebViews without a working bitmap decoder fall back to ordinary images. The native cache targets the same three views plus the other apparatus at the current venue and keeps only the selected background outside the picker. Each 512 × 512 transparent athlete is another 1 MiB decoded.
 
-### What happened during repeated swaps
+### Repeated swaps in the single-gymnast build
 
 One local run on macOS used headless Chromium 156.0.8078.4 with SwiftShader and a new browser per route. Each Settings tour covered all 21 venues in both sports, first in portrait at 393 × 852 and then in landscape at 852 × 393. Both games ran at 1160 × 720. Values below are MiB of resident memory (RSS), summed over the browser processes after JavaScript garbage collection. The sums include the browser and graphics process and may count shared pages more than once. They vary with cache eviction and system load.
 

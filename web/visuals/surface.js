@@ -18,7 +18,7 @@ const atlas=`
     return (tone-.50196*(studyA.z+studyB.z+studyC.z))*.69863;
   }
 `
-const arm=`
+const armStudies=`
   float triceps=clamp(1.-abs(h-.37)/.107,0.,1.);
   float armTurn=.5+atan(x+.006+.010*triceps,az-.186+.015*triceps)/6.2831853;
   vec2 armUV=vec2(z>0.?444.:608.,4.)+
@@ -28,6 +28,8 @@ const arm=`
   float armMask=smoothstep(.32,.62,limb)*smoothstep(-.062,.012,h)*(1.-smoothstep(.521,.575,h));
   float bodyMask=1.-smoothstep(.12,.31,limb);
   float paintDetail=swatchLight(armUV+.5)*armMask+swatchLight(coreUV+.5)*bodyMask*.42;
+`
+const arm=`
   // A broad, warm return from the floor softens blue-grey shadow edges.
   vec3 bounce=vec3(.070,.052,.046)*diffuseColor.rgb;
   vec3 surface=mix(outgoingLight,outgoingLight*vec3(.94,.945,.97)+bounce,1.-fabric);
@@ -82,7 +84,7 @@ export function selectDetails(weights,studies){
 // All detail remains attached to the same triangle in the original bind
 // pose, even under a freely moving camera. The three most relevant maps
 // change as the arm, hip and knee angles change.
-export function surfaceMaterial(texture,fiber){
+export function surfaceMaterial(texture,fiber,female){
   const studies=[0,1,2].map(()=>new Vector3())
   const fold=new Vector2()
   const uniforms={fabricDetails:{value:texture},fiber:{value:fiber},jointFold:{value:fold},
@@ -99,9 +101,9 @@ export function surfaceMaterial(texture,fiber){
   const prepare=m=>{
     const {geometry:g}=m
     const skin=Boolean(g.attributes.bindPoint)
-    if(m.name==='Featureless study head')return shader=>{
+    if(m.name==='Featureless study head'||m.name==='Competition bun')return shader=>{
       shader.uniforms.fiber=uniforms.fiber
-      shader.fragmentShader=details('face')+shader.fragmentShader
+      shader.fragmentShader=details('face',female)+shader.fragmentShader
     }
     if(!skin&&!m.material.name.startsWith('Silver'))return
     if(!skin){
@@ -112,6 +114,13 @@ export function surfaceMaterial(texture,fiber){
         coordinates[i*2+1]=4+760*v[i]+.5
       }
       g.setAttribute('sewnUV',new Float32BufferAttribute(coordinates,2))
+    }
+    if(m.material.userData.leotard)return shader=>{
+      shader.uniforms.jointFold=uniforms.jointFold
+      shader.uniforms.fiber=uniforms.fiber
+      shader.fragmentShader='uniform sampler2D fiber;uniform vec2 jointFold;float legSkin,legRelief;vec3 hipDye;\n'+reliefNormals+shader.fragmentShader
+        .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=emboss(-vViewPosition,normal,legRelief);')
+        .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.68,.52,legSkin);')
     }
     return shader=>{
       Object.assign(shader.uniforms,uniforms)
@@ -132,8 +141,10 @@ export function surfaceMaterial(texture,fiber){
         shader.fragmentShader='varying vec2 trouserUV;\n'+reliefNormals+pleats+shader.fragmentShader
           .replace('#include <normal_fragment_maps>',raiseCloth)
       }
-      shader.fragmentShader=atlas+details(skin?'body':'garment')+shader.fragmentShader
-        .replace('#include <opaque_fragment>',(skin?arm:leg)+'\n#include <opaque_fragment>')
+      const study=female?'float paintDetail=0.;':armStudies
+      const finish=skin?study+arm:leg
+      shader.fragmentShader=atlas+details(skin?'body':'garment',female)+shader.fragmentShader
+        .replace('#include <opaque_fragment>',finish+'\n#include <opaque_fragment>')
     }
   }
   return {prepare,update}

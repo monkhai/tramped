@@ -45,19 +45,21 @@ export function venueBrowser(choose) {
   const pin = browser.querySelector('.badge')
   const book = badgeBook()
   const wide = matchMedia('(orientation: landscape)')
-  let equipped, leotard, index, sport
+  let equipped, leotard, layer, index, sport
 
   function show(image, path) {
     if (image.getAttribute('src') !== path) image.src = path
   }
 
-  function showCurrent(arena, kit) {
+  function showCurrent(arena, kit, gymnast) {
+    layer = gymnast === 'female' ? 'female' : 'athlete'
     equipped = arena
     leotard = kit
     card.querySelector('strong').textContent = title(arena)
     card.querySelector('.venue').textContent = arena.venue
     show(card.querySelector('img'), picture(arena, 'trampoline', 'landscape'))
-    show(card.querySelector('.arena-athlete'), picture(kit, 'trampoline', 'athlete'))
+    show(card.querySelector('.arena-athlete'), picture(kit, 'trampoline', layer))
+    if (browser.open) pictures()
   }
 
   const wrap = i => (i + arenas.length) % arenas.length
@@ -83,7 +85,7 @@ export function venueBrowser(choose) {
 
   function pictures() {
     const view = wide.matches ? 'landscape' : 'portrait'
-    show(athlete, picture(leotard, sport, 'athlete'))
+    show(athlete, picture(leotard, sport, layer))
     display([index, wrap(index - 1), wrap(index + 1)].map(i => picture(arenas[i], sport, view)))
   }
 

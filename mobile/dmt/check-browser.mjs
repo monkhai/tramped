@@ -30,7 +30,7 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,tapLift=false}={}){
+async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,tapLift=false,athlete='male'}={}){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
@@ -39,6 +39,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     page.on('pageerror',e=>errors.push(e.message))
     await page.addInitScript(clock)
     const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
+    if(athlete==='female')url.searchParams.set('athlete',athlete)
     if(worlds)url.searchParams.set('bed','worlds')
     if(combo==='quad')url.searchParams.set('arena','pamplona-2025')
     await page.goto(url.href)
@@ -52,7 +53,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(athlete==='female'?'female-':'')+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
     const liftLit=(replay=false)=>page.locator(mobile?
@@ -69,6 +70,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     }
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
     await tick(0)
+    assert.ok((await page.locator('canvas').first().getAttribute('aria-label')).toLowerCase().startsWith(athlete+' gymnast'))
     assert.doesNotMatch(await page.locator('body').innerText(),/Spotter/i)
     assert.equal(await actionName(),'Run')
     const run=await centre(primary)
@@ -270,12 +272,13 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       assert.ok(badge.x+badge.width<140,'replay badge covers the dismount')
       await snap('portrait')
     }
-    console.log(worlds?'Worlds':'Current',mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    console.log(athlete,worlds?'Worlds':'Current',mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
 try{
   await exercise({mobile:true})
+  await exercise({mobile:true,athlete:'female'})
   await exercise()
   await exercise({keyboard:true})
   await exercise({mobile:true,worlds:true})
@@ -286,4 +289,5 @@ try{
   }
   await exercise({mobile:true,worlds:true,combo:'quad',tapLift:true})
   await exercise({keyboard:true,worlds:true,combo:'quad',tapLift:true})
+  await exercise({mobile:true,worlds:true,combo:'quad',athlete:'female'})
 }finally{await browser.close()}

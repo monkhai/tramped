@@ -2,12 +2,16 @@
 // Browser rigs build the identical arrays once, after fitting the athlete.
 export function legPacket(data,h){
   const {rows,stride,bends,rise,cos,lateral}=h
-  const {side,heights,fixedX,fixedZ,tucked,piked,pressure,seat,bend,cut}=data
+  const {side,heights,fixedX,fixedZ,tucked,piked,pressure,seat,bend,cut,skin}=data
   // Header, hinge/axis data per ring, static vertex coefficients. Scratch
   // positions, UVs and the Jacobi output follow the immutable part at runtime.
   const count=stride*rows.length
-  const d=new Float64Array(32+rows.length*8+stride*2+11*count)
-  d.set([2,count,rows.length,stride,side,...[-.068,.076,.399,.518].map(y=>rows.findIndex(([t])=>t>y)),lateral(0),lateral(.445)])
+  // The optional pelvis follows the regular rings, with seven bind
+  // coefficients per vertex. Slots 24–26 carry the other hip's rotation.
+  const extra=skin?skin.length/7:0
+  const d=new Float64Array(32+rows.length*8+stride*2+12*count+7*extra)
+  d.set([2,count+extra,rows.length,stride,side,...[-.068,.076,.399,.518].map(y=>rows.findIndex(([t])=>t>y)),lateral(0),lateral(.445)])
+  d[23]=extra
   let k=32
   const smooth=(x,a,b)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
   for(let r=0;r<rows.length;r++){
@@ -22,11 +26,9 @@ export function legPacket(data,h){
     k+=11
   }
   // The rise term is independent of pose. Its cosine uses full precision.
-  const elevations=new Float64Array(count)
-  for(let i=0;i<count;i++)elevations[i]=rise(rows[Math.floor(i/stride)][0],cos[i%stride])
-  const together=new Float64Array(d.length+count)
-  together.set(d);together.set(elevations,d.length)
-  return together
+  for(let i=0;i<count;i++)d[k++]=rise(rows[Math.floor(i/stride)][0],cos[i%stride])
+  if(skin)d.set(skin,k)
+  return d
 }
 
 export function bodyPackets(b){
@@ -77,6 +79,12 @@ export function footPacket(f){
 // that side's local joint angles, including the rotation about the shin.
 export function updateLeg(d,thigh,knee,ankle,state,first=false){
   const a=thigh.rotation,b=knee.rotation,k=ankle.rotation.z
+  // A striding leg also deforms the shared centre of the pelvis.
+  if(d[23]){
+    const other=state.hips[-d[4]]?.rotation??a
+    if(d[24]!==other.x||d[25]!==other.y||d[26]!==other.z)first=true
+    d[24]=other.x;d[25]=other.y;d[26]=other.z
+  }
   const grab=state.grab??0,cradle=state.cradle??0,sit=state.sit??0,lean=sit>.84?state.lean:0
   if(!first&&d[11]===a.x&&d[12]===a.y&&d[13]===a.z&&d[14]===b.x&&d[15]===b.y&&
       d[16]===b.z&&d[17]===k&&d[18]===grab&&d[19]===cradle&&d[20]===sit&&d[21]===lean)return false

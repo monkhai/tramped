@@ -87,7 +87,7 @@ const venues={
   get competing(){return selectedArena!==gym},
   mount(createGym){
     training=createGym
-    arenaRoom.add(training())
+    if(!arenaRoom.children.length)arenaRoom.add(training())
     return arenaRoom
   }
 }
@@ -135,7 +135,20 @@ const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
     item.world[16]=item.m.geometry.attributes.position.version
   }
 }}}
-const world=stage(canvas,false,__PACKED__?venues:undefined)
+let athlete=globalThis.athlete==='female'?'female':'male'
+lighting[31]=Number(athlete==='female')
+let world=stage(canvas,false,__PACKED__?venues:undefined,athlete)
+// Rebuild only the display scene. Keep the current venue, solver, score
+// and input clock alive when resuming a paused run in a different kit.
+globalThis.selectAthlete=id=>{
+  if(!__PACKED__||id===athlete||(id!=='male'&&id!=='female'))return false
+  athlete=id
+  lighting[31]=Number(id==='female')
+  meshes.length=0
+  world=stage(canvas,false,venues,id)
+  needsPose=true
+  return true
+}
 globalThis.metalReady=true
 const hud=new Float64Array(5)
 // Reproducible real-time stress run for a diagnostic launch. The very first

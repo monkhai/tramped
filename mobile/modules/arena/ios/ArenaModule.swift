@@ -151,7 +151,8 @@ private final class Mesh {
         for i in 0...4 {encoder.setVertexBuffer(buffers[i],offset:0,index:i)}
         // Copy the transform into the command so the next tick can edit it.
         encoder.setVertexBytes(buffers[5].contents(),length:64,index:5)
-        encoder.setFragmentTexture(mode == 3 ? (leotard ?? texture) : texture,index:0)
+        let suit = mode == 3 || mode == 4
+        encoder.setFragmentTexture(suit ? (leotard ?? texture) : texture,index:0)
         if indexed {
             encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:indexType,indexBuffer:buffers[6],indexBufferOffset:0,instanceCount:instances)
         }else{
@@ -410,6 +411,7 @@ private final class Simulation {
     private var costs:JSValue?
     var fabric:MTLTexture!
     var fiber:MTLTexture!
+    var femaleFiber:MTLTexture!
     private var leotard:MTLTexture?
     let gpu:MTLDevice
     let queue:MTLCommandQueue
@@ -436,7 +438,7 @@ private final class Simulation {
         z.isDepthWriteEnabled=true
         depth=device.makeDepthStencilState(descriptor:z)!
     }
-    func load(_ game:[String:String],allowProfile:Bool=true){
+    func load(_ game:[String:String],athlete:Gymnast,allowProfile:Bool=true){
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
@@ -513,6 +515,7 @@ private final class Simulation {
         }
         let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
         if trace {context.evaluateScript("globalThis.traceCosts=true")}
+        context.setObject(athlete.rawValue,forKeyedSubscript:"athlete" as NSString)
         context.evaluateScript(source)
         costs=trace ? context.objectForKeyedSubscript("frameCosts"):nil
         if !error.isEmpty{return}
@@ -534,6 +537,7 @@ private final class Simulation {
             }
             fabric=try texture(maps.atIndex(0))
             fiber=try texture(maps.atIndex(1))
+            femaleFiber=try texture(maps.atIndex(2))
             context.setObject(NSNull(),forKeyedSubscript:"artMaps" as NSString)
             if verify {
                 print("Graphics",revision,"fabric",fabric.width,fabric.height,"fiber",fiber.width,fiber.height)
@@ -560,6 +564,10 @@ private final class Simulation {
             pipelines=materials
             if verify {print("Scene and Metal ready ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         }catch{self.error=error.localizedDescription}
+    }
+    func selectAthlete(_ choice:Gymnast){
+        guard error.isEmpty,context.objectForKeyedSubscript("selectAthlete")?.call(withArguments:[choice.rawValue])?.toBool()==true else{return}
+        meshes.removeAll()
     }
     // The torso normally uses a white texel. Replace just that binding, on
     // the game queue, without reloading the athlete, arena or simulation.
@@ -605,10 +613,13 @@ private final class Simulation {
         bytes(light){p,n in
             encoder.setVertexBytes(p,length:n,index:9)
             encoder.setFragmentBytes(p,length:n,index:1)
+            // Use the same selector as Light.eye.w, including a mid-run swap.
+            let female=p.load(fromByteOffset:31*MemoryLayout<Float>.stride,as:Float.self)>0.5
+            encoder.setFragmentTexture(female ? femaleFiber : fiber,index:2)
         }
         encoder.setFragmentBytes(&padTint,length:16,index:2)
         encoder.setFragmentTexture(fabric,index:1)
-        encoder.setFragmentTexture(fiber,index:2)
+
         encoder.setFrontFacing(.counterClockwise)
         encoder.setCullMode(.back)
         var material:Int32 = -1
@@ -732,12 +743,16 @@ private final class Simulation {
         let info=tick.call(withArguments:[time,aspect,magnification])
         if !error.isEmpty {return nil}
         let measured=verify ? CACurrentMediaTime():0
-        let installingRoom=meshes.isEmpty || refreshRoom
-        if installingRoom {
+        let installingScene=meshes.isEmpty || refreshRoom
+        if installingScene {
             let objects=ctx.objectForKeyedSubscript("drawList")!
             let roomCount=Int(ctx.objectForKeyedSubscript("roomCount").toInt32())
             let blit=cmd.makeBlitCommandEncoder()!
-            roomMeshes=(0..<roomCount).map {Mesh(objects.atIndex($0),gpu,blit)}
+            // A gymnast swap keeps the current room. Its immutable CPU
+            // buffers were released after the original Metal upload.
+            if roomMeshes.isEmpty || refreshRoom {
+                roomMeshes=(0..<roomCount).map {Mesh(objects.atIndex($0),gpu,blit)}
+            }
             if meshes.isEmpty {
                 for i in roomCount..<Int(objects.forProperty("length").toInt32()) {
                     meshes.append(Mesh(objects.atIndex(i),gpu,blit))
@@ -795,7 +810,7 @@ private final class Simulation {
         slots[slot]=cmd
         previous=cmd
         // Keep the poster in place until Metal has finished the first frame.
-        if installingRoom,surface != nil {cmd.waitUntilCompleted()}
+        if installingScene,surface != nil {cmd.waitUntilCompleted()}
         guard time-lastHUD>32 else{return nil}
         lastHUD=time
         return Reading(charge:stats[1],missed:stats[4]>0)
@@ -1019,7 +1034,11 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         showingHome=false
         ready=false
         resumeGame()
-        guard let game=pendingGame else{return}
+        let athlete=home.athlete
+        guard let game=pendingGame else{
+            worker.async { [engine] in engine.selectAthlete(athlete) }
+            return
+        }
         pendingGame=nil
         started=false
         let initial=selectedArena
@@ -1027,10 +1046,10 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         generation+=1
         let current=generation
         worker.async { [weak self,engine] in
-            engine.load(game)
+            engine.load(game,athlete:athlete)
             if engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render"){
                 engine.runBenchmark()
-                engine.load(game,allowProfile:false)
+                engine.load(game,athlete:athlete,allowProfile:false)
             }
             if let id=initial?.id {engine.selectArena(id)}
             engine.selectLeotard(initialLeotard)
@@ -1088,6 +1107,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         if pendingGame==nil {worker.async { [engine] in engine.selectLeotard(choice.fabric) }}
     }
     private func closeArenas(){
+        home.athlete = .current
         picker?.dismiss(animated:true){ [weak self] in self?.arenasDidClose() }
     }
     private func arenasDidClose(){

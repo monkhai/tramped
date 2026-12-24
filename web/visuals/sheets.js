@@ -1,8 +1,8 @@
 import {turntable,sheet,names} from './turntable.js'
 let view
 window.renderStudy={
-  async start(){
-    view=await turntable(document.createElement('canvas'),true)
+  async start(athlete){
+    view=await turntable(document.createElement('canvas'),true,athlete)
     return Object.keys(names)
   },
   bearing(name,angle,w,h){
