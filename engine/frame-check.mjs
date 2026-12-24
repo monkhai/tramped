@@ -1,7 +1,7 @@
 // Compare the actual offline WebGL canvases, both rendered by the same
 // software GPU. No recorded video, reference PNG files or local server.
 import {execFileSync} from 'node:child_process'
-import {copyFileSync,readFileSync,writeFileSync} from 'node:fs'
+import {appendFileSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -210,6 +210,15 @@ function rebuildReleaseScene(directory){
 }
 
 await withRelease(async directory=>{
+  // The archive always wears its default singlet. Give just that material
+  // today's print and crest, keeping the original cut, shading and rig.
+  for(const file of ['team-kit.js','fiber.png'])
+    copyFileSync(join(root,'web/visuals',file),join(directory,'web/visuals',file))
+  appendFileSync(join(directory,'web/visuals/skin.js'),`
+    import {teamFabric,singletPrint} from './team-kit.js'
+    skinSurface.parameters+=teamFabric
+    skinSurface.waist=singletPrint('true')
+  `)
   // Keep the archived Double Mini controller, solver, course, pose and camera.
   // Only give its temporary build the same equipment artwork as the current
   // renderer. The geometry and suspension have independent dimension tests.

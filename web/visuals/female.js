@@ -1,3 +1,4 @@
+import {chestMark} from './team-kit.js'
 import {MathUtils} from 'three'
 
 const {smoothstep:s}=MathUtils
@@ -57,76 +58,6 @@ export function fitFemaleUpper(mesh){
   mat.customProgramCacheKey=()=>'competition-sleeves'
 }
 
-// The torso and hip share one cut of the printed fabric. The horizontal
-// coordinate measures distance around the body in the standing pose.
-// All widths are filtered before the crystal spacing is varied by row.
-export const waistFinish=`
-  float dyeNoise(vec2 cell){
-    vec3 p=fract(cell.xyx*vec3(.1031,.103,.0973));
-    p+=dot(p,p.yzx+33.33);
-    return fract((p.x+p.y)*p.z);
-  }
-  float pinline(float x,float w){
-    float spread=max(.0001,.57*fwidth(x)),r=max(spread,w);
-    return (w/r)*(1.-smoothstep(r-spread,r+spread,abs(x)));
-  }
-  float crystalRows(vec2 grid,float coverage){
-    float footprint=max(.024,.47*length(fwidth(grid)));
-    grid.y+=dyeNoise(vec2(floor(grid.x),.78));
-    float seed=dyeNoise(floor(grid));
-    float radius=(.077+.133*seed)*smoothstep(.15,.75,coverage+seed*.61-.31);
-    vec2 delta=fract(grid)-.5;
-    float bevel=1.-smoothstep(-footprint,footprint,length(delta)-radius);
-    return bevel*min(1.,radius/footprint)*(.46+.57*seed);
-  }
-  float panelWidth(float h){
-    return .118+.055*(1.-smoothstep(-.038,.188,h));
-  }
-  float panelAngle(vec3 p){
-    float h=p.y,z=p.z;
-    float center=.011-.0235*(1.-smoothstep(-.047,.144,h));
-    float theta=atan(.78*z,abs(p.x-center)+.0001);
-    // Unwrap about the ribs, then follow the width of the flat panel.
-    // A polar angle across the two thigh sockets would double the
-    // stripes back on themselves near the leg openings.
-    float hip=asin(clamp(z/panelWidth(h),-.98,.98));
-    return mix(hip,theta,smoothstep(.108,.206,h));
-  }
-  vec4 competitionPrint(vec3 p){
-    float h=p.y,z=p.z;
-    float surface=.134*panelAngle(p);
-    // Dark, tapered bars of different lengths show through the rows of
-    // silver. Preserve their average dye colour even from the stands.
-    float lane=surface*86.+.5;
-    float blur=clamp(.52*fwidth(lane),.001,.5);
-    float seed=dyeNoise(vec2(floor(lane),.51));
-    float offset=.027*cos(51.*z)+.057*seed;
-    float lengthwise=abs(h-.232)+offset;
-    float depth=smoothstep(.12,.133,lengthwise)*(1.-smoothstep(.242,.267,lengthwise));
-    float width=.079+.108*seed+depth*(.134+.059*seed);
-    float bar=1.-smoothstep(width-blur,width+blur,abs(fract(lane)-.5));
-    bar=mix(bar,2.*width,smoothstep(.21,.5,blur));
-    vec3 navy=vec3(.008,.018,.047);
-    vec3 steel=mix(vec3(.033,.08,.152),vec3(.086,.189,.346),smoothstep(-.103,.494,h));
-    float side=smoothstep(.78,.966,abs(z)/panelWidth(h))*(1.-smoothstep(.136,.224,h));
-    float tail=smoothstep(-.094,.06,h+.051*(seed-.5))*(1.-side);
-    vec3 base=mix(mix(navy,steel,.61+.39*tail),navy,.82*bar*tail);
-    // The ice blue pinstripes taper into two crossed mesh insets.
-    float arc=abs(h-.229)-.437*abs(z);
-    float inset=1.-smoothstep(-.0011,.0011,arc);
-    float sparkle=smoothstep(.021,.193,h)*(1.-smoothstep(.466,.56,h));
-    float beads=crystalRows(vec2(lane,h*101.),sparkle*(.58+.46*seed));
-    base=mix(base,vec3(.127,.14,.213),inset);
-    base*=1.-.42*pinline(arc,.0016)+.14*pinline(arc-.0026,.0007);
-    return vec4(base,beads*(1.-inset)*tail);
-  }
-  vec3 waistLight(vec3 colour,vec3 n,vec3 v,vec3 dye,float strength){
-    float lamp=max(0.,dot(n,normalize(vec3(-.42,.59,.7))));
-    float rim=1.-clamp(dot(n,v),0.,1.);
-    vec3 satin=dye*(.72+.61*lamp)+vec3(.029,.044,.097)*(pow(lamp,6.)+.36*rim*rim);
-    return mix(colour,satin,strength);
-  }
-`
 export const bodiceFinish=`
   float faceLight=max(0.,dot(normal,normalize(vec3(-.48,.56,.69))));
   float sideLight=max(0.,dot(normal,normalize(vec3(.68,.23,.70))));
@@ -189,9 +120,7 @@ export function competitionKit(surface,female){
         textile=mix(textile,ice,.72*stones);
         // One woven Tramped crest high on the chest.
         vec2 crest=vec2((-.061-z)/.043,(.478-h)/.04)+.5;
-        float emblem=texture2D(fiber,(clamp(crest,0.,1.)*127.+.5)/vec2(1536.,2048.)).r;
-        emblem*=front*(1.-sleeve)*(1.-smoothstep(.47,.5,max(abs(crest.x-.5),abs(crest.y-.5))));
-        textile=mix(textile,vec3(.94,.95,.998),emblem);
+        ${chestMark('1536.,2048.','1.-sleeve')}
         waistDye=textile;
         textile=mix(textile,midnight,binding);
         textile*=1.+.076*weave-.29*hem+.17*cord-.22*join-.26*seamLine;

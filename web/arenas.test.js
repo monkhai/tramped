@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createCanvas,Path2D} from '@napi-rs/canvas'
 import {fitLeotard} from './arenas/fabric.js'
+import {leotardArt} from './arenas/leotards.js'
 import {leotardKey,leotardUrl,readLeotard,saveLeotard} from './arenas/wardrobe.js'
 import {displayRig} from './visuals/rig.js'
 import {homeKit} from '../pose/leotard.js'
@@ -148,6 +149,26 @@ test('arena and leotard links, persistence and fallback are independent',()=>{
   assert.equal(readLeotard(dressed.search,{getItem:denied}),kit)
 })
 
+test('Both Tramped swatches are steel blue with fewer bright accents on the singlet',t=>{
+  globalThis.Path2D=Path2D
+  t.after(()=>{delete globalThis.Path2D})
+  const accents=female=>{
+    const canvas=leotardArt(createCanvas(400,500),gym,true,female)
+    const {data}=canvas.getContext('2d').getImageData(0,0,400,500)
+    let blue=0,bright=0,opaque=0
+    for(let i=0;i<data.length;i+=4){
+      if(data[i+3]<230)continue
+      opaque++
+      if(data[i+2]>data[i]+20)blue++
+      if(data[i]>175&&data[i+1]>195&&data[i+2]>210)bright++
+    }
+    assert.ok(opaque>50000&&blue>.85*opaque)
+    return bright/opaque
+  }
+  const singlet=accents(false)
+  assert.ok(singlet>0&&singlet<accents(true)/2)
+})
+
 for(const athlete of ['male','female'])test(athlete+' — every winning print reuses one texture and can return to training',t=>{
   const rig=displayRig(athlete)
   const {geometry,material}=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
@@ -155,7 +176,7 @@ for(const athlete of ['male','female'])test(athlete+' — every winning print re
   const dress=fitLeotard(rig)
   const shader={uniforms:{},vertexShader:'',fragmentShader:'#include <map_fragment>'}
   material.onBeforeCompile(shader)
-  const {hasPrint,panelMap,clothColor}=shader.uniforms
+  const {hasPrint,panelMap,clothColor,homeDesign}=shader.uniforms
   assert.match(shader.fragmentShader,/texture2D\(panelMap,panelUV\)/)
   const hips=rig.root.getObjectsByProperty('isMesh',true).filter(m=>m.material.userData.leotard)
   assert.equal(hips.length,athlete==='female'?2:0)
@@ -168,6 +189,9 @@ for(const athlete of ['male','female'])test(athlete+' — every winning print re
   }
   assert.equal(hasPrint.value,false)
   assert.equal(panelMap.value,null)
+  assert.equal(homeDesign.value,true)
+  rig.dress({...homeKit,accent:'#55acee'})
+  assert.equal(homeDesign.value,false)
   globalThis.Path2D=Path2D
   globalThis.document={createElement:()=>createCanvas(1,1)}
   t.after(()=>{delete globalThis.document;delete globalThis.Path2D})
@@ -176,6 +200,7 @@ for(const athlete of ['male','female'])test(athlete+' — every winning print re
   for(const entry of championships){
     dress(entry)
     assert.ok(hasPrint.value)
+    assert.equal(homeDesign.value,false)
     texture??=panelMap.value
     assert.equal(panelMap.value,texture)
     assert.deepEqual([texture.image.width,texture.image.height],[256,320])
@@ -184,6 +209,7 @@ for(const athlete of ['male','female'])test(athlete+' — every winning print re
   assert.equal(designs.size,championships.length)
   dress(gym)
   assert.equal(hasPrint.value,false)
+  assert.equal(homeDesign.value,true)
   assert.equal('#'+clothColor.value.getHexString(),homeKit.body)
   assert.deepEqual(geometry.attributes.position.array,positions)
   let released=false

@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {graphics} from './graphics-source.mjs'
-import {competitionKit,waistFinish,bodiceFinish,hipFinish} from '../web/visuals/female.js'
+import {competitionKit,bodiceFinish,hipFinish} from '../web/visuals/female.js'
+import {teamFabric,singletPrint} from '../web/visuals/team-kit.js'
 import {legSurface} from '../web/visuals/legs.js'
 import {hairFinish} from '../web/visuals/bun.js'
 import {printDye,hipPrint} from '../web/arenas/fabric.js'
@@ -13,7 +14,9 @@ const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface,reliefNorma
 ])
 const room=createGym(),tramp=createTrampoline()
 const {mat}=makeKit()
-mat.userData.surface={...competitionKit(skinSurface,'female'),detail:printDye('tex.sample(atlas,panelUV)','female')}
+const kit=competitionKit(skinSurface,'female')
+mat.userData.surface={...kit,waist:kit.waist+singletPrint('!female&&!hasPrint'),
+  detail:printDye('tex.sample(atlas,panelUV)','female')}
 function pass(material,token){
   const marker='#include <'+token+'>'
   const shader={vertexShader:'',fragmentShader:'//START\n'+marker+'\n//END',uniforms:{}}
@@ -40,7 +43,7 @@ const pieces={
   BED:pass(tramp.bed.material,'map_fragment'),
   CUSHION:pass(pad,'color_fragment'),
   GLOSS:pass(pad,'opaque_fragment').replace('inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix)','reflect(-geometryViewDir,normal)'),
-  WAIST:waistFinish,BODICE:bodiceFinish,HIP:hipFinish,
+  WAIST:teamFabric,BODICE:bodiceFinish,HIP:hipFinish,
   EMBOSS:reliefNormals,HAIR:hairFinish,
   LEOTARD:legSurface(hipPrint('tex.sample(atlas,panelUV)')),
   WEAVE:region('web/visuals/trousers.js','const threads=`','`'),

@@ -59,7 +59,9 @@ async function tuck(athlete) {
   rig.applyPose(poses.tuck)
   const scene = new T.Scene(), pivot = new T.Group()
   pivot.add(rig.root)
-  pivot.rotation.set(0, -.48, 2.30, 'ZXY')
+  // Show the singlet's back panel or the long sleeve and chest crest.
+  if (athlete === 'female') pivot.rotation.set(0, -.48, 2.30, 'ZXY')
+  else pivot.rotation.set(0, .38, 2.20, 'ZXY')
   scene.add(pivot)
   const bounds = new T.Box3().setFromObject(pivot, true)
   const target = bounds.getCenter(new T.Vector3()), size = bounds.getSize(new T.Vector3())

@@ -1,5 +1,6 @@
 import {windowShadow} from './window-shadow.js'
-import {waistFinish,bodiceFinish,hipFinish} from './female.js'
+import {bodiceFinish,hipFinish} from './female.js'
+import {teamFabric} from './team-kit.js'
 
 // Broad window, bounce card and two narrow strips, expressed in camera
 // space. Keep the real directional shadow from the gym but distribute
@@ -130,7 +131,7 @@ export function studioLight(mesh,shader){
   const hook='vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;'
   if(!shader.fragmentShader.includes(hook))throw Error('Athlete lighting requires the standard Three.js material')
   const kit=legs?hipFinish:leotard?bodiceFinish:''
-  shader.fragmentShader=(kit?waistFinish:'')+(custom||head||legs?warmth:'')+shader.fragmentShader.replace(hook,'vec3 outgoingLight;'+light)
+  shader.fragmentShader=(legs?teamFabric:'')+(custom||head||legs?warmth:'')+shader.fragmentShader.replace(hook,'vec3 outgoingLight;'+light)
     .replace('#include <shadowmap_pars_fragment>',windowShadow)
     .replace('#include <opaque_fragment>',finishLight(mesh)+kit+'\n#include <opaque_fragment>')
 }

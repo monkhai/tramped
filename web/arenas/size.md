@@ -4,17 +4,17 @@ There are 21 venue choices and 21 leotard choices including the originals. Each 
 
 ## Files on disk
 
-Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB is 1,048,576 bytes. The iOS rows cover the generated game assets, excluding the app executable, system libraries, Expo, and the unchanged home posters.
+Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB is 1,048,576 bytes. The iOS rows cover the generated game assets, excluding the app executable, system libraries, Expo, and the Home posters.
 
 | Asset | 12 championships | 20 championships | 20 championships, both gymnasts |
 | --- | ---: | ---: | ---: |
-| iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB | 35.60 MiB |
-| iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB | 2.41 MiB |
+| iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB | 35.61 MiB |
+| iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB | 2.43 MiB |
 | Shared preview files | 9.69 MiB | 8.11 MiB | 8.32 MiB |
-| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **46.34 MiB** |
-| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,088,761 B |
-| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,087,617 B |
-| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,088,195 B |
+| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **46.36 MiB** |
+| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,093,348 B |
+| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,092,073 B |
+| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,092,577 B |
 
 The three HTML pages are alternatives. A player downloads the page they open. Gzip is a local comparison using Node's `gzipSync` defaults. Actual transfer sizes depend on the server and cache. The iOS total is a file comparison before distribution or App Store compression. At `ba59c50` the full unsigned Release simulator app, including frameworks and the home posters, occupied about 97.5 MiB on disk.
 
@@ -22,7 +22,7 @@ The three HTML pages are alternatives. A player downloads the page they open. Gz
 
 * **Venue geometry.** The [iOS packer](../../mobile/bake.mjs) stores identical byte sequences once, across rooms and within the base game. It DEFLATE-compresses a stream if it exceeds 96 bytes and saves at least 5%. Of 1,960 venue streams, 283 are unique. Their payload is 6.31 MiB, down from 11.63 MiB if each compressed stream were stored separately. The rest of the game also benefits from compressing the athlete and geometry data. Inflation costs CPU when first loading the game or switching a room, so it stays off the drawing path.
 * **Previews.** Baking every combination in two sports and two orientations for both gymnasts would take 3,528 full frames. There are 84 room backgrounds and 84 transparent gymnast cutouts. The cutouts total 0.41 MiB across all outfits and both sports. [WebP supports alpha](https://developers.google.com/speed/webp), so a single gymnast can be positioned over every background at the same camera scale. The browser requests no preview images on the initial poster.
-* **Prints.** The web game draws the [patterns](leotards.js) with paths and gradients on a 480 × 600 swatch and 96 × 120 thumbnails. The offline Metal build renders the same patterns at pack time. Its selected swatch uses a 512 × 640 image and its strip requests 144 × 180 thumbnails. Both games use a 256 × 320 texture on the athlete. The original kit still uses its procedural material. All prints use the same rig and reuse its animation, cloth shading and contact shadows.
+* **Prints.** The web game draws the [patterns](leotards.js) with paths and gradients on a 480 × 600 swatch and 96 × 120 thumbnails. The offline Metal build renders the same patterns at pack time. Its selected swatch uses a 512 × 640 image and its strip requests 144 × 180 thumbnails. Both games use a 256 × 320 texture on the athlete. The two Tramped cuts share a procedural print and use their existing detail maps for the crest. All prints use the same rig and reuse its animation, cloth shading and contact shadows.
 
 ## Live memory
 

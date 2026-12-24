@@ -1,6 +1,6 @@
 // Original front panels, in a 200 × 250 sewing pattern. Draw the same print
 // on the game's fitted fabric and on the cut-out in the wardrobe. No photos,
-// logos or per-pose maps. See README.md for the finals and reference images.
+// sponsor logos or per-pose maps. See README.md for the finals and references.
 const red='#db1831',gold='#ffcb22',white='#fcfaf6',green='#037755'
 const cut='M31 7 L62 1 C63 65 137 65 138 1 L169 7 Q162 79 198 94 C176 154 172 165 185 200 Q145 203 121 248 L79 248 Q55 203 15 200 C28 165 24 154 2 94 Q38 79 31 7Z'
 
@@ -43,9 +43,26 @@ function print(c,{id,team}){
   }
   switch(id){
     case 'gym':
-      fill('#202d50')
-      fill('#f47319','M194 0 C177 125 57 131 4 209 L0 151 C68 75 117 78 132 0Z')
-      pair(()=>fill('#f47319','M0 0H68L19 55L0 210Z'))
+      // The singlet's pinstripes fade into the straps and waistband.
+      gradient('#1d2e4a','#51769b','#365275','#192c48')
+      for(let i=-14;i<=14;i++){
+        const x=100+i*7
+        const start=32+(i*i)%16
+        fill('#102541b0',`M${x} ${start}l2 42 -1.4 62 .5 51 -1.1 25 -1 -79 -1.3 -59Z`)
+        c.fillStyle='#b4cfdfaa'
+        for(let y=52+(i*i)%13;y<104;y+=11)
+          if((y+i)%3&&Math.hypot(x-135,y-75)>13)c.fillRect(x-.8,y,1.6,1.7)
+      }
+      fill('#606a87','M0 108L200 192V108L0 192Z')
+      line('#172b46',1.4,'M0 108L200 192M0 192L200 108')
+      pair(()=>{
+        line('#172b46',17,'M31 7Q38 79 2 94')
+        line('#83a6c8',1.2,'M38 6Q45 83 5 100')
+      })
+      // A small monochrome version of the Tramped crest.
+      fill(white,'M130 82C134 85 143 83 144 75Q142 77 139 77L137 80Q139 77 136 75L131 71Q130 70 128 72L135 78Q133 81 130 82Z'+
+        'M134 78L129 77Q126 76 128 73ZM139 76L131 70Q137 66 143 66L135 70Q145 70 143 75Q142 76 139 76Z')
+      c.beginPath();c.arc(128,79.5,1.9,0,Math.PI*2);c.fill()
       break
     case 'nanjing-2026':
     case 'portimao-2026':
@@ -287,7 +304,7 @@ export function leotardArt(canvas,entry,swatch=false,female=false){
       shade.addColorStop(offset,color)
     c.fillStyle=shade;c.fillRect(0,0,200,250)
     c.lineWidth=9;c.strokeStyle='#0a122b66';c.stroke(outline)
-    c.lineWidth=4;c.strokeStyle=female?'#192d48':entry.id==='gym'?'#fb731c':'#ffffff88';c.stroke(outline)
+    c.lineWidth=4;c.strokeStyle=female||entry.id==='gym'?'#192d48':'#ffffff88';c.stroke(outline)
   }
   c.restore()
   return canvas

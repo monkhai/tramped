@@ -48,11 +48,11 @@ Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `de
 
 [The site builder](../../web/home/build.mjs) uses the existing offline bundles and adds a return link to the hosted copies. The standalone games, `npm run play`, native iPhone builds and Power Tumbling keep their own entry points.
 
-## Reproduce the Double Mini artwork
+## Reproduce the poster artwork
 
 The orange panel uses [Watch pass](../../web/dmt/replay.js) from the merged [run and two-foot entry](../../web/dmt/entry.js). The [exporter](../../web/home/render-entry.js) samples the actual hurdle **520 ms after takeoff**. With the current 5 ms simulation step that is replay index 660, 18 steps or 90 ms before first bed contact. The pose comes from `stride`, and `entryAnchor` places the athlete relative to the inclined bed. Both are rendered in one transparent frame so resizing the page preserves the gap under the feet. Camera, lighting and framing are specific to the poster. There are no pose overrides.
 
-With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to regenerate the original Double Mini WebP. Run `npm run poster:entry -- female` for the female entry and tuck. Both panels use the Flight 01 mark. The normal build uses the checked-in renders.
+With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to render both the tuck and Double Mini entry for the male gymnast. Run `npm run poster:entry -- female` for the female entry and tuck. Both panels use the Flight 01 mark. The normal build uses the checked-in renders.
 
 ## Checks
 

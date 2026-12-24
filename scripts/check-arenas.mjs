@@ -50,21 +50,22 @@ try{
   }
   // Compare the same stance or frozen replay on each side of the swap.
   // A print must change actual pixels without moving the rest of the scene.
+  async function frame(selector){
+    await page.mouse.move(1,1)
+    await drawn()
+    return PNG.sync.read(await page.locator(selector).screenshot()).data
+  }
   async function checkPrint(selector,entry){
-    async function frame(){
-      await page.mouse.move(1,1)
-      await drawn()
-      return PNG.sync.read(await page.locator(selector).screenshot()).data
-    }
-    const original=await frame()
+    const original=await frame(selector)
     await dress(entry)
-    const printed=await frame()
+    const printed=await frame(selector)
     assert.equal(printed.length,original.length)
     let changed=0
     for(let i=0;i<printed.length;i+=4){
       if(Math.abs(original[i]-printed[i])+Math.abs(original[i+1]-printed[i+1])+Math.abs(original[i+2]-printed[i+2])>30)changed++
     }
     assert.ok(changed>20&&changed<printed.length/400,'Expected a localised outfit change, got '+changed+' pixels')
+    return original
   }
   async function pick(entry){
     await toggle.click()
@@ -74,6 +75,12 @@ try{
   for(const path of ['/tumbling','/tumbling/','/tumbling/index.html']){
     assert.equal((await page.request.get(base+path)).status(),404)
   }
+  await page.goto(base+'/trampoline.html?athlete=male#practice')
+  await ready()
+  const singlet=await checkPrint('canvas[data-phase]',championships[0])
+  await dress(gym)
+  assert.ok(singlet.equals(await frame('canvas[data-phase]')),'Tramped did not restore the original singlet')
+  console.log('Male gymnast · restored the identical Tramped singlet after a competition print')
   await page.goto(base+'/trampoline.html?stats=max&arena=invalid&athlete=female#practice')
   await ready()
   await verify(gym)

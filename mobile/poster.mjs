@@ -8,6 +8,7 @@ const output=new URL('./modules/arena/ios/HomePosters/',import.meta.url)
 await mkdir(output,{recursive:true})
 const read=(file,encoding)=>readFileSync(new URL(file,folder),encoding)
 const css=read('home.css','utf8')
+const variants=process.argv.includes('--male')?['']:process.argv.includes('--female')?['-female']:['','-female']
 const poster=variant=>read('index.html','utf8').split('<body>')[1].split('</body>')[0]
   .replace(/data-pose="(tuck|entry)"/g,(_,pose)=>'src="/assets/'+pose+variant+'.webp"')
   .replace(/src="\/assets\/([^"]+\.(webp|svg))"/g,(_,file,type)=>
@@ -18,7 +19,7 @@ try{
     for(const wide of [false,true]){
       const width=wide?h:w,height=wide?w:h
       const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:2.5,reducedMotion:'reduce'})
-      for(const variant of process.argv.includes('--female')?['-female']:['','-female']){
+      for(const variant of variants){
         await page.setContent(`<!doctype html>
         <style>${css}
           .go,header button,.preferences-panel{visibility:hidden}

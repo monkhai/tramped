@@ -12,6 +12,7 @@ await renderer('home/render-entry.js', async render => {
     execFileSync('cwebp', ['-quiet', '-q', '93', '-m', '6', '-sharp_yuv', '-o', file, '--', '-'],
       {input:Buffer.from(frame, 'base64')})
   }
-  if (athlete === 'female') save('tuck-female', await render('tuck', athlete))
-  save(athlete === 'female' ? 'entry-female' : 'entry', await render('entry', clips, athlete))
+  const suffix = athlete === 'female' ? '-female' : ''
+  save('tuck' + suffix, await render('tuck', athlete))
+  save('entry' + suffix, await render('entry', clips, athlete))
 })

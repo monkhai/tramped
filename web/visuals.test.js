@@ -734,8 +734,13 @@ test('Every pose and relief tile has surface data at the resolution used by the 
   const detail=await read('fiber')
   assert.deepEqual([detail.width,detail.height],[1792,1920])
   const split=924*detail.width*4
-  for(const part of [detail.data.subarray(0,split),detail.data.subarray(split)])
+  for(const part of [detail.data.subarray(128*detail.width*4,split),detail.data.subarray(split)])
     assert.ok(part.some((x,i)=>i%4===0&&x<100),'missing material detail')
+  const fitted=await read('female-fiber')
+  for(let y=0;y<128;y++){
+    const row=atlas=>atlas.data.subarray(4*y*atlas.width,4*(y*atlas.width+128))
+    assert.deepEqual(row(detail),row(fitted),'Both Tramped kits should carry the same crest')
+  }
 })
 
 test('The female material atlas covers the uniform, crest and a seamless pair of leg maps',async()=>{
