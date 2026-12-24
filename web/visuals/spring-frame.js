@@ -44,12 +44,14 @@ function geometry(game){
 // the actual moving bed. The result only guides the visible reach.
 function opensOnSeat(state){
   if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
-  const copy=Object.assign(Object.create(SpringFlight.prototype),state,{
+  const copy=Object.assign(Object.create(Object.getPrototypeOf(state)),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
   for(let i=0;i<Math.ceil(blendTime/state.stepSize);i++){
-    copy.step()
+    // Keep the live controller's rotation law, skipping the drawing and
+    // this same visual prediction on the simulated frames.
+    SpringFlight.prototype.step.call(copy)
     if(copy.phase!=='air'||copy.activeShape!=='pike')break
   }
   return copy.phase==='bed'&&copy.support==='seat'

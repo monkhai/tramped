@@ -1,0 +1,206 @@
+import {controls,defaults,labLog,readTune} from './bounce-lab.js'
+
+const icon=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
+const sliders=icon('<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h7m4 0h7"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="12" cy="18" r="2"/>')
+const share=icon('<path d="m9 15 6-6M8 10 5 13a4.2 4.2 0 0 0 6 6l3-3m-4-8 3-3a4.2 4.2 0 0 1 6 6l-3 3"/>')
+const save=icon('<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>')
+const collapse=icon('<path d="M4 4h16v16H4zM15 4v16m-7-11 3 3-3 3"/>')
+const reset=icon('<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>')
+
+function slider(key){
+  const {label,min,max,step,help}=controls[key]
+  return `<div class="lab-range" title="${help}">
+    <label for="lab-${key}">${label}</label><output for="lab-${key}"></output>
+    <input id="lab-${key}" type="range" min="${min}" max="${max}" step="${step}" aria-description="${help}">
+  </div>`
+}
+
+function panelMarkup(){
+  return `
+    <div class="lab-head">
+      <h2>${sliders}Bounce lab</h2>
+      <button class="lab-fold" aria-label="Collapse bounce lab" aria-controls="lab-body" aria-expanded="true">${collapse}</button>
+    </div>
+    <div id="lab-body">
+      <div class="lab-mode" role="group" aria-label="Compare physics">
+        <button data-model="tuned">Tuned</button><button data-model="original">Original</button>
+      </div>
+      <p class="lab-note" role="status"></p>
+      <div class="lab-tuning">
+        <fieldset><legend>Takeoff</legend>
+          <label class="lab-auto">Auto jump<input type="checkbox" role="switch"></label>${['build','window','carry','layout'].map(slider).join('')}</fieldset>
+        <fieldset><legend>In flight</legend>${['pike','tuck','fold','twist'].map(slider).join('')}</fieldset>
+      </div>
+      <section class="lab-trace" aria-label="Last flip takeoff">
+        <div class="lab-caption">Last flip <b></b><span title="Peak somersault speed"></span></div>
+        <svg class="lab-plot" aria-hidden="true" viewBox="0 0 210 36">
+          <path class="lab-base" d="M4 5H206"/>
+          <rect rx="3" y="2" height="32"/>
+          <path class="lab-mid" d="M105 2V34"/>
+          <path class="lab-stroke"/>
+          <circle r="4" cy="29"/>
+        </svg>
+        <div class="lab-values">
+          <span title="Arrow release relative to the bottom of the bed">Release<b>—</b></span>
+          <span title="Takeoff power retained by release timing">Timing<b>—</b></span>
+          <span title="Rotation transferred into the new flip">Carry<b>—</b></span>
+        </div>
+      </section>
+      <div class="lab-actions">
+        <button class="lab-copy" title="Copy a link to these settings">${share}<span>Copy link</span></button>
+        <button class="lab-save" disabled title="Download this run as JSONL">${save}Save run</button>
+        <button class="lab-reset" title="Reset lab settings" aria-label="Reset lab settings">${reset}</button>
+      </div>
+      <input readonly hidden class="lab-link" aria-label="Link to these settings">
+    </div>`
+}
+
+// Draw the previous release against its actual compression and rise times.
+// The shape of the bed is schematic. No live prompts over the athlete.
+function trace(root,set){
+  const find=q=>root.querySelector(q)
+  const {releaseMs=0,window=0,bottomMs=160,riseMs=160}=set??{}
+  const scale=100/Math.max(1,bottomMs,riseMs,Math.abs(releaseMs),window/2)
+  const x=t=>105+t*scale
+  const range=find('rect')
+  range.setAttribute('x',x(-window/2))
+  range.setAttribute('width',window*scale)
+  const start=x(-bottomMs),end=x(riseMs)
+  find('.lab-stroke').setAttribute('d',`M${start} 5 Q${105-bottomMs*scale*.5} 30 105 30 Q${105+riseMs*scale*.5} 30 ${end} 5`)
+  const dot=find('circle')
+  dot.setAttribute('cx',x(releaseMs))
+  const u=Math.min(1,Math.abs(releaseMs)/Math.max(1,releaseMs<0?bottomMs:riseMs))
+  dot.setAttribute('cy',30-25*u*u)
+  root.classList.toggle('empty',!set)
+  find('.lab-caption b').textContent=set?'#'+String(set.jump).padStart(2,'0'):''
+  const signed=v=>v>0?'+'+v:String(v).replace('-','−')
+  const values=set?[signed(releaseMs)+' ms',Math.round(set.timing)+'%',signed(Math.round(set.carry))+'%']:[]
+  root.querySelectorAll('.lab-values b').forEach((b,i)=>b.textContent=values[i]??'—')
+}
+
+export function tuneUrl(href,tune,original){
+  const url=new URL(href)
+  url.searchParams.set('lab','1')
+  if(original)url.searchParams.set('model','original')
+  else url.searchParams.delete('model')
+  for(const key of Object.keys(controls)){
+    if(tune[key]===defaults[key])url.searchParams.delete(key)
+    else url.searchParams.set(key,tune[key])
+  }
+  return url.href
+}
+
+export function bouncePanel(params,change,jump){
+  let tune=readTune(params),original=params.get('model')==='original'
+  let game=null,active=true,last,timer
+  const root=document.createElement('aside')
+  root.id='bounce-lab'
+  root.setAttribute('aria-label','Bounce lab')
+  root.innerHTML=panelMarkup()
+  document.body.classList.add('lab-page')
+  document.body.append(root)
+  const find=q=>root.querySelector(q)
+  const note=find('.lab-note'),copy=find('.lab-copy'),file=find('.lab-save')
+  const fold=find('.lab-fold'),body=find('#lab-body'),link=find('.lab-link')
+  const modes=root.querySelectorAll('[data-model]'),auto=find('.lab-auto input')
+  auto.onchange=()=>jump(auto.checked)
+  const speed=find('.lab-caption span')
+  const labs=Object.keys(controls).map(k=>[k,find('#lab-'+k)])
+  const selected=()=>original?null:tune
+  const url=()=>tuneUrl(location.href,tune,original)
+  function sync(){
+    for(const button of modes){
+      button.setAttribute('aria-pressed',String((button.dataset.model==='original')===original))
+      button.disabled=!active
+    }
+    root.classList.toggle('original',original)
+    for(const [k,input] of labs){
+      const {min,max,step,unit}=controls[k]
+      const value=tune[k],label=value.toFixed(step<1?2:0)+unit
+      input.value=value
+      input.disabled=original||!active
+      input.previousElementSibling.value=label
+      input.setAttribute('aria-valuetext',label)
+      input.style.setProperty('--fill',100*(value-min)/(max-min)+'%')
+    }
+    auto.disabled=!active
+    find('.lab-reset').disabled=!active
+    link.hidden=true
+  }
+  function apply(){
+    sync()
+    change(selected())
+    try{history.replaceState(history.state,'',url())}catch{/* A local file may restrict history. */}
+  }
+  for(const [k,input] of labs){
+    input.oninput=()=>{
+      tune=Object.freeze({...tune,[k]:+input.value})
+      apply()
+    }
+  }
+  for(const button of modes)button.onclick=()=>{
+    original=button.dataset.model==='original'
+    apply()
+  }
+  find('.lab-reset').onclick=()=>{tune=defaults;original=false;apply()}
+  fold.onclick=()=>{
+    body.hidden=!body.hidden
+    root.classList.toggle('folded',body.hidden)
+    fold.setAttribute('aria-expanded',String(!body.hidden))
+    fold.setAttribute('aria-label',body.hidden?'Open bounce lab':'Collapse bounce lab')
+  }
+  // Tab users can adjust a slider with arrows. Pointer edits immediately
+  // return the arrow keys to the athlete, even while Space stays down.
+  root.addEventListener('keydown',e=>{
+    if(e.target.matches('input')&&e.key.startsWith('Arrow')||
+       e.target.matches('button,input[type=checkbox]')&&e.code==='Space')e.stopPropagation()
+  })
+  root.addEventListener('click',e=>{
+    if(e.detail)e.target.closest('button,input')?.blur()
+  })
+  root.addEventListener('pointerup',e=>e.target.closest('button,input')?.blur())
+  copy.onclick=async()=>{
+    const href=url()
+    try{
+      await navigator.clipboard.writeText(href)
+      copy.querySelector('span').textContent='Copied'
+      clearTimeout(timer)
+      timer=setTimeout(()=>copy.querySelector('span').textContent='Copy link',1500)
+    }catch{
+      link.value=href
+      link.hidden=false
+      link.select()
+      link.scrollIntoView({block:'nearest'})
+    }
+  }
+  file.onclick=()=>{
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([labLog(game)],{type:'application/x-ndjson'}))
+    a.download='trampoline-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.jsonl'
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
+  sync()
+  return {
+    get tune(){return selected()},
+    display(player,demo){
+      game=player
+      const enabled=!demo&&game.releaseTiming
+      if(active!==enabled){active=enabled;sync()}
+      const message=demo?'Demo uses original physics':!active?'Switch to High Bounce to tune':
+        game.phase==='air'&&game.tune!==selected()?'Applies at next takeoff':
+        original?'Original High Bounce physics':'Changes apply at takeoff'
+      if(note.textContent!==message)note.textContent=message
+      if(auto.checked!==game.settings.auto)auto.checked=game.settings.auto
+      file.disabled=!active||!game.history
+      const peak=game.lastRate?'Peak '+Math.round(game.lastRate)+'°/s':''
+      if(speed.textContent!==peak)speed.textContent=peak
+      if(game.lastSet!==last){
+        last=game.lastSet
+        trace(find('.lab-trace'),last)
+      }
+    }
+  }
+}

@@ -52,6 +52,14 @@ npm run play
 
 **Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max&demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
+### Bounce lab
+
+[Try the lab](http://127.0.0.1:5280/?lab=1) with `npm run play`, or open `/trampoline.html?lab=1` on the hosted site. **Auto jump** keeps the bed powered while you adjust the sliders. **Tuned** and **Original** switch at your next takeoff. Reset the athlete with **R** to compare from the same starting height.
+
+The shaded band shows the full-power window around the bottom of your last flip’s bed contact. The dot marks when you released the arrow. Negative times are early. Carry depends on your landing and the direction of the next flip. After a half-out, the same arrow continues rotation even though front and back swap. **Fold speed** changes how quickly you close. **Pike** and **Tuck** set the rotation rates at full closure relative to layout.
+
+**Copy link** shares the eight sliders and selected model. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Times in the file use 5 ms simulation ticks. Save before retrying a miss.
+
 ## Double Mini
 
 Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** on the green runway stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a double pike example.

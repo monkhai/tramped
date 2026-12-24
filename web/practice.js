@@ -9,6 +9,8 @@ import {FastFlight} from './fast-flight.js'
 import {TimedFlight} from './timed-flight.js'
 import {timedTwists} from './timed-demo.js'
 import {SpringFlight,springDefaults,maxStats} from './spring-flight.js'
+import {LabFlight} from './bounce-lab.js'
+import {bouncePanel} from './bounce-panel.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {springDemo,tripleTuck,twistDemo,heightRun,strongHeightRun,strongTripleTuck,seatDrop} from './spring-demo.js'
 import {fastDemo,doublePikeDemo,triplePikeDemo} from './fast-demo.js'
@@ -29,12 +31,22 @@ const pads=all('[data-key]')
 const name='tramped.controls.v1'
 const params=new URLSearchParams(location.search)
 const {trial,timed,spring,recover,progressive,unload,defaults:initialSettings,settings}=practiceMode(params)
-const Release=spring?PlayableSpring:timed?TimedFlight:trial?FastFlight:ReleaseFlight
+const lab=progressive&&params.get('lab')==='1'?bouncePanel(params,tune=>{
+  // A tuning change is an input boundary for a delayed key release.
+  clock.at(performance.now(),true)
+  player.game.nextTune=tune
+  updated=true
+},auto=>{
+  clock.at(performance.now(),true)
+  $('auto').checked=auto
+  $('auto').oninput()
+}):null
+const Release=lab?LabFlight:spring?PlayableSpring:timed?TimedFlight:trial?FastFlight:ReleaseFlight
 const releaseName=progressive?'High bounce':recover?'Previous bounce':unload?'Early lift':spring?'Spring bed':timed?'Pose timing':trial?'Fast trial':'Release'
 const modeSettings={hold:{...defaults},release:settings}
 let controls=params.get('controls')==='hold'?'hold':'release'
 let prefs=modeSettings[controls]
-const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Release(unload?{...prefs,unload,recover,progressive}:prefs,meter,clips)
+const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Release(unload?{...prefs,unload,recover,progressive}:prefs,meter,clips,lab?.tune)
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -207,6 +219,7 @@ function reflectSettings(){
       $(id).previousElementSibling.value=percent?Math.round(prefs[id]*100)+'%':prefs[id].toFixed(2)+'×'
     }else $(id).checked=prefs[id]
   }
+  if(lab&&controls==='release')player.game.recordSettings(prefs)
   Object.assign(player.game.settings,prefs)
   updated=true
 }
@@ -440,6 +453,7 @@ function display(stats){
   $('jumpNo').textContent=String(Math.max(1,s.count+Number(bed))).padStart(2,'0')
   $('height').textContent=(bed?(-stats.depth).toFixed(2).replace('-','−'):s.h.toFixed(2))
   displaySpeeds(s)
+  lab?.display(player.game,example)
   const onBody=(idle||bed)&&s.support!=='feet'
   // Scoring keeps the takeoff facing until touchdown. Show the actual
   // facing as soon as a half twist finishes, including on the descent.
