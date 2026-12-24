@@ -11,16 +11,15 @@ export function captureEdits(path,art){
   if(path.endsWith('/pose/athlete.js'))return main?
     [['  const bend = () => {', '  if(shape&&down)arenaBake.hinges.push({rows,stride,bends,rise,cos,lateral})\n  const bend = () => {']]:
     [['  return {root,joints,applyPose,sides,dress}', '  arenaBake.meter={root,joints,sides}\n  return {root,joints,applyPose,sides,dress}']]
+  // Use the web fit's own packet inputs so the sleeve and waist shaping
+  // are captured together with the skin, without duplicating its rules.
+  if(path.endsWith('/web/visuals/rig.js'))
+    return [['fitUpper(m,j,s,state,binding)','fitUpper(m,j,s,state,arenaBake)']]
   if(!main&&!path.endsWith('/web/scene.js')&&!path.endsWith('/web/visuals/trousers.js'))return []
   const records={
     'web/scene.js':[['  person.add(rig.root)','  arenaBake.rig=rig;arenaBake.gym=gym\n  arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty("isMesh",true)[0].geometry.attributes.position.array.slice())\n  person.add(rig.root)']],
     'web/visuals/trousers.js':[['    const base=color.array.slice()', '    arenaBake.legs.push({side,heights:heights.array,fixedX,fixedZ,tucked,piked,pressure,seat,bend,cut:cut.array,sin,cos})\n    const base=color.array.slice()']],
     'web/visuals/feet.js':[['  let previous=-1,lastSqueeze=-1','  arenaBake.feet.push({side,flat,extended,squeeze,rise})\n  let previous=-1,lastSqueeze=-1']],
-    'web/visuals/hands.js':[['  function onLeg(v,k,weight,d,f,z){','  arenaBake.hands=verts\n  function onLeg(v,k,weight,d,f,z){']],
-    'web/visuals/muscles.js':[['  const a=p.array\n  return ()=>{','  arenaBake.arms=arms\n  const a=p.array\n  return ()=>{']],
-    'web/visuals/anatomy.js':[['  const temp=new Float32Array(rings.length*3)','  arenaBake.rings=rings\n  const temp=new Float32Array(rings.length*3)'],
-      ['  const flex=[0,0]','  Object.assign(arenaBake,{muscle,forearm,raised,elevation})\n  const flex=[0,0]']],
-    'web/visuals/singlet.js':[['  return ()=>{\n    const {grab','  arenaBake.jersey=profile\n  return ()=>{\n    const {grab']],
     'pose/body.js':[['  const next=new Float32Array(positions.array.length)','  arenaBake.cap=relax\n  const next=new Float32Array(positions.array.length)'],
       ['  const curl=[0,0]','  Object.assign(arenaBake,{weights,rest,transforms})\n  const curl=[0,0]']]
   }

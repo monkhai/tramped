@@ -100,7 +100,7 @@ const threads=`
 
 export function fitLeg(thigh,knee,ankle,side,state){
   return (g,rows,stride,material,px,pz,hinges)=>{
-    material.userData.threads=state.female?legSurface:threads
+    material.userData.threads=state.female?legSurface():threads
     material.userData.leotard=state.female
     if(state.female)material.bumpMap=null
     const drape=state.female?null:cutPattern(side)

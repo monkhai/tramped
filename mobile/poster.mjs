@@ -18,7 +18,7 @@ try{
     for(const wide of [false,true]){
       const width=wide?h:w,height=wide?w:h
       const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:2.5,reducedMotion:'reduce'})
-      for(const variant of ['','-female']){
+      for(const variant of process.argv.includes('--female')?['-female']:['','-female']){
         await page.setContent(`<!doctype html>
         <style>${css}
           .go,header button,.preferences-panel{visibility:hidden}

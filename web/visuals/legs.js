@@ -1,4 +1,5 @@
 import {MathUtils} from 'three'
+import {waistRise} from '../../pose/trousers.js'
 import {waistSection} from './female.js'
 const {smoothstep:s,lerp}=MathUtils
 const bell=(x,w)=>Math.exp(-x*x/(w*w))
@@ -33,17 +34,23 @@ export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
   for(let r=0;r<rows.length;r++){
     const d=rows[r][0],axis=.078-.021*s(d,.12,.445)-.016*s(d,.445,.875)
     const [depth,width,offset]=section(d*1000)
-    const sectionAtHip=waistSection(-d),join=s(d,.031,.153)
-    const innerLip=1-s(d,-.125,-.110)
+    // Bridge the two thighs just below the pivot, then follow each
+    // quadriceps independently. Tuck the high edge inside the bodice.
+    const join=s(d,.021,.14)
+    const ring=waistSection(-d)
     const foot=s(d,.790,.82)
     for(let j=0;j<stride;j++){
       const i=r*stride+j,f=cos[j],u=side*sin[j],front=Math.max(0,f),back=Math.max(0,-f)
       // Continue the fitted waist into the hip. The upper edge nests
       // inside the bodice, even when the abdomen folds forward.
-      const topX=(sectionAtHip.center+sectionAtHip.depth*f)*(1-.19*innerLip)
-      const topZ=sectionAtHip.width*u*(1-.155*innerLip)
+      const h=waistRise(d,f)-d
+      const sectionAtHip=h===-d?ring:waistSection(h)
+      const inset=1-.17*s(h,.098,.129)
+      const topX=sectionAtHip.center+sectionAtHip.depth*f*inset
+      const topZ=sectionAtHip.width*u*inset
       const seat=back*(.008*bell(u-.35,.34)-.0032*bell(u,.136))*bell(d-.024,.062)
-      const hipX=topX-seat,hipZ=u>0?topZ:.041*u*s(d,-.045,.026)
+      const hipX=topX-seat-.019*front*s(d,-.006,.088)
+      const hipZ=u>0?topZ:.052*u*s(d,-.045,.026)
       // Shape each head of the quadriceps, the patella and the two
       // offset calf bellies. The tibial ridge continues to the instep.
       const quad=front*(.009*bell(d-.219,.115)*bell(u-.21,.45)
@@ -63,8 +70,13 @@ export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
       const relief=quad+hamstring+knee+calf+shin+ankle
       const limbX=offset+(depth+relief)*f
       const limbZ=axis+(width+relief)*u
-      x[i]=lerp(hipX,limbX,join)
       z[i]=side*lerp(hipZ,limbZ,join)
+      // The front stretches smoothly across the tops of both thighs.
+      // Allow the two surfaces to separate below the leg bindings.
+      const bridge=s(d,.02,.052)*(1-s(d,.086,.114))*s(f,.08,.46)
+        *(1-s(Math.abs(z[i]),.003,.051))
+      const panel=.095-10.4*Math.max(0,d-.052)**2
+      x[i]=lerp(lerp(hipX,limbX,join),panel,bridge)
       // Bare skin gives under a palm without pulling folds down the calf.
       tucked[i]=-.00265*bell(d-.623,.056)*bell(Math.atan2(u,f)-.29,.92)
       piked[i]=-.00335*bell(d-.662,.053)*bell(Math.atan2(.53*f+.85*u,-.85*f+.53*u),.86)
@@ -77,17 +89,20 @@ export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
 
 // The side of the leg opening stretches across the hip fan in a deep
 // bend. Continue the elastic onto the thigh as those rings unfold.
-export const legSurface=`
+export const legSurface=(panel='')=>`
   float d=clothUV.y;
   float phi=6.2831853*clothUV.x;
   float forward=cos(phi),outside=sin(phi)*legSign;
-  float sideWidth=abs(fit.z);
+  // The inner edges overlap in the bind pose. Keep the signed width so
+  // the binding stays level through the overlap as the feet move apart.
+  float sideWidth=fit.z*legSign;
   float frontSide=smoothstep(-.04,.051,fit.x);
-  float lower=.133-.153*smoothstep(.034,.184,sideWidth);
-  float upper=.115-.146*smoothstep(.009,.177,sideWidth);
-  float line=mix(lower,upper,frontSide);
+  // A diagonal front opening and a fuller back meet at the side seam.
+  float rearCut=.119-.136*smoothstep(.029,.176,sideWidth);
+  float frontCut=.102-.119*smoothstep(-.012,.155,sideWidth);
+  float line=mix(rearCut,frontCut,frontSide);
   float flex=jointFold.x;
-  float folded=.139-.057*smoothstep(.006,.174,sideWidth);
+  float folded=mix(.128,.106,frontSide)-mix(.064,.05,frontSide)*smoothstep(.012,.173,sideWidth);
   float cut=mix(-fit.y-line,d-folded,flex);
   float aa=max(.0004,.54*fwidth(cut));
   float brief=1.-smoothstep(-aa,aa,cut);
@@ -97,12 +112,15 @@ export const legSurface=`
   legSkin=1.-brief-sock;
   float pressure=seam(cut,.002);
   float elastic=seam(cut+.004,.0031);
-  vec4 printDye=competitionPrint(vec3(fit.x,mix(fit.y,-d,.62*flex),fit.z));
+  vec3 suitPoint=fit;
+  suitPoint.y=mix(fit.y,-d,.86*flex*(1.-smoothstep(0.,.07,fit.y)));
+  vec4 printDye=competitionPrint(suitPoint);
   hipDye=mix(printDye.rgb,vec3(.66,.79,.975),.75*printDye.a);
+  ${panel}
   vec3 suit=hipDye;
-  float gather=cut+.021+.007*sin(33.*fit.z+18.*fit.x);
+  float gather=cut+.012+.004*sin(33.*fit.z+18.*fit.x);
   float folds=seam(gather,.005)-seam(gather+.005,.004);
-  suit*=1.+.115*folds+.045*rib(2024.*fit.y)*rib(1451.*fit.z);
+  suit*=1.+.048*folds+.045*rib(2024.*fit.y)*rib(1451.*fit.z);
   suit=mix(suit,vec3(.011,.024,.052),elastic*.9);
   suit*=1.-.24*seam(cut+.008,.0008);
   // Use the rest angle and a fraction of the opening hinge. Material
@@ -131,7 +149,7 @@ export const legSurface=`
   tone*=1.+.045*tendon-.064*instep-.12*hollow-.24*crease;
   tone*=1.-.116*seam(cut-.002,.0038)-.085*seam(ankle+.002,.003);
   legRelief=legSkin*(height*taut+.00012*grain-.0012*crease-.0016*hollow)
-    +.00066*folds+.0014*elastic-.00064*pressure+.00075*seam(ankle-.004,.003);
+    +.00026*folds+.0014*elastic-.00064*pressure+.00075*seam(ankle-.004,.003);
   vec3 knit=vec3(.97,.958,1.)*(1.+.055*rib(phi*79.)+.036*rib(d*1610.));
   knit*=1.-.21*seam(ankle,.001)-.117*seam(ankle-.006,.00078);
   diffuseColor.rgb*=mix(mix(tone,suit,brief),knit,sock)*(1.-.12*pressure);

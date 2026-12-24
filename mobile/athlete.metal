@@ -193,12 +193,12 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         // @GLOSS
         return float4(outgoingLight,1);
     }
+    // Both parts of the suit use a one-pixel placeholder for the home kit.
+    bool hasPrint=tex.get_width()>1;
     if(mode==3){
         float3 rest=in.bind.xyz;
         float limb=in.bind.w,overheadReach=light.shape.x,hemDistance=in.detail.x;
         float4 raised=float4(0.,in.detail.zw,in.detail.y);
-        // The default material uses a one-pixel white placeholder.
-        bool hasPrint=tex.get_width()>1;
         float patternIndex=hasPrint?2.:0.;
         // @DYES
         // @KIT

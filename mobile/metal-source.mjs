@@ -3,7 +3,7 @@ import {graphics} from './graphics-source.mjs'
 import {competitionKit,waistFinish,bodiceFinish,hipFinish} from '../web/visuals/female.js'
 import {legSurface} from '../web/visuals/legs.js'
 import {hairFinish} from '../web/visuals/bun.js'
-import {printDye} from '../web/arenas/fabric.js'
+import {printDye,hipPrint} from '../web/arenas/fabric.js'
 
 // Reuse the game's material expressions for markings, dye boundaries,
 // shadows and room light. Only the rasterizer and BRDF are Metal-specific.
@@ -42,7 +42,7 @@ const pieces={
   GLOSS:pass(pad,'opaque_fragment').replace('inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix)','reflect(-geometryViewDir,normal)'),
   WAIST:waistFinish,BODICE:bodiceFinish,HIP:hipFinish,
   EMBOSS:reliefNormals,HAIR:hairFinish,
-  LEOTARD:legSurface,
+  LEOTARD:legSurface(hipPrint('tex.sample(atlas,panelUV)')),
   WEAVE:region('web/visuals/trousers.js','const threads=`','`'),
   CONTACT:region('web/visuals/contact-light.js','float soft=','bodyLight=(1.-soft)*(1.-nearContact);').replace('${joints.length}','30'),
 }

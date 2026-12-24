@@ -42,6 +42,8 @@ export function displayRig(athlete){
   const binding=math?.bindMesh?{}:null
   const rig=createAthlete({
     sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
+    // Keep the one-piece waist overlap on the pelvis in deep folds.
+    waistStart:female?.105:undefined,
     binding,body:(m,j,s)=>{
       const deform=fitUpper(m,j,s,state,binding)
       if(female)fitFemaleUpper(m)

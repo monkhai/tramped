@@ -151,7 +151,8 @@ private final class Mesh {
         for i in 0...4 {encoder.setVertexBuffer(buffers[i],offset:0,index:i)}
         // Copy the transform into the command so the next tick can edit it.
         encoder.setVertexBytes(buffers[5].contents(),length:64,index:5)
-        encoder.setFragmentTexture(mode == 3 ? (leotard ?? texture) : texture,index:0)
+        let suit = mode == 3 || mode == 4
+        encoder.setFragmentTexture(suit ? (leotard ?? texture) : texture,index:0)
         if indexed {
             encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:indexType,indexBuffer:buffers[6],indexBufferOffset:0,instanceCount:instances)
         }else{

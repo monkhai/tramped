@@ -40,7 +40,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
   // Both cuts use the production contact rig and packet builders. Take
   // the fits, head and lighting studies from the same sources as the web.
-  const pinned=new Set(['../../pose/athlete.js','./feet.js','./anatomy.js','./positions.js'])
+  const pinned=new Set(['../../pose/athlete.js','./feet.js','./positions.js'])
   b.onResolve({filter:/^\./},({importer,path})=>{
     if(importer===resolve('../web/visuals/rig.js')&&pinned.has(path))
       return {path:resolve(graphics,'web/visuals',path)}
@@ -50,6 +50,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onLoad({filter:/pose\/body\.js$/},({path})=>{
     if(!path.startsWith(graphics))return
     return transform(path,[
+      ['smooth(y,.052,.209)','smooth(y,finish?.waistStart??.052,.209)'],
       ['  function deform(){',source('skin.txt')+'  function fallback(){'],
       ['return {deform,dress}','return {deform:globalThis.arenaSkin?deform:fallback,dress}'],
       ['  return function smoothCap(lift,angle){',source('smooth.txt')+'  return function smoothCap(lift,angle){'],

@@ -18,6 +18,7 @@ import {cutPattern} from './visuals/drape.js'
 import {selectDetails} from './visuals/surface.js'
 import {resolution} from './visuals/charts.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
+import {legStudy} from '../scripts/athlete/leg-study.mjs'
 import files from './visuals/registration.json' with {type:'json'}
 import schema from './visuals/shading.json' with {type:'json'}
 
@@ -521,6 +522,31 @@ for(const athlete of ['male','female'])test(athlete+' — Pike reaches around th
   }
 })
 
+test('The female leotard stays joined at the waist as the spine bends',()=>{
+  const rig=displayRig('female')
+  const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const {bindPoint,position}=upper.geometry.attributes
+  const pelvis=rig.sides[0].thigh.parent
+  const current=new Vector3(),rest=new Vector3()
+  // The upper and lower meshes overlap here. Both sets of vertices
+  // should move with the pelvis, including in the deepest folds.
+  const waist=[]
+  for(let i=0;i<bindPoint.count;i++){
+    const h=bindPoint.getY(i)
+    if(!bindPoint.getW(i)&&h>=.078&&h<=.1)waist.push(i)
+  }
+  assert.ok(waist.length>0)
+  for(const name of ['standing','tuck','pike','puck','seat']){
+    rig.applyPose(stillPose(name))
+    const toPelvis=pelvis.matrixWorld.clone().invert().multiply(upper.matrixWorld)
+    for(const i of waist){
+      current.fromBufferAttribute(position,i).applyMatrix4(toPelvis)
+      rest.fromBufferAttribute(bindPoint,i)
+      assert.ok(current.distanceTo(rest)<.00001,name+' pulled the waist away from the hip')
+    }
+  }
+})
+
 test('The female gymnast has fitted legs and a sock cuff without the trouser folds',()=>{
   const rig=displayRig('female')
   rig.applyPose(stillPose('standing'))
@@ -541,6 +567,18 @@ test('The female gymnast has fitted legs and a sock cuff without the trouser fol
     }
     const thigh=breadth(.218),calf=breadth(.576),ankle=breadth(.797),cuff=breadth(.842)
     assert.ok(thigh>calf&&calf>cuff&&cuff>ankle)
+    // The panel follows the hip inward and lies flat across the centre.
+    function front(depth,width=Infinity){
+      let x=-Infinity
+      for(let i=0;i<position.count;i++){
+        if(Math.abs(cutPoint.getX(i)-depth)>.0025||Math.abs(position.getZ(i))>width)continue
+        x=Math.max(x,position.getX(i))
+      }
+      assert.ok(x>0,'missing front at '+depth)
+      return x
+    }
+    assert.ok(front(.031)<front(.135)-.008,'loose fabric in front of the thigh')
+    near(front(.071,.005),front(.071,.024),.004)
   }
 })
 
@@ -666,6 +704,14 @@ test('The female material atlas covers the uniform, crest and a seamless pair of
     for(const y of [1170,1440,1710])variation(x,y,768,155)
     for(let y=1024;y<2048;y++)assert.equal(sample(x+8,y),sample(x+759,y))
   }
+  // A change to the hip contour can move the leg projection without
+  // changing the atlas size or the UV seam. Allow one grey level of rounding.
+  const photo=PNG.sync.read(await readFile(new URL('../design/materials/legs.png',import.meta.url)))
+  const projected=new Uint8Array(map.width*map.height)
+  legStudy(photo,projected)
+  const start=map.width*1024
+  assert.ok(projected.subarray(start).every((v,i)=>Math.abs(v-map.data[4*(start+i)])<=1),
+    'Leg maps no longer match the fit. Run node scripts/athlete/fiber.mjs --female')
 })
 
 test('A change of the third closest pose fades its relief out before the maps swap',()=>{

@@ -6,10 +6,13 @@ const bell=(x,w)=>Math.exp(-x*x/(w*w))
 // Use the same elliptical section on both sides of the waist join.
 export function waistSection(h){
   const fullness=1-s(h,-.047,.144)
+  // Most of the extra depth below the waist is behind the hip pivot.
+  // Keep the shallower front panel close to the tops of the thighs.
+  const front=.096+.009*fullness,back=.074+.056*fullness
   return {
-    center:.011-.015*fullness,
-    depth:.085+.041*fullness,
-    width:.118+.053*(1-s(h,-.038,.188))
+    center:(front-back)/2,
+    depth:(front+back)/2,
+    width:.118+.055*(1-s(h,-.038,.188))
   }
 }
 
@@ -26,14 +29,14 @@ export function fitFemaleUpper(mesh){
     const bust=bell(h-.388+.087*az,.078)*bell(az-.059,.073)*front
     // Carry the rib cage into the lower back and ease the abdomen out
     // to meet the hip. The two pieces overlap below the natural waist.
-    let depth=x*(1-.093*waist-.108*rib-.12*neck-.108*midriff)
-      +.023*bust+front*(.009*bell(h-.104,.031)-.01*midriff)
+    let depth=x*(1-.093*waist-.144*rib-.12*neck-.108*midriff)
+      +.008*bust+front*(.009*bell(h-.104,.031)-.01*midriff)
       +back*(.015*bell(h-.386,.136)-.013*midriff)
-    let width=az*(1-.169*waist-.148*rib-.118*neck+.087*bell(h-.092,.072))
+    let width=az*(1-.13*waist-.148*rib-.118*neck+.087*bell(h-.092,.072))
     if(h<.176&&torso>0){
       const section=waistSection(h)
       const t=Math.atan2(width*.695,depth-.012)
-      const inset=1-.14*(1-s(h,.041,.098)),ease=1-s(h,.118,.176)
+      const inset=1-.14*(1-s(h,.031,.085)),ease=1-s(h,.118,.176)
       depth=MathUtils.lerp(depth,section.center+section.depth*inset*Math.cos(t),ease)
       width=MathUtils.lerp(width,section.width*inset*Math.sin(t),ease)
     }
@@ -42,9 +45,9 @@ export function fitFemaleUpper(mesh){
     const cap=s(h,.252,.507),wrist=1-s(h,-.028,.056)
     const shaft=bell(h-.329,.092)
     const axis=.186-.012*shaft
-    const taper=(.244+.164*cap+.073*shaft-.143*wrist)*s(h,-.082,-.003)
+    const taper=(.244+.164*cap+.073*shaft-.143*wrist+.078*bell(h-.468,.051))*s(h,-.082,-.003)
     const sleeveX=x-(x+.008*(1-wrist))*taper
-    const sleeveZ=az-(az-axis)*taper-.024*cap-.005*shaft-.006*bell(h-.153,.146)
+    const sleeveZ=az-(az-axis)*taper-.024*cap-.005*shaft-.006*bell(h-.153,.146)+.004*bell(h-.389,.04)
     const y=h-.013*arm*cap+.012*arm*s(-h,.16,.232)
     b.setXYZ(i,depth*torso+sleeveX*arm,y,Math.sign(z)*(width*torso+sleeveZ*arm))
   }
@@ -76,11 +79,22 @@ export const waistFinish=`
     float bevel=1.-smoothstep(-footprint,footprint,length(delta)-radius);
     return bevel*min(1.,radius/footprint)*(.46+.57*seed);
   }
+  float panelWidth(float h){
+    return .118+.055*(1.-smoothstep(-.038,.188,h));
+  }
+  float panelAngle(vec3 p){
+    float h=p.y,z=p.z;
+    float center=.011-.0235*(1.-smoothstep(-.047,.144,h));
+    float theta=atan(.78*z,abs(p.x-center)+.0001);
+    // Unwrap about the ribs, then follow the width of the flat panel.
+    // The hip pivot opens into a fan when folded. Taking its polar
+    // angle all the way to the hem doubles the stripes back on themselves.
+    float hip=asin(clamp(z/panelWidth(h),-.98,.98));
+    return mix(hip,theta,smoothstep(.108,.206,h));
+  }
   vec4 competitionPrint(vec3 p){
     float h=p.y,z=p.z;
-    float center=.011-.015*(1.-smoothstep(-.047,.144,h));
-    float theta=atan(.78*z,abs(p.x-center)+.0001);
-    float surface=.134*theta;
+    float surface=.134*panelAngle(p);
     // Dark, tapered bars of different lengths show through the rows of
     // silver. Preserve their average dye colour even from the stands.
     float lane=surface*86.+.5;
@@ -94,7 +108,9 @@ export const waistFinish=`
     bar=mix(bar,2.*width,smoothstep(.21,.5,blur));
     vec3 navy=vec3(.008,.018,.047);
     vec3 steel=mix(vec3(.033,.08,.152),vec3(.086,.189,.346),smoothstep(-.103,.494,h));
-    vec3 base=mix(steel,navy,.86*bar);
+    float side=smoothstep(.78,.966,abs(z)/panelWidth(h))*(1.-smoothstep(.136,.224,h));
+    float tail=smoothstep(-.094,.06,h+.051*(seed-.5))*(1.-side);
+    vec3 base=mix(mix(navy,steel,.61+.39*tail),navy,.82*bar*tail);
     // The ice blue pinstripes taper into two crossed mesh insets.
     float arc=abs(h-.229)-.437*abs(z);
     float inset=1.-smoothstep(-.0011,.0011,arc);
@@ -102,7 +118,7 @@ export const waistFinish=`
     float beads=crystalRows(vec2(lane,h*101.),sparkle*(.58+.46*seed));
     base=mix(base,vec3(.127,.14,.213),inset);
     base*=1.-.42*pinline(arc,.0016)+.14*pinline(arc-.0026,.0007);
-    return vec4(base,beads*(1.-inset));
+    return vec4(base,beads*(1.-inset)*tail);
   }
   vec3 waistLight(vec3 colour,vec3 n,vec3 v,vec3 dye,float strength){
     float lamp=max(0.,dot(n,normalize(vec3(-.42,.59,.7))));
@@ -142,14 +158,14 @@ export function competitionKit(surface,female){
     `,
     waist:`
       vec3 waistDye=vec3(0.);
-      float stones=0.,stonePhase=0.,kitRelief=0.;
+      float stones=0.,stonePhase=0.,kitRelief=0.,bodyPanel=0.;
       if(${female}){
         vec3 midnight=vec3(.006,.012,.036),ice=vec3(.66,.79,.975);
         vec4 bodyPrint=competitionPrint(rest);
         float sleeve=smoothstep(.18,.68,limb);
         // A satin seam leads from the crew neck to the underarm.
         float raglan=.139-.81*max(0.,h-.451)-az;
-        float panel=smoothstep(-.002,.002,raglan)*(1.-sleeve);
+        bodyPanel=mix(1.,smoothstep(-.002,.002,raglan),smoothstep(.30,.435,h))*(1.-sleeve);
         float band=smoothstep(-.002,.002,raglan+.019)-smoothstep(-.002,.002,raglan);
         band*=smoothstep(.36,.453,h)*(1.-smoothstep(.38,.91,limb));
         float seamLine=pinline(raglan,.0012)*smoothstep(.364,.454,h);
@@ -166,9 +182,9 @@ export function competitionKit(surface,female){
         float wrinkle=pinch*sin(395.*compress+1.7*sin(63.*armZ));
         vec3 arms=mix(vec3(.027,.047,.111),vec3(.067,.096,.17),smoothstep(.018,.513,h));
         arms*=1.-.16*wrinkle+.053*weave;
-        textile=mix(arms,bodyPrint.rgb,panel);
+        textile=mix(arms,bodyPrint.rgb,bodyPanel);
         textile=mix(textile,midnight,band);
-        stones=mix(sleeveBeads*sleeve,bodyPrint.a,panel)*(1.-binding)*(1.-band);
+        stones=mix(sleeveBeads*sleeve,bodyPrint.a,bodyPanel)*(1.-binding)*(1.-band);
         stonePhase=27.*dyeNoise(floor(vec2(91.*h,84.*z)));
         textile=mix(textile,ice,.72*stones);
         // One woven Tramped crest high on the chest.

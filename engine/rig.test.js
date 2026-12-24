@@ -11,9 +11,9 @@ import {stillPose} from '../web/visuals/stills.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 import {verifyWasm} from './source.mjs'
 
-function rig(api){
+function rig(api,athlete){
   useEngine(api)
-  const rig=displayRig(),meshes=[]
+  const rig=displayRig(athlete),meshes=[]
   rig.root.traverse(m=>{if(m.isMesh)meshes.push(m)})
   return {api,rig,meshes}
 }
@@ -71,9 +71,9 @@ test('repeated holds reuse the torso while seated hands follow the latest bed sh
     previousVersion=current.position.version
   }
 })
-test('web athlete preserves every position, normal, UV, color, contact and mass sample',t=>{
+for(const athlete of ['male','female'])test(athlete+' web athlete preserves every position, normal, UV, color, contact and mass sample',t=>{
   t.after(()=>useEngine(null))
-  const ref=rig(null),fast=rig(createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url))))
+  const ref=rig(null,athlete),fast=rig(createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url))),athlete)
   assert.equal(fast.meshes.length,ref.meshes.length)
   for(const sample of [...poseSequence(),...transitions()]){
     const base=update(ref,sample),current=update(fast,sample)

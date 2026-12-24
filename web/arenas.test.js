@@ -157,6 +157,15 @@ for(const athlete of ['male','female'])test(athlete+' — every winning print re
   material.onBeforeCompile(shader)
   const {hasPrint,panelMap,clothColor}=shader.uniforms
   assert.match(shader.fragmentShader,/texture2D\(panelMap,panelUV\)/)
+  const hips=rig.root.getObjectsByProperty('isMesh',true).filter(m=>m.material.userData.leotard)
+  assert.equal(hips.length,athlete==='female'?2:0)
+  for(const hip of hips){
+    const part={uniforms:{},vertexShader:'#include <uv_vertex>',fragmentShader:'#include <color_fragment>'}
+    hip.material.onBeforeCompile(part)
+    assert.equal(part.uniforms.panelMap,panelMap)
+    assert.equal(part.uniforms.hasPrint,hasPrint)
+    assert.match(part.fragmentShader,/texture2D\(panelMap,panelUV\)/)
+  }
   assert.equal(hasPrint.value,false)
   assert.equal(panelMap.value,null)
   globalThis.Path2D=Path2D

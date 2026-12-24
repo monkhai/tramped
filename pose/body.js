@@ -139,7 +139,7 @@ export function addBody(root,baseNode,joints,sides,finish){
   const rest=new T.BufferAttribute(new Float32Array(refined.length*4),4)
   const color=new T.BufferAttribute(new Float32Array(refined.length*3),3)
   const weights=refined.map(([x,y,z,u,l,w,finger],i)=>{
-    const spine=[smooth(y,.052,.209),smooth(y,.192,.322),smooth(y,.308,.429),smooth(y,.535,.646)]
+    const spine=[smooth(y,finish?.waistStart??.052,.209),smooth(y,.192,.322),smooth(y,.308,.429),smooth(y,.535,.646)]
     const arm=z>0?5:8
     const links=[]
     function add(bone,value){if(value>.00001)links.push([transforms[bone].t,value])}

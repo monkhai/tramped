@@ -36,9 +36,9 @@ Open **Choose leotard** to browse the men's individual trampoline champions' des
 
 Double Mini is available for previews and stays locked on the home screen. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
 
-The picker shares WebP room backgrounds and transparent gymnast images with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue or leotard art (add `--female` to update only the fitted cutouts), or `node poster.mjs` after changing the Home or Settings illustrations. Refresh the pods when adding or removing files and rebuild the app. The home buttons and arena controls are native.
+The picker shares WebP room backgrounds and transparent gymnast images with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue or leotard art, or `node poster.mjs` after changing the Home or Settings illustrations. Add `--female` to either command to update only the female gymnast’s images. Refresh the pods when adding or removing files and rebuild the app. The home buttons and arena controls are native.
 
-The packer renders the shared web venue art at build time and compresses repeated geometry and texture data once. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers. A leotard change replaces one torso texture. See [size and memory measurements](../web/arenas/size.md).
+The packer renders the shared web venue art at build time and compresses repeated geometry and texture data once. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers. Changing the leotard replaces one print texture. The fitted suit shares it across the torso and both hips. See [size and memory measurements](../web/arenas/size.md).
 
 ## Checks
 

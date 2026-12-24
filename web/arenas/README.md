@@ -41,7 +41,7 @@ The field uses a common layout to keep the athlete in view. Only the active appa
 
 ## Champion leotards
 
-The wardrobe follows the senior men's individual trampoline final at each competition. Both gymnasts use the same collection in both disciplines. Choose **Tramped** to restore the navy and orange singlet or the steel-blue long-sleeved leotard. The [front panels](leotards.js) are original drawings based on the references below. The game repeats the print on the back, simplifies patches and trims, omits sponsors and keeps the original cut of each outfit. Each print sits between the sleeves on the [fitted leotard](../../design/materials/female.md). No reference images or video ship with the game.
+The wardrobe follows the senior men's individual trampoline final at each competition. Both gymnasts use the same collection in both disciplines. Choose **Tramped** to restore the navy and orange singlet or the steel-blue long-sleeved leotard. The [front panels](leotards.js) are original drawings based on the references below. The game repeats the print on the back, simplifies patches and trims, omits sponsors and keeps the original cut of each outfit. On the [fitted leotard](../../design/materials/female.md), the print runs between the sleeves and continues over the hips to the leg openings. No reference images or video ship with the game.
 
 The European designs from 2012, 2014 and 2016 are estimates. The two press photographs may be archival. For Guimarães 2014 the result is confirmed, but the exact front panel is unclear, so the design uses Belarus team colours.
 

@@ -9,12 +9,12 @@ Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB 
 | Asset | 12 championships | 20 championships | 20 championships, both gymnasts |
 | --- | ---: | ---: | ---: |
 | iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB | 35.04 MiB |
-| iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB | 2.39 MiB |
+| iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB | 2.41 MiB |
 | Shared preview files | 9.69 MiB | 8.11 MiB | 8.31 MiB |
-| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **45.74 MiB** |
-| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,011,940 B |
-| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,008,005 B |
-| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,008,353 B |
+| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **45.77 MiB** |
+| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,014,661 B |
+| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,010,043 B |
+| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,010,339 B |
 
 The three HTML pages are alternatives. A player downloads the page they open. Gzip is a local comparison using Node's `gzipSync` defaults. Actual transfer sizes depend on the server and cache. The iOS total is a file comparison before distribution or App Store compression. At `ba59c50` the full unsigned Release simulator app, including frameworks and the home posters, occupied about 97.5 MiB on disk.
 
@@ -26,7 +26,7 @@ The three HTML pages are alternatives. A player downloads the page they open. Gz
 
 ## Live memory
 
-File compression alone cannot bound graphics memory. [Three.js explains texture sizing](https://threejs.org/manual/pages/textures.html) and [how to release graphics resources](https://threejs.org/manual/pages/how-to-dispose-of-objects.html). For example, a 256 × 320 RGBA print uses 320 KiB before mipmaps, about 427 KiB with a full mip chain. WebGL reuses one print texture. Metal swaps the torso texture on the game queue. Switching venue releases the outgoing venue's geometry, materials, instance buffers and maps.
+File compression alone cannot bound graphics memory. [Three.js explains texture sizing](https://threejs.org/manual/pages/textures.html) and [how to release graphics resources](https://threejs.org/manual/pages/how-to-dispose-of-objects.html). For example, a 256 × 320 RGBA print uses 320 KiB before mipmaps, about 427 KiB with a full mip chain. WebGL and Metal each use one print texture, shared across the torso and both hips on the fitted suit. Metal swaps the texture on the game queue. Switching venue releases the outgoing venue's geometry, materials, instance buffers and maps.
 
 The 20 competition rooms would take 171 MiB just for uncompressed numeric data if unpacked together. The active room requires 7.95–8.86 MiB for those arrays. [The native reader](../../mobile/native-rig.js) inflates directly into the requested arrays, avoiding a second full-room scratch buffer. This estimate excludes GPU copies, the athlete and the rest of the scene.
 

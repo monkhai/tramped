@@ -225,16 +225,15 @@ function print(c,{id,team}){
   if(team==='CHN')china()
 }
 
-// Long sleeves and a high neck frame the same championship panel used
-// in play. The bottom and cuffs stay steel blue when the print changes.
-const fittedCut='M76 4 Q100 22 124 4 L151 16 Q161 21 166 58 L198 196 L174 202 L142 83 Q132 119 150 198 Q125 205 113 247 H87 Q75 205 50 198 Q68 119 58 83 L26 202 L2 196 L34 58 Q39 21 49 16Z'
+// The raglan sleeves frame a single print down to the leg binding.
+const fittedCut='M76 4Q100 22 124 4L154 16Q165 21 169 58L198 196L174 202L143 83Q134 120 157 204C135 202 120 233 105 247H95C80 233 65 202 43 204Q66 120 57 83L26 202L2 196L31 58Q35 21 46 16Z'
 function fittedSwatch(c,entry){
   const suit=c.createLinearGradient(0,0,0,230)
   suit.addColorStop(0,'#3d5074');suit.addColorStop(1,'#14243e')
   c.fillStyle=suit
   c.fillRect(0,0,200,250)
   c.save()
-  c.clip(new Path2D('M75 5Q100 21 125 5L143 66L157 250H43L57 66Z'))
+  c.clip(new Path2D('M75 5Q100 21 125 5L143 66L143 83L166 250H34L57 83L57 66Z'))
   const steel=c.createLinearGradient(0,0,0,245)
   steel.addColorStop(0,'#5b83ad');steel.addColorStop(1,'#214064')
   c.fillStyle=steel
@@ -253,11 +252,15 @@ function fittedSwatch(c,entry){
     c.fillStyle='white'
     c.fill(new Path2D('M111 47L121 41L129 48L118 55Z'))
   }else{
-    c.save()
-    c.beginPath();c.rect(46,0,108,159);c.clip()
-    c.translate(25,0);c.scale(.75,.72)
-    print(c,entry)
-    c.restore()
+    // Keep the badges at chest height. As on the rig, the lower part
+    // of the pattern gets more stretch from the waist to the binding.
+    for(const [top,scale] of [[0,.8],[120,1.8]]){
+      c.save()
+      c.beginPath();c.rect(0,top,200,250-top);c.clip()
+      c.translate(41,top);c.scale(.59,scale);c.translate(0,-top/.8)
+      print(c,entry)
+      c.restore()
+    }
   }
   c.restore()
   c.fillStyle='#dce9f7'
