@@ -5,6 +5,7 @@ import {fitSock} from './feet.js'
 import {fittedPose,fitArms} from './positions.js'
 import {fitUpper} from './anatomy.js'
 import {fitFemaleUpper} from './female.js'
+import {pelvis} from './pelvis.js'
 import {fitLeg} from './trousers.js'
 import {math} from '../../engine/runtime.js'
 import {bodyPackets,torsoInputs} from '../../engine/packets.js'
@@ -43,7 +44,7 @@ export function displayRig(athlete){
   const rig=createAthlete({
     sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
     // Keep the one-piece waist overlap on the pelvis in deep folds.
-    waistStart:female?.105:undefined,
+    waistStart:female?.105:undefined,pelvis:female?pelvis:null,
     binding,body:(m,j,s)=>{
       const deform=fitUpper(m,j,s,state,binding)
       if(female)fitFemaleUpper(m)

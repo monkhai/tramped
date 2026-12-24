@@ -44,6 +44,8 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onResolve({filter:/^\./},({importer,path})=>{
     if(importer===resolve('../web/visuals/rig.js')&&pinned.has(path))
       return {path:resolve(graphics,'web/visuals',path)}
+    if(importer===resolve(graphics,'pose/athlete.js')&&path==='./trousers.js')
+      return {path:resolve('../pose/trousers.js')}
     if(importer===resolve('../web/scene.js')&&path==='./visuals/contact-light.js')
       return {path:resolve(graphics,'web',path)}
   })

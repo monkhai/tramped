@@ -1,16 +1,20 @@
 // Build-time only. Record the actual rig, cloth cuts and bind data from the
 // approved web scene. The phone reuses these immutable inputs across poses.
 import {writeFileSync,readFileSync,existsSync} from 'node:fs'
-import {legPacket,bodyPackets,footPacket} from '../engine/packets.js'
+import {bodyPackets,footPacket} from '../engine/packets.js'
 import {createHash} from 'node:crypto'
 import {deflateSync} from 'node:zlib'
 import {bakeArenas} from './bake-arenas.mjs'
 
 export function captureEdits(path,art){
   const main=path.startsWith(art)
-  if(path.endsWith('/pose/athlete.js'))return main?
-    [['  const bend = () => {', '  if(shape&&down)arenaBake.hinges.push({rows,stride,bends,rise,cos,lateral})\n  const bend = () => {']]:
-    [['  return {root,joints,applyPose,sides,dress}', '  arenaBake.meter={root,joints,sides}\n  return {root,joints,applyPose,sides,dress}']]
+  if(path.endsWith('/pose/athlete.js')){
+    if(!main)return [['  return {root,joints,applyPose,sides,dress}', '  arenaBake.meter={root,joints,sides}\n  return {root,joints,applyPose,sides,dress}']]
+    // Keep the pinned skeleton, but build its leg buffers with the same
+    // ring counts, attached pelvis and hinge definitions as the web.
+    const loft=/function loft\([\s\S]*?\n\}/
+    return [[loft,readFileSync('../pose/athlete.js','utf8').match(loft)[0]]]
+  }
   // Use the web fit's own packet inputs so the sleeve and waist shaping
   // are captured together with the skin, without duplicating its rules.
   if(path.endsWith('/web/visuals/rig.js'))
@@ -18,7 +22,7 @@ export function captureEdits(path,art){
   if(!main&&!path.endsWith('/web/scene.js')&&!path.endsWith('/web/visuals/trousers.js'))return []
   const records={
     'web/scene.js':[['  person.add(rig.root)','  arenaBake.rig=rig;arenaBake.gym=gym\n  arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty("isMesh",true)[0].geometry.attributes.position.array.slice())\n  person.add(rig.root)']],
-    'web/visuals/trousers.js':[['    const base=color.array.slice()', '    arenaBake.legs.push({side,heights:heights.array,fixedX,fixedZ,tucked,piked,pressure,seat,bend,cut:cut.array,sin,cos})\n    const base=color.array.slice()']],
+    'web/visuals/trousers.js':[['    const base=color.array.slice()', '    arenaBake.legs.push(packet())\n    const base=color.array.slice()']],
     'web/visuals/feet.js':[['  let previous=-1,lastSqueeze=-1','  arenaBake.feet.push({side,flat,extended,squeeze,rise})\n  let previous=-1,lastSqueeze=-1']],
     'pose/body.js':[['  const next=new Float32Array(positions.array.length)','  arenaBake.cap=relax\n  const next=new Float32Array(positions.array.length)'],
       ['  const curl=[0,0]','  Object.assign(arenaBake,{weights,rest,transforms})\n  const curl=[0,0]']]
@@ -73,7 +77,7 @@ function packBuffers(start=0){
 }
 
 function reference(src,athlete){
-  const b={legs:[],feet:[],hinges:[]}
+  const b={legs:[],feet:[]}
   // The generated IIFE exports its inputs and draw list onto its own global.
   const ctx={performance:globalThis.performance,console,athlete}
   new Function('globalThis','arenaBake',src)(ctx,b)
@@ -112,7 +116,7 @@ export function bake(src,revision){
     const store=(key,array)=>save(key,array,table)
     const {skin,body}=bodyPackets(b)
     store('skin',skin);store('body',body)
-    for(let i=0;i<2;i++)store('leg'+i,legPacket(b.legs[i],b.hinges[i]))
+    for(let i=0;i<2;i++)store('leg'+i,b.legs[i])
     const objects=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,store))
     if(objects.length!==9||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
     return {table,objects,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}

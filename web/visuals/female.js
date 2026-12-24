@@ -87,8 +87,8 @@ export const waistFinish=`
     float center=.011-.0235*(1.-smoothstep(-.047,.144,h));
     float theta=atan(.78*z,abs(p.x-center)+.0001);
     // Unwrap about the ribs, then follow the width of the flat panel.
-    // The hip pivot opens into a fan when folded. Taking its polar
-    // angle all the way to the hem doubles the stripes back on themselves.
+    // A polar angle across the two thigh sockets would double the
+    // stripes back on themselves near the leg openings.
     float hip=asin(clamp(z/panelWidth(h),-.98,.98));
     return mix(hip,theta,smoothstep(.108,.206,h));
   }

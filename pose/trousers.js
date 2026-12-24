@@ -152,8 +152,10 @@ export function addLeg(base,thigh,knee,ankle,s,helpers) {
   }
   const {loft,fan,bump,smooth,cloth} = helpers
   const axis = t=>.078-.021*smooth(t,.12,.445)-.016*smooth(t,.445,.875)
-  const bend = loft(base,legProfile(fan),t=>t<-.096?elastic:t>.858?white:t>.838?0xc6beba:silver,{
-    down:true, steps:72, spacing:.004, material:fabric(cloth,s),
+  const pelvis=helpers.finish?.pelvis
+  const rows=legProfile(fan)
+  const bend = loft(base,pelvis?rows.filter(([d])=>d>=pelvis.join):rows,t=>t<-.096?elastic:t>.858?white:t>.838?0xc6beba:silver,{
+    down:true, steps:pelvis?.steps??72, extension:pelvis?.count, spacing:.004, material:fabric(cloth,s),
     finish:helpers.finish?.leg?.(thigh,knee,ankle,s),
     hinges:[[0,thigh,.028],[.445,knee,.028]],
     centerZ:t=>s*axis(t),

@@ -8,13 +8,13 @@ Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB 
 
 | Asset | 12 championships | 20 championships | 20 championships, both gymnasts |
 | --- | ---: | ---: | ---: |
-| iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB | 35.04 MiB |
+| iOS game data, including the athlete and venue meshes | 63.83 MiB | 26.16 MiB | 35.60 MiB |
 | iOS game code and catalogue, including badges and prints | 1.11 MiB | 1.78 MiB | 2.41 MiB |
-| Shared preview files | 9.69 MiB | 8.11 MiB | 8.31 MiB |
-| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **45.77 MiB** |
-| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,014,661 B |
-| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,010,043 B |
-| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,010,339 B |
+| Shared preview files | 9.69 MiB | 8.11 MiB | 8.32 MiB |
+| **Total of those iOS files** | **74.64 MiB** | **36.05 MiB** | **46.34 MiB** |
+| Hosted Trampoline HTML, gzip | 4,348,157 B | 4,356,475 B | 6,088,761 B |
+| Hosted Double Mini HTML, gzip | 4,344,146 B | 4,352,499 B | 6,087,617 B |
+| Hosted touch HTML, gzip | 4,344,665 B | 4,352,962 B | 6,088,195 B |
 
 The three HTML pages are alternatives. A player downloads the page they open. Gzip is a local comparison using Node's `gzipSync` defaults. Actual transfer sizes depend on the server and cache. The iOS total is a file comparison before distribution or App Store compression. At `ba59c50` the full unsigned Release simulator app, including frameworks and the home posters, occupied about 97.5 MiB on disk.
 

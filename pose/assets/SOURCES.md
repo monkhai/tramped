@@ -45,3 +45,16 @@ The fitted mesh is checked in and works offline. The upstream files are needed o
 - [targets/arms/r-upperarm-shoulder-muscle-incr.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/arms/r-upperarm-shoulder-muscle-incr.target.gz)
 - [targets/torso/torso-muscle-dorsi-incr.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/torso/torso-muscle-dorsi-incr.target.gz)
 - [targets/torso/torso-muscle-pectoral-incr.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/torso/torso-muscle-pectoral-incr.target.gz)
+
+## Female pelvis and upper thighs
+
+[pelvis.json](pelvis.json) uses the waist and thigh loops of the same HM08 body. The [fitting script](../../scripts/fit-pelvis.py) locates the hip socket in the game engine rig, keeps the thigh weights and subdivides 297 quads twice. Each half shares its lower boundary with the first 80 vertices of the matching leg. The [runtime fit](../../web/visuals/pelvis.js) blends the centre across both hip rotations so the suit stays closed during a stride.
+
+To regenerate the fit, save `base.obj`, `rig.game_engine.json` and `weights.game_engine.json` from the pinned links above alongside these four adult morph targets. Keep the original filenames.
+
+- 65% [caucasian-female-young.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/macrodetails/caucasian-female-young.target.gz)
+- 20% [african-female-young.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/macrodetails/african-female-young.target.gz)
+- 15% [asian-female-young.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/macrodetails/asian-female-young.target.gz)
+- 92% [universal-female-young-maxmuscle-averageweight.target.gz](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/targets/macrodetails/universal-female-young-maxmuscle-averageweight.target.gz)
+
+Run `python3 scripts/fit-pelvis.py /path/to/that/directory` and then `npm run bake` to update the fitted mesh, light studies and texture registration. Normal builds use the checked-in files offline.

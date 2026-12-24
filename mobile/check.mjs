@@ -1,10 +1,14 @@
 import vm from 'node:vm'
+import {inflateSync} from 'node:zlib'
 import {arenas} from '../web/arenas/catalog.js'
+import {displayRig} from '../web/visuals/rig.js'
+import {createKernel} from '../engine/wasm.js'
+import {useEngine} from '../engine/runtime.js'
 import {createCanvas,loadImage} from '@napi-rs/canvas'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const src=fs.readFileSync('.expo/reference.js','utf8')
-const ctx=vm.createContext({performance:{now:Date.now},arenaBake:{legs:[],feet:[],hinges:[]}})
+const ctx=vm.createContext({performance:{now:Date.now},arenaBake:{legs:[],feet:[]}})
 vm.runInContext(src,ctx)
 let ms=0
 function frame(...commands){
@@ -141,7 +145,7 @@ for(const {id} of arenas){
 console.log('All venues include both room orientations and both gymnast cutouts for each sport')
 
 const catalog=JSON.parse(JSON.parse(fs.readFileSync('arenas.generated.js','utf8').slice('export default '.length)))
-const {rooms}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
+const {rooms,athletes,table}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
 assert.deepEqual(catalog.map(a=>a.id),arenas.map(a=>a.id))
 assert.deepEqual(Object.keys(rooms),arenas.slice(1).map(a=>a.id))
 for(const [i,entry] of catalog.entries()){
@@ -167,3 +171,31 @@ const packed=total([...unique.values()])
 const separate=total(streams.map(size))
 assert.ok(packed<separate*.6,'Arenas should share repeated streams')
 console.log(catalog.length+' leotard previews, '+Object.keys(rooms).length+' competition prints, '+(packed/1048576).toFixed(2)+' MiB shared venue data')
+
+// The packer uses a pinned skeleton. Compare its actual bind data with
+// the live web rig before any pose can overwrite the packet headers.
+const binary=fs.readFileSync('game.generated.bin')
+const kernel=createKernel(fs.readFileSync('../engine/tramped.wasm'))
+for(const name of ['male','female']){
+  const checked=new Set()
+  function compare(key,input){
+    const stream=athletes[name].table[key]??table[key]
+    const [start,,,compressed]=stream
+    const bytes=binary.subarray(start,start+size(stream))
+    const web=Buffer.from(input.buffer,input.byteOffset,input.byteLength)
+    assert.ok(web.equals(compressed?inflateSync(bytes):bytes),name+' '+key+' differs from the web fit')
+    checked.add(key)
+  }
+  let leg=0,foot=0
+  useEngine({...kernel,bindMesh(input,extra,skin){
+    if(skin){
+      compare('skin',skin)
+      compare('body',input)
+    }else if(input[0]===2)compare('leg'+leg++,input)
+    else if(input[0]===3)compare('foot'+foot++,input)
+    return kernel.bindMesh(input,extra,skin)
+  }})
+  try{displayRig(name)}finally{useEngine(null)}
+  assert.equal(checked.size,6,name+' must bind both legs, both feet, skin and torso')
+}
+console.log('Both gymnasts match the web skin, torso, leg and foot inputs byte for byte')

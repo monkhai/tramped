@@ -165,6 +165,7 @@ export function nativeRig(root,base,joints,sides,finish){
   const bones=[base,joints.lumbar,joints.middle,joints.chest,joints.neck,
     ...sides.flatMap(s=>[s.shoulder,s.elbow,s.wrist])]
   const batch=poseBatch(legs,torso,athlete.table,load)
+  if(finish.state.female)finish.state.hips={1:sides[0].thigh,[-1]:sides[1].thigh}
   const a=legMesh(legs[0],feet[0],0,sides[0],finish.state,batch)
   const b=legMesh(legs[1],feet[1],1,sides[1],finish.state,batch)
   const c=upperMesh(torso,bones,joints,sides,finish.state,batch)

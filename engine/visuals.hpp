@@ -133,11 +133,25 @@ void hinge(float* p,float* scratch,int start,int end,int step,double amount,int 
     __builtin_memcpy(p+start,scratch+start,(end-start)*sizeof(float));
   }
 }
+// The MPFB hip vertices store bind XYZ, femur influence, opposite-side
+// share, flexion relief and U. Rotate around each socket before blending
+// the common seam. Match Three's quaternion evaluation in the web rig.
+inline V hipPoint(const double* v,double offset,Q bone,double flex){
+  const double w=v[3],s=1+(bone.s-1)*w;
+  const V r=bone.v*w;
+  const double inv=1/sqrt(r.dot(r)+s*s);
+  const V q=r*inv,a{v[0]-v[5]*flex,v[1],v[2]-offset},t=q.cross(a)*2;
+  const V b=a+t*(s*inv);
+  return {b.x+q.y*t.z-q.z*t.y,b.y+q.z*t.x-q.x*t.z,b.z+q.x*t.y-q.y*t.x+offset};
+}
 void leg(double* d,int size){
   if(size<32||!(d[1]>0&&d[1]<=100000&&d[2]>=2&&d[2]<=2000&&d[3]>=2&&d[3]<=512))return;
   const int n=int(d[1]),rows=int(d[2]),stride=int(d[3]);
-  if(n!=rows*stride||size<32+8*rows+2*stride+16*n)return;
-  for(int j=5;j<=8;j++)if(!(d[j]>=1&&d[j]<rows))return;
+  const int grid=rows*stride,extra=n-grid;
+  if(extra<0||d[23]!=extra)return;
+  const int inputs=32+8*rows+2*stride+12*grid+7*extra;
+  if(size<inputs+4*n)return;
+  for(int j=extra?7:5;j<=8;j++)if(!(d[j]>=1&&d[j]<rows))return;
   if(d[6]<d[5]||d[8]<d[7])return;
   const double sign=d[4],a=d[13],b=-d[16],ankle=-d[17];
   const double hip=smooth(a,.12,1.78),knee=smooth(b,.18,2.38);
@@ -146,11 +160,11 @@ void leg(double* d,int size){
   double hipMix[4],kneeMix[4];
   weights(hipMix,point,smooth(a,.12,1.32),smooth(a,1.36,1.78));
   weights(kneeMix,point,smooth(b,.18,1.55),smooth(b,1.60,2.59));
-  const auto rings=d+32,circle=rings+8*rows,fixed=circle+2*stride,rise=fixed+11*n;
-  auto p=reinterpret_cast<float*>(rise+n),uv=p+3*n,scratch=uv+2*n;
+  const auto rings=d+32,circle=rings+8*rows,fixed=circle+2*stride,rise=fixed+11*grid;
+  auto p=reinterpret_cast<float*>(d+inputs),uv=p+3*n,scratch=uv+2*n;
   // The web material carries its fold shading in a dynamic color channel.
   // Metal evaluates it in its own shader and needs no extra storage.
-  const bool colors=d[22]&&size>=32+8*rows+2*stride+19*n;
+  const bool colors=d[22]&&size>=inputs+7*n;
   auto base=colors?p+8*n:nullptr;
   const Q joints[2]={zxy(d+11,1),zxy(d+14,1)};
   const double creases[2]={1-smooth(fabs(joints[0].s),.935,.995),1-smooth(fabs(joints[1].s),.935,.995)};
@@ -198,7 +212,18 @@ void leg(double* d,int size){
     }
   }
   const int step=3*stride;
-  hinge(p,scratch,int(d[5])*step,int(d[6])*step,step,.315*hip,14);
+  if(extra){
+    const Q other=zxy(d+24,1);
+    const double flex=smooth(joints[0].v.z,.1,.77),farFlex=smooth(other.v.z,.1,.77);
+    auto v=rise+grid;
+    for(int i=grid;i<n;i++,v+=7){
+      V pt=hipPoint(v,d[9],joints[0],flex);
+      if(v[4])pt=pt*(1-v[4])+hipPoint(v,-d[9],other,farFlex)*v[4];
+      p[3*i]=pt.x;p[3*i+1]=pt.y;p[3*i+2]=pt.z;
+      uv[2*i]=v[6];uv[2*i+1]=-v[1];
+    }
+    if(colors)__builtin_memcpy(base+3*n+3*grid,base+3*grid,3*extra*sizeof(float));
+  }else hinge(p,scratch,int(d[5])*step,int(d[6])*step,step,.315*hip,14);
   hinge(p,scratch,int(d[7])*step,int(d[8])*step,step,.30*knee,18);
   if(d[20]>.84){
     const double angle=-d[21]*pi/180,x=sin(angle),y=cos(angle),press=smooth(d[20],.84,1);

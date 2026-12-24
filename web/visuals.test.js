@@ -6,6 +6,7 @@ import {PNG} from 'pngjs'
 import {bodyMeter,poses} from './flight.js'
 import {seatPose,SpringFlight} from './spring-flight.js'
 import {seatDrop} from './spring-demo.js'
+import {stride} from './dmt/stride.js'
 import {measure} from './anatomy.js'
 import {displayRig} from './visuals/rig.js'
 import {seatSupport,seatView} from './visuals/seat.js'
@@ -580,6 +581,61 @@ test('The female gymnast has fitted legs and a sock cuff without the trouser fol
     assert.ok(front(.031)<front(.135)-.008,'loose fabric in front of the thigh')
     near(front(.071,.005),front(.071,.024),.004)
   }
+})
+
+test('The female pelvis shares the upper thigh edges and stays closed when either hip moves',()=>{
+  const rig=displayRig('female')
+  rig.applyPose({})
+  const legs=rig.root.getObjectsByProperty('isMesh',true).filter(m=>m.material.userData.leotard)
+  const [a,b]=legs.map(m=>m.geometry.attributes.position)
+  for(const {geometry:g} of legs){
+    const {count,stride}=g.userData.rings,indices=g.index.array
+    // Each edge on the upper leg ring belongs to a pelvis triangle with
+    // the opposite winding. The last ring vertex repeats the first UV.
+    const edges=new Set()
+    for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
+      const u=indices[i+j],v=indices[i+(j+1)%3],w=indices[i+(j+2)%3]
+      if(w>=count&&u<stride&&v<stride){
+        assert.equal(u,(v+1)%(stride-1))
+        edges.add(v)
+      }
+    }
+    assert.equal(edges.size,stride-1)
+  }
+  const centre=[]
+  for(let i=legs[0].geometry.userData.rings.count;i<a.count;i++)if(a.getZ(i)===0)centre.push(i)
+  assert.ok(centre.some(i=>a.getY(i)>.1)&&centre.some(i=>a.getY(i)<-.08))
+  function joined(){
+    for(const i of centre){
+      near(a.getX(i),b.getX(i),1e-7)
+      near(a.getY(i),b.getY(i),1e-7)
+      near(a.getZ(i),b.getZ(i),1e-7)
+    }
+  }
+  for(const name of ['tuck','pike','seat']){
+    rig.applyPose(stillPose(name))
+    joined()
+  }
+  for(const hipTwist of [-18,0,18]){
+    rig.applyPose({hip:65,hipSide:14,hipTwist,knee:50})
+    joined()
+  }
+  for(let i=0;i<24;i++){
+    const step=stride({phase:'run',x:-15+i*.32,t:1+i*.04})
+    rig.applyPose(step.pose,false,0,step)
+    joined()
+  }
+  // A cached leg must follow its neighbour even when its own pose holds.
+  const limb=hip=>({hip,knee:30,ankle:30,shoulder:0,elbow:0})
+  const drive=hip=>rig.applyPose({},false,0,{weight:1,near:limb(12),far:limb(hip)})
+  drive(0)
+  const held=centre.map(i=>a.getX(i))
+  drive(80)
+  joined()
+  assert.ok(centre.some((i,k)=>Math.abs(a.getX(i)-held[k])>.008))
+  const version=a.version
+  drive(80)
+  assert.equal(a.version,version)
 })
 
 test('Both gymnasts keep the same skeleton and grounded soles across all ten light studies',async()=>{

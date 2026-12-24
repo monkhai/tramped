@@ -51,7 +51,7 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
   };
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
-                     "globalThis.arenaBake={legs:[],feet:[],hinges:[]};"];
+                     "globalThis.arenaBake={legs:[],feet:[]};"];
   vm[@"athlete"]=athlete;
   [vm evaluateScript:source];
   require(![vm[@"tick"] isUndefined],"Game failed to initialise");

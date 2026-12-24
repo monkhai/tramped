@@ -1,6 +1,7 @@
 import {Euler,MathUtils,Float32BufferAttribute,Vector4} from 'three'
 import {cutPattern} from './drape.js'
 import {fitLegs,legSurface} from './legs.js'
+import {fitPelvis} from './pelvis.js'
 import {math} from '../../engine/runtime.js'
 import {legPacket,updateLeg} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
@@ -179,6 +180,9 @@ export function fitLeg(thigh,knee,ankle,side,state){
       }
     }
     if(state.female)fitLegs(rows,stride,side,fixedX,fixedZ,tucked,piked,color,cos,sin)
+    const joint=state.female?fitPelvis(g,side,thigh,state):null
+    const packet=()=>legPacket({side,heights:heights.array,fixedX,fixedZ,tucked,piked,
+      pressure,seat,bend,cut:cut.array,sin,cos,skin:joint?.skin},hinges)
     const base=color.array.slice()
     state.shins??={}
     const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,folded?tucked:piked)
@@ -197,11 +201,12 @@ export function fitLeg(thigh,knee,ankle,side,state){
         }
       }
     }
-    const pelvis=smoothHinge(-.068,.076,14)
+    const pelvis=joint?null:smoothHinge(-.068,.076,14)
     const cap=smoothHinge(.399,.518,18)
     let lastHip=-1,lastKnee=-1,lastPoint=-1
     function finish(){
-      pelvis(.315*lastHip)
+      if(joint)joint.draw()
+      else pelvis(.315*lastHip)
       cap(.30*s(lastKnee,.18,2.38))
       if(state.sit>.84){
         const a=-state.lean*Math.PI/180,x=Math.sin(a),y=Math.cos(a)
@@ -217,9 +222,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
     const hipRotation=new Euler(),kneeRotation=new Euler()
     let previousLean,previousSit,lastTuck,lastPike
     if(math?.bindMesh&&hinges){
-      const input=legPacket({side,heights:heights.array,fixedX,fixedZ,tucked,piked,
-        pressure,seat,bend,cut:cut.array,sin,cos},hinges)
-      const job=math.bindMesh(input,7*n)
+      const job=math.bindMesh(packet(),7*n)
       const xyz=job.floats(0,3*n),tex=job.floats(3*n,2*n),rgb=job.floats(11*n,3*n)
       job.floats(8*n,3*n).set(base)
       job.data[22]=1
@@ -239,7 +242,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
       const samePull=tuck===lastTuck&&pike===lastPike
       const sit=state.sit??0,lean=sit>.84?state.lean:0
       const pointed=s(-ankle.rotation.z,.18,1.12)
-      if(samePull&&pointed===lastPoint&&sit===previousSit&&lean===previousLean&&hipRotation.equals(thigh.rotation)&&
+      if(!joint?.changed()&&samePull&&pointed===lastPoint&&sit===previousSit&&lean===previousLean&&hipRotation.equals(thigh.rotation)&&
           kneeRotation.equals(knee.rotation))return false
       hipRotation.copy(thigh.rotation)
       kneeRotation.copy(knee.rotation)
@@ -273,6 +276,13 @@ export function fitLeg(thigh,knee,ankle,side,state){
     // The inseam is closed above the fork. Both trouser halves should
     // share a tangent here even though they have distinct UV charts.
     finish.finishNormals=normal=>{
+      if(joint){
+        for(const i of joint.seam){
+          const x=normal.getX(i),y=normal.getY(i),length=Math.hypot(x,y)||1
+          normal.setXYZ(i,x/length,y/length,0)
+        }
+        return
+      }
       for(let r=0;rows[r][0]<.05;r++){
         const fade=1-s(rows[r][0],-.01,.05)
         for(const j of [0,(stride-1)/2,stride-1]){

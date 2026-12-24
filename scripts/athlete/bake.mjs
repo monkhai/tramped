@@ -46,7 +46,11 @@ for(const name of order){
     sum+=ao[i];texture+=Math.abs(detail)
     plane[i]=brightness(tag,ao[i],local[i],detail)
   }
-  if(name==='pike'||name==='tuck'){
+  // The approach swings the arms away from the thighs. Keep a little
+  // contact shade in the neutral studies without baking a dark palm
+  // onto exposed skin for the entire stride.
+  const swing=female&&(name==='straight'||name==='standing')
+  if(name==='pike'||name==='tuck'||swing){
     // Store only the extra light the trousers receive as the hands lift.
     // Other materials need no extra bytes in the embedded bake.
     const open=withoutHands(model)
@@ -54,10 +58,14 @@ for(const name of order){
     const values=[]
     for(let i=0;i<count;i++)if(kind[i]===2){
       const free=brightness(kind[i],ambientOpen[i],localOpen[i])
-      values.push(Math.max(0,free-plane[i]))
+      const extra=Math.max(0,free-plane[i])
+      if(swing)plane[i]+=Math.round(.85*extra)
+      else values.push(extra)
     }
-    grips.push(name)
-    uncovered.push(Uint8Array.from(values))
+    if(!swing){
+      grips.push(name)
+      uncovered.push(Uint8Array.from(values))
+    }
   }
   console.log(name.padEnd(9),'occlusion', (sum/count).toFixed(3),'detail',(texture/count).toFixed(4),
     maps?'visible skin / trousers / socks (%) '+maps.coverage.join(' '):'')

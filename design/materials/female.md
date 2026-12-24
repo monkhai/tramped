@@ -2,6 +2,10 @@
 
 The game uses the same articulated gymnast on the web and in the iPhone renderer. Two original paintings, [leotard.png](leotard.png) and [legs.png](legs.png), supply small variations in surface colour and relief. The face stays blank. The game's shaders add the steel-blue panels, stripes and crystal trails. The embroidered crest comes from the [Tramped mark](../../web/home/assets/mark.svg).
 
+## Hip fit
+
+The [MakeHuman pelvis and upper thighs](../../pose/assets/SOURCES.md#female-pelvis-and-upper-thighs) move with the two existing hip joints. The waist follows the torso while the centre of the suit follows both thighs. The fitted mesh shares a ring of vertices with each lower leg, 242 mm below the hip. The leg openings and competition print use the standing surface as their reference so they stay on the garment during a tuck, pike or run.
+
 ## Rebuild the textures
 
 From the repository root, run `node scripts/athlete/fiber.mjs --female` to rebuild [female-fiber.png](../../web/visuals/female-fiber.png) from the checked-in paintings. The standard `npm run bake` also rebuilds the lighting and the original athlete's textures.

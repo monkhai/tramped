@@ -3,6 +3,7 @@
 import {MathUtils} from 'three'
 import {displayRig} from '../../web/visuals/rig.js'
 import {tile} from './art.mjs'
+import pelvis from '../../pose/assets/pelvis.json' with {type:'json'}
 
 const {lerp,clamp,smoothstep:s}=MathUtils
 const bell=(n,w)=>Math.exp(-n*n/(w*w))
@@ -41,19 +42,43 @@ function register(photo){
   const rig=displayRig('female')
   rig.applyPose({})
   const leg=rig.root.getObjectsByProperty('isMesh',true).find(m=>m.material.userData.leotard)
-  const {position:p,cutPoint,uv}=leg.geometry.attributes
-  // Each ring includes a duplicate endpoint at u=1 for the wrap seam.
-  let stride=1
-  while(stride<=uv.count&&uv.getX(stride-1)!==1)stride++
-  if(stride<2||stride>uv.count/2||uv.count%stride)throw Error('Invalid leg UV rings')
+  const {position:p,cutPoint}=leg.geometry.attributes
+  const {stride,count}=leg.geometry.userData.rings
+  // The imported thigh loops run diagonally. Intersect each column
+  // with the same horizontal scan line before measuring its silhouette.
+  const {blendRows}=pelvis
+  const columns=Array.from({length:stride-1},(_,i)=>[i])
+  pelvis.vertices.forEach((v,i)=>{
+    const row=v[4],col=v[5]
+    if(row<=blendRows)columns[col][row]=count+i
+  })
+  const top=cutPoint.getX(0)
+  const above=blendRows*stride
+  const depths=new Float32Array(above+count)
+  const px=depths.slice(),pz=depths.slice()
+  for(let i=0;i<count;i++){
+    depths[above+i]=cutPoint.getX(i)
+    px[above+i]=p.getX(i)
+    pz[above+i]=p.getZ(i)
+  }
+  for(let i=0;i<above;i++){
+    const column=columns[(i%stride)%(stride-1)]
+    const d=depths[i]=lerp(.102,top,Math.floor(i/stride)/blendRows)
+    let k=1
+    while(k+1<column.length&&cutPoint.getX(column[k])>d)k++
+    const a=column[k-1],b=column[k]
+    const t=clamp((cutPoint.getX(a)-d)/(cutPoint.getX(a)-cutPoint.getX(b)),0,1)
+    px[i]=lerp(p.getX(a),p.getX(b),t)
+    pz[i]=lerp(p.getZ(a),p.getZ(b),t)
+  }
   const views=[90,45,0,-90,180].map((a,i)=>study(photo,i,a))
   for(const view of views){
     const {dx,dz}=view
-    const x=new Float32Array(uv.count)
+    const x=new Float32Array(depths.length)
     for(let i=0;i<x.length;i+=stride){
       let lo=Infinity,hi=-Infinity
       for(let j=i;j<i+stride;j++){
-        x[j]=p.getX(j)*dz-p.getZ(j)*dx
+        x[j]=px[j]*dz-pz[j]*dx
         lo=Math.min(lo,x[j]);hi=Math.max(hi,x[j])
       }
       for(let j=i;j<i+stride;j++)x[j]=(x[j]-lo)/Math.max(.0001,hi-lo)
@@ -62,8 +87,9 @@ function register(photo){
   }
   let row=0
   return (d,phi,texel)=>{
-    while(row+2*stride<uv.count&&cutPoint.getX(row+stride)<d)row+=stride
-    const t=(d-cutPoint.getX(row))/Math.max(1.e-6,cutPoint.getX(row+stride)-cutPoint.getX(row))
+    if(d<=depths[0]){texel.height=texel.light=0;return}
+    while(row+2*stride<depths.length&&depths[row+stride]<d)row+=stride
+    const t=(d-depths[row])/Math.max(1.e-6,depths[row+stride]-depths[row])
     const j=(stride-1)*((phi/turn+1)%1),k=Math.floor(j),i=row+k
     const f=Math.cos(phi),u=Math.sin(phi)
     let sum=0,value=0,depth=0

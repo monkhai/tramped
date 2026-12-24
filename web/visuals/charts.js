@@ -14,12 +14,18 @@ export function chart(m){
   if(!b&&!m.material.name.startsWith('Silver'))return null
   const u=new Float32Array(count),v=u.slice(),patch=new Uint8Array(count)
   if(!b){
-    const rows=count/73
+    const {stride,count:ringCount}=m.geometry.userData.rings
+    const rows=ringCount/stride
     const side=m.parent.children.filter(c=>c.isMesh&&c.material.name.startsWith('Silver')).indexOf(m)
     for(let i=0;i<count;i++){
       patch[i]=side
-      u[i]=(i%73)/72
-      v[i]=Math.floor(i/73)/(rows-1)
+      if(m.material.userData.leotard){
+        u[i]=m.geometry.attributes.uv.getX(i)
+        v[i]=clamp((m.geometry.attributes.cutPoint.getX(i)+.13)/1.045)
+      }else{
+        u[i]=(i%stride)/(stride-1)
+        v[i]=Math.floor(i/stride)/(rows-1)
+      }
     }
   }else for(let i=0;i<count;i++){
     const arm=b.getW(i)>.315
