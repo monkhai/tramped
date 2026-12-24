@@ -38,9 +38,9 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onResolve({filter:/^arena-rooms$/},()=>cache?{path:resolve('native-rig.js')}:{path:'rooms',namespace:'reference'})
   b.onLoad({filter:/^rooms$/,namespace:'reference'},()=>({contents:'export function createArenaRoom(){}'}))
   b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
-  // Both cuts use the production contact rig and packet builders. Take
-  // the fits, head and lighting studies from the same sources as the web.
-  const pinned=new Set(['../../pose/athlete.js','./feet.js','./positions.js'])
+  // Both gymnasts use the production contact rig and feet. Keep pose
+  // fitting on the web source so a fall releases the same grips on iOS.
+  const pinned=new Set(['../../pose/athlete.js','./feet.js'])
   b.onResolve({filter:/^\./},({importer,path})=>{
     if(importer===resolve('../web/visuals/rig.js')&&pinned.has(path))
       return {path:resolve(graphics,'web/visuals',path)}

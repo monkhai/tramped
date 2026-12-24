@@ -2,12 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight,poses} from './flight.js'
 import {ReleaseFlight} from './release-flight.js'
+import {SpringFlight} from './spring-flight.js'
+import {matTop} from './spring-bed.js'
 import {fallInput,fallTrials} from './fall-demo.js'
 import {Fall} from './fall.js'
+import {platformPad} from './arenas/platforms.js'
 import {advanceSession} from './input-clock.js'
 import {Score} from './score.js'
 import {createAthlete} from '../pose/athlete.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {measure} from './anatomy.js'
+import {fittedPose} from './visuals/positions.js'
 
 const close=(a,b,eps=1e-8)=>assert.ok(Math.abs(a-b)<eps,`${a} should be within ${eps} of ${b}`)
 function miss(trial=fallTrials[0]){
@@ -121,4 +126,50 @@ test('inverted, folded and off-center crashes stay finite and settle on the bed,
     assert.ok(f.settled,'did not settle at '+x+' m')
     if(x===4)assert.ok(f.y<-.6&&f.y>-1.15)
   }
+})
+
+const wingTop=platformPad.y+platformPad.thickness/2-TRAMPOLINE.height
+
+test('championship wings catch falls on both ends and release the athlete when removed',()=>{
+  for(const side of [-1,1]){
+    const f=new Fall({pose:poses.straight,angle:side*Math.PI/2,rotation:0,x:side*platformPad.x,
+      yaw:side<0?Math.PI:0,gravity:9.8,vx:0,v:-8,airY:.8,safetyPlatforms:true})
+    assert.equal(f.pose.hipSide,0)
+    for(let i=0;i<120&&!f.settled;i++){
+      f.advance(1/24)
+      assert.ok(f.y>wingTop+.05,'athlete fell through a championship wing')
+    }
+    assert.ok(f.settled&&f.y<wingTop+.25)
+    assert.ok(Math.abs(f.x-side*platformPad.x)<platformPad.length/2)
+    assert.equal(f.pose.ragdoll,1)
+    assert.ok(f.pose.spread>20&&f.pose.hipSide>8)
+    close(f.depth,0)
+
+    f.setSafetyPlatforms(false)
+    for(let i=0;i<120&&!f.settled;i++)f.advance(1/24)
+    assert.ok(f.settled&&f.y<-.8,'athlete did not fall to the training gym floor')
+  }
+})
+
+test('a bent arm on a wing follows the ragdoll through the twist grip range',()=>{
+  const pose={...poses.straight,shoulder:-6,spread:32,elbow:150,wrist:29}
+  assert.equal(fittedPose(pose).hold,1)
+  assert.equal(fittedPose({...pose,ragdoll:.5}).hold,.5)
+  const loose=fittedPose({...pose,ragdoll:1})
+  assert.equal(loose.hold,0)
+  for(const key of ['shoulder','spread','elbow','wrist'])close(loose[key],pose[key])
+})
+
+test('an off-center spring landing enters the fall solver above the wing',()=>{
+  const game=new SpringFlight({},()=>1)
+  game.setSafetyPlatforms(true)
+  game.press('Space')
+  const {athlete,gap}=game.dynamics
+  athlete.pos[0]=platformPad.x
+  athlete.pos[1]+=matTop+wingTop+.075-gap.low
+  athlete.vel[1]=-8
+  for(let i=0;i<5&&game.phase==='air';i++)game.step()
+  assert.equal(game.phase,'miss')
+  assert.equal(game.lastLanding.reason,'Off center')
+  assert.ok(game.hullY>=wingTop)
 })
