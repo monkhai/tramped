@@ -38,7 +38,12 @@ const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Relea
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
-const arenas=arenaPicker('trampoline',()=>{clock.reset();updated=true})
+const arenas=arenaPicker('trampoline',()=>{
+  clock.reset()
+  player.game.setSafetyPlatforms(arenas.competing)
+  if(run!==player)run.game.setSafetyPlatforms(arenas.competing)
+  updated=true
+})
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
@@ -65,6 +70,7 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   const Demo=spring&&controls==='release'?PlayableSpring:example?.fast?FastFlight:controls==='hold'?Flight:timed?TimedFlight:ReleaseFlight
   const demoClips=example?.fast||Demo===TimedFlight||Demo===PlayableSpring?clips:undefined
   const game=example?new Demo({...example.settings,speed:example.speed??1},meter,demoClips):practiceGame()
+  game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,awardUntil:0,hold:0}
 }
@@ -156,6 +162,7 @@ for(const b of controlModes)b.onclick=()=>{
   prefs=modeSettings[controls]
   clear()
   player.game=practiceGame()
+  player.game.setSafetyPlatforms(arenas.competing)
   player.board.recenter()
   player.awardUntil=0
   clock.reset()

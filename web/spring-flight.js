@@ -3,6 +3,7 @@ import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
 import {poses,signed} from './flight.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
+import {platformTop} from './arenas/platforms.js'
 import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
 
 export const springDefaults=Object.freeze({...releaseDefaults,strictness:.0980392})
@@ -451,7 +452,12 @@ export class SpringFlight extends TimedFlight {
     this.depth=Math.max(0,-Math.min(...this.surface.heights))
     this.h=Math.max(0,this.bodyHeight-standingPlane)
     if(!bed)this.peak=Math.max(this.peak,this.h)
-    if(low<0||Math.abs(x)>2.1&&low<=matTop+.04)this.crash('Off center')
+    if(low<0)return this.crash('Off center')
+    if(Math.abs(x)>2.1){
+      // Hand off to the fall solver as the body approaches the cushion.
+      const support=this.safetyPlatforms?Math.max(0,platformTop(x)):0
+      if(low<=matTop+.04+support)this.crash('Off center')
+    }
   }
   step(dt=releaseTick){
     this.total+=dt

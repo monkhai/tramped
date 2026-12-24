@@ -8,6 +8,7 @@ import {createAthlete} from '../pose/athlete.js'
 import {measure} from './anatomy.js'
 import {puck} from './puck.js'
 import {Fall} from './fall.js'
+import {platformTop} from './arenas/platforms.js'
 import {approachDrop,drops,dropDistance,flatAngle,feetHeight} from './drops.js'
 
 export const poses={straight,pike,tuck,puck,takeoff:takeoffPose(straight)}
@@ -120,7 +121,12 @@ export class Flight {
     this.settings={...defaults,...options}
     this.inertia=inertia
     this.clips=motion
+    this.safetyPlatforms=false
     this.reset()
+  }
+  setSafetyPlatforms(enabled){
+    this.safetyPlatforms=enabled
+    this.fall?.setSafetyPlatforms(enabled)
   }
   reset(){
     Object.assign(this,{phase:'ready',t:0,total:0,count:0,keys:new Set(),pose:standing,
@@ -548,8 +554,9 @@ export class Flight {
       this.pose=blend(pose,drops[surface].touch,u)
       this.visualAngle=mix(this.angle,flat,u)
     }
-    if(this.t+1e-9<this.duration)return
-    if(!this.approach){
+    const overPlatform=this.safetyPlatforms&&this.v<0&&height<=platformTop(this.x)
+    if(this.t+1e-9<this.duration&&!overPlatform)return
+    if(!this.approach&&!overPlatform){
       this.approach=approachDrop(this)
       if(this.approach){
         this.duration+=this.approach.time
@@ -562,7 +569,7 @@ export class Flight {
     // A failed rotation passes its free trajectory to the fall solver.
     // Only a feet-first landing plants the socks or tests their footprint.
     const hit=to==='feet'&&!fault?this.x+this.sole.dx:this.x
-    const miss=Math.abs(hit)>1.93?'Off center':fault
+    const miss=overPlatform||Math.abs(hit)>1.93?'Off center':fault
     this.lastTurn=(this.angle-this.startAngle)/tau
     // Left/right stay screen-relative. Front/back describe the athlete's
     // direction at takeoff, even after a half twist changes the facing.
@@ -577,6 +584,7 @@ export class Flight {
     if(miss){
       this.notice=miss
       this.phase='miss'
+      if(overPlatform)this.airY??=feetHeight+height
       this.fall=new Fall(this)
       return
     }
