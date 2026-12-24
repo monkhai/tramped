@@ -32,7 +32,7 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
 }
 #lab-body>*{flex:none}
 .lab-mode{gap:3px;padding:3px;border-radius:10px;border:1px solid #354a62;background:#0a192b}
-#bounce-lab .lab-mode button{min-height:30px;flex:1;border:0;background:transparent;color:var(--fog);font-size:13px}
+#bounce-lab .lab-mode button{min-height:30px;flex:1;border:0;background:transparent;color:var(--fog);font-size:12px;padding-inline:3px}
 #bounce-lab .lab-mode [aria-pressed=true]{background:var(--mint);color:#0c2930}
 #bounce-lab.original .lab-mode [aria-pressed=true]{background:#dde6ef;color:#15283f}
 .lab-note{font-size:12px;line-height:1.25;text-align:center;color:#bbcbde;margin:8px 0 0}
@@ -66,8 +66,11 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
 .lab-range input::-moz-range-thumb{width:12px;height:12px;border:1px solid white;background:#f3fffc;border-radius:50%}
 .lab-range input:active::-webkit-slider-thumb{background:var(--sun);border-color:#ffda80}
 .lab-range:has(input:disabled){opacity:.48}
+.lab-range[hidden]{display:none}
 .lab-range input:disabled{cursor:default}
 .lab-tuning{padding-bottom:clamp(10px,1.7dvh,22px)}
+.lab-twist{border-top:1px solid #364a60;padding-top:14px;margin-top:14px}
+.lab-twist .lab-values{margin-top:8px}
 .lab-trace{
   padding:clamp(10px,2dvh,20px) 0;border-top:1px solid #364a60;margin-top:auto
 }
@@ -164,7 +167,7 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
 @media(min-width:471px) and (max-width:530px) and (orientation:landscape){
   #bounce-lab{--rail:170px;--edge:8px}
   #bounce-lab .lab-head h2{font-size:14px;gap:5px}
-  #bounce-lab .lab-mode button{font-size:11px}
+  #bounce-lab .lab-mode button{font-size:10.5px;padding-inline:1px}
   #bounce-lab .lab-actions button{font-size:11px}
   #bounce-lab .lab-actions button:not(:last-child) svg{display:none}
   .lab-values{font-size:10px}
@@ -185,8 +188,8 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
   #bounce-lab .lab-fold svg{transform:rotate(90deg)}
   #bounce-lab.folded .lab-fold svg{transform:rotate(-90deg)}
   #lab-body{padding:6px 13px max(8px,env(safe-area-inset-bottom))}
-  .lab-mode{position:absolute;right:52px;margin-top:-41px;width:40%;padding:2px}
-  #bounce-lab .lab-mode button{min-height:24px;padding:3px;font-size:11px}
+  .lab-mode{position:absolute;right:45px;margin-top:-41px;width:min(50%,230px);padding:2px}
+  #bounce-lab .lab-mode button{min-height:24px;padding:3px 1px;font-size:11px}
   .lab-note{display:none}
   .lab-auto{font-size:10.5px;gap:4px}
   .lab-tuning{display:grid;grid-template-columns:1fr 1fr;gap:19px;padding-bottom:7px}
@@ -197,8 +200,12 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
   .lab-range input{height:21px}
   .lab-trace{display:grid;grid-template-columns:30% 1fr;gap:2px 12px;padding:7px 0}
   #bounce-lab .lab-plot{grid-column:1;margin:0;height:24px}
-  .lab-caption{position:relative;justify-content:space-between}
-  .lab-caption span{position:absolute;top:38px;font-size:10px}
+  .lab-trace .lab-caption{position:relative;justify-content:space-between}
+  .lab-trace .lab-caption span{position:absolute;top:38px;font-size:10px}
+  .lab-twist{margin-top:5px;padding-top:6px}
+  .lab-twist .lab-caption{gap:3px;letter-spacing:.05em}
+  .lab-twist .lab-caption span{font-size:10px}
+  .lab-twist .lab-values{margin-top:5px;font-size:10px;gap:3px}
   .lab-trace{padding-bottom:16px}
   .lab-values{grid-column:2;grid-row:1/3;gap:6px}
   .lab-values b{font-size:12px}
@@ -206,6 +213,8 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
   .lab-page .deck{padding-block:7px}
 }
 @media(max-width:360px){
+  #bounce-lab .lab-mode button{font-size:10px}
+  .lab-twist .lab-values b{font-size:10px}
   .lab-range :is(label,output){font-size:10px}
   .lab-auto{font-size:9.5px}
   .lab-page .pads button[data-key] span{font-size:9px}

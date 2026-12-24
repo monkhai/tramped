@@ -1,4 +1,4 @@
-import {controls,defaults,labLog,readTune} from './bounce-lab.js'
+import {controls,defaults,flightTune,labLog,readTune} from './bounce-lab.js'
 
 const icon=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
 const sliders=icon('<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h7m4 0h7"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="12" cy="18" r="2"/>')
@@ -23,13 +23,24 @@ function panelMarkup(){
     </div>
     <div id="lab-body">
       <div class="lab-mode" role="group" aria-label="Compare physics">
-        <button data-model="tuned">Tuned</button><button data-model="original">Original</button>
+        <button data-model="original" title="Regular High Bounce">Original</button>
+        <button data-model="timing" title="Original flips with lab takeoff and twist">Timing</button>
+        <button data-model="tuned" title="Adjust all eight settings">Tuned</button>
       </div>
       <p class="lab-note" role="status"></p>
       <div class="lab-tuning">
         <fieldset><legend>Takeoff</legend>
           <label class="lab-auto">Auto jump<input type="checkbox" role="switch"></label>${['build','window','carry','layout'].map(slider).join('')}</fieldset>
-        <fieldset><legend>In flight</legend>${['pike','tuck','fold','twist'].map(slider).join('')}</fieldset>
+        <fieldset><legend>In flight</legend>${['pike','tuck','fold','twist'].map(slider).join('')}
+          <section class="lab-twist" aria-label="Last twist">
+            <div class="lab-caption">Last twist <b></b><span></span></div>
+            <div class="lab-values">
+              <span title="Time from takeoff until the body starts turning">Start<b>—</b></span>
+              <span title="Time spent getting into position before turning">Prep<b>—</b></span>
+              <span title="Cruising twist speed in turns per game second">Turns/s<b>—</b></span>
+            </div>
+          </section>
+        </fieldset>
       </div>
       <section class="lab-trace" aria-label="Last flip takeoff">
         <div class="lab-caption">Last flip <b></b><span title="Peak somersault speed"></span></div>
@@ -78,10 +89,10 @@ function trace(root,set){
   root.querySelectorAll('.lab-values b').forEach((b,i)=>b.textContent=values[i]??'—')
 }
 
-export function tuneUrl(href,tune,original){
+export function tuneUrl(href,tune,model){
   const url=new URL(href)
   url.searchParams.set('lab','1')
-  if(original)url.searchParams.set('model','original')
+  if(model==='original'||model==='timing')url.searchParams.set('model',model)
   else url.searchParams.delete('model')
   for(const key of Object.keys(controls)){
     if(tune[key]===defaults[key])url.searchParams.delete(key)
@@ -91,8 +102,10 @@ export function tuneUrl(href,tune,original){
 }
 
 export function bouncePanel(params,change,jump){
-  let tune=readTune(params),original=params.get('model')==='original'
-  let game=null,active=true,last,timer
+  let model=params.get('model')
+  if(model!=='original'&&model!=='timing')model='tuned'
+  let tune=readTune(params),selected=flightTune(tune,model)
+  let game=null,active=true,last,lastTwist,timer
   const root=document.createElement('aside')
   root.id='bounce-lab'
   root.setAttribute('aria-label','Bounce lab')
@@ -104,21 +117,22 @@ export function bouncePanel(params,change,jump){
   const fold=find('.lab-fold'),body=find('#lab-body'),link=find('.lab-link')
   const modes=root.querySelectorAll('[data-model]'),auto=find('.lab-auto input')
   auto.onchange=()=>jump(auto.checked)
-  const speed=find('.lab-caption span')
+  const speed=find('.lab-trace .lab-caption span'),twist=find('.lab-twist')
   const labs=Object.keys(controls).map(k=>[k,find('#lab-'+k)])
-  const selected=()=>original?null:tune
-  const url=()=>tuneUrl(location.href,tune,original)
+  const url=()=>tuneUrl(location.href,tune,model)
   function sync(){
     for(const button of modes){
-      button.setAttribute('aria-pressed',String((button.dataset.model==='original')===original))
+      button.setAttribute('aria-pressed',String(button.dataset.model===model))
       button.disabled=!active
     }
-    root.classList.toggle('original',original)
+    root.classList.toggle('original',model==='original')
+    twist.hidden=model!=='timing'
     for(const [k,input] of labs){
       const {min,max,step,unit}=controls[k]
       const value=tune[k],label=value.toFixed(step<1?2:0)+unit
       input.value=value
-      input.disabled=original||!active
+      input.parentElement.hidden=model==='timing'&&!(k in selected)
+      input.disabled=!active||!selected||input.parentElement.hidden
       input.previousElementSibling.value=label
       input.setAttribute('aria-valuetext',label)
       input.style.setProperty('--fill',100*(value-min)/(max-min)+'%')
@@ -128,8 +142,9 @@ export function bouncePanel(params,change,jump){
     link.hidden=true
   }
   function apply(){
+    selected=flightTune(tune,model)
     sync()
-    change(selected())
+    change(selected)
     try{history.replaceState(history.state,'',url())}catch{/* A local file may restrict history. */}
   }
   for(const [k,input] of labs){
@@ -139,10 +154,10 @@ export function bouncePanel(params,change,jump){
     }
   }
   for(const button of modes)button.onclick=()=>{
-    original=button.dataset.model==='original'
+    model=button.dataset.model
     apply()
   }
-  find('.lab-reset').onclick=()=>{tune=defaults;original=false;apply()}
+  find('.lab-reset').onclick=()=>{tune=defaults;if(model==='original')model='tuned';apply()}
   fold.onclick=()=>{
     body.hidden=!body.hidden
     root.classList.toggle('folded',body.hidden)
@@ -184,14 +199,15 @@ export function bouncePanel(params,change,jump){
   }
   sync()
   return {
-    get tune(){return selected()},
+    get tune(){return selected},
     display(player,demo){
       game=player
       const enabled=!demo&&game.releaseTiming
       if(active!==enabled){active=enabled;sync()}
       const message=demo?'Demo uses original physics':!active?'Switch to High Bounce to tune':
-        game.phase==='air'&&game.tune!==selected()?'Applies at next takeoff':
-        original?'Original High Bounce physics':'Changes apply at takeoff'
+        game.count&&game.phase==='air'&&game.tune!==selected?'Applies at next takeoff':
+        model==='original'?'Original High Bounce physics':
+        model==='timing'?'Original flips · Timed takeoff':'Changes apply at takeoff'
       if(note.textContent!==message)note.textContent=message
       if(auto.checked!==game.settings.auto)auto.checked=game.settings.auto
       file.disabled=!active||!game.history
@@ -200,6 +216,14 @@ export function bouncePanel(params,change,jump){
       if(game.lastSet!==last){
         last=game.lastSet
         trace(find('.lab-trace'),last)
+      }
+      if(game.lastTwist!==lastTwist){
+        lastTwist=game.lastTwist
+        const t=lastTwist
+        twist.querySelector('.lab-caption b').textContent=t?'#'+String(t.jump).padStart(2,'0'):''
+        twist.querySelector('.lab-caption span').textContent=t?(t.shape==='puck'?'Puck':'Straight'):''
+        const values=t?[(t.startMs/1000).toFixed(2)+' s',t.prepMs+' ms',t.turnsPerSecond.toFixed(2)]:[]
+        twist.querySelectorAll('.lab-values b').forEach((b,i)=>b.textContent=values[i]??'—')
       }
     }
   }

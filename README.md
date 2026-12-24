@@ -56,11 +56,17 @@ npm run play
 
 ### Bounce lab
 
-[Try the lab](http://127.0.0.1:5280/?lab=1) with `npm run play`, or open `/trampoline.html?lab=1` on the hosted site. **Auto jump** keeps the bed powered while you adjust the sliders. **Tuned** and **Original** switch at your next takeoff. Reset the athlete with **R** to compare from the same starting height.
+[Try Timing](http://127.0.0.1:5280/?lab=1&model=timing) with `npm run play`, or open `/trampoline.html?lab=1&model=timing` on the hosted site. **Auto jump** keeps the bed powered. Switch models during play to try a change at the next takeoff. Press **R** to compare from the same starting height.
+
+- **Original** uses regular High Bounce.
+- **Timing** keeps the original shape transitions and kick-outs. Height, arrow release and rotation carried from the landing scale the launch and subsequent changes in rotation together.
+- **Tuned** keeps the lab’s adjustable layout, pike, tuck and fold speeds. Links with just `lab=1` still use this model.
 
 The shaded band shows the full-power window around the bottom of your last flip’s bed contact. The dot marks when you released the arrow. Negative times are early. Carry depends on your landing and the direction of the next flip. After a half-out, the same arrow continues rotation even though front and back swap. **Fold speed** changes how quickly you close. **Pike** and **Tuck** set the rotation rates at full closure relative to layout.
 
-**Copy link** shares the eight sliders and selected model. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Times in the file use 5 ms simulation ticks. Save before retrying a miss.
+In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. Timing and Tuned use the same twist settings. A later tap leaves less airtime. At the same launch speed, release timing and body position, starting later leaves the cruising speed unchanged. Puck turns at 86% of the straight rate.
+
+**Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
 
 ## Double Mini
 

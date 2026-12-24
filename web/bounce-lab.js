@@ -1,5 +1,5 @@
-// The lab is opt-in. A null tune runs the regular High Bounce controller,
-// including its original charge, timing, shape impulses and twist speed.
+// The lab is opt-in. Null runs regular High Bounce. Timing keeps that
+// controller's somersaults, with the same takeoff and twist as Tuned.
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {poses} from './flight.js'
 import {blendTime,releaseTick} from './release-flight.js'
@@ -27,6 +27,14 @@ export const controls={
   twist:{label:'Twist',min:1,max:4,step:.05,value:2.45,unit:' turns/s',help:'Twist speed in a straight wrap at full height.'}
 }
 export const defaults=Object.freeze(Object.fromEntries(Object.entries(controls).map(([k,c])=>[k,c.value])))
+// Keep the inactive slider positions in the panel and shared link. Only
+// record the parameters that actually drove this takeoff in the run log.
+export function flightTune(tune,model){
+  if(model==='original')return null
+  if(model!=='timing')return tune
+  const {build,window,carry,twist}=tune
+  return Object.freeze({model,build,window,carry,twist})
+}
 export function readTune(params){
   const tune={...defaults}
   for(const [k,{min,max,step}] of Object.entries(controls)){
@@ -83,11 +91,11 @@ export class LabFlight extends PlayableSpring {
   reset(){
     super.reset()
     this.tune=null
-    this.lastSet=this.early=this.releaseAt=null
+    this.lastSet=this.lastTwist=this.early=this.releaseAt=null
     this.history=null
     this.initialSettings={...this.settings}
     this.topRate=this.lastRate=0
-    this.rateScale=1
+    this.setScale=this.rateScale=1
   }
   // The input clock can rewind a late release. Append an immutable tail
   // so each checkpoint keeps its own history without copying a long run.
@@ -157,7 +165,7 @@ export class LabFlight extends PlayableSpring {
       this.tuckExtension=0
     }
     this.topRate=0
-    this.rateScale=1
+    this.setScale=this.rateScale=1
     this.line=.56
     this.shaped=false
     this.timing=1
@@ -178,8 +186,17 @@ export class LabFlight extends PlayableSpring {
       timing:round(100*strength),carry:round(100*carry),window:tuning?.window??0,
       bottomMs:ms(this.turnaround-this.contactAt),riseMs:ms(this.liftAt-this.turnaround)}
     this.record('set',this.lastSet)
+    if(tuning?.model==='timing'){
+      // High Bounce uses fullSpin both at launch and for every later
+      // shape impulse. Scale that unit once, so folding cannot make up
+      // for a mistimed release or count the incoming rotation twice.
+      this.setScale=this.lift*strength*(1+carry)
+      return request
+    }
     return request*strength*(1+carry)
   }
+  get fullSpin(){return super.fullSpin*this.setScale}
+  get tunedShapes(){return !!this.tune&&this.tune.model!=='timing'}
   launchRotation(){
     this.lift=.74+.26*smooth((this.takeoffSpeed-5)/5)
     if(this.armed)this.armed=this.setFlip(this.armed)
@@ -197,10 +214,23 @@ export class LabFlight extends PlayableSpring {
     const cruise=normal.cruise*fullTwists/pace
     return {cruise,ramp:cruise*.23,reach:cruise*.23}
   }
+  turnBody(){
+    super.turnBody()
+    if(this.tune?.model!=='timing'||!this.twisting)return
+    // Flight time advances once on the takeoff tick. Use the run clock
+    // for both ends and keep the exact onset between samples. Linked
+    // taps extend the same wrap without another preparation.
+    const turn=this.turns[0]
+    const startMs=ms(this.total-this.liftAt-(this.t-turn.start))
+    if(this.lastTwist?.jump===this.count&&this.lastTwist.startMs===startMs)return
+    this.lastTwist={jump:this.count,shape:turn.shape,startMs,
+      prepMs:ms(turn.delay),turnsPerSecond:round(.5/turn.cruise)}
+    this.record('twist',this.lastTwist)
+  }
   // Give the legs time to close and use the same clock for the pose
   // and the controller. An opening or twist keeps its own preparation.
   shapeStep(dt){
-    if(!this.tune||this.turns.length)return dt
+    if(!this.tunedShapes||this.turns.length)return dt
     const form=this.nextShape!==this.activeShape&&!this.heldShape?this.nextShape:this.impulseShape
     if(form!=='pike'&&form!=='tuck')return dt
     return dt*this.tune.fold*blendTime/(form==='pike'?.21:.17)
@@ -208,16 +238,16 @@ export class LabFlight extends PlayableSpring {
   updateShape(dt){super.updateShape(this.shapeStep(dt))}
   motionStep(dt){return super.motionStep(this.shapeStep(dt))}
   changeSpin(from,to){
-    if(!this.tune)super.changeSpin(from,to)
+    if(!this.tunedShapes)super.changeSpin(from,to)
   }
   rotationStep(dt){
     // Undo only the previous pose multiplier. Preserve any torque the
     // bed applied as the soles began loading it, plus ordinary air drag.
     if(this.tune&&!this.flipped)return 0
-    if(this.tune)this.spin/=this.rateScale
+    if(this.tunedShapes)this.spin/=this.rateScale
     const impulse=super.rotationStep(dt)
     if(!this.flipped||!impulse)return impulse
-    if(this.tune){
+    if(this.tunedShapes){
       const held=this.nextShape!=='open'
       if(held)this.shaped=true
       // Letting go brakes progressively. A fresh takeoff still has a

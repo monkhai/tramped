@@ -6,12 +6,13 @@ import {bodyMeter,poses} from './flight.js'
 import {strongHeightRun} from './spring-demo.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {inputClock} from './input-clock.js'
-import {alignment,defaults,LabFlight,labLog,readTune,setStrength,transfer} from './bounce-lab.js'
+import {alignment,defaults,flightTune,LabFlight,labLog,readTune,setStrength,transfer} from './bounce-lab.js'
 import {tuneUrl} from './bounce-panel.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
 const settings=strongHeightRun.settings
 const create=(tune=defaults)=>new LabFlight(settings,meter,clips,tune)
+const timing=flightTune({...defaults,build:75,window:160,carry:4,twist:4},'timing')
 const near=(x,y,e=.001)=>assert.ok(Math.abs(x-y)<=e,x+' vs '+y)
 function play(g,events,end){
   let next=0
@@ -34,10 +35,15 @@ const inputs=(exit='ArrowRight')=>[
 
 test('the lab link round trips all eight settings, including a zero carry, and the model',()=>{
   const tune={build:80,window:170,carry:0,layout:475,pike:1.4,tuck:2.25,fold:1.3,twist:3.05}
-  const url=new URL(tuneUrl('https://example.org/trampoline.html?arena=pamplona-2025#practice',tune,true))
+  const url=new URL(tuneUrl('https://example.org/trampoline.html?arena=pamplona-2025#practice',tune,'original'))
   assert.deepEqual(readTune(url.searchParams),tune)
   assert.equal(url.searchParams.get('model'),'original')
-  assert.equal(tuneUrl(url,defaults,false),'https://example.org/trampoline.html?arena=pamplona-2025&lab=1#practice')
+  assert.equal(flightTune(tune,'original'),null)
+  const link=new URL(tuneUrl(url,tune,'timing'))
+  assert.deepEqual(flightTune(readTune(link.searchParams),link.searchParams.get('model')),
+    {model:'timing',build:80,window:170,carry:0,twist:3.05})
+  assert.deepEqual(flightTune(readTune(link.searchParams),'tuned'),tune)
+  assert.equal(tuneUrl(link,defaults,'tuned'),'https://example.org/trampoline.html?arena=pamplona-2025&lab=1#practice')
   assert.deepEqual(readTune(new URLSearchParams('build=&layout=418&twist=NaN&carry=-4&fold=99')),
     {...defaults,layout:420,carry:0,fold:1.7})
 })
@@ -60,6 +66,8 @@ test('Original matches High Bounce, including the second-bounce five-twist tripl
   assert.equal(tuned.lastLanding.reason,'Twist unfinished')
   assert.ok(tuned.lastLanding.twist<3&&tuned.lastLanding.flip<2)
   assert.ok(tuned.lastLanding.peak<result.peak)
+  const timed=play(create(timing),events,950)
+  assert.ok(timed.lastLanding.flip<2.6&&timed.lastLanding.twist<5)
 })
 
 test('arrow release uses the actual low point, with a broad sweet spot and soft edges',()=>{
@@ -184,4 +192,99 @@ test('a delayed release rewinds the observation log without duplicating the take
   const log=release(true)
   assert.equal(log,release(false))
   assert.equal(log.match(/"type":"set"/g).length,1)
+})
+
+test('Timing preserves the original shape impulses and opening at the power earned on the bed',()=>{
+  // Compare at the same age in flight. Height build changes the clock
+  // time of the second takeoff, but the old 100 ms fold is independent.
+  function sample(tune,release){
+    const g=play(create(tune),[[0,'Space',1],[285,'ArrowRight',1],[release,'ArrowRight',0],[release,'KeyF',1]],release+1)
+    while(g.count<2&&g.total<3)g.step()
+    assert.equal(g.count,2)
+    const rates=[]
+    for(let i=0;i<220;i++){
+      if(i===50)g.press('KeyD')
+      if(i===100)g.release('KeyD')
+      if(i===150)g.release('KeyF')
+      g.step()
+      rates.push(g.spin)
+    }
+    return {rates,set:g.lastSet,lift:g.lift}
+  }
+  const original=sample(null,475),center=sample(timing,449)
+  for(const offset of [-28,-16,0,16,28]){
+    const {rates,set,lift}=sample(timing,449+offset)
+    const power=setStrength(offset*.005,160)
+    assert.equal(set.releaseMs,5*offset)
+    near(set.timing,100*power,.01)
+    near(lift,center.lift)
+    for(let i=0;i<rates.length;i++)near(rates[i],original.rates[i]*lift*power,.00001)
+  }
+  assert.ok(Math.abs(center.rates[75])>Math.abs(center.rates[45]))
+  near(center.rates[185]/center.rates[145],.2)
+})
+
+test('Timing logs the onset and speed of each wrap, including puck and linked taps',()=>{
+  function twist(tap,key){
+    const events=[[0,'Space',1],[1501,'ArrowRight',1],[1721,'ArrowRight',0],[1721,key,1]]
+    for(const at of [tap,tap+20])events.push([at,'ArrowUp',1],[at+6,'ArrowUp',0])
+    const g=play(create(timing),events,tap+42)
+    const [row,...rest]=g.rows.filter(r=>r.type==='twist')
+    assert.deepEqual(rest,[])
+    assert.equal(row.jump,5)
+    assert.equal(row.prepMs,100)
+    assert.equal(row.at,tap+20)
+    const takeoff=g.rows.find(r=>r.type==='takeoff'&&r.jump===row.jump)
+    assert.equal(row.startMs,(row.at-takeoff.at)*5)
+    const before=g.twist
+    g.step()
+    near((g.twist-before)/g.stepSize,row.turnsPerSecond,.006)
+    assert.deepEqual({...g.lastTwist,type:'twist',at:row.at},row)
+    return row
+  }
+  const up=twist(1798,'KeyF'),down=twist(2038,'KeyF'),puck=twist(1798,'KeyS')
+  assert.ok(down.startMs>up.startMs)
+  assert.equal(up.shape,'straight')
+  assert.equal(puck.shape,'puck')
+  near(up.turnsPerSecond,down.turnsPerSecond)
+  near(up.turnsPerSecond,3.99,.01)
+  near(puck.turnsPerSecond,.86*up.turnsPerSecond,.01)
+})
+
+test('Timing records separate starts when a twist interrupts a fold and another follows later',()=>{
+  const g=play(create(timing),[
+    [0,'Space',1],[1501,'ArrowRight',1],[1721,'ArrowRight',0],[1721,'KeyF',1],
+    [1763,'ArrowUp',1],[1769,'ArrowUp',0],[1960,'ArrowUp',1],[1966,'ArrowUp',0]
+  ],2050)
+  const launch=g.rows.find(e=>e.type==='takeoff'&&e.jump===5)
+  const taps=g.rows.filter(e=>e.type==='input'&&e.key==='ArrowUp'&&e.down)
+  const turns=g.rows.filter(e=>e.type==='twist')
+  assert.equal(turns.length,2)
+  for(const [i,turn] of turns.entries()){
+    assert.equal(turn.startMs,(taps[i].at-launch.at)*5+turn.prepMs)
+    // The pose can finish between ticks. The log row belongs to the
+    // first simulation tick that sees the turn in progress.
+    const sampled=(turn.at-launch.at)*5
+    assert.ok(sampled>=turn.startMs&&sampled-turn.startMs<=5)
+  }
+  assert.ok(turns[0].prepMs<turns[1].prepMs)
+  assert.equal(turns[0].turnsPerSecond,turns[1].turnsPerSecond)
+  assert.equal(g.lastTwist.startMs,turns[1].startMs)
+})
+
+test('Timing keeps the connected triple pike half-out to quad after building height',()=>{
+  const events=[[0,'Space',1],[1501,'ArrowRight',1],[1721,'ArrowRight',0],[1721,'KeyD',1],
+    [1950,'ArrowRight',1],[2027,'KeyD',0],[2027,'ArrowUp',1],[2036,'ArrowUp',0],
+    [2173,'ArrowRight',0],[2173,'KeyS',1],[2584,'KeyS',0]]
+  const g=play(create(timing),events,2640)
+  const pike=footfall(g,5),tuck=footfall(g,6)
+  assert.deepEqual([pike.shape,pike.twist,pike.to,tuck.direction,tuck.shape,tuck.to],
+    ['pike',.5,'feet','back','tuck','feet'])
+  near(pike.flip,3,.02)
+  near(tuck.flip,4,.02)
+  const [a,b]=g.rows.filter(r=>r.type==='set')
+  assert.equal(a.carry,0)
+  assert.ok(b.carry>0&&b.carry<=timing.carry)
+  const back=play(create(timing),events.map(([t,k,d])=>[t,t>=1950&&k==='ArrowRight'?'ArrowLeft':k,d]),2250)
+  near(back.lastSet.carry,-b.carry)
 })
