@@ -95,15 +95,15 @@ export function stands(venue,entry,centre){
       plane(map,X(x,z),y,Z(x,z),w,h,angle,brightness)
     }
     const span=10*count
-    const levels={brush:10,wave:8,tiles:9,peaks:10,sunrise:14}[entry.art]??18
+    const levels={brush:10,wave:8,tiles:9,peaks:10,sunrise:14,river:8,loops:12,castle:9,speedway:14}[entry.art]??18
     const rise=entry.art==='sunrise'?.33:entry.art==='stripes'?.47:.42
     block(0,8,-13,span+24,18,1,side)
     block(0,.53,0,span,1.06,.35,dark)
     block(0,1.1,0,span,.052,.45,rail)
-    if(main&&['tiles','brush','wave'].includes(entry.art)){
+    if(main&&['tiles','brush','wave','castle'].includes(entry.art)){
       // The timber band and clerestory sit above the smaller stands.
       for(let i=0;i<30;i++)block(0,6+i*.25,-9,span,.236,.25,i%2?'#955331':'#aa6737')
-      if(entry.art==='tiles')for(let i=-16;i<=16;i++){
+      if(entry.art==='tiles'||entry.art==='castle')for(let i=-16;i<=16;i++){
         block(i*2,10.56,-8.7,1.91,3.01,.18,'#a7cbdc')
         block(i*2,10.56,-8.6,1.91,.09,.18,rail)
         block(i*2-1,9.56,-8.4,.22,6.41,.88,'#acaaa1')
@@ -171,7 +171,7 @@ export function stands(venue,entry,centre){
       board(screen,0,2.34,.33,19.8,2.65)
       block(0,3.73,.29,20,.054,.25,rail)
     }
-    const flagsY=large?8.37:entry.art==='tiles'||entry.art==='stripes'?5.12:7.28
+    const flagsY=large?8.37:['tiles','stripes','castle'].includes(entry.art)?5.12:7.28
     board(flags,0,flagsY,.74,22.5,1.68,.78)
     block(0,flagsY+.85,.69,23,.048,.08,rail)
   }

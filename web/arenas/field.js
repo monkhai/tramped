@@ -48,7 +48,7 @@ function fixtures(root,entry){
   return {root,box,plane,cushion,finish}
 }
 
-function carpet({plane},entry,centre,beds){
+function carpet({plane},entry,centre,beds,grain){
   const map=paint(1536,768,(c,w,h,random)=>{
     c.fillStyle=entry.floor
     c.fillRect(0,0,w,h)
@@ -84,6 +84,8 @@ function carpet({plane},entry,centre,beds){
       }
     }
     c.restore()
+    // Individual fibres disappear when the phone packer halves the map.
+    if(!grain)return
     const image=c.getImageData(0,0,w,h),a=image.data
     for(let i=0;i<a.length;i+=4){
       const n=(random()-.5)*9
@@ -184,12 +186,12 @@ function surround(f,entry,x,z,shared=false){
   }
 }
 
-export function championship(entry,sport){
+export function championship(entry,sport,{grain=true}={}){
   const root=new T.Group(),f=fixtures(root,entry)
   root.name=entry.venue+' · '+entry.year
   const centre=sport==='dmt'?-4:0
   const z=sport==='trampoline'?-5.1:-6.5
-  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z])
+  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z],grain)
   stands(f,entry,centre)
   judges(f,entry,centre)
   if(sport==='trampoline'){

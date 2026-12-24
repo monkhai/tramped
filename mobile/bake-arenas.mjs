@@ -6,6 +6,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {arenas,gym} from '../web/arenas/catalog.js'
 import {championship,disposeRoom} from '../web/arenas/field.js'
 import {badge} from '../web/arenas/art.js'
+import {leotardArt} from '../web/arenas/leotards.js'
 
 function geometryFor(mesh){
   if(!mesh.isInstancedMesh)return mesh.geometry
@@ -37,7 +38,7 @@ function pixels(image){
 }
 
 function bakeRoom(entry,save){
-  const room=championship(entry,'trampoline')
+  const room=championship(entry,'trampoline',{grain:false})
   room.updateMatrixWorld(true)
   const objects=[]
   room.traverseVisible(mesh=>{
@@ -59,8 +60,10 @@ function bakeRoom(entry,save){
     const fields={pos:a.position.array,norm:a.normal.array,rgb,uv:a.uv.array,
       index:g.index?new Uint32Array(g.index.array):Uint32Array.from({length:n},(_,i)=>i),
       extra:new Float32Array(12),texture}
-    for(const [field,data] of Object.entries(fields))
-      spec[field]=save(entry.id+'/'+objects.length+'/'+field,data)
+    for(const [field,data] of Object.entries(fields)){
+      if(data instanceof Float32Array&&!data.every(Number.isFinite))throw Error('Invalid arena mesh')
+      spec[field]=save(data)
+    }
     objects.push(spec)
     if(g!==mesh.geometry)g.dispose()
   })
@@ -68,16 +71,21 @@ function bakeRoom(entry,save){
   return objects
 }
 
-export function bakeArenas(packRoom){
+export function bakeArenas(save){
   const rooms={},catalog=[]
   // The web builders use only these two browser primitives.
   globalThis.document={createElement:()=>createCanvas(1,1)}
   globalThis.Path2D=Path2D
   try{
     for(const entry of arenas){
-      if(entry!==gym)rooms[entry.id]=packRoom(save=>bakeRoom(entry,save))
-      const {id,city,year,venue,series}=entry
-      catalog.push({id,city,year,venue,series,art:entry===gym?undefined:badge(entry).split(',')[1]})
+      if(entry!==gym)rooms[entry.id]=bakeRoom(entry,save)
+      const {id,city,year,venue,series,winner,team}=entry
+      // The full-screen wardrobe needs finer edges than the torso in play.
+      const print=swatch=>leotardArt(swatch?createCanvas(512,640):createCanvas(256,320),entry,swatch)
+        .toBuffer('image/webp',swatch?80:94).toString('base64')
+      catalog.push({id,city,year,venue,series,winner,team,swatch:print(true),
+        fabric:entry===gym?undefined:print(false),
+        art:entry===gym?undefined:badge(entry,'image/webp').split(',')[1]})
     }
   }finally{
     delete globalThis.document

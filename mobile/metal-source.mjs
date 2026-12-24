@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {graphics} from './graphics-source.mjs'
+import {printDye} from '../web/arenas/fabric.js'
 
 // Reuse the game's material expressions for markings, dye boundaries,
 // shadows and room light. Only the rasterizer and BRDF are Metal-specific.
@@ -9,7 +10,7 @@ const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface},{Color}]=a
 ])
 const room=createGym(),tramp=createTrampoline()
 const {mat}=makeKit()
-mat.userData.surface={...skinSurface,detail:''}
+mat.userData.surface={...skinSurface,detail:printDye('tex.sample(atlas,panelUV)')}
 function pass(material,token){
   const marker='#include <'+token+'>'
   const shader={vertexShader:'',fragmentShader:'//START\n'+marker+'\n//END',uniforms:{}}
@@ -26,7 +27,7 @@ function region(path,start,end){
   return text.slice(i+start.length,j)
 }
 const pad=tramp.pads.material
-const dye=k=>'float3('+new Color(homeKit[k]).toArray().map(n=>n.toFixed(8)).join(',')+')'
+const dye=k=>'hasPrint?float3(1.):float3('+new Color(homeKit[k]).toArray().map(n=>n.toFixed(8)).join(',')+')'
 const pieces={
   KIT:pass(mat,'map_fragment'),
   DYES:'const float3 clothColor='+dye('body')+',panelColor='+dye('accent')+',bindingColor='+dye('binding')+';',

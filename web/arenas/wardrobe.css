@@ -1,0 +1,90 @@
+/* Shared by the poster, both games and the touch layout. */
+#preferences .kit-choice,#arenas .kit-choice{
+  display:flex;align-items:center;gap:13px;min-width:0;padding:8px 14px;text-align:left;
+  height:auto;min-height:54px;color:#fff9eb;border-radius:16px;border:1px solid #ffffff38;
+  background:linear-gradient(105deg,#284a83,#182f53 70%);font-weight:700
+}
+#arenas .kit-choice{margin:0 var(--inset) 12px;padding:6px 12px;min-height:48px;flex:none;border-radius:12px}
+#arenas.album .kit-choice{display:none}
+#preferences .kit-choice canvas,#arenas .kit-choice canvas{
+  display:block;position:static;height:42px;width:34px;border-radius:0;flex:none;
+  filter:drop-shadow(0 2px 2px #020c31a0)
+}
+#arenas .kit-choice canvas{height:35px;width:28px}
+.kit-choice span{display:grid;gap:2px;margin-right:auto;min-width:0}
+.kit-choice small,#wardrobe .kit-caption small{
+  display:block;font-size:12px;line-height:1.2;font-weight:780;color:#ffcb72;letter-spacing:.1em;text-transform:uppercase
+}
+.kit-choice strong{font-size:clamp(16px,2.5dvh,22px);line-height:1.1;font-weight:850;font-style:italic;text-transform:uppercase}
+#arenas .kit-choice strong{font-size:15px}
+#arenas .kit-choice small{font-size:10px}
+#preferences .kit-choice svg,#arenas .kit-choice svg{width:21px;height:21px;stroke-width:3;flex:none}
+#wardrobe{
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;overflow:hidden;
+  width:min(100vw,820px);max-width:none;height:min(100dvh,830px);max-height:none;
+  border:0;border-radius:24px;color:#fff9eb;background:radial-gradient(ellipse at 50% 38%,#2358a6 0,#102e62 43%,#091931 75%);
+  font:16px/1.2 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  box-shadow:0 22px 80px #030922aa;--inset:clamp(12px,3vw,26px)
+}
+#wardrobe::backdrop{background:#030f27b8;backdrop-filter:blur(8px)}
+#wardrobe[open]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto}
+#wardrobe button{
+  position:relative;display:grid;place-items:center;color:#0b3594;background:#fff9eb;
+  width:44px;min-width:44px;height:44px;min-height:44px;border:none;border-radius:50%;padding:0;
+  font-size:16px;font-weight:750;letter-spacing:normal;text-transform:none;touch-action:manipulation
+}
+#wardrobe button:active{transform:none;opacity:.82}
+#wardrobe button:focus-visible{outline:3px solid white;outline-offset:3px}
+#wardrobe svg{width:22px;height:22px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:3;fill:none}
+#wardrobe canvas{display:block;position:static;pointer-events:none}
+.kit-toolbar,.kit-stage{display:flex;align-items:center;justify-content:space-between;padding:0 var(--inset)}
+.kit-toolbar{padding-top:var(--inset);padding-bottom:6px;position:relative;z-index:1}
+#wardrobe h2{font-weight:900;font-size:clamp(18px,4dvh,26px);font-style:italic;letter-spacing:-.03em;margin:0;text-transform:uppercase}
+#wardrobe .kit-use{width:auto;padding:0 18px;border-radius:24px;background:#ffbb51;color:#081932}
+.kit-stage{position:relative;isolation:isolate;min-height:0;overflow:hidden;touch-action:pan-y}
+.kit-stage::before{
+  content:"";position:absolute;z-index:-1;inset:0;
+  background:repeating-radial-gradient(ellipse closest-side,#bbe2ff30 0 1px,transparent 2px 21px);
+  mask-image:radial-gradient(ellipse closest-side,#fff 38%,transparent 98%);transform:rotate(-24deg)
+}
+#wardrobe .kit-stage canvas{
+  height:91%;width:calc(100% - 110px);object-fit:contain;
+  filter:drop-shadow(0 12px 16px #0614378f)
+}
+.kit-caption{text-align:center;padding:6px 12px clamp(12px,3dvh,30px)}
+#wardrobe .kit-caption strong{
+  display:block;font-weight:950;font-size:clamp(24px,min(7vw,6dvh),46px);line-height:1.05;
+  margin:6px 0;font-style:italic;letter-spacing:-.035em;text-transform:uppercase
+}
+.kit-caption span{font-size:clamp(15px,2.6dvh,20px);font-weight:550}
+.kit-strip{
+  display:flex;gap:8px;align-items:center;padding:8px var(--inset) var(--inset);
+  min-width:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+#wardrobe .kit-strip button{
+  width:74px;height:94px;flex:none;gap:4px;border-radius:13px;background:#ffffff0d;
+  padding:7px 0;border:1px solid #ffffff26;color:#e3edff;font-size:12px
+}
+#wardrobe .kit-strip canvas{width:46px;height:58px}
+#wardrobe .kit-strip button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #ffbb51;background:#284879;color:#ffce7c}
+.kit-strip button[aria-current]::after{
+  content:"✓";position:absolute;top:4px;right:4px;color:#0b2250;background:#ffbb51;
+  border-radius:50%;font-size:12px;width:17px;line-height:17px
+}
+@media(hover:hover){
+  #wardrobe button:hover{background:#ffcd78}
+  #wardrobe .kit-strip button:hover,#preferences .kit-choice:hover,#arenas .kit-choice:hover{background-color:#31507a;border-color:#ffcc6a}
+}
+@media(max-width:820px),(max-height:830px){
+  #wardrobe{width:100vw;height:100dvh;border-radius:0;
+    padding:max(0px,env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+}
+@media(orientation:landscape) and (max-height:540px){
+  #wardrobe[open]{grid-template: auto minmax(0,1fr) auto / 48% 52%;--inset:10px}
+  .kit-toolbar,.kit-strip{grid-column:1/-1}
+  .kit-caption{align-self:center;padding:0 10px}
+  #wardrobe .kit-caption strong{font-size:clamp(21px,4vw,29px)}
+  #wardrobe .kit-strip button{width:62px;height:69px;gap:1px;padding:3px}
+  #wardrobe .kit-strip canvas{width:35px;height:44px}
+  .kit-strip{padding-block:6px 8px}
+}

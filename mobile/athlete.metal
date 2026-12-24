@@ -183,7 +183,9 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         float3 rest=in.bind.xyz;
         float limb=in.bind.w,overheadReach=light.shape.x,hemDistance=in.detail.x;
         float4 raised=float4(0.,in.detail.zw,in.detail.y);
-        float patternIndex=0.;
+        // The default material uses a one-pixel white placeholder.
+        bool hasPrint=tex.get_width()>1;
+        float patternIndex=hasPrint?2.:0.;
         // @DYES
         // @KIT
         float triceps=clamp(1.-abs(h-.37)/.107,0.,1.);
