@@ -97,6 +97,7 @@ globalThis.selectArena=id=>{
   const room=entry===gym?training():createArenaRoom(entry.id)
   arenaRoom.clear().add(room)
   selectedArena=entry
+  game.setSafetyPlatforms(entry!==gym)
   arenaPad[3]=Number(entry!==gym)
   if(entry!==gym)padColor.set(entry.pad).toArray(arenaPad)
   roomDirty=true
