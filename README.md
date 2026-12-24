@@ -59,12 +59,12 @@ npm run play
 [Try Timing](http://127.0.0.1:5280/?lab=1&model=timing) with `npm run play`, or open `/trampoline.html?lab=1&model=timing` on the hosted site. **Auto jump** keeps the bed powered. Switch models during play to try a change at the next takeoff. Press **R** to compare from the same starting height.
 
 - **Original** uses regular High Bounce.
-- **Timing** keeps the original shape transitions and kick-outs. Height, arrow release and rotation carried from the landing scale the launch and subsequent changes in rotation together.
+- **Timing** uses High Bounce rotation with power from height, arrow release and carry from the last landing. Starting a twist as you enter a shape counts as one movement. Holding the shape for another 200 ms gradually restores the full effect of two separate movements.
 - **Tuned** keeps the lab’s adjustable layout, pike, tuck and fold speeds. Links with just `lab=1` still use this model.
 
 The shaded band shows the full-power window around the bottom of your last flip’s bed contact. The dot marks when you released the arrow. Negative times are early. Carry depends on your landing and the direction of the next flip. After a half-out, the same arrow continues rotation even though front and back swap. **Fold speed** changes how quickly you close. **Pike** and **Tuck** set the rotation rates at full closure relative to layout.
 
-In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. Timing and Tuned use the same twist settings. A later tap leaves less airtime. At the same launch speed, release timing and body position, starting later leaves the cruising speed unchanged. Puck turns at 86% of the straight rate.
+In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. A fresh twist takes 100 ms to prepare. Linked taps extend the same wrap, and starting another twist while the arms reopen can shorten preparation. At the same launch speed, release timing and body position, a later tap leaves less airtime at the same cruising speed. Puck turns at 86% of the straight rate.
 
 **Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
 

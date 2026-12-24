@@ -267,9 +267,78 @@ test('Timing records separate starts when a twist interrupts a fold and another 
     const sampled=(turn.at-launch.at)*5
     assert.ok(sampled>=turn.startMs&&sampled-turn.startMs<=5)
   }
-  assert.ok(turns[0].prepMs<turns[1].prepMs)
+  assert.deepEqual(turns.map(r=>r.prepMs),[100,100])
   assert.equal(turns[0].turnsPerSecond,turns[1].turnsPerSecond)
   assert.equal(g.lastTwist.startMs,turns[1].startMs)
+})
+
+test('Timing keeps the same double straight when a twist tap crosses the last layout tick',()=>{
+  const results=[1766,1767].map(tap=>{
+    const g=play(create(timing),[
+      [0,'Space',1],[1501,'ArrowRight',1],[1721,'ArrowRight',0],[1721,'KeyF',1],
+      [tap,'ArrowUp',1],[1775,'ArrowUp',0],[1788,'ArrowUp',1],[1797,'ArrowUp',0],[2118,'KeyF',0]
+    ],2210)
+    const landing=footfall(g,5)
+    assert.equal(landing?.to,'feet')
+    near(landing.flip,2,.025)
+    assert.equal(landing.twist,1)
+    assert.equal(g.lastSet.timing,100)
+    const turns=g.rows.filter(r=>r.type==='twist')
+    assert.equal(turns.length,1)
+    assert.equal(turns[0].prepMs,100)
+    near(turns[0].turnsPerSecond,3.99,.01)
+    return {landing,turn:turns[0]}
+  })
+  const [a,b]=results
+  assert.equal(b.turn.startMs-a.turn.startMs,5)
+  near(a.landing.flip*360,b.landing.flip*360,2)
+})
+
+test('Timing keeps flip speed continuous across a fold, kick-out and return from a twist',()=>{
+  function sample(key,move,after){
+    const g=play(create(timing),[[0,'Space',1],[285,'ArrowLeft',1],[449,'ArrowLeft',0]],520)
+    assert.equal(g.count,2)
+    g.press(key)
+    if(move==='open'){
+      play(g,[],65)
+      g.release(key)
+    }else if(move==='recover'){
+      g.press('ArrowUp')
+      g.release('ArrowUp')
+      for(let i=0;i<90&&g.turns.length;i++)g.step()
+      assert.equal(g.twist,.5)
+    }
+    play(g,[],after)
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    play(g,[],125-after)
+    assert.ok(g.kicks<=3)
+    return {angle:g.angle,spin:g.spin,turn:g.lastTwist}
+  }
+  for(const key of ['KeyF','KeyD','KeyS'])for(const move of ['fold','open','recover']){
+    const a=sample(key,move,19),b=sample(key,move,20)
+    near(a.angle,b.angle,.06)
+    near(a.spin,b.spin,.08)
+    assert.ok(b.turn.startMs>=a.turn.startMs&&b.turn.startMs-a.turn.startMs<=10)
+    assert.equal(b.turn.turnsPerSecond,a.turn.turnsPerSecond)
+  }
+})
+
+test('Timing restores a separate twist impulse gradually and respects the three kick limit',()=>{
+  const rates=[0,50,100,150,200].map(holdMs=>{
+    const g=play(create(timing),[[0,'Space',1],[285,'ArrowLeft',1],[449,'ArrowLeft',0]],520)
+    g.press('KeyF')
+    play(g,[],20+holdMs/5)
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    play(g,[],21)
+    const rate=g.spin
+    play(g,[[56,'KeyD',1],[78,'KeyS',1]],100)
+    assert.equal(g.kicks,3)
+    return rate
+  })
+  for(let i=1;i<rates.length;i++)assert.ok(rates[i]>rates[i-1])
+  near(rates[2],(rates[0]+rates[4])/2)
 })
 
 test('Timing keeps the connected triple pike half-out to quad after building height',()=>{

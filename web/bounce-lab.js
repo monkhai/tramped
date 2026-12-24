@@ -3,6 +3,7 @@
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {poses} from './flight.js'
 import {blendTime,releaseTick} from './release-flight.js'
+import {impulseRate} from './timed-flight.js'
 
 const clamp=(x,lo=0,hi=1)=>Math.min(hi,Math.max(lo,x))
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u)}
@@ -206,6 +207,13 @@ export class LabFlight extends PlayableSpring {
     super.startSpin(this.setFlip(request))
   }
   get extendThroughBraking(){return !this.tune}
+  twistPreparation(shape){
+    if(this.tune?.model!=='timing')return super.twistPreparation(shape)
+    // Time spent folding is not time spent wrapping. Only a return
+    // from a previous twist can already have the arms in position.
+    if(this.activeShape!=='twist'||this.spinBlend.activeShape!=='twist')return blendTime
+    return Math.max(this.spinBlend.blendElapsed,this.blendElapsed,super.twistPreparation(shape))
+  }
   twistTiming(shape){
     const normal=super.twistTiming(shape)
     if(!this.tune)return normal
@@ -235,10 +243,72 @@ export class LabFlight extends PlayableSpring {
     if(form!=='pike'&&form!=='tuck')return dt
     return dt*this.tune.fold*blendTime/(form==='pike'?.21:.17)
   }
-  updateShape(dt){super.updateShape(this.shapeStep(dt))}
+  resetShapes(){
+    super.resetShapes()
+    this.recentShape=null
+  }
+  updateShape(dt){
+    if(this.tune?.model==='timing'&&this.flipped&&this.turns.length){
+      const {activeShape:from,nextShape:to,blendElapsed}=this.spinBlend
+      // A tap keeps the part of the motion already made. During
+      // recovery the player can also change their held shape on the
+      // same tick as the new tap, before the next pose update.
+      if(from!==to&&to!=='twist'){
+        const target=from==='twist'?this.heldShape||'open':to
+        const elapsed=target==='open'&&to!=='open'?0:blendElapsed
+        this.shapeImpulse(from,target,smooth(elapsed/blendTime))
+        if(from==='twist')this.spinBlend={...this.spinBlend,activeShape:target,blendElapsed:0}
+      }
+    }
+    super.updateShape(this.shapeStep(dt))
+  }
   motionStep(dt){return super.motionStep(this.shapeStep(dt))}
+  wrapImpulse(from,at){
+    const {spin,pendingSpin,kicks}=this
+    const wrap={spin,pendingSpin,kicks}
+    if(from!=='twist')super.changeSpin(from,'twist',wrap)
+    const previous=this.recentShape
+    if(!previous)return wrap
+    // An immediate wrap replaces the fold. Holding the shape for two
+    // blend periods earns the usual separate impulses. Use the tap
+    // time, so preparation itself never earns a second kick.
+    const held=smooth((at-previous.at)/(2*blendTime))
+    if(held===1)return wrap
+    return {spin:mix(impulseRate(this)*previous.ratio,wrap.spin,held),
+      pendingSpin:wrap.pendingSpin*held,kicks:mix(previous.kicks,wrap.kicks,held)}
+  }
+  shapeImpulse(from,to,progress){
+    const direct=this.wrapImpulse(from,this.t)
+    const full={spin:this.spin,pendingSpin:this.pendingSpin,kicks:this.kicks}
+    super.changeSpin(from,to,full)
+    this.spin=mix(this.spin,full.spin,progress)
+    this.pendingSpin=mix(this.pendingSpin,full.pendingSpin,progress)
+    this.kicks=mix(this.kicks,full.kicks,progress)
+    let rate=impulseRate(direct),kicks=direct.kicks
+    if(to==='open'||from==='twist'){
+      // For a kick-out or rewrap, blend towards the result of completing
+      // recovery first. Its impulse would already be in the spin rate.
+      const recovered={spin:impulseRate(full),pendingSpin:0,kicks:full.kicks}
+      super.changeSpin(to,'twist',recovered)
+      rate=mix(rate,impulseRate(recovered),progress)
+      kicks=mix(kicks,recovered.kicks,progress)
+    }
+    // Keep the record immutable for input rewind. The ratio retains
+    // the effects of air drag during twist preparation.
+    const actual=impulseRate(this)
+    this.recentShape=actual?{at:this.t,ratio:rate/actual,kicks}:null
+  }
   changeSpin(from,to){
-    if(!this.tunedShapes)super.changeSpin(from,to)
+    if(this.tunedShapes)return
+    if(this.tune?.model!=='timing'||!this.flipped)return super.changeSpin(from,to)
+    if(to==='twist'){
+      const turn=this.turns[0]
+      Object.assign(this,this.wrapImpulse(from,turn.start-turn.delay))
+    }else if(to!=='open'&&from!=='twist'){
+      this.shapeImpulse(from,to,1)
+      return
+    }else super.changeSpin(from,to)
+    this.recentShape=null
   }
   rotationStep(dt){
     // Undo only the previous pose multiplier. Preserve any torque the
