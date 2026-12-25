@@ -29,7 +29,7 @@ test('the Fast trial demo reproduces the video at normal and half playback speed
   }
 })
 
-test('a full twist can also be queued on the bed while F is held',()=>{
+test('a layout can take two airborne twist taps after the bed inputs are discarded',()=>{
   const game=new FastFlight({},meter)
   fastDemo.warmUp(game)
   let cue
@@ -43,7 +43,14 @@ test('a full twist can also be queued on the bed while F is held',()=>{
       if(tick===30||tick===65)game.release('ArrowUp')
     }
     if(game.count===6){
-      if(tick===0)assert.equal(game.twistGoal,1)
+      if(tick===0){
+        assert.equal(game.twistGoal,0)
+        for(let n=0;n<2;n++){
+          game.press('ArrowUp')
+          game.release('ArrowUp')
+        }
+        assert.equal(game.twistGoal,1)
+      }
       if(game.openNow)cue??=game.t
       if(tick===117)game.release('KeyF')
     }

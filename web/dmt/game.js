@@ -257,8 +257,11 @@ addEventListener('keydown',e=>{
   if(key==='KeyP'&&game.ended)return showReplay(false)
   if(!simKeys.has(key))return
   if(key==='Space')return primary(e.timeStamp)
-  clock.at(e.timeStamp,true)
-  game.press(key,key==='ArrowUp'&&e.shiftKey?.25:undefined)
+  if(key==='ArrowUp')clock.twist(game,e.timeStamp,e.shiftKey?.25:undefined)
+  else{
+    clock.at(e.timeStamp,true)
+    game.press(key)
+  }
   dirty=true
 })
 addEventListener('keyup',e=>{

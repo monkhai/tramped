@@ -245,7 +245,7 @@ test('height run keeps the setup and links a full, double and full twist on the 
     near(jumps[i].peak,target,.025)
 })
 
-test('twists requested before Space or during the initial drop wait for takeoff',()=>{
+test('twists tapped at rest, during the practice drop or on the bed do not enter the first flight',()=>{
   const g=flight(heightRun.settings)
   const tap=()=>{g.press('ArrowUp');g.release('ArrowUp')}
   tap()
@@ -253,19 +253,21 @@ test('twists requested before Space or during the initial drop wait for takeoff'
   for(let n=0;n<10;n++)g.step()
   tap()
   until(g,()=>g.phase==='bed')
-  assert.equal(g.twistQueued,2)
+  tap()
+  assert.equal(g.twistGoal,0)
   assert.equal(g.turns.length,0)
   until(g,()=>g.lastLanding)
   assert.ok(g.lastLanding.ok)
-  assert.equal(g.lastLanding.twist,1)
+  assert.equal(g.lastLanding.twist,0)
   assert.equal(g.facing,'right')
 })
 
 test('a quarter twist keeps its heading at contact and links with mixed taps on the next jump',()=>{
   const g=flight(heightRun.settings)
   const tap=amount=>{g.press('ArrowUp',amount);g.release('ArrowUp')}
-  tap(.25)
   g.press('Space')
+  until(g,()=>g.count===1)
+  tap(.25)
   until(g,()=>g.lastLanding?.jump===1)
   assert.ok(g.lastLanding.ok)
   assert.equal(g.lastLanding.twist,.25)
@@ -281,8 +283,8 @@ test('a quarter twist keeps its heading at contact and links with mixed taps on 
   near(g.yaw,0)
 })
 
-test('straight twists at contact respect the 15° window and a late preparation misses',()=>{
-  for(const [tick,taps,ok] of [[159,1,true],[161,1,true],[162,1,false],[133,2,true],[136,2,false],[200,1,false]]){
+test('started twists at contact respect the 15° window',()=>{
+  for(const [tick,taps,ok] of [[159,1,true],[161,1,true],[162,1,false],[133,2,true],[136,2,false]]){
     const g=flight(heightRun.settings)
     g.press('Space')
     until(g,()=>g.count===1&&Math.round(g.t/g.stepSize)===tick)
@@ -291,6 +293,35 @@ test('straight twists at contact respect the 15° window and a late preparation 
     assert.equal(g.lastLanding.ok,ok)
     if(ok)assert.equal(g.facing,taps===1?'left':'right')
     else assert.equal(g.lastLanding.reason,'Twist unfinished')
+  }
+})
+
+test('touchdown discards every twist that has yet to start',()=>{
+  for(const [settings,tick,taps,first] of [
+    [{...heightRun.settings,progressive:true},292,[.5],0],
+    [heightRun.settings,200,[.5,.5],0],
+    [heightRun.settings,200,[.25,.5],0],
+    [heightRun.settings,200,[.5,.25],0],
+    [heightRun.settings,161,[.5,.5],168],
+    [heightRun.settings,161,[.5,.25],168],
+    [heightRun.settings,155,[.25,.5],90]
+  ]){
+    const g=flight(settings)
+    g.press('Space')
+    until(g,()=>g.count===1&&Math.round(g.t/g.stepSize)===tick)
+    for(const amount of taps){
+      g.press('ArrowUp',amount)
+      g.press('ArrowUp',amount) // A held key cannot register another tap.
+      g.release('ArrowUp')
+    }
+    until(g,()=>g.phase==='bed')
+    assert.equal(g.pendingLanding.ok,true)
+    assert.equal(Math.round(g.pendingLanding.twist*360),first)
+    assert.equal(g.twistGoal,0)
+    assert.equal(g.twistQueued,0)
+    until(g,()=>g.lastLanding?.jump===2)
+    assert.equal(g.lastLanding.ok,true)
+    assert.equal(g.lastLanding.twist,0)
   }
 })
 

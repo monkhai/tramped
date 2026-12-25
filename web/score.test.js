@@ -101,6 +101,8 @@ test('a live half twist scores once at touchdown, followed by a plain bounce',()
   const s=new Score({storage:null})
   const awards=[]
   flight.press('Space')
+  for(let i=0;i<1/tick&&!flight.count;i++)flight.step()
+  assert.equal(flight.phase,'air')
   flight.press('ArrowUp')
   flight.release('ArrowUp')
   for(let i=0;i<4/tick&&awards.length<2;i++){

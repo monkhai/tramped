@@ -170,7 +170,7 @@ export class SpringFlight extends TimedFlight {
     this.starting=true
     this.touching=false
   }
-  // Queue taps during the practice drop until the first actual takeoff.
+  // Airborne twists start after the first takeoff, once the practice drop ends.
   get canStartTwist(){return this.count>0&&super.canStartTwist}
   power(){
     if(this.phase!=='bed'||this.powered)return
@@ -236,10 +236,8 @@ export class SpringFlight extends TimedFlight {
   touchdown(){
     const a=signed(this.jointAngle)/rad
     const orientation=Math.round(this.yaw/(90*rad))%4*90
-    // Include a turn still in preparation. On the final yaw tick posture
-    // can lag one step behind a completed straight twist. Apply the usual
-    // 15° cutoff without requiring a nonexistent shape key to be released.
-    const remaining=this.turns.length?(this.twistGoal-this.twist)*360:0
+    const remaining=this.twistRemainingAtLanding()
+    // Posture can lag the last yaw sample by one tick.
     const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
       this.twistShape==='straight'&&!this.heldShape
     const arrived=this.phase==='air'
@@ -277,8 +275,7 @@ export class SpringFlight extends TimedFlight {
     this.yaw=this.startYaw=orientation*rad
     this.facing=Math.cos(this.yaw)>0?'right':'left'
     this.turns.length=0
-    if(arrived&&this.count)this.twistGoal=0
-    this.twist=0
+    this.twistGoal=this.twist=0
     this.twistShape=''
     this.touch=this.pose
     this.t=0
@@ -354,7 +351,6 @@ export class SpringFlight extends TimedFlight {
     // A forecast is used only for rendering and the opening cue.
     const dy=this.bodyHeight-standingPlane
     this.duration=Math.max(releaseTick,(this.v+Math.sqrt(Math.max(0,this.v*this.v+2*this.gravity*dy)))/this.gravity)
-    this.startQueuedTwists()
     this.notice=''
   }
   bedPose(){

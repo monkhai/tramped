@@ -15,8 +15,8 @@ function copyInto(to,from){
   return Object.assign(to,from)
 }
 function remember(frame,game,time,now){
-  const f=frame??{state:{},keys:new Set(),turns:[],curve:{},releases:[],turnPool:[],bed:{}}
-  f.time=time;f.end=now;f.game=game;f.releases.length=0
+  const f=frame??{state:{},keys:new Set(),turns:[],curve:{},events:[],turnPool:[],bed:{}}
+  f.time=time;f.end=now;f.game=game;f.events.length=0
   const state=copyInto(f.state,game)
   f.keys.clear()
   for(const key of game.keys)f.keys.add(key)
@@ -31,67 +31,84 @@ function remember(frame,game,time,now){
 
 export function inputClock(advance, liveGame = () => null) {
   let previous = null
+  let flight = null
   const recent = [],available=[]
   function recycle(frame){if(available.length<32)available.push(frame)}
   function truncate(length){
     while(recent.length>length)recycle(recent.pop())
   }
   const historyMs = 100
+  function replayInput(game,event){
+    const {time,key}=event
+    if(!(time<previous&&previous-time<=historyMs)||liveGame()!==game)return false
+    const index=recent.findLastIndex(frame=>frame.time<=time&&frame.game===game&&
+      (key==='ArrowUp'||frame.state.hand))
+    if(index<0)return false
+    // Deliver every recorded edge in timestamp order from the same checkpoint.
+    const match=recent[index]
+    const events=recent.slice(index).flatMap(frame=>frame.events)
+    events.push(event)
+    events.sort((a,b)=>a.time-b.time)
+    const replay=Object.assign(Object.create(Object.getPrototypeOf(game)),snapshot(match.state))
+    if(match.restore)replay.dynamics=match.restore()
+    let cursor=match.time
+    for(const input of events){
+      replay.advance((input.time-cursor)/1000)
+      if(input.down){
+        if(replay.count===input.jump&&replay.canStartTwist)replay.press(input.key,input.amount)
+      }else replay.release(input.key)
+      cursor=input.time
+    }
+    replay.advance((previous-cursor)/1000)
+    // Only a flip-arrow release can cross a scored touchdown, and only
+    // when the replay reproduces that landing. The session clock stays live.
+    const {lastLanding}=game
+    const sameLanding=match.state.phase==='air'&&events.every(e=>e.key==='ArrowLeft'||e.key==='ArrowRight')&&
+      lastLanding&&Object.keys(lastLanding).every(k=>lastLanding[k]===replay.lastLanding?.[k])
+    if(replay.lastLanding!==lastLanding&&!sameLanding||event.down&&replay.count!==event.jump)return false
+    Object.assign(game,replay,{lastLanding})
+    truncate(index+1)
+    match.events=events
+    match.end=previous
+    return true
+  }
   return {
-    reset() { previous = null; recent.length = available.length = 0 },
+    reset() { previous = flight = null; recent.length = available.length = 0 },
     at(timestamp, input = false) {
       if (input) truncate(0)
       if (!Number.isFinite(timestamp)) return false
       const now = localTime(timestamp)
       if (previous !== null && now < previous) return false
       const elapsed = previous === null ? 0 : (now - previous) / 1000
-      // A keyup may arrive after a frame whose timestamp is already past
-      // liftoff. Keep a short history only while an arrow is held. New
-      // presses, pauses and resets are hard boundaries for replay.
       const game = liveGame()
-      // A release can be inside the replay window even when the last
-      // frame *before* that release started outside it.
+      // Keep a checkpoint before a frame that can race a flip release or
+      // an airborne twist. A frame can straddle the start of the window.
       while (recent.length && recent[0].end < now-historyMs) recycle(recent.shift())
-      if (!input && game?.hand && !game.fall && elapsed > 0 && elapsed <= 1) {
+      const twistFlight=game?.canStartTwist||game?.phase==='bed'&&typeof game.requestTwist==='function'
+      if (!input && (game?.hand||twistFlight) && !game.fall && elapsed > 0 && elapsed <= 1) {
         recent.push(remember(available.pop(),game,previous,now))
       }
       previous = now
-      return advance(elapsed)
+      const result=advance(elapsed)
+      const current=liveGame()
+      if(!current?.canStartTwist)flight=null
+      else if(flight?.game!==current||flight.jump!==current.count)flight={game:current,jump:current.count,time:now}
+      return result
+    },
+    twist(game,timestamp,amount){
+      const time=localTime(timestamp)
+      if(time<previous){
+        if(!game.canStartTwist||liveGame()!==game)return
+        if(replayInput(game,{time,key:'ArrowUp',down:true,amount,jump:game.count}))return
+        // Another key can clear the checkpoints. A fallback press still
+        // needs to belong to the flight observed at its timestamp.
+        if(flight?.game!==game||flight.jump!==game.count||time<flight.time)return
+      }
+      this.at(timestamp,true)
+      if(liveGame()===game&&game.canStartTwist)game.press('ArrowUp',amount)
     },
     release(game, key, timestamp) {
-      const time = localTime(timestamp)
-      if (time < previous && previous-time <= historyMs && liveGame() === game) {
-        const index = recent.findLastIndex(frame => frame.time <= time && frame.game === game)
-        if (index >= 0) {
-          // A delayed Space or shape keyup can precede the arrow in the
-          // same batch. Replay every release from an immutable checkpoint.
-          const match = recent[index]
-          const releases = recent.slice(index).flatMap(frame=>frame.releases)
-          releases.push({time,key})
-          releases.sort((a,b)=>a.time-b.time)
-          const replay = Object.assign(Object.create(Object.getPrototypeOf(game)),snapshot(match.state))
-          if(match.restore)replay.dynamics=match.restore()
-          let cursor = match.time
-          for (const event of releases) {
-            replay.advance((event.time-cursor)/1000)
-            replay.release(event.key)
-            cursor = event.time
-          }
-          replay.advance((previous-cursor)/1000)
-          // Only an arrow may cross an already scored touchdown, and only
-          // when it reproduces that landing. Never replay the session clock.
-          const {lastLanding} = game
-          if (replay.lastLanding === lastLanding || (match.state.phase === 'air' &&
-              releases.every(e=>e.key==='ArrowLeft'||e.key==='ArrowRight') &&
-              lastLanding && Object.keys(lastLanding).every(k=>lastLanding[k]===replay.lastLanding?.[k]))) {
-            Object.assign(game,replay,{lastLanding})
-            truncate(index+1)
-            match.releases = releases
-            match.end = previous
-            return
-          }
-        }
-      }
+      if(replayInput(game,{time:localTime(timestamp),key}))return
       this.at(timestamp,true)
       game.release(key)
     }

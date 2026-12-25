@@ -146,8 +146,8 @@ test('a zero-charge release cannot arm a flip on a straight twist',()=>{
   for(const phase of ['air','bed']){
     const g=setup(phase)
     tap(g,'ArrowLeft')
-    tap(g)
     for(let i=0;i<200&&!g.count;i++)g.step()
+    tap(g)
     advance(g,33)
     assert.equal(g.activeShape,'twist')
     assert.ok(g.twist>0)

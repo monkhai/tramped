@@ -67,7 +67,7 @@ export class TimedFlight extends ReleaseFlight {
     this.flipped=true
     this.pendingSpin=request*this.fullSpin
   }
-  // A late tap can cause an unfinished twist on landing. Extend an active
+  // A twist that starts late can be unfinished on landing. Extend an active
   // turn with the same arm position all the way to its final tick.
   get twistDeadline(){return Infinity}
   get twistArmRecovery(){return Math.max(super.twistArmRecovery,blendTime*this.armFold)}
