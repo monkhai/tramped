@@ -13,7 +13,7 @@ Tap the blue panel for **Trampoline**, orange for **Double Mini** or teal for **
 1. Open **Trampoline**. Hold **Jump** or Space for two bounces. Free Play starts in High Bounce with the existing tuned defaults.
 2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
 3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
-4. Open **[Vault](../../web/vault/README.md)**. Choose **Handspring** and **Double tuck**. Tap **Watch** to see the timing, then **Practice** to try it. Tap **Run** and use the green bands to time **Hurdle**, **Block** and **Open**.
+4. Open **[Vault](../../web/vault/README.md)**. Tap **Examples** and **Watch** to see a Yurchenko double pike. Return to **Practice**, tap **Run** and choose **Round-off** on the runway. Hold **Hurdle** in green, add **Pike** with the other thumb, then release **Block** and **Pike** in successive green bands.
 
 Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. The illustrations and current court show the selection immediately. All three games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
 

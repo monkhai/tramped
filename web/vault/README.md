@@ -4,37 +4,51 @@ Run `npm ci`, `npm run vault` and `npm run play` at the repository root. Open [V
 
 ## Try a vault
 
-1. Keep **Yurchenko** and **Layout** selected. **Watch** shows the run, round-off, board, handspring, block and landing. Green ticks on the timeline mark inputs. Use the slow speeds or step one 5 ms sample at a time.
-2. Choose **Practice** and tap **Run**. Tap **Hurdle** in the green band, then **Block** in the next band. Aim for the middle of each. The game slows down around the timing windows.
-3. For a first landing, leave the layout straight. On the next run, tap **½ twist** after the block. Add taps early to link turns. For a [handspring double tuck](http://127.0.0.1:5280/vault/?entry=handspring&flight=double-tuck), use **Open** in the last band to extend for landing.
-4. **Replay** shows your actual inputs. Switch between Follow, Side and High to inspect the hands and feet. **Retry** starts another run. **Change** returns to the entry and flight choices.
+Tap **Run**. The gymnast starts toward a handspring. Choose the mount on the runway, then press and hold **Hurdle** when the marker reaches green. The same button becomes **Block**. Release it in the next green band. Leave the gymnast straight for a layout.
+
+### Yurchenko double pike
+
+1. During the run, tap **Round-off** (←). Check that the mount reads **Yurchenko**. You can change your mind until you hurdle. A round-off needs one extra stride of space.
+2. Hold **Hurdle** (Space) in the first green band. Keep holding for full power.
+3. Before you reach the table, hold **Pike** (D) with your other thumb or hand. Release **Block** (Space) in the second green band. Keep holding Pike.
+4. When the **Pike** button turns green, release it to open for landing. Opening too soon can leave you short. Staying folded too long can put you on the mat before you extend.
+
+Choose **Examples** → **Watch** for a [Yurchenko double pike](http://127.0.0.1:5280/vault/?entry=yurchenko&flight=double-pike&athlete=female). The demonstration uses the same controls. **Practice** returns to a fresh run. The example choices in the URL only affect playback.
+
+### Vary the flight
+
+- **Power** comes from the length of the hold before you release Block. A full hold gives enough momentum for a layout or a double in a tight shape. For a single tuck or pike, tap Hurdle, then press again closer to the table. Aim for about 52% power for a tuck or 59% for a pike. A short pulse near 15% gives a repulsion without a salto.
+- **Shape** stays under your control. Hold Tuck or Pike to speed up, slide your thumb across the shape buttons to change, or release to open. Press Layout to straighten while another shape key is held.
+- **Twist** adds half a turn per tap after leaving the table. Start early to link turns. During a twist the gymnast tucks into puck or extends out of pike. The held shape takes over again after the twist.
+- **Replay** shows the actual presses and releases from your attempt. Green marks on the timeline show the inputs. Slow down, step one 5 ms sample at a time or switch cameras to inspect the contacts. **Retry** starts another run. **Menu** returns to the practice screen.
 
 | Keyboard | Action |
 | --- | --- |
-| Space | Press once per action shown on the main button |
-| ↑ | Request another half twist in second flight |
-| Hold S, D or F | Override the shape with tuck, pike or straight. Release to return to the selected shape. |
-| V / P | Watch the example from setup / replay the last attempt from results |
+| Space | Tap to run. Hold to hurdle and charge, release to block. Tap after takeoff for a half twist. |
+| ← / → during the run | Round-off / forward. Either starts with no turn onto the table. |
+| ↑ | Cycle the turn onto the table while running. Add a half twist in second flight. |
+| Hold S / D / F | Tuck / pike / layout. Release to open or return to the other held shape. |
+| V / P | Open examples from the start screen / replay the last attempt from results |
 | Space / ← / → / Esc in replay | Play or pause / previous sample / next sample / leave replay |
 | R / C / A / H | Reset / switch camera / toggle impact sounds / help |
 
 ## Entries
 
-The entry determines the approach to the board, the turn onto the table and the direction of the salto. The flight menu selects the effort and starting shape. The URL keeps the selection, for example [round-off half-on with the female gymnast](http://127.0.0.1:5280/vault/?entry=roundoff-half&athlete=female).
+Tap **Forward** (→) or **Round-off** (←) during the run. Each tap on **Turn** (↑) moves down one row in that group and wraps back to the start. The name on the timing bar changes immediately. The hurdle commits the entry.
 
-| Entry | Onto the board | First flight and support | Salto |
-| --- | --- | --- | --- |
-| Handspring | Forward | Front handspring | Front |
-| Tsukahara | Forward | ¼ on, square up on the table | Back |
-| Half-on | Forward | ½ on | Back |
-| Kasamatsu | Forward | Opposite ¼ on, turn through support | Back with a full twist included |
-| Full-on | Forward | Full turn onto the table | Front |
-| Yurchenko | Round-off | Back handspring | Back |
-| Round-off ½ on | Round-off | ½ turn onto the table | Front |
-| Round-off ¾ on | Round-off | ¾ on, square up on the table | Back |
-| Round-off full on | Round-off | Full turn into a back handspring | Back |
+| Entry | Onto the board | Turn taps | First flight and support | Salto |
+| --- | --- | --- | --- | --- |
+| Handspring | Forward | 0 | Front handspring | Front |
+| Tsukahara | Forward | 1 | ¼ on, square up on the table | Back |
+| Half-on | Forward | 2 | ½ on | Back |
+| Kasamatsu | Forward | 3 | Opposite ¼ on, turn through support | Back, add a full twist |
+| Full-on | Forward | 4 | Full turn onto the table | Front |
+| Yurchenko | Round-off | 0 | Back handspring | Back |
+| Round-off ½ on | Round-off | 1 | ½ turn onto the table | Front |
+| Round-off ¾ on | Round-off | 2 | ¾ on, square up on the table | Back |
+| Round-off full on | Round-off | 3 | Full turn into a back handspring | Back |
 
-[The entry catalogue](course.js) offers 45 entry and flight combinations. These include single and double saltos, repulsions without a salto and the handspring Yamashita. Turns onto the table are separate from the twists shown in the result. The Kasamatsu uses the opposite quarter turn to the Tsukahara for a given twist direction. See the [turning comparison](https://www.flogymnastics.com/articles/6317149-whats-the-difference-between-a-kasamatsu-a-tsukahara).
+[The example catalogue](course.js) demonstrates 45 combinations, including single and double saltos, repulsions without a salto and the handspring Yamashita. Live flights are open-ended. Turns onto the table are separate from the twists shown in the result. For a Kasamatsu, use the opposite quarter turn to a Tsukahara and add two half twists in the air. See the [turning comparison](https://www.flogymnastics.com/articles/6317149-whats-the-difference-between-a-kasamatsu-a-tsukahara).
 
 The groupings follow the [women's code, §10.3](https://www.gymnastics.sport/publicdir/rules/files/en_1.1-%20WAG%20Code%20of%20Points%202024-2028.pdf#page=40) and [men's code, §13](https://www.gymnastics.sport/publicdir/rules/files/en_1.1%20-%20MAG%20Code%20of%20Points%202025-2028.pdf#page=82). The historical full-turn round-off entry is in the [2022–24 men's tables](https://www.ngja.org/wp-content/uploads/2022/08/2022-2024-Fig-Code-of-Points.pdf#page=118). This is a practice game. Both gymnasts can try every entry, and results describe the landing without assigning FIG scores.
 
@@ -56,8 +70,8 @@ For numerical targets, [Kinematics of different vault techniques in elite male g
 
 ## Simulation and checks
 
-[Vault](pass.js) extends [Flight](../flight.js). The run and contacts use the Double Mini stride, tumbling round-off and a planned path between fixed supports. Timing controls the impulse at hand release. In second flight, gravity moves the centre of mass and the rig's changing inertia sets the flip rate. Tucking speeds up rotation and opening slows it. A twist has preparation, acceleration, cruise, braking and a landing reserve. The engine rejects requests that cannot finish in time.
+[Vault](pass.js) extends [Flight](../flight.js). The run and contacts use the Double Mini stride, tumbling round-off and a planned path between fixed supports. All entries share the same sprint. Timing and the length of the charge set one impulse at hand release. In second flight, gravity moves the centre of mass and the rig's changing inertia sets the flip rate. Tucking speeds up rotation and opening slows it. A twist has preparation, acceleration, cruise, braking and a landing reserve. The engine rejects requests that cannot finish in time.
 
-The opening cue predicts when to extend. Only the player's inputs change the pose. The first body part to hit the mat, rotation, foot position and remaining momentum determine a stick, recovery steps or a fall. The model simplifies motion to a single lane with axial turns. The timing windows, twist limits and lower-table adjustments are gameplay choices. The study calibrates three families and does not validate individual skills or athletes.
+The opening cue estimates which rotation is reachable from the current pose, spin and time left in flight. Only the player's inputs change the pose. The first body part to hit the mat, rotation, foot position and remaining momentum determine a stick, recovery steps or a fall. The model simplifies motion to a single lane with axial turns. The timing windows, twist limits and lower-table adjustments are gameplay choices. The study calibrates three families and does not validate individual skills or athletes.
 
 Run `node --test web/vault/pass.test.js` for contact, flight, landing and replay checks, including all 90 examples across both gymnasts. `npm test` and `npm run test:wasm` exercise the shared engine. `npm run build:site` followed by `npm run check:site` checks the hosted routes, controls and saved choices.

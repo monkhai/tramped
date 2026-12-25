@@ -22,8 +22,10 @@ export const entries=[
 export function entryFor(id){
   return entries.find(e=>e.id===id)??entries.find(e=>e.id==='yurchenko')
 }
-export const turnOn=e=>['','¼ turn','½ turn','¾ turn','Full turn'][Math.abs(e.on)]||
-  (e.round?'Back handspring':'Front handspring')
+export function nextTurn(e){
+  const group=entries.filter(other=>other.round===e.round)
+  return group[(group.indexOf(e)+1)%group.length]
+}
 export const boardYaw=e=>e.round?Math.PI:0
 export const tableYaw=e=>boardYaw(e)+e.on*Math.PI/2
 export const launchYaw=e=>tableYaw(e)+(e.on%2)*Math.PI/2
@@ -32,29 +34,26 @@ export const backward=e=>Math.cos(launchYaw(e))<0
 // Elite approach speeds are measured AT the board, after the round-off.
 // The three families have different angles into support and different
 // ratios of horizontal carry to lift (see README, Motion references).
-const handspring={run:7.80,speed:7.80,spin:9.36,pitch:116,release:171.5,contact:.15,vx:3.30,vy:3.91}
-const side={run:7.55,speed:7.45,spin:9.79,pitch:121,release:172,contact:.15,vx:3.60,vy:3.64}
-const roundoff={run:7.65,speed:5.61,spin:10.23,pitch:130,release:167,contact:.16,vx:3.84,vy:3.48}
+const handspring={speed:7.80,spin:9.46,pitch:116,release:171.5,contact:.15,vx:3.30,vy:3.91}
+const side={speed:7.45,spin:9.90,pitch:121,release:172,contact:.15,vx:3.60,vy:3.64}
+const roundoff={speed:5.61,spin:10.35,pitch:130,release:167,contact:.16,vx:3.84,vy:3.48}
 export const family=e=>e.round?roundoff:Math.abs(e.on)===1||e.on===2?side:handspring
 
-// Presets select the effort at the table. Only the player's opening
-// and the resulting contact determine how many saltos actually finish.
+// Watch examples only. These are instructions for the replay driver.
+// The live simulation receives key edges, never a desired skill.
 const flights=[
   {id:'layout',name:'Layout',flips:1},
-  {id:'tuck',name:'Tuck',flips:1,fold:'tuck',effort:.65},
-  {id:'pike',name:'Pike',flips:1,fold:'pike',effort:.70},
+  {id:'tuck',name:'Tuck',flips:1,fold:'tuck',charge:.52},
+  {id:'pike',name:'Pike',flips:1,fold:'pike',charge:.59},
   {id:'double-tuck',name:'Double tuck',flips:2,fold:'tuck'},
-  // Straight legs carry more inertia. Commit the extra effort at the
-  // block so the gymnast can finish opening before the feet arrive.
-  {id:'double-pike',name:'Double pike',flips:2,fold:'pike',effort:1.03},
-  {id:'repulsion',name:'No salto',flips:0},
-  {id:'yamashita',name:'Yamashita',flips:0,fold:'pike',effort:.72}
+  {id:'double-pike',name:'Double pike',flips:2,fold:'pike'},
+  {id:'repulsion',name:'No salto',flips:0,charge:.15},
+  {id:'yamashita',name:'Yamashita',flips:0,fold:'pike',charge:0}
 ]
-// The Kasamatsu's built-in twist spends part of flight in a slower,
-// longer shape. Set the extra impulse before release, never mid-flight.
+// The Kasamatsu example spends part of the flight twisting.
 export function flightsFor(e){
   if(e.kas)return flights.filter(f=>f.flips===1).map(f=>
-    f.fold?{...f,effort:f.fold==='tuck'?.72:.8}:f)
+    f.fold?{...f,charge:f.fold==='tuck'?.62:.73}:f)
   return flights.filter(f=>{
     if(f.id==='yamashita')return e.id==='handspring'
     if(e.id==='roundoff-three-quarter')return f.flips===1

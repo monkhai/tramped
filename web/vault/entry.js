@@ -101,18 +101,24 @@ function runFrame(g,x){
   return measure(g,{legs,pose:legs.pose,yaw:0,angle:0})
 }
 
-// Work backwards from the two fixed supports to the last running
-// stride. All later samples use the same palm and foot anchors.
+// Both hurdles leave the same sprint on a toe-off. A round-off needs
+// the extra stride's distance for the hand plant. Changing the mount
+// mid-run must never move the runner, change speed or restart the gait.
+const run=7.65,origin=-22.52
+const distanceToHurdle=round=>strikeX(round?9:10)+.857-start
+const sprintTime=length=>length/run+run/(2*acceleration)
+export const roundRunTime=sprintTime(distanceToHurdle(true))
+
+// Work backwards from the two fixed supports to that last stride.
 export function planEntry(g){
   const e=g.entry
   g.family=family(e)
-  const {speed,run}=g.family
+  const {speed}=g.family
   const on=onBoard(g,0),off=onBoard(g,1),plant=reach(g,0,true)
   const preflight=Math.abs(e.on)>=3?.245:e.round?.19:.165
   const hand=.64
   const board=hand-plant.body.leadX-speed*(e.round?.90:.80)*preflight+off.dx
   const arrival={x:board-on.dx,y:deck+on.body.height}
-  const hurdle=e.round?.245:.29
   const round=e.round?.46:0
   let end=arrival,link
   if(round){
@@ -124,12 +130,11 @@ export function planEntry(g){
   }
   // The stride tracks the hips. The hurdle carries the centre of mass
   // at board speed, or at run speed into the round-off lunge.
-  const last=strikeX(e.round?9:11)+.857
-  const length=last-start
-  const takeoff=end.x-(round?run:speed)*hurdle
-  const origin=takeoff-runFrame(g,last).body.cx-length
+  const length=distanceToHurdle(e.round)
+  const takeoff=origin+length+runFrame(g,start+length).body.cx
+  const hurdle=(end.x-takeoff)/(round?run:speed)
   return {board,hand,arrival,end,link,length,origin,
-    runTime:length/run+run/(2*acceleration),hurdle,round,boardTime:.105,preflight,
+    runTime:sprintTime(length),hurdle:Math.round(hurdle/g.stepSize)*g.stepSize,round,boardTime:.105,preflight,
     from:{x:board-off.dx,y:deck+off.body.height},
     to:{x:hand-plant.body.leadX,y:g.tableHeight+hands(plant.body)}}
 }
@@ -147,7 +152,7 @@ function place(g,f,x,y,support='',contactX=0){
 }
 
 export function runPose(g,t){
-  const {run}=g.family,{origin,length}=g.plan
+  const {length}=g.plan
   g.vx=Math.min(run,t*acceleration)
   const distance=clamp(g.vx*(t-.5*g.vx/acceleration),0,length)
   const f=runFrame(g,start+distance)
@@ -165,7 +170,7 @@ export function hurdlePose(g,u){
   const p=blend(blend(a.pose,pose({lean:4,neck:-6,spread:25}),drive),dest.pose,gather)
   // Pull the trailing heel through under a high knee before reaching
   // both feet forward. Extending it directly would clip the board lip.
-  const lift=legsBetween(a.legs,knee,drive)
+  const lift=legsBetween(a.legs,round?knee:{near:knee.far,far:knee.near},drive)
   const together={hip:57,knee:60,ankle:6,shoulder:146,elbow:5}
   const legs=round?legsBetween(lift,dest.legs,gather):
     legsBetween(legsBetween(lift,{near:together,far:together},smooth((u-.34)/.36)),

@@ -26,23 +26,33 @@
 </header>
 <div id="load" role="status">Setting up the runway…</div>
 <main hidden>
-  <section id="setup" aria-label="Choose your vault">
-    <p id="intro">Tap Hurdle and Block in the green.</p>
-    <label>Entry<select id="entry"></select></label>
-    <label>Flight<select id="flight"></select></label>
-    <button id="watch" title="Watch example (V)"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch</button>
+  <section id="setup" aria-label="Vault practice">
+    <div>
+      <h1>Choose your mount on the run</h1>
+      <p>Tap Round-off for a Yurchenko. Hold Pike for a double.</p>
+    </div>
+    <button id="examples" title="Watch examples (V)" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Examples</button>
   </section>
-  <section id="live" aria-label="Vault timing" hidden>
+  <section id="live" aria-label="Live controls" hidden>
     <div id="panel">
-      <div class="row"><strong id="cue"></strong><span id="metric"></span></div>
+      <div class="row"><strong id="mount"></strong><b id="cue"></b><span id="metric"></span></div>
       <div id="gauge"><i id="band"></i><b id="marker"></b></div>
     </div>
-    <button id="twist" hidden>½ twist <kbd>↑</kbd></button>
+    <div id="approach" class="pads" role="group" aria-label="Mount">
+      <button data-key="ArrowLeft" id="round">Round-off <kbd>←</kbd></button>
+      <button data-key="ArrowUp" id="turn">Turn <kbd>↑</kbd></button>
+      <button data-key="ArrowRight" id="forward">Forward <kbd>→</kbd></button>
+    </div>
+    <div id="shapes" class="pads" role="group" aria-label="Hold shape" hidden>
+      <button data-key="KeyS">Tuck <kbd>S</kbd></button>
+      <button data-key="KeyD">Pike <kbd>D</kbd></button>
+      <button data-key="KeyF">Layout <kbd>F</kbd></button>
+    </div>
   </section>
   <section id="result" hidden>
     <div role="status"><h1 id="outcome"></h1><p id="detail"></p><p id="stats"></p></div>
     <button id="replay" title="Replay (P)">Replay</button>
-    <button id="change" title="Change vault (R)">Change</button>
+    <button id="change" title="Back to start (R)">Menu</button>
   </section>
   <section id="review" aria-label="Playback" hidden>
     <div class="row">
@@ -64,20 +74,30 @@
       <button id="exit">Practice</button>
     </div>
   </section>
-  <button id="action" aria-keyshortcuts="Space"><span>Run</span><kbd>Space</kbd></button>
+  <button id="action" data-key="Space" aria-keyshortcuts="Space"><span>Run</span><kbd>Space</kbd></button>
 </main>
+<dialog id="library" aria-labelledby="library-title">
+  <form method="dialog">
+    <div class="row"><h2 id="library-title">Watch an example</h2><button aria-label="Close examples">Back</button></div>
+    <label>Mount<select id="entry"></select></label>
+    <label>Flight<select id="flight"></select></label>
+    <p id="route"></p>
+    <p id="recipe"></p>
+    <button id="watch" type="button">Watch</button>
+  </form>
+</dialog>
 <dialog id="guide" aria-labelledby="help-title">
   <form method="dialog">
     <div class="row"><h2 id="help-title">How to vault</h2><button aria-label="Close help" autofocus>Done</button></div>
-    <p id="route"></p>
     <ol>
-      <li><b>Run</b> starts the approach. Tap <b>Hurdle</b> when the marker crosses the green band. You can also use <kbd>Space</kbd> for each tap.</li>
-      <li>Tap <b>Block</b> in the next green band to push off the table. Center both taps for more height and rotation.</li>
-      <li>For a tuck or pike, tap <b>Open</b> in the last band to slow down for landing. A layout stays straight.</li>
-      <li>Tap <b>½ twist</b> or <kbd>↑</kbd> after the block. Chain taps early. A twist needs time to finish and changes how fast you flip.</li>
+      <li>Tap <b>Run</b> or <kbd>Space</kbd>. On the runway, tap <b>Round-off</b> <kbd>←</kbd> for a Yurchenko or <b>Forward</b> <kbd>→</kbd> for a handspring. Tap <b>Turn</b> <kbd>↑</kbd> to cycle through turns onto the table.</li>
+      <li>Press and <b>hold Hurdle</b> <kbd>Space</kbd> in the green. Keep holding for full power. <b>Release</b> in the next green band to block off the table.</li>
+      <li>Hold <b>Tuck</b> <kbd>S</kbd> or <b>Pike</b> <kbd>D</kbd> to spin faster. Release in the last green band to open. Hold <b>Layout</b> <kbd>F</kbd> to straighten at any time.</li>
+      <li>In the air, tap <b>½ twist</b> <kbd>↑</kbd> to add a half turn. Start early to fit more twists.</li>
     </ol>
-    <p>For manual control, hold <kbd>S</kbd> to tuck, <kbd>D</kbd> to pike or <kbd>F</kbd> to straighten. Release to return to your chosen shape.</p>
-    <p><kbd>V</kbd> Watch example &nbsp; <kbd>P</kbd> Replay &nbsp; <kbd>R</kbd> Reset<br><kbd>C</kbd> Camera &nbsp; <kbd>A</kbd> Sound &nbsp; <kbd>H</kbd> Help</p>
+    <p><b>Yurchenko double pike</b> · Tap Round-off on the runway. Hold Hurdle, then add Pike with your other thumb. Release Hurdle at the block. Keep holding Pike until the last band.</p>
+    <p><b>Less rotation</b> · Tap Hurdle, then press again closer to the table. Aim for half power for a single tuck or pike.</p>
+    <p><kbd>V</kbd> Examples &nbsp; <kbd>P</kbd> Replay &nbsp; <kbd>R</kbd> Reset<br><kbd>C</kbd> Camera &nbsp; <kbd>A</kbd> Sound &nbsp; <kbd>H</kbd> Help</p>
   </form>
 </dialog>
 <!-- /* LICENSE */ -->

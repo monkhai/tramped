@@ -290,16 +290,20 @@ async function exercise(mobile) {
     const idleColor = await color(pad('KeyS'))
     assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
     const protocol = mobile ? await page.context().newCDPSession(page) : null
+    const contacts = new Map()
     const holdPad = async key => {
       if (!protocol) {
         await page.keyboard.down(key)
         return () => page.keyboard.up(key)
       }
       const box = await page.locator(pad(key)).boundingBox()
-      await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
-        x:box.x + box.width/2, y:box.y + box.height/2
-      }]})
-      return () => protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+      const point = {x:box.x + box.width/2, y:box.y + box.height/2, id:contacts.size+1}
+      contacts.set(key, point)
+      await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[...contacts.values()]})
+      return () => {
+        contacts.delete(key)
+        return protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[point]})
+      }
     }
     const chargeOf = key => page.locator(pad(key)).evaluate(button => parseFloat(button.style.getPropertyValue('--charge')))
     for (const [key, other] of [['ArrowLeft','ArrowRight'], ['ArrowRight','ArrowLeft']]) {
@@ -426,6 +430,8 @@ async function exercise(mobile) {
     }
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
+    const vaultStart = Date.now()
+    await page.clock.install({time:new Date(vaultStart)})
     if (mobile) {
       await page.setViewportSize(viewport)
       await tap('.vault')
@@ -445,6 +451,10 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('#arenas [data-sport=vault]', 'aria-current'), 'page')
     assert.equal(new URL(await page.locator('#arenas [data-sport=dmt]').getAttribute('href')).pathname, miniPath)
     await tap('[aria-label="Close arenas"]')
+    assert.equal(await page.isVisible('#entry'), false)
+    await tap('#examples')
+    assert.equal(await page.inputValue('#entry'), 'yurchenko')
+    assert.equal(await page.inputValue('#flight'), 'double-pike')
     await page.selectOption('#entry', 'handspring')
     await page.selectOption('#flight', 'double-tuck')
     await tap('#watch')
@@ -459,9 +469,46 @@ async function exercise(mobile) {
     await page.waitForFunction(() => document.querySelector('#seek').value === '161')
     await tap('#exit')
     await status('#action span', 'Run')
-    if (mobile) await tap('#action')
-    else await page.keyboard.press('Space')
-    await status('#action span', 'Hurdle')
+    // Play an entirely different skill from the one we just watched.
+    // Freeze between frames to make the two overlapping holds repeatable
+    // on slow renderers. Only read the same timing hints the player sees.
+    await page.clock.pauseAt(new Date(vaultStart + 120000))
+    const advance = ms => page.clock.fastForward(ms)
+    const press = async key => {
+      const release = await holdPad(key)
+      await release()
+      await advance(40)
+    }
+    const aim = async (action, pad) => {
+      for (let i = 0; i < 70; i++) {
+        const position = await page.locator('#marker').evaluate(e => parseFloat(e.style.left))
+        if (position >= 72) {
+          assert.ok(await page.isVisible(pad + '.go'), action + ' is in the green')
+          return
+        }
+        await advance(position < 16 ? 400 : position < 37 ? 135 : position < 56 ? 55 : 20)
+      }
+      assert.fail('No ' + action + ' window')
+    }
+    await press('Space')
+    assert.equal(await page.innerText('#mount'), 'Handspring')
+    await press('ArrowLeft')
+    assert.equal(await page.innerText('#mount'), 'Yurchenko')
+    await aim('Hurdle', '#action')
+    const block = await holdPad('Space')
+    await advance(400)
+    const open = await holdPad('KeyD')
+    await aim('Block', '#action')
+    await block()
+    await advance(400)
+    assert.equal(await page.getAttribute(pad('KeyD'), 'aria-pressed'), 'true')
+    await aim('Open', pad('KeyD'))
+    await snap(page, label + '-vault-pike')
+    await open()
+    for (let i = 0; i < 10 && !await page.isVisible('#result'); i++) await advance(400)
+    assert.ok(await page.isVisible('#outcome.win'))
+    assert.equal(await page.innerText('#detail'), 'Yurchenko · Double back pike')
+    await page.clock.resume()
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
     selectionMatches(arenaSearch)
@@ -495,7 +542,7 @@ async function exercise(mobile) {
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
     }
-    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini, Vault and return OK')
+    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini, live Yurchenko double pike and return OK')
   } finally {
     await page.close()
   }

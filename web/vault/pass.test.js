@@ -11,18 +11,31 @@ import {Vault} from './pass.js'
 import {replay,frame,preview,skill,impact} from './replay.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
-const create=options=>new Vault(options,meter,clips)
+const create=athlete=>new Vault({athlete},meter,clips)
 const near=(a,b,tolerance=1e-8)=>assert.ok(Math.abs(a-b)<=tolerance,a+' should be near '+b)
 function tap(g,k='Space'){g.input(k);g.input(k,false)}
 function until(g,predicate){
   while(!predicate(g)&&!g.done&&g.tick<2000)g.step()
   assert.ok(predicate(g),'unexpected '+g.phase+' at '+g.tick)
 }
-function launch(options={},hurdle=0,block=0){
-  const g=create(options)
+function run(g,entry){
   tap(g)
+  const target=entries.find(e=>e.id===entry)
+  if(target.round)tap(g,'ArrowLeft')
+  for(let i=0;i<4&&g.entry!==target;i++)tap(g,'ArrowUp')
+  assert.equal(g.entry,target)
+}
+function holdThroughBlock(g,hurdle=0,block=0){
+  const cue=g.timing
+  if(cue?.action==='Hurdle'&&cue.error>=hurdle-1e-9)g.input('Space')
+  if(cue?.action==='Block'&&cue.error>=block-1e-9)g.input('Space',false)
+}
+function launch({entry='yurchenko',athlete,shape}={},hurdle=0,block=0){
+  const g=create(athlete)
+  run(g,entry)
   until(g,()=>{
-    if(g.timing?.error>=(g.phase==='run'?hurdle:block)-1e-9)tap(g)
+    holdThroughBlock(g,hurdle,block)
+    if(shape&&g.phase==='board')g.input(shape)
     return g.phase==='air'
   })
   return g
@@ -41,15 +54,15 @@ test('all nine entries use the right board direction, hand turn and release dire
   }
   assert.deepEqual(entries.map(e=>e.id),Object.keys(turns))
   for(const e of entries){
-    const g=create({entry:e.id})
+    const g=create()
     const initial=frame(g)
     assert.equal(preview(g).support,'table')
     assert.deepEqual(frame(g),initial)
     const [board,hands,off]=turns[e.id].map(q=>q*Math.PI/2)
     const phases=new Set()
-    tap(g)
+    run(g,e.id)
     until(g,()=>{
-      if(g.timing?.error>=0)tap(g)
+      holdThroughBlock(g)
       if(g.phase==='board')near(g.yaw,board)
       if(g.phase==='table'&&!phases.has('table'))near(g.yaw,hands)
       phases.add(g.phase)
@@ -59,7 +72,8 @@ test('all nine entries use the right board direction, hand turn and release dire
     near(g.yaw,off)
     assert.equal(backward(e),Math.cos(off)<0)
     near(g.twist,0)
-    near(g.twistGoal,e.kas?1:0)
+    near(g.twistGoal,0)
+    if(e.kas){tap(g,'ArrowUp');tap(g,'ArrowUp')}
     tap(g,'ArrowUp')
     assert.ok(finish(g).ok)
     near(g.result.twists,e.kas?1.5:.5)
@@ -69,12 +83,12 @@ test('all nine entries use the right board direction, hand turn and release dire
 
 test('the runway, round-off, moving springboard and table meet the posed hands and socks',()=>{
   for(const {id} of entries){
-    const g=create({entry:id})
+    const g=create()
     let x=g.x,y=g.airY,depth=0,hands=0,lead=0
     assert.ok(x>=-25&&x<-20)
-    tap(g)
+    run(g,id)
     until(g,()=>{
-      if(g.timing?.error>=0)tap(g)
+      holdThroughBlock(g)
       if(g.phase==='run')return false
       if(g.phase==='air')return true
       if(g.phase!=='hurdle'||g.t>0){
@@ -124,13 +138,13 @@ test('full-power approaches, contact and second flight stay in elite measurement
     ['tsukahara',7.45,39.80,.15,82.17,44.84,2.95],
     ['yurchenko',5.61,41.57,.16,76.82,40.46,2.86]
   ]){
-    const g=create({entry})
+    const g=create()
     let before=g.x
-    tap(g)
+    run(g,entry)
     until(g,()=>{
       if(g.phase==='board')return true
       before=g.x
-      if(g.timing?.error>=0)tap(g)
+      holdThroughBlock(g)
       return false
     })
     near((g.x-before)/g.stepSize,speed,.18)
@@ -140,7 +154,7 @@ test('full-power approaches, contact and second flight stay in elite measurement
     const b=geometry(meter,g.pose,g.yaw,g.angle)
     near(Math.atan2(g.airY-g.tableHeight,b.handX)/rad,plant,3)
     until(g,()=>{
-      if(g.timing?.error>=0)tap(g)
+      holdThroughBlock(g)
       return g.phase==='air'
     })
     near(g.total-plantTime,contact,.02)
@@ -162,11 +176,11 @@ test('full-power approaches, contact and second flight stay in elite measurement
   }
 })
 
-test('all selectable examples finish the advertised shape and rotation on both tables',()=>{
+test('example inputs produce the advertised shape and rotation on both tables',()=>{
   let cases=0
   for(const e of entries)for(const f of flightsFor(e))for(const athlete of ['male','female']){
     const name=[e.id,f.id,athlete].join(' ')
-    const {game:g,frames}=replay(create({entry:e.id,flight:f.id,athlete}),true)
+    const {game:g,frames}=replay(create(athlete),{entry:e,flight:f})
     near(g.tableHeight,athlete==='female'?1.25:1.35)
     assert.equal(g.outcome?.ok,true,name+' '+g.outcome?.message)
     assert.equal(g.result.flips,f.flips,name)
@@ -185,10 +199,10 @@ test('all selectable examples finish the advertised shape and rotation on both t
 test('the double pike leaves time to open even near the edges of both green bands',()=>{
   for(const e of entries.filter(e=>flightsFor(e).some(f=>f.id==='double-pike'))){
     for(const athlete of ['male','female'])for(const error of [-.065,.065]){
-      const g=launch({entry:e.id,athlete,flight:'double-pike'},error,error)
+      const g=launch({entry:e.id,athlete,shape:'KeyD'},error,error)
       until(g,()=>g.opening!=null&&g.opening<=0)
       assert.ok(g.duration-g.t>=.175,[e.id,athlete,error,g.duration-g.t].join(' '))
-      tap(g)
+      g.input('KeyD',false)
       assert.ok(finish(g).ok,g.outcome.message)
       assert.equal(g.result.flips,2)
     }
@@ -208,20 +222,23 @@ test('a missed hurdle stops the run and a weak block changes the actual flight',
   assert.ok(good.peak>weak.peak&&weak.peak>miss.peak)
   assert.ok(good.vx<weak.vx&&weak.vx<miss.vx)
   assert.ok(Math.abs(good.spin)>Math.abs(weak.spin))
+  near(miss.charge,0)
+  assert.ok(Math.abs(miss.spin)<Math.abs(weak.spin))
   assert.equal(finish(miss).message,'Missed the block')
   assert.ok(miss.fall)
   assert.ok(Number.isFinite(miss.fall.y))
   assert.deepEqual(frame(replay(miss).game),frame(miss))
 })
 
-test('the flight preset cannot rescue a bad opening or a non-foot landing',()=>{
-  for(const [time,message] of [[.18,'Under-rotated'],[.72,'Over-rotated'],[null,'Open earlier']]){
-    const g=launch({flight:'tuck'})
+test('opening early, late or never changes the outcome of a full power double pike',()=>{
+  for(const [time,message] of [[.56,'Under-rotated'],[.80,'Open earlier'],[null,'Open earlier']]){
+    const g=launch({shape:'KeyD'})
     if(time){
       until(g,()=>g.t>=time)
-      tap(g)
+      g.input('KeyD',false)
     }
     assert.equal(finish(g).message,message)
+    if(message==='Under-rotated')assert.match(g.outcome.hint,/pike longer/)
     assert.equal(g.phase,'miss')
     assert.equal(g.landing,undefined)
   }
@@ -255,13 +272,13 @@ test('holding and releasing a shape redistributes a fixed launch impulse',()=>{
 })
 
 test('twists have preparation and braking, use shape inertia and reserve time for landing',()=>{
-  const g=launch(),straight=launch(),fold=launch({flight:'tuck'})
+  const g=launch(),straight=launch(),fold=launch({shape:'KeyS'})
   tap(g,'ArrowUp')
   tap(fold,'ArrowUp')
   assert.ok(fold.turns[0].cruise>g.turns[0].cruise)
   // Opening early must not switch an already committed puck twist
   // to the faster straight turn used by a layout.
-  tap(fold)
+  fold.input('KeyS',false)
   until(fold,()=>fold.twisting)
   assert.equal(fold.turns[0].shape,'puck')
   until(fold,()=>!fold.turns.length)
@@ -307,7 +324,7 @@ test('every recorded input replays identically, including after a change of play
   assert.deepEqual(frames.at(-1),frame(g))
   assert.equal(skill(g),'Handspring · front layout · 1½ twists')
   for(const hz of [30,60,144]){
-    const copy=create({entry:'handspring'})
+    const copy=create()
     let i=0
     for(let n=0;!copy.done&&n<hz*16;n++){
       copy.advance(1/hz,()=>{
@@ -323,4 +340,90 @@ test('every recorded input replays identically, including after a change of play
   for(const s of ['step','plant','spring','foam'])assert.ok(sounds.includes(s))
   assert.equal(impact(frames[900],frames[680]),undefined)
   assert.equal(impact(frames[0],frames[700]),undefined)
+})
+
+test('changing mount or turn mid-stride preserves the sprint and locks at the hurdle',()=>{
+  const g=create(),reference=create()
+  tap(g)
+  tap(reference)
+  const changes=new Map([
+    [120,['ArrowLeft','yurchenko']],[200,['ArrowUp','roundoff-half']],
+    [250,['ArrowRight','handspring']],[320,['ArrowUp','tsukahara']],
+    [375,['ArrowUp','half-on']],[450,['ArrowLeft','yurchenko']]
+  ])
+  while(g.timing.error<0){
+    const change=changes.get(g.tick)
+    if(change){
+      tap(g,change[0])
+      assert.equal(g.entry.id,change[1])
+    }
+    for(const key of ['x','airY','vx','pose','legs'])assert.deepEqual(g[key],reference[key])
+    g.step()
+    reference.step()
+  }
+  g.input('Space')
+  assert.equal(g.approaching,false)
+  tap(g,'ArrowRight')
+  tap(g,'ArrowUp')
+  assert.equal(g.entry.id,'yurchenko')
+  until(reference,()=>!reference.canRound)
+  tap(reference,'ArrowLeft')
+  assert.equal(reference.entry.id,'handspring')
+  until(g,()=>g.timing.error>=0)
+  g.input('Space',false)
+  assert.ok(finish(g).ok)
+  assert.equal(skill(g),'Yurchenko · back layout')
+  assert.deepEqual(frame(replay(g).game),frame(g))
+})
+
+test('holding through the block, recharging late and cancelling give distinct impulses',()=>{
+  const full=launch({shape:'KeyD'})
+  const single=create(),cancel=create()
+  for(const g of [single,cancel]){
+    run(g,'yurchenko')
+    until(g,()=>g.timing.error>=0)
+    tap(g)
+    until(g,()=>g.timing.error>=-.295-1e-9)
+    g.input('Space')
+    g.input('KeyD')
+    until(g,()=>g.timing.error>=-1e-9)
+    g.input('Space',false,g===cancel)
+    until(g,()=>g.phase==='air')
+  }
+  near(full.charge,1)
+  near(single.charge,.59)
+  near(cancel.charge,0)
+  assert.ok(full.spin<single.spin&&single.spin<cancel.spin)
+  assert.equal(finish(cancel).message,'Missed the block')
+  assert.deepEqual(frame(replay(cancel).game),frame(cancel))
+  for(const g of [full,single]){
+    until(g,()=>g.opening!=null&&g.opening<=0)
+    g.input('KeyD',false)
+    assert.ok(finish(g).ok)
+  }
+  assert.equal(skill(full),'Yurchenko · Double back pike')
+  assert.equal(skill(single),'Yurchenko · back pike')
+})
+
+test('the same block can become a layout, double tuck or double pike in the air',()=>{
+  const layout=launch(),tuck=launch(),pike=launch()
+  for(const [g,key] of [[tuck,'KeyS'],[pike,'KeyD']]){
+    near(g.spin,layout.spin)
+    assert.deepEqual(g.origin,layout.origin)
+    until(g,()=>g.t>=.02)
+    g.input(key)
+    until(g,()=>g.opening!=null&&g.opening<=0)
+    g.input(key,false)
+    assert.equal(g.heldShape,undefined)
+    assert.ok(finish(g).ok)
+    const {game,frames,marks}=replay(g)
+    assert.deepEqual(game.inputs,g.inputs)
+    assert.deepEqual(frames.at(-1),frame(g))
+    assert.equal(marks.at(-1).down,false)
+    assert.equal(marks.at(-1).key,key)
+  }
+  assert.ok(finish(layout).ok)
+  assert.equal(skill(layout),'Yurchenko · back layout')
+  assert.equal(skill(tuck),'Yurchenko · Double back tuck')
+  assert.equal(skill(pike),'Yurchenko · Double back pike')
 })
