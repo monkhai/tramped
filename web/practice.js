@@ -306,7 +306,7 @@ function displayKeys(){
     'Release and press again for another flip. Hold '+label(map.KeyF)+' through takeoff for a straight flip. Release a tuck or pike to open.'
   const jumpHelp=springMode?'Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height.':'Hold '+label(map.Space)+' to build height.'
   $('help').textContent=jumpHelp+' '+$('controlSummary').textContent+' '+shapeHelp+
-    ' Tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist. Tuck opens to puck and pike opens to straight before you twist.'
+    ' Tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist with straight arms. Tuck opens to puck and pike opens to straight before you twist.'
   if((timed||spring)&&release)$('help').textContent+=' Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   if(trial&&release)$('help').textContent+=' You can also tap '+label(map.ArrowUp)+' twice on the bed to queue a full twist before takeoff.'
   if(trial&&release)$('help').textContent+=' For a double back pike at default power, hold '+label(map.ArrowLeft)+

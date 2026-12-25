@@ -52,6 +52,21 @@ test('queued quarter and half twists keep their order when only the first tap fi
   near(f.yaw, Math.PI / 2)
 })
 
+test('a quarter twist from tuck retains the puck fold with extended elbows', () => {
+  const f = launch({})
+  f.press('KeyS')
+  until(f, () => f.pose === poses.tuck)
+  tap(f, .25)
+  until(f, () => f.twist > 0)
+  while (f.twist < .25) {
+    assert.equal(f.twistShape, 'puck')
+    assert.equal(f.pose.elbow, poses.straight.elbow)
+    assert.equal(f.puckWeight, 0)
+    step(f)
+  }
+  assert.equal(f.twist, .25)
+})
+
 test('upright turns ease in and out, fold the arms, and follow the power setting', () => {
   for (const twist of [0.5, 1, 1.6]) {
     const f = launch({twist})
