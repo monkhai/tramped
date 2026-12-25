@@ -30,6 +30,14 @@ async function checkLeaderboard(mobile) {
   const heading = name => dialog.getByRole('heading', {name, exact:true})
   const input = dialog.getByRole('textbox', {name:'Nickname'})
   const status = dialog.getByRole('status')
+  const waitForBoard = name => page.waitForFunction(name =>
+    [...document.querySelectorAll('#leaderboard [data-board][aria-pressed=true]')].some(
+      control => control.textContent === name
+    ), name)
+  const selectBoard = async name => {
+    await press(button(name))
+    await waitForBoard(name)
+  }
   const captureStage = name => snap(page, label + '-ranked-' + name)
   const finishRun = async () => {
     await press(button('Play sample run'))
@@ -97,7 +105,7 @@ async function checkLeaderboard(mobile) {
     assert.match(await status.textContent(), /#3 · 37\.20/)
     assert.equal(await dialog.getByText('FlightFox (you)', {exact:true}).count(), 1)
     await captureStage('web-ranked')
-    await press(button('Double Mini'))
+    await selectBoard('Double Mini')
     await checkArtwork()
     assert.equal(await status.textContent(), 'No score yet')
     await captureStage('dmt-board')
@@ -107,16 +115,39 @@ async function checkLeaderboard(mobile) {
     await heading('Score posted').waitFor()
     await press(button('View leaderboard'))
     assert.match(await status.textContent(), /#4 · 15\.85/)
-    await press(button('Trampoline'))
+    await selectBoard('Trampoline')
     assert.match(await status.textContent(), /#3 · 37\.20/)
     await press(button('Back to games'))
-    assert.ok(await dialog.isHidden())
+    await dialog.waitFor({state:'hidden'})
     await page.waitForFunction(() => document.activeElement?.id === 'open-leaderboard')
     await press(trigger)
     assert.match(await status.textContent(), /#3 · 37\.20/)
     await page.reload()
     await press(trigger)
     assert.equal(await status.textContent(), 'No score yet')
+
+    if (!mobile) {
+      const switched = await dialog.evaluate(el => {
+        const first = el.querySelector('[data-board=trampoline]')
+        const second = el.querySelector('[data-board=dmt]')
+        second.click()
+        first.click()
+        second.click()
+        return {
+          board:el.dataset.board,
+          animating:el.querySelector('.leaderboard-content').getAnimations().length > 0
+        }
+      })
+      assert.deepEqual(switched, {board:'trampoline', animating:true})
+      await waitForBoard('Double Mini')
+      assert.ok(await dialog.getByText('StickShift', {exact:true}).isVisible())
+      await page.emulateMedia({reducedMotion:'reduce'})
+      const reduced = await dialog.evaluate(el => {
+        el.querySelector('[data-board=trampoline]').click()
+        return {board:el.dataset.board, animations:el.querySelector('.leaderboard-content').getAnimations().length}
+      })
+      assert.deepEqual(reduced, {board:'trampoline', animations:0})
+    }
 
     if (mobile) {
       await page.goto(origin + '/?preview=leaderboard&outcome=incomplete')

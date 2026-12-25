@@ -1,5 +1,5 @@
 const webTrampoline = {
-  event: 'Trampoline', format: '10-skill routine', art: 'tuck', lines: 'orbit', title: 'trampoline',
+  event: 'Trampoline', format: '10-skill routine', art: 'tuck', lines: 'orbit',
   breakdown: [['Center', 910], ['Flight time', 1580], ['Difficulty', 1230]],
   entries: [
     ['Skybound', 4485], ['HalfOut', 4065], ['PikePilot', 3690],
@@ -7,7 +7,7 @@ const webTrampoline = {
   ]
 }
 const webDoubleMini = {
-  event: 'Double Mini', format: 'Two-skill pass', art: 'entry', lines: 'track', title: 'double-mini',
+  event: 'Double Mini', format: 'Two-skill pass', art: 'entry', lines: 'track',
   sample: 1585,
   entries: [
     ['StickShift', 1875], ['RunwayRae', 1760], ['HalfOut', 1645],
@@ -30,6 +30,7 @@ export function leaderboardPreview(gymnast, params) {
   const trigger = document.querySelector('#open-leaderboard')
   const dialog = document.querySelector('#leaderboard')
   const find = selector => dialog.querySelector(selector)
+  const content = find('.leaderboard-content')
   const apparatus = find('.apparatus')
   const buttons = [...apparatus.querySelectorAll('[data-board]')]
   const rankings = find('[aria-label="Rankings"]')
@@ -43,6 +44,7 @@ export function leaderboardPreview(gymnast, params) {
   const tbody = find('tbody')
   const court = find('.leaderboard-court')
   const skills = find('.leaderboard-skills')
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   // Identity, attempts and scores exist only in this tab's mock session.
   const bests = new Map()
   let selected = 'trampoline'
@@ -51,12 +53,29 @@ export function leaderboardPreview(gymnast, params) {
   let nickname = ''
   let attempt
   let timer
+  let boardMotion
+  let closingMotion
 
   const board = () => boards[selected]
   const skillTarget = () => selected === 'trampoline' ? 10 : 2
   const sampleScore = () => board().sample ?? board().breakdown.reduce((total, [, points]) => total + points, 0)
   const scoreFormat = new Intl.NumberFormat(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})
   const formatScore = points => scoreFormat.format(points / 100)
+  const animate = () => !reducedMotion.matches && !document.body.classList.contains('reduce')
+
+  function stopBoardMotion() {
+    boardMotion?.cancel()
+    boardMotion = undefined
+  }
+
+  function revealPanel(panel) {
+    if (!animate()) return
+    panel.getAnimations().forEach(animation => animation.cancel())
+    panel.animate(
+      [{opacity:0, transform:'translateY(8px)'}, {opacity:1, transform:'translateY(0)'}],
+      {duration:260, easing:'cubic-bezier(.2,.75,.25,1)'}
+    )
+  }
 
   function standings() {
     const entries = board().entries.map(([name, score]) => ({name, score}))
@@ -68,13 +87,11 @@ export function leaderboardPreview(gymnast, params) {
   }
 
   function renderBoard() {
-    const {event, format, art, lines, title} = board()
+    const {event, format, art, lines} = board()
     dialog.dataset.board = selected
     find('.leaderboard-lines').src = '/assets/' + lines + '.svg'
     find('.leaderboard-athlete').src = '/assets/' + art + (gymnast() === 'female' ? '-female' : '') + '.webp'
-    find('.leaderboard-event-title').src = '/assets/' + title + '.svg'
-    find('.leaderboard-event-format').textContent = format
-    find('caption').textContent = platform + ' · ' + event + ' · ' + format
+    find('caption').textContent = ios ? event + ' · ' + format : format
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.board === selected))
 
     const entries = standings()
@@ -92,16 +109,48 @@ export function leaderboardPreview(gymnast, params) {
 
   function showBoard(focus = false) {
     clearTimeout(timer)
+    stopBoardMotion()
+    const returning = dialog.open && view !== 'board'
     view = 'board'
     dialog.dataset.view = view
     rankings.hidden = false
     run.hidden = true
     apparatus.hidden = ios
     renderBoard()
+    if (returning) revealPanel(rankings)
     if (focus) startButton.focus()
   }
 
+  async function selectBoard(next) {
+    if (closingMotion) return
+    stopBoardMotion()
+    if (next === selected) return
+    if (!animate()) {
+      selected = next
+      renderBoard()
+      return
+    }
+
+    const direction = next === 'dmt' ? 1 : -1
+    const slide = offset => 'translateX(' + offset * direction + 'px)'
+    const outgoing = content.animate(
+      [{opacity:1, transform:slide(0)}, {opacity:0, transform:slide(-12)}],
+      {duration:140, fill:'forwards', easing:'ease-in'}
+    )
+    boardMotion = outgoing
+    await outgoing.finished.catch(() => {})
+    if (boardMotion !== outgoing) return
+    selected = next
+    renderBoard()
+    outgoing.cancel()
+    boardMotion = content.animate(
+      [{opacity:0, transform:slide(16)}, {opacity:1, transform:slide(0)}],
+      {duration:300, easing:'cubic-bezier(.2,.75,.25,1)'}
+    )
+  }
+
   function show(next) {
+    stopBoardMotion()
     view = next
     dialog.dataset.view = view
     const screen = screens[view]
@@ -146,6 +195,7 @@ export function leaderboardPreview(gymnast, params) {
       nicknameInput.setCustomValidity('')
     }
     heading.focus()
+    revealPanel(run)
   }
 
   function begin() {
@@ -198,7 +248,7 @@ export function leaderboardPreview(gymnast, params) {
   const screens = {
     practice: {
       title:'Trampoline', detail:'Practice is available in the installed app. Explore the ranked flow here.',
-      action:'See ranked board', forward:() => showBoard(true), back:'Back to games', backward:() => dialog.close()
+      action:'See ranked board', forward:() => showBoard(true), back:'Back to games', backward:close
     },
     signin: {
       title:'Sign in to play ranked', detail:'Use the demo player to see the full flow.',
@@ -264,13 +314,28 @@ export function leaderboardPreview(gymnast, params) {
   function open() {
     showBoard()
     dialog.showModal()
+    revealPanel(dialog)
+  }
+
+  async function close() {
+    if (closingMotion) return
+    clearTimeout(timer)
+    stopBoardMotion()
+    if (animate()) {
+      const {opacity, transform} = getComputedStyle(dialog)
+      dialog.getAnimations().forEach(animation => animation.cancel())
+      closingMotion = dialog.animate([{opacity, transform}, {opacity:0, transform:'translateY(6px)'}], {
+        duration:210, fill:'forwards', easing:'ease-out'
+      })
+      await closingMotion.finished
+    }
+    dialog.close()
+    closingMotion?.cancel()
+    closingMotion = undefined
   }
 
   for (const button of buttons) {
-    button.addEventListener('click', () => {
-      selected = button.dataset.board
-      showBoard()
-    })
+    button.addEventListener('click', () => selectBoard(button.dataset.board))
   }
   startButton.addEventListener('click', () => signedIn ? begin() : show('signin'))
   run.addEventListener('submit', event => {
@@ -279,9 +344,9 @@ export function leaderboardPreview(gymnast, params) {
   })
   secondary.addEventListener('click', goBack)
   dialog.addEventListener('cancel', event => {
-    if (view === 'board') return
     event.preventDefault()
-    if (view === 'posted') showBoard(true)
+    if (view === 'board') close()
+    else if (view === 'posted') showBoard(true)
     else if (view !== 'verifying') goBack()
   })
   nicknameInput.addEventListener('input', () => nicknameInput.setCustomValidity(''))
@@ -292,7 +357,7 @@ export function leaderboardPreview(gymnast, params) {
   const homeLabel = document.querySelector('.leaderboard-home-label')
   homeLabel.textContent = platform + ' · Leaderboard prototype'
   homeLabel.hidden = false
-  find('.leaderboard-back').addEventListener('click', () => dialog.close())
+  find('.leaderboard-back').addEventListener('click', close)
   dialog.addEventListener('close', () => {
     clearTimeout(timer)
     trigger.focus()

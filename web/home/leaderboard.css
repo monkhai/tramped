@@ -16,7 +16,7 @@ header button[hidden],#leaderboard [hidden]{display:none}
   color:var(--chalk);background:radial-gradient(ellipse at 36% 10%,#1a3869,var(--navy) 60%,#08142a);
   overscroll-behavior:contain
 }
-#leaderboard::backdrop{background:var(--navy)}
+#leaderboard::backdrop{background:transparent}
 .leaderboard-shell{max-width:1060px;margin:0 auto}
 .leaderboard-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .leaderboard-back{
@@ -53,25 +53,20 @@ header button[hidden],#leaderboard [hidden]{display:none}
 }
 .leaderboard-lines{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.8}
 .leaderboard-athlete{
-  position:absolute;width:61%;height:122%;right:-2%;top:-10%;object-fit:contain;
+  position:absolute;width:84%;height:118%;right:8%;top:-9%;object-fit:contain;
   filter:drop-shadow(-4px 6px 8px #06193966)
 }
 #leaderboard[data-board=dmt] .leaderboard-athlete{
-  width:58%;height:150%;top:-20%;right:-5%;mask-image:linear-gradient(black 70%,transparent 93%)
-}
-.leaderboard-event-caption{
-  position:absolute;z-index:1;inset:auto auto 0 0;padding:clamp(14px,4vw,24px);
-  display:grid;gap:6px;width:64%;min-width:0
-}
-.leaderboard-event-title{width:min(100%,282px);filter:drop-shadow(0 2px 5px #0716337a)}
-.leaderboard-event-format{
-  font-size:clamp(13px,2.8vw,17px);font-weight:700;text-shadow:0 1px 4px #06152a
+  width:91%;height:144%;top:-16%;right:0;mask-image:linear-gradient(black 70%,transparent 93%)
 }
 .leaderboard-panel{
   align-self:start;padding:clamp(12px,3vw,24px);border:1px solid #7597ce50;
   border-radius:18px;background:#101f39
 }
 .leaderboard-panel table{width:100%;border-collapse:collapse;table-layout:fixed}
+.leaderboard-panel caption{
+  text-align:left;margin:0 8px 6px;color:var(--chalk);font-size:clamp(14px,2.8vw,18px);font-weight:750
+}
 .leaderboard-panel :is(th,td){text-align:left;padding:10px 8px}
 .leaderboard-panel th{
   font-size:11px;color:#bacae6;font-weight:750;letter-spacing:.09em;text-transform:uppercase
@@ -135,17 +130,12 @@ header button[hidden],#leaderboard [hidden]{display:none}
   body:not(.reduce) .leaderboard-verifying::before{animation:leaderboard-progress .85s ease-in-out infinite alternate}
 }
 @keyframes leaderboard-progress{to{transform:translateX(125%)}}
-.leaderboard-sr-only{
-  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
-  clip-path:inset(50%);white-space:nowrap
-}
 @media(min-width:700px){
   .leaderboard-content{grid-template-columns:minmax(0,4fr) minmax(0,5fr)}
   .leaderboard-event{min-height:330px}
   .leaderboard-event::after{background:linear-gradient(0deg,#07173cbb,transparent 55%)}
-  .leaderboard-athlete{width:95%;height:78%;top:-1%;right:2%}
-  #leaderboard[data-board=dmt] .leaderboard-athlete{width:100%;height:97%;top:-5%;right:-2%}
-  .leaderboard-event-caption{width:100%}
+  .leaderboard-athlete{width:92%;height:94%;top:3%;right:4%}
+  #leaderboard[data-board=dmt] .leaderboard-athlete{width:100%;height:106%;top:-3%;right:0}
 }
 @media(hover:hover){
   .leaderboard-back:hover{background:#ffffff19}
