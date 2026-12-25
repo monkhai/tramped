@@ -54,7 +54,7 @@ test('a first airborne quarter twist survives a half twist request that won’t 
   near(f.yaw, Math.PI / 2)
 })
 
-test('a quarter twist from puck retains the puck fold with extended elbows', () => {
+test('a quarter twist from puck uses the bent-arm puck', () => {
   const f = launch({})
   f.press('KeyA')
   until(f, () => f.pose === puckWithStraightArms)
@@ -62,8 +62,8 @@ test('a quarter twist from puck retains the puck fold with extended elbows', () 
   until(f, () => f.twist > 0)
   while (f.twist < .25) {
     assert.equal(f.twistShape, 'puck')
-    assert.equal(f.pose.elbow, poses.straight.elbow)
-    assert.equal(f.puckWeight, 0)
+    assert.deepEqual(f.pose, poses.puck)
+    assert.equal(f.puckWeight, 1)
     step(f)
   }
   assert.equal(f.twist, .25)

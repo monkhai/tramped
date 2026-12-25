@@ -254,13 +254,15 @@ export class Flight {
   }
   canLinkTwist(turn){return this.t<=turn.end-turn.reach}
   get requestedTwistShape(){return this.heldShape==='puck'?'puck':'straight'}
+  usesStraightTwistArms(amount,shape){return amount===.25&&shape!=='puck'}
   requestTwist(amount=.5){
     if(!this.canStartTwist){
       if(this.approach)this.notice=lateTwist
       return false
     }
-    const straightArms=amount===.25
     const last=this.turns.at(-1)
+    const shape=last?.shape??this.requestedTwistShape
+    const straightArms=this.usesStraightTwistArms(amount,shape)
     const changingArms=last&&last.straightArms!==straightArms
     const chain=last&&!changingArms&&this.canLinkTwist(last)
     let turn=last
@@ -268,7 +270,6 @@ export class Flight {
       // Pick the destination once. A linked tap keeps the same body
       // position, even if a different shape key is pressed during the turn.
       const entry=this.basePose
-      const shape=last?.shape??this.requestedTwistShape
       const goal=straightArms&&shape==='puck'?puckWithStraightArms:poses[shape]
       // No axial rotation during the shape change. Reserve the transition
       // as well as the turn before accepting a tap near the end of a jump.
