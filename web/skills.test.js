@@ -58,7 +58,7 @@ test('named skills use direction, somersault count and actual twist placement',(
 
 test('odd half twists change which phases can use forward twist names',()=>{
   const cases=[
-    ['back',2,2,[1.5],'Full half Barani out'],
+    ['back',2,2,[1.5],'Full half half out'],
     ['front',2,2,[1.5],'Double front Rudy in half out'],
     ['back',2,2,[.5],'Half in Rudy out'],
     ['back',2,1.5,[0],'Double back full half out'],

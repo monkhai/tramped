@@ -56,7 +56,7 @@ export function saltoName({flip,twist,direction,from='feet',to='feet',ok=true},s
   })
   if(back&&flips===2){
     if(split.every(part=>part===2))return 'Full full'
-    if(split[0]===3&&split[1]===1)return 'Full half Barani out'
+    if(split[0]===3&&split[1]===1)return 'Full half half out'
   }
   if(back&&flips===3&&split[0]===2&&halves===2)return 'Full in triple'
   if(back&&flips===4&&split[0]===2&&halves===2)return 'Full in quadriff'
