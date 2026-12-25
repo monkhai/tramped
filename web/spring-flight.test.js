@@ -263,6 +263,26 @@ test('twists requested before Space or during the initial drop wait for takeoff'
   assert.equal(g.facing,'right')
 })
 
+test('a quarter twist keeps its heading at contact and links with mixed taps on the next jump',()=>{
+  const g=flight(heightRun.settings)
+  const tap=amount=>{g.press('ArrowUp',amount);g.release('ArrowUp')}
+  tap(.25)
+  g.press('Space')
+  until(g,()=>g.lastLanding?.jump===1)
+  assert.ok(g.lastLanding.ok)
+  assert.equal(g.lastLanding.twist,.25)
+  near(g.yaw,Math.PI/2)
+  until(g,()=>g.count===2)
+  near(g.startYaw,Math.PI/2)
+  tap()
+  tap(.25)
+  assert.equal(g.twistGoal,.75)
+  until(g,()=>g.lastLanding?.jump===2)
+  assert.ok(g.lastLanding.ok)
+  assert.equal(g.lastLanding.twist,.75)
+  near(g.yaw,0)
+})
+
 test('straight twists at contact respect the 15° window and a late preparation misses',()=>{
   for(const [tick,taps,ok] of [[159,1,true],[161,1,true],[162,1,false],[133,2,true],[136,2,false],[200,1,false]]){
     const g=flight(heightRun.settings)

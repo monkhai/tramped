@@ -6,7 +6,7 @@ import {makeClip,fps,takeoffPose,ids} from '../transition/motion.js'
 import {startShape,advanceShape} from './shape-motion.js'
 import {createAthlete} from '../pose/athlete.js'
 import {measure} from './anatomy.js'
-import {puck} from './puck.js'
+import {puck,puckWithStraightArms} from './puck.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
 import {approachDrop,drops,dropDistance,flatAngle,feetHeight} from './drops.js'
@@ -115,6 +115,7 @@ function sole(meter,pose,yaw,angle){
 const rampArea=u=>u**3*(1-u/2)
 const twistArms={shoulder:7,spread:4,shoulderTwist:-9,elbow:146,elbowSide:-14,
   elbowTwist:0,wrist:12,wristSide:0,wristTwist:40}
+const armChangeTime=.1
 
 export class Flight {
   constructor(options={},inertia=bodyMeter(),motion=clips){
@@ -131,7 +132,7 @@ export class Flight {
   reset(){
     Object.assign(this,{phase:'ready',t:0,total:0,count:0,keys:new Set(),pose:standing,
       h:0,peak:0,incoming:0,depth:.07,v:0,freeX:0,plantX:0,vx:0,angle:0,spin:0,yaw:0,startYaw:0,
-      turns:[],twist:0,twistGoal:0,facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
+      turns:[],queuedTwists:[],twist:0,twistGoal:0,facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
       basePose:standing,tuckTime:0,pikeTime:0,fall:null,
       support:'feet',startAngle:0,liftHeight:null,approach:null,airY:null,visualAngle:null,
       charge:0,hand:0,armed:0,spentArrows:[],rotation:0,lean:0,buffer:0,action:'takeoff',curve:null,
@@ -144,14 +145,14 @@ export class Flight {
     return this.phase==='bed'&&this.support==='feet'?this.plantX-this.sole.dx:this.freeX
   }
   set x(value){this.freeX=value}
-  press(k){
+  press(k,twist){
     if(k==='KeyR'){this.reset();return}
     if(this.keys.has(k)||!commands.includes(k)||this.phase==='miss')return
     this.keys.add(k)
     // The first held arrow owns the charge. An overlapping finger or key
     // must not steal it or restart the timer.
     if(dir(k)&&!this.hand){this.hand=dir(k);this.charge=0;this.notice=''}
-    if(k==='ArrowUp')this.requestTwist()
+    if(k==='ArrowUp')this.requestTwist(twist)
     if(k==='Space'&&this.phase==='ready')this.contact(true)
     if(k==='Space'&&this.phase==='bed')this.power()
   }
@@ -189,13 +190,22 @@ export class Flight {
   get heldShape(){return [...this.keys].reverse().map(k=>shapeKey[k]).find(Boolean)}
   get motionShape(){return this.heldShape}
   get twistDeadline(){return this.duration}
-  get twistQueued(){
-    const remaining=Math.ceil((this.twistGoal-this.twist)*2-1e-9)
-    return Math.max(0,remaining-Number(this.twisting))
+  get twistArmRecovery(){
+    const bend=(this.basePose.elbow-straight.elbow)/(twistArms.elbow-straight.elbow)
+    return armChangeTime*clamp(bend)
   }
-  twistPreparation(shape){
+  get canStartTwist(){return this.phase==='air'}
+  get twistQueued(){
+    let waiting=this.queuedTwists.length
+    for(const {targets} of this.turns){
+      for(const target of targets)if(target-this.twist>1e-9)waiting++
+    }
+    return Math.max(0,waiting-Number(this.twisting))
+  }
+  twistPreparation(shape,goal=poses[shape]){
     const p=this.basePose
     if(shape==='puck'){
+      if(p===goal)return 0
       // A short move into puck is possible once the arms reach horizontal
       // and the legs are halfway to tuck. The clips ease out of the overhead
       // hold quadratically, so use a square root to estimate time saved.
@@ -236,15 +246,19 @@ export class Flight {
     const half=.46*(1+clamp((Math.sqrt(axial)-1)*.17,0,.2))/this.settings.twist
     return {ramp:half*.25,cruise:half*.75,reach:half*.39}
   }
-  requestTwist(){
+  canLinkTwist(turn){return this.t<=turn.end-turn.reach}
+  requestTwist(amount=.5){
     if(this.approach){this.notice=lateTwist;return false}
     // On the bed, jump power and remaining airtime are not final yet.
-    if(this.phase!=='air'){
-      this.twistGoal+=.5
+    if(!this.canStartTwist){
+      this.queuedTwists=[...this.queuedTwists,amount]
+      this.twistGoal+=amount
       return true
     }
+    const straightArms=amount===.25
     const last=this.turns.at(-1)
-    const chain=last&&this.t<=last.end-last.reach
+    const changingArms=last&&last.straightArms!==straightArms
+    const chain=last&&!changingArms&&this.canLinkTwist(last)
     let turn=last
     if(!chain){
       // Pick the destination once. A linked tap keeps the same body
@@ -253,27 +267,35 @@ export class Flight {
       const held=this.heldShape
       const tucked=held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve)
       const shape=last?.shape??(tucked?'puck':'straight')
+      const goal=straightArms&&shape==='puck'?puckWithStraightArms:poses[shape]
       // No axial rotation during the shape change. Reserve the transition
       // as well as the turn before accepting a tap near the end of a jump.
-      const delay=last?0:this.twistPreparation(shape)
-      const start=last?.end??this.t+delay
+      const delay=last?(changingArms?armChangeTime:0):
+        Math.max(this.twistPreparation(shape,goal),straightArms?this.twistArmRecovery:0)
+      const start=(last?.end??this.t)+delay
       const {ramp,cruise,reach}=this.twistTiming(shape)
-      turn={start,end:start+ramp,from:this.twistGoal,halves:0,shape,entry,delay,
+      turn={start,end:start+ramp,from:this.twistGoal,targets:[],shape,straightArms,goal,entry,delay,
         wrap:this.puckWeight,ramp,cruise,reach}
     }
-    // Each extra tap adds a half turn at cruise velocity. Once the arms
+    // Each tap adds its rotation at the same cruise velocity. Once the arms
     // start opening the next turn needs its own acceleration and braking.
-    const end=turn.end+turn.cruise
+    const end=turn.end+turn.cruise*(2*amount)
     const recovery=turn.shape==='puck'?this.puckRecovery:0
     if(!(turn.cruise>0&&end+recovery<=this.twistDeadline+1e-9)){
       this.notice=lateTwist
       return false
     }
     if(!chain)this.turns.push(turn)
-    turn.halves++
+    this.twistGoal+=amount
+    turn.targets=[...turn.targets,this.twistGoal]
     turn.end=end
-    this.twistGoal+=.5
     return true
+  }
+  startQueuedTwists(){
+    const queued=this.queuedTwists
+    this.queuedTwists=[]
+    this.twistGoal=0
+    for(const amount of queued)if(!this.requestTwist(amount))break
   }
   turnBody(){
     this.advanceYaw()
@@ -282,22 +304,29 @@ export class Flight {
   advanceYaw(){
     while(this.twisting&&this.turns[0].end<=this.t+1e-9){
       const done=this.turns.shift()
-      this.twist=done.from+done.halves/2
+      this.twist=done.targets.at(-1)
       this.yaw=this.startYaw+tau*this.twist
+      const next=this.turns[0]
+      if(next?.delay){
+        // A mixed tap opens from the pose reached at the end of the first turn.
+        next.entry=this.basePose
+        next.wrap=this.puckWeight
+      }
     }
     if(!this.twisting)return
-    const {start,end,ramp,cruise,from,halves,shape}=this.turns[0]
+    const {start,end,ramp,cruise,from,targets,shape}=this.turns[0]
     const elapsed=Math.max(0,this.t-start),left=end-this.t
     this.twistShape=shape
+    const totalArea=(targets.at(-1)-from)*2*cruise
     const area=elapsed<ramp?ramp*rampArea(elapsed/ramp):
-      left<ramp?halves*cruise-ramp*rampArea(left/ramp):elapsed-ramp/2
+      left<ramp?totalArea-ramp*rampArea(left/ramp):elapsed-ramp/2
     this.twist=from+area/(2*cruise)
     this.yaw=this.startYaw+tau*this.twist
   }
   poseTwistArms(){
-    // A puck already has a compact arm wrap.
-    if(!this.twisting||this.turns[0].shape==='puck')return
-    const {start,end,reach}=this.turns[0]
+    const turn=this.turns[0]
+    if(!this.twisting||turn.straightArms||turn.shape==='puck')return
+    const {start,end,reach}=turn
     const elapsed=this.t-start,left=end-this.t
     const pull=ease(Math.min(elapsed,left)/reach)
     this.wrapArms(pull,4*pull*(ease(left/reach)-ease(elapsed/reach)))
@@ -394,10 +423,6 @@ export class Flight {
       this.v=this.peak=this.armed=0
       return
     }
-    // The last passive contact can end at rest. Only consume queued
-    // twists when an actual flight begins, just like taps made at rest.
-    const pending=this.twistQueued
-    this.twistGoal=0
     this.phase='air'
     this.count++
     this.v=Math.sqrt(2*this.gravity*(this.peak+dropDistance(this.support)))
@@ -410,7 +435,7 @@ export class Flight {
     this.basePose=this.pose=drop?.touch??poses.takeoff
     this.tuckTime=this.pikeTime=0
     this.curve=null
-    for(let i=0;i<pending;i++)if(!this.requestTwist())break
+    this.startQueuedTwists()
     // Leave at the same point the raised-arm pose reached. Even a neutral
     // jump has a tiny shift in the mass center as the arms lower. Account
     // for it in launch velocity so repeated plain jumps stay over the mark.
@@ -469,14 +494,13 @@ export class Flight {
     this.pose=this.basePose
     const turn=this.turns[0]
     if(turn&&(turn.delay||turn.shape==='puck'||this.action!=='takeoff')){
-      const {shape,entry,start,delay,wrap}=turn
-      const goal=poses[shape]
+      const {shape,straightArms,goal,entry,start,delay,wrap}=turn
       const progress=this.preparing?ease(1+(this.t-start)/delay):1
-      this.puckWeight=mix(wrap,Number(shape==='puck'),progress)
+      this.puckWeight=mix(wrap,Number(shape==='puck'&&!straightArms),progress)
       // A tiny bend can straighten in one tick, but overhead arms need
       // time to settle under the twist overlay. Only the arms may lag.
       let pose=this.preparing?blend(entry,goal,progress):goal
-      if(shape==='straight'&&delay<.15){
+      if(shape==='straight'&&!straightArms&&delay<.15){
         const settle=ease((this.t-start+delay)/.15)
         if(settle<1){
           pose={...pose}

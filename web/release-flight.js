@@ -68,8 +68,8 @@ export class ReleaseFlight extends Flight {
     if(this.phase==='air')return this.v>0?'rise':'fall'
     return this.phase
   }
-  press(key){
-    if(!arrow(key))return super.press(key)
+  press(key,twist){
+    if(!arrow(key))return super.press(key,twist)
     if(this.keys.has(key)||this.phase==='miss')return
     this.keys.add(key)
     this.readArrows()

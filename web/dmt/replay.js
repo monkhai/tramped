@@ -70,9 +70,9 @@ export function replay(options,meter,events,clips,capture=frame){
   for(let i=0;i<=3300;i++){
     if(events){
       while(index<events.length&&events[index].at===i){
-        const {key,down,cancel}=events[index++]
+        const {key,down,cancel,twist}=events[index++]
         if(cancel)g.clearKeys()
-        else if(down)g.press(key)
+        else if(down)g.press(key,twist)
         else g.release(key)
       }
     }else example(g)
