@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b3795">
   <title>Tramped · Choose a game</title>
-  <meta name="description" content="Play Trampoline or Double Mini. Link flips and twists in Free Play or time a run, jump and dismount.">
+  <meta name="description" content="Play Trampoline, Double Mini or Vault. Time the takeoff, link flips and twists, and stick the landing.">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <script>
     // The original site served Free Play at /. Keep old Trampoline links opening the game.
@@ -48,6 +48,15 @@
       <img class="athlete" data-pose="entry" alt="" draggable="false" fetchpriority="high">
       <span class="caption">
         <img class="title" src="/assets/double-mini.svg" alt="Double Mini" draggable="false">
+        <span class="go"><svg aria-hidden="true"><use href="#play"/></svg></span>
+      </span>
+    </a>
+    <a class="poster vault" href="/vault/" aria-label="Play Vault" draggable="false">
+      <span class="dots"></span>
+      <img class="lines" src="/assets/orbit.svg" alt="" draggable="false">
+      <img class="athlete" data-pose="vault" alt="" draggable="false" fetchpriority="high">
+      <span class="caption">
+        <img class="title" src="/assets/vault.svg" alt="Vault" draggable="false">
         <span class="go"><svg aria-hidden="true"><use href="#play"/></svg></span>
       </span>
     </a>
@@ -109,6 +118,7 @@
       <div class="apparatus" role="group" aria-label="Preview apparatus">
         <button data-sport="trampoline" aria-pressed="true">Trampoline</button>
         <button data-sport="dmt" aria-pressed="false">Double Mini</button>
+        <button data-sport="vault" aria-pressed="false">Vault</button>
       </div>
       <button class="arena-use">Use</button>
     </div>

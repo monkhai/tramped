@@ -7,6 +7,31 @@ import {soleCenter,planLanding,balanceAt} from './landing.js'
 const rad=Math.PI/180
 const mix=(a,b,u)=>a+(b-a)*u
 
+// Probe the posed skeleton over the piecewise floor. A fingertip, knee
+// or head can be on a different part of the course from the socks.
+const bodyPoints=[['hip',.116],['lumbar',.105],['middle',.117],['chest',.132],['head',.113]]
+const armLegPoints=[['elbow',.042],['wrist',.030],['hand',.055],['knee',.058]]
+export function firstContact(g,floor){
+  return g.inertia.sole(g.pose,g.yaw,g.angle,(rig,center,sole)=>{
+    let hit={...sole,feet:true}
+    let top=floor(g.x+hit.dx)+hit.height
+    const test=(joints,points)=>{
+      for(const [name,radius] of points){
+        const m=joints[name].matrixWorld.elements
+        const dx=m[12]-center.x,height=center.y-m[13]+radius
+        const contact=floor(g.x+dx)+height
+        if(contact>top){
+          hit={dx,height,feet:false}
+          top=contact
+        }
+      }
+    }
+    test(rig.joints,bodyPoints)
+    for(const side of rig.sides)test(side,armLegPoints)
+    return hit
+  })
+}
+
 // Move the feet a little into the direction of travel when an open
 // dismount approaches the floor. Never correct the athlete's angle, spin,
 // horizontal speed or twist. A late opening leaves less time to reach.

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101f36">
+<title>Vault · Tramped</title>
+<style>/* STYLE */</style>
+<body data-view="load">
+<canvas aria-label="Gymnast and vaulting table"></canvas>
+<header>
+  <div class="brand"><i></i>TRAMPED <span>Vault</span></div>
+  <nav aria-label="Practice options">
+    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow">
+      <svg viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4q1 0 1 1V19q0 1-1 1H3q-1 0-1-1V7.5q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span id="view">Follow</span>
+    </button>
+    <button id="sound" title="Sound (A)" aria-label="Sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>
+    </button>
+    <button id="reset" title="Reset (R)" aria-label="Reset vault" hidden>
+      <svg viewBox="0 0 24 24"><path d="M3 5v6h6M3.5 11a9 9 0 1 1 2 7"/></svg>
+    </button>
+    <button id="help" title="How to vault (H)" aria-label="How to vault" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.7 2.5Q12 12.6 12 14M12 17h.01"/></svg>
+    </button>
+  </nav>
+</header>
+<div id="load" role="status">Setting up the runway…</div>
+<main hidden>
+  <section id="setup" aria-label="Choose your vault">
+    <p id="intro">Tap Hurdle and Block in the green.</p>
+    <label>Entry<select id="entry"></select></label>
+    <label>Flight<select id="flight"></select></label>
+    <button id="watch" title="Watch example (V)"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch</button>
+  </section>
+  <section id="live" aria-label="Vault timing" hidden>
+    <div id="panel">
+      <div class="row"><strong id="cue"></strong><span id="metric"></span></div>
+      <div id="gauge"><i id="band"></i><b id="marker"></b></div>
+    </div>
+    <button id="twist" hidden>½ twist <kbd>↑</kbd></button>
+  </section>
+  <section id="result" hidden>
+    <div role="status"><h1 id="outcome"></h1><p id="detail"></p><p id="stats"></p></div>
+    <button id="replay" title="Replay (P)">Replay</button>
+    <button id="change" title="Change vault (R)">Change</button>
+  </section>
+  <section id="review" aria-label="Playback" hidden>
+    <div class="row">
+      <strong><span id="source"></span> <span id="skill"></span></strong>
+      <b id="stage"></b>
+      <span id="sample"></span>
+    </div>
+    <div id="timeline">
+      <input id="seek" aria-label="Replay timeline" type="range" min="0" step="1">
+      <div id="marks" aria-hidden="true"></div>
+    </div>
+    <div class="buttons">
+      <button id="play" title="Play or pause (Space)">Pause</button>
+      <button id="prev" title="Previous frame (←)" aria-label="Previous frame"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7Z"/></svg></button>
+      <button id="next" title="Next frame (→)" aria-label="Next frame"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg></button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="1">1×</option><option value=".5" selected>½×</option><option value=".25">¼×</option><option value=".1">⅒×</option>
+      </select>
+      <button id="exit">Practice</button>
+    </div>
+  </section>
+  <button id="action" aria-keyshortcuts="Space"><span>Run</span><kbd>Space</kbd></button>
+</main>
+<dialog id="guide" aria-labelledby="help-title">
+  <form method="dialog">
+    <div class="row"><h2 id="help-title">How to vault</h2><button aria-label="Close help" autofocus>Done</button></div>
+    <p id="route"></p>
+    <ol>
+      <li><b>Run</b> starts the approach. Tap <b>Hurdle</b> when the marker crosses the green band. You can also use <kbd>Space</kbd> for each tap.</li>
+      <li>Tap <b>Block</b> in the next green band to push off the table. Center both taps for more height and rotation.</li>
+      <li>For a tuck or pike, tap <b>Open</b> in the last band to slow down for landing. A layout stays straight.</li>
+      <li>Tap <b>½ twist</b> or <kbd>↑</kbd> after the block. Chain taps early. A twist needs time to finish and changes how fast you flip.</li>
+    </ol>
+    <p>For manual control, hold <kbd>S</kbd> to tuck, <kbd>D</kbd> to pike or <kbd>F</kbd> to straighten. Release to return to your chosen shape.</p>
+    <p><kbd>V</kbd> Watch example &nbsp; <kbd>P</kbd> Replay &nbsp; <kbd>R</kbd> Reset<br><kbd>C</kbd> Camera &nbsp; <kbd>A</kbd> Sound &nbsp; <kbd>H</kbd> Help</p>
+  </form>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* GAME */</script>
+</body></html>

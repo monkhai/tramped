@@ -118,6 +118,7 @@ async function exercise(mobile) {
     await decode(page.locator('.athlete, #choose-arena img'))
     assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
     assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
+    assert.equal(await page.getAttribute('.vault .athlete', 'src'), '/assets/vault-female.webp')
     assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/gym-trampoline-female.webp')
     await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
@@ -165,6 +166,11 @@ async function exercise(mobile) {
     await venue('Nanjing 2026')
     await painted('nanjing-2026', 'trampoline')
     await snap(page, label + '-arena')
+    await tap('[data-sport=vault]')
+    await painted('nanjing-2026', 'vault')
+    assert.equal(await page.getAttribute('[data-sport=vault]', 'aria-pressed'), 'true')
+    assert.match(await preview.locator('.arena-athlete').getAttribute('src'), /gym-dmt-female/)
+    await snap(page, label + '-vault-arena')
     await tap('.arena-use')
     const venueSearch = '?arena=nanjing-2026&athlete=female'
     const selectionMatches = search => assert.deepEqual(
@@ -226,6 +232,7 @@ async function exercise(mobile) {
     await page.waitForSelector('.mini')
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath + arenaSearch)
+    assert.equal(await page.getAttribute('.vault', 'href'), '/vault/' + arenaSearch)
     assert.equal(await page.getAttribute('.trampoline', 'href'), '/trampoline.html' + arenaSearch)
     assert.equal(await page.isChecked('#reduce'), true)
     await tap('#settings')
@@ -247,6 +254,9 @@ async function exercise(mobile) {
     await painted('pamplona-2025', 'dmt')
     assert.ok(await neighbour.evaluate(node => node === document.querySelector('.arena-stage > :first-child')))
     await snap(page, label + '-cross-preview')
+    await tap('[data-sport=vault]')
+    await painted('pamplona-2025', 'vault')
+    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
     await tap('.arena-back')
     assert.equal(await current.locator('strong').textContent(), 'Nanjing 2026')
     await page.waitForFunction(() => !document.querySelector('.arena-stage canvas, .arena-stage img[src]'))
@@ -416,6 +426,45 @@ async function exercise(mobile) {
     }
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
+    if (mobile) {
+      await page.setViewportSize(viewport)
+      await tap('.vault')
+    } else {
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('ArrowRight')
+      assert.ok(await page.locator('.vault:focus').count())
+      await page.keyboard.press('Enter')
+    }
+    await page.waitForSelector('body[data-view=ready]')
+    assert.equal(new URL(page.url()).pathname, '/vault/')
+    selectionMatches(arenaSearch)
+    assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
+    assert.equal(await page.locator('#entry option').count(), 9)
+    await snap(page, label + '-vault')
+    await tap('#chooseArena')
+    assert.equal(await page.getAttribute('#arenas [data-sport=vault]', 'aria-current'), 'page')
+    assert.equal(new URL(await page.locator('#arenas [data-sport=dmt]').getAttribute('href')).pathname, miniPath)
+    await tap('[aria-label="Close arenas"]')
+    await page.selectOption('#entry', 'handspring')
+    await page.selectOption('#flight', 'double-tuck')
+    await tap('#watch')
+    await page.waitForSelector('#seek')
+    // Pause on the runway and move one physics sample at a time.
+    await page.locator('#seek').evaluate(input => {
+      input.value = 160
+      input.dispatchEvent(new Event('input'))
+    })
+    await status('#play', 'Play')
+    await tap('#next')
+    await page.waitForFunction(() => document.querySelector('#seek').value === '161')
+    await tap('#exit')
+    await status('#action span', 'Run')
+    if (mobile) await tap('#action')
+    else await page.keyboard.press('Space')
+    await status('#action span', 'Hurdle')
+    await tap('.games-link')
+    await page.waitForSelector('.trampoline')
+    selectionMatches(arenaSearch)
     await tap('#settings')
     await male.check()
     await decode(current.locator('img'))
@@ -446,7 +495,7 @@ async function exercise(mobile) {
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
     }
-    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
+    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini, Vault and return OK')
   } finally {
     await page.close()
   }

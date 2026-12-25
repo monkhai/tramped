@@ -9,6 +9,10 @@ import {stride} from '../dmt/stride.js'
 import {entryAnchor} from '../dmt/entry-contact.js'
 import {doubleMini} from '../dmt/apparatus.js'
 import {materials} from '../dmt/materials.js'
+import {Vault} from '../vault/pass.js'
+import {preview} from '../vault/replay.js'
+import {vaultTable} from '../vault/apparatus.js'
+import {gymnast} from '../vault/arena.js'
 
 async function entry(saved, athlete) {
   const clips = session(poses, saved).clips
@@ -78,4 +82,25 @@ async function tuck(athlete) {
   return png
 }
 
-window.renderStudy = {entry, tuck}
+// The two Vault posters use the actual hand plant and table height.
+async function vault(athlete) {
+  const scene = new T.Scene()
+  const rig = await performanceAthlete(athlete)
+  const g = preview(new Vault({athlete}))
+  const person = gymnast(scene, rig)(g)
+  vaultTable(scene, g.tableHeight)
+  const renderer = new T.WebGLRenderer({alpha:true, antialias:true, preserveDrawingBuffer:true})
+  renderer.setSize(1120, 1280, false)
+  lighting(scene, renderer, true)(person)
+  const camera = new T.OrthographicCamera(-1.54, 1.54, 1.76, -1.76, .05, 30)
+  const target = new T.Vector3(.18, 1.56, 0)
+  camera.position.setFromSphericalCoords(10, 1.38, .54).add(target)
+  camera.lookAt(target)
+  camera.rotateZ(-.10)
+  renderer.render(scene, camera)
+  const png = renderer.domElement.toDataURL().split(',')[1]
+  renderer.dispose()
+  return png
+}
+
+window.renderStudy = {entry, tuck, vault}

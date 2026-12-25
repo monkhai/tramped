@@ -191,17 +191,20 @@ export function championship(entry,sport,{grain=true}={}){
   root.name=entry.venue+' · '+entry.year
   const centre=sport==='dmt'?-4:0
   const z=sport==='trampoline'?-5.1:-6.5
-  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z],grain)
-  stands(f,entry,centre)
+  const beds=sport==='vault'?[]:sport==='trampoline'?[0,z]:[z]
+  carpet(f,entry,centre,beds,grain)
+  stands(f,sport==='vault'?{...entry,subtitle:'ARTISTIC GYMNASTICS   /   VAULT PRACTICE'}:entry,centre)
   judges(f,entry,centre)
   if(sport==='trampoline'){
     root.position.y=-TRAMPOLINE.height
     platforms(f,entry,0,0)
     surround(f,entry,0,0)
   }
-  flatBed(f,entry,centre,z)
-  platforms(f,entry,centre,z)
-  surround(f,entry,centre,z,sport==='trampoline')
+  if(beds.length){
+    flatBed(f,entry,centre,z)
+    platforms(f,entry,centre,z)
+    surround(f,entry,centre,z,sport==='trampoline')
+  }
   f.finish()
   return root
 }

@@ -3,11 +3,12 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import {renderer} from '../scripts/athlete/offscreen.mjs'
 import {arenas} from '../web/arenas/catalog.js'
 
-const output=new URL('./modules/arena/ios/ArenaPreviews/',import.meta.url)
+const vault=process.argv.includes('--vault')
+const output=new URL(vault?'../web/home/arenas/':'./modules/arena/ios/ArenaPreviews/',import.meta.url)
 await mkdir(output,{recursive:true})
 await renderer('../mobile/arena-preview.js',async draw=>{
   for(const {id} of arenas){
-    for(const sport of ['trampoline','dmt']){
+    for(const sport of vault?['vault']:['trampoline','dmt']){
       const frames=await draw('preview',id,sport)
       for(const [format,data] of Object.entries(frames)){
         if(process.argv.includes('--female')&&format!=='female')continue

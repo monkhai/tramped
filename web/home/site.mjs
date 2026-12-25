@@ -5,18 +5,23 @@ export const homeFiles = [
   'home.css', 'return.css',
   ...['tramped.svg', 'mark.svg', 'favicon.svg', 'orbit.svg', 'track.svg',
     'tuck.webp', 'entry.webp', 'tuck-female.webp', 'entry-female.webp',
-    'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
+    'trampoline.svg', 'double-mini.svg', 'vault.svg', 'vault.webp', 'vault-female.webp', 'settings.svg'].map(name => 'assets/' + name)
 ]
 
-// Share the offline iOS stills. Only the selected background and the
-// independent athlete layer are needed when Settings opens.
-export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sport =>
-  ['portrait','landscape','athlete','female'].map(view => id + '-' + sport + '-' + view + '.webp')))
+// Vault shares Double Mini's airborne gymnast and has its own room views.
+// All other stills come from the offline iOS arena browser.
+export const previews = arenas.flatMap(({id}) => ['trampoline','dmt','vault'].flatMap(sport => {
+  const views = sport === 'vault' ? ['portrait','landscape'] : ['portrait','landscape','athlete','female']
+  return views.map(view => id + '-' + sport + '-' + view + '.webp')
+}))
+export const previewSource = name => new URL((name.includes('-vault-') ? 'arenas/' :
+  '../../mobile/modules/arena/ios/ArenaPreviews/') + name, import.meta.url)
 
 export const games = {
   'trampoline.html': '../index.html',
   'dmt/index.html': '../dmt/index.html',
-  'dmt/touch.html': '../dmt/index.html'
+  'dmt/touch.html': '../dmt/index.html',
+  'vault/index.html': '../vault/index.html'
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
@@ -26,7 +31,7 @@ export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'a
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.
 export function hostedGame(page, route) {
   const event = route === 'trampoline.html' ? 'trampoline'
-    : 'mini'
+    : route === 'vault/index.html' ? 'vault' : 'mini'
   const brand = /<div class="brand"[^>]*>[^\n]*?<\/div>/
   if (!brand.test(page) || !page.includes('</style>')) {
     throw Error('Missing game header in ' + route)
@@ -37,7 +42,7 @@ export function hostedGame(page, route) {
       <source media="(max-width: 380px)" srcset="/assets/mark.svg">
       <img alt="Tramped" src="/assets/tramped.svg" draggable="false">
     </picture>
-    ${event === 'trampoline' ? '' : '<span>Double Mini</span>'}
+    ${event === 'trampoline' ? '' : event === 'vault' ? '<span>Vault</span>' : '<span>Double Mini</span>'}
   </a>`
   return page.replace(brand, home).replace('</style>', `</style>
 <link rel="stylesheet" href="/return.css">

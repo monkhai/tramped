@@ -85,7 +85,7 @@ export function venueBrowser(choose) {
 
   function pictures() {
     const view = wide.matches ? 'landscape' : 'portrait'
-    show(athlete, picture(leotard, sport, layer))
+    show(athlete, picture(leotard, sport === 'vault' ? 'dmt' : sport, layer))
     display([index, wrap(index - 1), wrap(index + 1)].map(i => picture(arenas[i], sport, view)))
   }
 

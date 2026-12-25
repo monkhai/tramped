@@ -71,7 +71,7 @@ export function impact(previous,s){
   if(s.phase==='landed'&&s.footfalls>previous.footfalls)return ['step',.28+.1*s.landingLoad,.92]
 }
 
-export function gymSound(){
+export function gymSound(hitTest=impact){
   let context,bank,master,enabled=false,previous=null
   function toggle(){
     if(!context){
@@ -95,7 +95,7 @@ export function gymSound(){
   }
   function update(s,playing){
     if(!enabled)return
-    const hit=playing&&impact(previous,s)
+    const hit=playing&&hitTest(previous,s)
     previous=s
     if(!hit||context.state!=='running')return
     const [name,level,rate]=hit

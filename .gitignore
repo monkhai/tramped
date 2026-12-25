@@ -25,6 +25,7 @@ web/*.json
 !web/observations.json
 web/*.mjs
 !web/build.mjs
+!web/build-game.mjs
 !web/serve.mjs
 !web/jump-runs.mjs
 !web/run-study.mjs
@@ -52,3 +53,4 @@ design/concepts/art-directions.png
 pose/assets/portrait.png
 web/dmt/index.html
 web/tumbling/index.html
+web/vault/index.html

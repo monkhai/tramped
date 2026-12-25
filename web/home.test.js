@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {existsSync, readFileSync} from 'node:fs'
 import {gameServer} from './serve.mjs'
-import {games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
+import {games, homeFiles, hostedGame, siteFiles, previews, previewSource} from './home/site.mjs'
 import {athleteKey, readAthlete, athleteUrl} from './home/options.js'
 import {arenas} from './arenas/catalog.js'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-test('the home screen uses only published resources and links to both games', () => {
+test('the home screen uses only published resources and links to all three games', () => {
   for (const file of homeFiles) assert.ok(existsSync(new URL('home/' + file, import.meta.url)), file)
   const html = read('home/index.html')
   for (const [, src] of html.matchAll(/(?:src|href)="\/([^"]+)"/g)) {
@@ -17,13 +17,14 @@ test('the home screen uses only published resources and links to both games', ()
   }
   assert.match(html, /href="\/trampoline\.html" aria-label="Play Trampoline"/)
   assert.match(html, /href="\/dmt\/" aria-label="Play Double Mini"/)
+  assert.match(html, /href="\/vault\/" aria-label="Play Vault"/)
   assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
 })
 
-test('Settings shares two room views and both gymnasts per sport and event with iOS', () => {
-  assert.equal(new Set(previews).size, arenas.length * 8)
+test('Settings has two views of every apparatus and four shared gymnast layers per venue', () => {
+  assert.equal(new Set(previews).size, arenas.length * 10)
   for (const name of previews) {
-    assert.ok(existsSync(new URL('../mobile/modules/arena/ios/ArenaPreviews/' + name, import.meta.url)), name)
+    assert.ok(existsSync(previewSource(name)), name)
     assert.ok(siteFiles.includes('arenas/' + name))
   }
 })
@@ -55,11 +56,13 @@ test('the hosted header replaces only the brand in each standalone game', () => 
   for (const [path, template] of Object.entries({
     'trampoline.html':'template.html',
     'dmt/index.html':'dmt/template.html',
-    'dmt/touch.html':'../mobile/dmt/template.html'
+    'vault/index.html':'vault/template.html',
+    'dmt/touch.html':'dmt/template.html'
   })) {
     assert.ok(path in games)
     const standalone = read(template)
     const hosted = hostedGame(standalone, path)
+    if (path === 'vault/index.html') assert.match(hosted, /<span>Vault<\/span>/)
     assert.match(standalone, /<div class="brand"/)
     assert.doesNotMatch(hosted, /<div class="brand"/)
     assert.equal(hosted.match(/aria-label="Back to games"/g)?.length, 1)
@@ -80,7 +83,7 @@ test('the site server exposes only the release pages and their assets', async t 
   assert.equal((await request('/', 'POST')).status, 405)
   if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
   assert.equal(existsSync(new URL('../dist/tumbling/index.html', import.meta.url)), false)
-  for (const path of ['/', '/dmt', '/dmt/', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
+  for (const path of ['/', '/dmt', '/dmt/', '/vault', '/vault/', '/vault/?entry=tsukahara', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
     assert.equal((await request(path)).status, 200, path)
   }
   assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')

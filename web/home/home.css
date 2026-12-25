@@ -34,7 +34,7 @@ header button{
 }
 header svg{width:53%;height:53%}
 
-/* Both hit areas follow the actual printed edge, including the overlap. */
+/* The hit areas follow the actual printed edge, including the overlap. */
 .poster{
   position:absolute;display:block;overflow:hidden;isolation:isolate;
   color:inherit;text-decoration:none;container-type:size;width:100%;
@@ -42,14 +42,24 @@ header svg{width:53%;height:53%}
   --shadow:#0115364a;
 }
 .trampoline{
-  top:0;height:56%;clip-path:polygon(0 0,100% 0,100% 89.5%,0 100%);
+  top:0;height:39%;clip-path:polygon(0 0,100% 0,100% 89.74%,0 100%);
   background:radial-gradient(ellipse at 68% 44%,#579efe,#2b6ae9 34%,#124aba 62%,#052173 99%)
 }
 .mini{
-  bottom:0;height:49.4%;clip-path:polygon(0 11.9%,100% 0,100% 100%,0 100%);
+  top:35.5%;height:34%;clip-path:polygon(0 11.76%,100% 0,100% 88.24%,0 100%);
   background:radial-gradient(ellipse at 67% 30%,#ffb43f,#ff8023 34%,#fa4816 68%,#c12315 99%);
   --shadow:#72301c59
 }
+.vault{
+  bottom:0;height:34%;clip-path:polygon(0 11.76%,100% 0,100% 100%,0 100%);
+  background:radial-gradient(ellipse at 60% 47%,#39d7be,#049e9e 43%,#07628b 79%,#0c4163);
+  --shadow:#02345270
+}
+.vault .lines{transform:scaleX(-1);opacity:.72}
+.vault .athlete{width:auto;height:96%;top:7%;left:52%;translate:-50% 0}
+.vault .title{width:calc(.52 * var(--title))}
+.vault .go{color:#047878}
+.vault::after{background:linear-gradient(0deg,#00455dd9,transparent 38%)}
 .dots,.lines,.poster::after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dots{
   background:radial-gradient(white 16%,transparent 20%) 0 0/4.1px 4.1px;
@@ -84,7 +94,7 @@ header svg{width:53%;height:53%}
   position:absolute;left:var(--left);right:var(--right);bottom:13.5%;
   display:flex;z-index:1;justify-content:space-between;align-items:center
 }
-.mini .caption{bottom:max(12%,calc(var(--bottom) + 8px))}
+.vault .caption{bottom:max(12%,calc(var(--bottom) + 8px))}
 .title{
   width:var(--title);max-width:calc(100% - var(--size) - clamp(12px,3vw,24px));
   filter:drop-shadow(0 3px 8px #351b3638)
@@ -122,22 +132,46 @@ header svg{width:53%;height:53%}
     --top:max(6dvh,calc(env(safe-area-inset-top) + 5px))
   }
   .wordmark{width:min(39 * var(--unit),300px)}
-  header button{background:#48150886}
-  .poster{height:100%;width:54.75%;--size:clamp(44px,10.8 * var(--unit),100px);--title:calc(55 * var(--unit))}
-  .trampoline{left:0;clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}
-  .mini{right:0;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)}
+  header button{background:#06345586}
+  .poster{height:100%;width:37.25%;--size:clamp(44px,5.2vw,86px);--title:min(21vw,42dvh)}
+  .trampoline{left:0;clip-path:polygon(0 0,100% 0,78.52% 100%,0 100%)}
+  .mini{left:29.75%;top:0;width:40.5%;clip-path:polygon(19.75% 0,100% 0,80.25% 100%,0 100%)}
+  .vault{right:0;clip-path:polygon(21.48% 0,100% 0,100% 100%,0 100%)}
+  .vault .athlete{top:14%;height:min(74%,110cqw);left:53%;mask-image:linear-gradient(black 80%,transparent 100%)}
+  .vault .caption{left:11%;right:10%}
+  .vault .title{width:min(29cqw,22dvh)}
+  .title{max-width:calc(100% - var(--size) - clamp(7px,1.25vw,18px))}
+  .mini .title{max-width:calc(93% - var(--size) - clamp(7px,1.25vw,18px))}
   .trampoline .lines{
     mask-image:linear-gradient(135deg,transparent 10%,#0001 18%,#000 36%,#000 75%,transparent 91%)
   }
   .mini .lines{mask-image:linear-gradient(225deg,transparent 9%,black 35%,black 69%,transparent 96%)}
-  .trampoline .athlete{top:20%;height:53%;width:73%;left:8%}
-  .mini .athlete{left:51%;top:43%}
-  .caption,.mini .caption{bottom:max(11%,calc(var(--bottom) + 6px))}
-  .trampoline .caption{right:23%}
-  .mini .caption{left:16%}
+  .trampoline .athlete{top:20%;height:53%;width:74%;left:7%}
+  .mini .athlete{left:49%;top:43%;height:min(85%,121cqw)}
+  .caption,.vault .caption{bottom:max(11%,calc(var(--bottom) + 6px))}
+  .trampoline .caption{left:8%;right:24%}
+  .mini .caption{left:7%;right:22%}
+}
+
+@media(orientation:portrait) and (max-height:650px){
+  .trampoline .athlete{height:calc(68% - var(--start))}
+  .mini .athlete{height:84%}
+}
+@media(orientation:landscape) and (max-width:740px){
+  .title,.mini .title{max-width:calc(100% - var(--size) - 7px)}
+  .vault .title{width:29cqw}
+  .vault .athlete{top:18%;height:69%}
 }
 
 /* Settings keeps the blue poster in place. The seam turns orange. */
+body:has(#preferences[open]) .vault{display:none}
+body:has(#preferences[open]) .trampoline{height:56%;clip-path:polygon(0 0,100% 0,100% 89.5%,0 100%)}
+body:has(#preferences[open]) .mini{top:auto;bottom:0;height:49.4%;clip-path:polygon(0 11.9%,100% 0,100% 100%,0 100%)}
+@media(orientation:landscape){
+  body:has(#preferences[open]) .poster{height:100%;width:54.75%}
+  body:has(#preferences[open]) .trampoline{clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}
+  body:has(#preferences[open]) .mini{left:auto;right:0;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)}
+}
 body:has(#preferences[open]) :is(header,.caption,.mini>*){visibility:hidden}
 body:has(#preferences[open]) main{background:linear-gradient(105deg,#ffc14f,#ff6417 67%,#fa441b)}
 body:has(#preferences[open]) .mini::after{background:linear-gradient(115deg,#18325c,#0b1d3c 62%,#08142a)}
@@ -333,7 +367,7 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   display:flex;gap:3px;flex:1;max-width:360px;padding:3px;
   background:#08142ad9;border-radius:32px;box-shadow:0 0 0 1px #ffffff45
 }
-.apparatus button{flex:1;min-height:44px;border-radius:28px}
+.apparatus button{flex:auto;min-width:44px;min-height:44px;border-radius:28px}
 .apparatus [aria-pressed=true]{background:var(--chalk);color:#123985}
 .arena-use{min-width:48px;min-height:44px;padding:0 1em;border-radius:30px;color:var(--navy);background:var(--gold)}
 #arena-browser button:active{transform:none;opacity:.82}

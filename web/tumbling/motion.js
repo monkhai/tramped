@@ -31,9 +31,10 @@ export function geometry(meter,pose,yaw,angle,legs=null){
     const palm=center.y+.032-Math.min(wrists[0][13],wrists[1][13])
     const finger=center.y+.017-Math.min(fingers[0][13],fingers[1][13])
     const handX=.5*(wrists[0][12]+wrists[1][12])-center.x
+    const leadX=(wrists[0][13]<wrists[1][13]?wrists[0]:wrists[1])[12]-center.x
     const skull=center.y+.114-head.matrixWorld.elements[13]
     const low=Math.max(sole.height,skull,palm,finger)
-    return {...sole,low,skull,palm,finger,handX,ankle:a[12]-center.x,cx:center.x,cy:center.y}
+    return {...sole,low,skull,palm,finger,handX,leadX,ankle:a[12]-center.x,cx:center.x,cy:center.y}
   },legs)
 }
 export function gait(hip,knee,ankle,shoulder=167,elbow=2){return {hip,knee,ankle,shoulder,elbow}}

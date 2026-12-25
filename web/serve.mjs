@@ -6,7 +6,7 @@ import {siteFiles} from './home/site.mjs'
 const game=new URL('index.html',import.meta.url)
 const study=new URL('turntable.html',import.meta.url)
 const routes=new Map([['/',game],['/index.html',game],['/turntable.html',study]])
-const events=[['dmt','Double Mini']]
+const events=[['dmt','Double Mini'],['vault','Vault']]
 for(const [slug] of events){
   const page=new URL(slug+'/index.html',import.meta.url)
   for(const suffix of ['','/','/index.html'])routes.set('/'+slug+suffix,page)
@@ -14,7 +14,9 @@ for(const [slug] of events){
 
 const siteRoutes=new Map(siteFiles.map(name=>['/'+name,new URL('../dist/'+name,import.meta.url)]))
 siteRoutes.set('/',siteRoutes.get('/index.html'))
-for(const route of ['/dmt','/dmt/'])siteRoutes.set(route,siteRoutes.get('/dmt/index.html'))
+for(const [slug] of events){
+  for(const suffix of ['','/'])siteRoutes.set('/'+slug+suffix,siteRoutes.get('/'+slug+'/index.html'))
+}
 const mime={css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg'}
 
 export function gameServer({site=false}={}){

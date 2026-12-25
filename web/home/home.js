@@ -41,6 +41,7 @@ function updateGames() {
   const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
   trampoline.href = '/trampoline.html' + suffix
   mini.href = doubleMiniPath() + suffix
+  document.querySelector('.vault').href = '/vault/' + suffix
   for (const poster of posters) {
     const img = poster.querySelector('.athlete')
     const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
@@ -143,8 +144,9 @@ for (const poster of posters) {
 }
 window.addEventListener('keydown', e => {
   if (dialog.open || e.metaKey || e.altKey || e.ctrlKey) return
-  if (['ArrowLeft', 'ArrowUp'].includes(e.key)) posters[0].focus()
-  if (['ArrowRight', 'ArrowDown'].includes(e.key)) posters[1].focus()
+  const index = Math.max(0, posters.indexOf(document.activeElement))
+  if (['ArrowLeft', 'ArrowUp'].includes(e.key)) posters[Math.max(index - 1, 0)].focus()
+  if (['ArrowRight', 'ArrowDown'].includes(e.key)) posters[Math.min(index + 1, posters.length - 1)].focus()
 })
 window.addEventListener('pageshow', e => {
   for (const poster of posters) poster.removeAttribute('aria-busy')
