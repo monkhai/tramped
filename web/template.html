@@ -14,64 +14,46 @@
   <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
   <symbol id="time-icon" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8.5"/><path d="M10 2h4m-2 7v5l3 1.5M19 6l1-1"/></symbol>
   <symbol id="play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z" fill="currentColor"/></symbol>
-  <symbol id="flip-icon" viewBox="0 0 24 24"><path d="M5 18a9 9 0 1 1 14 0m-6-1 6 1 1-6"/></symbol>
-  <symbol id="twist-icon" viewBox="0 0 24 24"><path d="M12 2v20M7 8C-4 11 3 16 12 16s16-5 5-8M8 5 7 8l3 1"/></symbol>
+  <symbol id="stop-icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
 </svg>
 <main>
 <header>
-  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg>TRAMPED</div>
-  <div class="mode" id="mode">Free play</div>
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
   <nav aria-label="Game">
-    <button id="demo" class="demo" aria-label="Watch twist demo"><svg><use href="#play-icon"/></svg><span>Twist demo</span></button>
-    <button id="camera" aria-label="Change camera"><svg><use href="#camera-icon"/></svg><span>Camera</span><kbd data-bind="KeyC">C</kbd></button>
-    <button id="reset" aria-label="Recenter athlete"><svg><use href="#reset-icon"/></svg><span>Reset</span><kbd data-bind="KeyR">R</kbd></button>
-    <button id="pause" aria-label="Pause and options"><svg><use href="#pause-icon"/></svg><span>Menu</span><kbd>Esc</kbd></button>
+    <button id="demo" aria-label="Watch height run" title="Watch height run"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
+    <button id="camera" aria-label="Change camera"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="reset" aria-label="Recenter athlete"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
+    <button id="pause" aria-label="Pause and options" title="Menu (Esc)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
 </header>
 <section id="stage" aria-label="Practice hall">
   <canvas aria-label="3D gymnast on the trampoline"></canvas>
-  <div class="shade"></div>
-  <div class="hud">
-    <div class="scoreboard">
-      <div class="eyebrow" id="scoreTitle">Score</div>
-      <div id="score">0</div>
-      <div class="best">Best <b id="best">0</b></div>
-      <div id="powers" hidden></div>
+  <div class="stage-status">
+    <div class="stage-pill" id="timer" hidden>
+      <svg aria-hidden="true"><use href="#time-icon"/></svg><span id="clock" role="timer" aria-label="Time remaining"></span>
     </div>
-    <div class="clock"><svg><use href="#time-icon"/></svg><span id="clock">0:00</span><button id="rate" aria-label="Toggle half-speed replay" hidden>1×</button></div>
-    <div class="flight">
-      <div class="eyebrow">Jump <b id="jumpNo">01</b></div>
-      <div class="height"><span id="height">0.00</span> m</div>
-      <div id="flightSpeeds" hidden>
-        <div aria-label="Vertical velocity"><b id="verticalSpeed">0.00</b> m/s</div>
-        <div>Launch <b id="takeoffSpeed">—</b> m/s</div>
-        <div>Peak <b id="lastPeak">—</b> m</div>
-      </div>
-      <div id="facing">Facing right</div>
-      <div id="controlName">High bounce</div><span id="simRate" aria-label="Game speed" hidden></span>
+    <div class="stage-pill" id="playback" hidden>
+      <span id="mode"></span><button id="rate" aria-label="Half-speed demo" aria-pressed="false">1×</button>
     </div>
+    <ol id="skillTally" role="list" aria-label="Recent skills, newest first" tabindex="0" hidden></ol>
   </div>
-  <div id="award" hidden><strong id="skill"></strong><b id="gain"></b><span id="chain"></span></div>
-  <div id="hint" role="status">Loading gym…</div>
-  <button id="retry" hidden>Try again</button>
+  <div class="stage-corner">
+    <div id="loader" role="status">Loading gym…</div>
+  </div>
+  <div class="feedback">
+    <div id="gameStatus" role="status"></div>
+    <button id="retry" hidden>Try again</button>
+  </div>
 </section>
 <section class="deck" aria-label="Game controls">
-  <div class="telemetry">
-    <div class="metric" id="flipStat"><svg><use href="#flip-icon"/></svg><div><div class="eyebrow">Flip</div><div class="reading" id="flipAngle">0°</div></div></div>
-    <div class="charge">
-      <div class="eyebrow"><span id="leftName">Back</span><strong id="chargeTitle">Flip charge</strong><span id="rightName">Front</span></div>
-      <div class="track" aria-hidden="true"><i id="power"></i><i id="ticks"></i></div>
-    </div>
-    <div class="metric" id="twistStat"><svg><use href="#twist-icon"/></svg><div><div class="eyebrow">Twist</div><div class="reading" id="twistAngle">0°</div></div></div>
-  </div>
   <div class="pads">
     <button data-key="KeyS"><kbd data-bind="KeyS">S</kbd><span>Tuck</span></button>
     <button data-key="KeyD"><kbd data-bind="KeyD">D</kbd><span>Pike</span></button>
     <button data-key="KeyF"><kbd data-bind="KeyF">F</kbd><span>Layout</span></button>
     <button data-key="Space"><kbd data-bind="Space">Space</kbd><span>Jump</span></button>
-    <button data-key="ArrowLeft" aria-label="Charge counterclockwise flip"><kbd data-bind="ArrowLeft">←</kbd><span>Flip left</span></button>
+    <button data-key="ArrowLeft" data-flip="1" aria-label="Charge counterclockwise flip"><kbd data-bind="ArrowLeft">←</kbd><span>Flip left</span></button>
     <button data-key="ArrowUp" aria-label="Add a half twist"><kbd data-bind="ArrowUp">↑</kbd><span>Twist</span></button>
-    <button data-key="ArrowRight" aria-label="Charge clockwise flip"><kbd data-bind="ArrowRight">→</kbd><span>Flip right</span></button>
+    <button data-key="ArrowRight" data-flip="-1" aria-label="Charge clockwise flip"><kbd data-bind="ArrowRight">→</kbd><span>Flip right</span></button>
   </div>
 </section>
 </main>
@@ -81,9 +63,9 @@
     <div class="tabs" role="group" aria-label="Options">
       <button data-page="play" aria-pressed="true">Free play</button>
       <button data-page="keys" aria-pressed="false">Keys</button>
-      <button data-page="physics" aria-pressed="false">Physics</button>
     </div>
     <div class="panel" id="play">
+      <p id="sessionScore" hidden></p>
       <h2>Session length</h2>
       <div id="lengths" role="group" aria-label="Session length">
         <button data-minutes="0" aria-pressed="true">Forever</button>
@@ -92,53 +74,17 @@
       <p id="sessionSummary"></p>
       <button id="new" class="primary">Start new session</button>
       <h2>Watch a run</h2>
-      <div class="examples" id="trialRuns" hidden>
-        <button id="showDouble">Double pike<br><small>Default power</small></button>
-        <button id="showTriple">Triple pike<br><small>100% jump · 55% flip</small></button>
-      </div>
-      <div class="examples"><button id="showLayout">Straight back</button><button id="showTwists">Twists &amp; flips</button><button id="showTripleTuck" hidden>Triple tuck</button><button id="showFullTwist" hidden>Full twist</button><button id="showSeat" hidden>Seat drop</button><button id="showShapes">Basic shapes</button></div>
-      <div class="examples" id="showDrops"><button id="showCody">Cody</button><button id="showPullover">Back pullover</button><button id="showLinkedCody">¾ back to Cody</button></div>
+      <div class="examples"><button id="showHeightRun">Height run</button><button id="showTripleTuck">Triple tuck</button><button id="showFullTwist">Full twist</button><button id="showSeat">Seat drop</button></div>
       <p><a href="turntable.html?pose=seat" target="_blank" rel="noopener">Inspect the 3D athlete and reference art ↗</a></p>
       <h2>How to play</h2>
       <p id="help"></p>
       <p id="dropHelp"></p>
-      <p>Land on your feet, stomach or back to score. Link tricks for a bonus. Recenter to try again without restarting the clock.</p>
+      <p>Land skills to earn difficulty. Recenter to try again without restarting the clock.</p>
     </div>
     <div class="panel" id="keys" hidden>
       <p id="remapMessage" role="status">Select a key, then press a letter, number, arrow or Space. Occupied keys swap places.</p>
       <div id="bindings"></div>
       <button id="restoreKeys">Restore default keys</button>
-    </div>
-    <div class="panel" id="physics" hidden>
-      <h2 id="flipControls">Flip controls</h2>
-      <div class="examples" id="controlModes" role="group" aria-labelledby="flipControls" aria-describedby="switchNote">
-        <button data-controls="release" aria-pressed="true">High bounce</button>
-        <button data-controls="hold" aria-pressed="false">Hold assist</button>
-      </div>
-      <p id="controlSummary" role="status"></p>
-      <p id="switchNote">Switching recenters the gymnast and keeps your score and clock.</p>
-      <p id="liftHelp" hidden>Early lift tests a different takeoff. Your feet leave as the bed stops accelerating you upward. The triple tuck demo uses max stats. Full twist uses your current settings.</p>
-      <p id="returnHelp" hidden>High bounce returns some of the energy lost on hard, powered feet landings. Hold Space to build height. Peak shows the last apex in metres. Height run and Triple tuck use max stats. Full twist uses your current settings.</p>
-      <p id="highHelp" hidden>Hold Space for a strong first jump. At max power, the first few bounces build height quickly, then each adds a little less as you approach 5 m. The limit is 6 m. Watch Peak to see how high you got.</p>
-      <p><a id="comparePrevious" href="?start=1&amp;feel=spring&amp;bed=return&amp;stats=max&amp;lift=previous" target="_blank" rel="noopener">Compare the previous bounce with max stats ↗</a></p>
-      <p><a id="compareHeight" href="?start=1&amp;feel=spring&amp;bed=return&amp;stats=max" target="_blank" rel="noopener">Try High bounce with max stats ↗</a></p>
-      <p><a id="comparePower" href="?start=1&amp;feel=spring&amp;stats=max&amp;bed=unload" target="_blank" rel="noopener">Try Early lift with max stats ↗</a></p>
-      <p><a id="compareSpring" href="?start=1&amp;feel=spring" target="_blank" rel="noopener">Open Spring bed in a new tab ↗</a></p>
-      <p><a id="compareTiming" href="?start=1&amp;feel=timed" target="_blank" rel="noopener">Open Pose timing in a new tab ↗</a></p>
-      <p><a id="compareSpeed" href="?start=1&amp;feel=fast" target="_blank" rel="noopener">Open Fast trial in a new tab ↗</a></p>
-      <h2>Practice</h2>
-      <label>Simulation speed <output for="speed"></output><input id="speed" type="range" min="0.50" max="1" step=".01"></label>
-      <p id="speedHelp" hidden>Speed is in metres per game second. Positive means rising and negative means falling. Launch shows your last takeoff speed. At 1×, the game runs in real time.</p>
-      <label>Simulation strictness <output for="strictness"></output><input id="strictness" type="range" min="0" max="1" step=".01"></label>
-      <p>Lean left or right on landing to travel that way. Landing off center also nudges you inward. Higher strictness gives your lean more influence and the bed less.</p>
-      <label class="toggle">Auto Jump<input id="auto" type="checkbox"></label>
-      <label class="toggle">Jump Focus<input id="focus" type="checkbox"></label>
-      <p>Focus slows time on the bed so you have longer to release a flip.</p>
-      <div class="statHeader"><h2>Athlete</h2><button id="maxStats">Max stats</button></div>
-      <label>Jump power <output for="jump"></output><input id="jump" type="range" min=".65" max="1.4" step=".01"></label>
-      <label>Flip power <output for="flip"></output><input id="flip" type="range" min=".5" max="1.6" step=".01"></label>
-      <label>Twist power <output for="twist"></output><input id="twist" type="range" min=".5" max="1.6" step=".01"></label>
-      <button id="defaults">Restore default physics</button>
     </div>
   </div>
 </dialog>

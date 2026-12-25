@@ -1,7 +1,7 @@
 // Compare the actual offline WebGL canvases, both rendered by the same
 // software GPU. No recorded video, reference PNG files or local server.
 import {execFileSync} from 'node:child_process'
-import {appendFileSync,copyFileSync,readFileSync,writeFileSync} from 'node:fs'
+import {appendFileSync,copyFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -11,7 +11,6 @@ import {withRelease,root} from './release.mjs'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const frames={
   trampoline:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
-  release:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
   dmt:[713,715,725,808,964,1192,1378,1585],
   tumbling:[150,350,536,795,880,1125,1429,1554,1694]
 }
@@ -40,37 +39,23 @@ async function capture(browser,directory,game,samples,fallback=false,athlete='ma
     // Compare the new spring contact poses with the JS physics fallback
     // in the same renderer. The archive still has the old contact pop.
     if(fallback)await page.addInitScript(()=>{window.WebAssembly=undefined})
-    const free=game==='trampoline'||game==='release'
+    const free=game==='trampoline'
     const path=join(directory,'web',free?'':game,'index.html')
-    const query=game==='release'?'?start=1&feel=release':
-      free?'?start=1&feel=spring&bed=return&stats=max&demo=seat':''
     const url=pathToFileURL(path)
-    url.search=query
+    if(free)url.searchParams.set('demo','seat')
     if(athlete==='female')url.searchParams.set('athlete',athlete)
     await page.goto(url.href)
-    if(game==='release'&&directory===root){
-      // The archive predates the taller arena picker. Match its canvas
-      // size and wait for the renderer to pick up the layout change.
-      await page.addStyleTag({content:'.arena-controls{display:none!important}'})
-      await page.waitForFunction(()=>{
-        const canvas=document.querySelector('canvas')
-        return canvas.height===canvas.clientHeight
-      },null,{polling:80})
-    }
+    // Compare the apparatus at the archived canvas size, independent of the HUD.
+    if(game==='dmt')await page.addStyleTag({content:'#stage canvas{width:100vw;height:100vh}'})
     await page.waitForFunction(()=>window.readyToDraw(),null,{timeout:45000,polling:80})
-    await page.evaluate(([free,game])=>{
+    await page.evaluate(free=>{
       window.draw(0)
-      if(game==='release'){
-        const e=new KeyboardEvent('keydown',{code:'Space',bubbles:true})
-        Object.defineProperty(e,'timeStamp',{value:performance.now()})
-        document.body.dispatchEvent(e)
-      }
       if(!free){document.querySelector('#watch').click();window.draw(5)}
-    },[free,game])
+    },free)
     let previous=0
     for(const sample of samples){
       const raw=await page.evaluate(([game,from,to])=>{
-        if(game==='trampoline'||game==='release'){
+        if(game==='trampoline'){
           // The demo advances at most 200 ms on each animation frame.
           while(to-from>.201){window.draw(200);from+=.2}
           window.draw((to-from)*1000)
@@ -197,18 +182,6 @@ function trackCamera(){
   }
 }
 
-// The archived Release controller, pose and camera still provide the pixel
-// reference. Give its temporary scene the same apparatus and floor shadows
-// after the original prebuilt page has reproduced the High Bounce bug.
-function rebuildReleaseScene(directory){
-  const path=join(directory,'web/scene.js')
-  const scene=readFileSync(path,'utf8')
-    .replace("'../studies/trampoline/model.js'",JSON.stringify(join(root,'studies/trampoline/model.js')))
-    .replace("'./gym.js'",JSON.stringify(join(root,'web/gym.js')))
-  writeFileSync(path,scene)
-  execFileSync(process.execPath,['web/build.mjs'],{cwd:directory,stdio:'inherit'})
-}
-
 await withRelease(async directory=>{
   // The archive always wears its default singlet. Give just that material
   // today's print and crest, keeping the original cut, shading and rig.
@@ -251,7 +224,6 @@ await withRelease(async directory=>{
     run.forEach((tick,i)=>assert.ok(wasmRun[i].data.equals(fallbackRun[i].data),
       'Double Mini approach differs between Wasm and JS at '+tick))
     console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
-    rebuildReleaseScene(directory)
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'
       const a=await capture(browser,spring?root:directory,game,samples,spring)

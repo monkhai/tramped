@@ -128,8 +128,7 @@ export function advanceSession(run, seconds) {
   const budget = example ? Math.min(demoLimit, dt, (example.seconds - game.total)/game.settings.speed) : Math.min(1, dt)
   for (let elapsed = 0; elapsed < budget && !game.fall?.settled; elapsed += slice) {
     game.advance(Math.min(slice, budget - elapsed), example?.input)
-    const award = board.land(game.lastLanding)
-    if (award?.points) run.awardUntil = game.total + 1.06
+    board.land(game.lastLanding)
   }
   // The session clock counts unpaused wall time, including long stalls.
   if (run.started) {

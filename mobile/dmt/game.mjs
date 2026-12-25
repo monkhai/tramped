@@ -7,7 +7,7 @@ import {clamp} from '../../web/dmt/course.js'
 import {bodyMeter,poses} from '../../web/flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../../web/input-clock.js'
-import {pads,controls} from './pads.mjs'
+import {pads,controls} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
 import {available,position,guide,stages,atGreen,details} from './feedback.mjs'
 

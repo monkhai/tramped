@@ -22,23 +22,21 @@ On the split poster, open **Settings → Choose arena**. Swipe or use the arrows
 
 Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue and in either game. Choose **Tramped** to return to the original kit.
 
-Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
+Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and Double Mini share the same collection in this browser.
 
 Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=birmingham-2011&leotard=sofia-2022) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that combination directly. See [arena and leotard references](web/arenas/README.md) and [download and memory measurements](web/arenas/size.md).
 
 ## Play High Bounce
 
-Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play starts in **High Bounce** with jump, flip and twist power at **100%**. The bundled HTML includes the game assets and works offline.
+Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play uses **High Bounce** with jump, flip and twist power fixed at **100%**. The bundled HTML includes the game assets and works offline.
 
-To try the original settings, choose **Menu → Physics → Open standard Release**.
-
-To start the same mode directly on a local server, run the following command from the repository root.
+To start a local server, run the following command from the repository root.
 
 ```sh
 npm run play
 ```
 
-[Open High Bounce with max stats](http://127.0.0.1:5280/)
+[Open High Bounce](http://127.0.0.1:5280/)
 
 | Key | Action |
 | --- | --- |
@@ -48,17 +46,17 @@ npm run play
 | ↑ or Shift + ↑ | Add a half twist or a quarter twist with straight arms using Shift. A tuck moves into puck and a pike opens to straight |
 | C | Cycle cameras |
 | R | Recenter after a miss |
-| Esc | Pause, reassign keys or tune the physics |
+| Esc | Pause, watch a demo or reassign keys |
 
 Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
 **Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
 
-**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max&demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
+**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
 ## Double Mini
 
-Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a guided pass.
+Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) includes a guided pass.
 
 ## Trampoline for iPhone
 

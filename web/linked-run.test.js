@@ -72,7 +72,7 @@ test('a half, full and half link without a height tax, missing one push affects 
   for(const rows of [linked,skipped]){
     assert.deepEqual(rows.slice(4,7).map(r=>r.turned),[180,360,180])
     assert.equal(rows[6].linked,3)
-    assert.equal(rows[6].score,220)
+    assert.equal(rows[6].score,4)
   }
   assert.ok(skipped[5].peak<skipped[4].peak)
   assert.ok(skipped[6].peak>skipped[5].peak&&skipped[6].peak<linked[6].peak)

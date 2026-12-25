@@ -52,7 +52,7 @@ for(const [i,trial] of dropTrials.entries()){
       assert.equal(exit.shape,'tuck')
       assert.equal(game.fall,null)
       assert.equal(board.chain,2)
-      assert.equal(board.score,[185,135,235][i])
+      assert.equal(board.score,[7,4,9][i])
       assert.equal(board.last.label,i===1?'Back pullover (tuck)':'Cody (tuck)')
     }
   })
