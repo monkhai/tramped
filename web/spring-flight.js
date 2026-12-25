@@ -1,6 +1,7 @@
 import {TimedFlight} from './timed-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
-import {poses,signed} from './flight.js'
+import {poses,rampArea,signed} from './flight.js'
+import {puckWithStraightArms} from './puck.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
@@ -13,6 +14,8 @@ export const maxJumpHeight=6
 const rad=Math.PI/180
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
+const twistRamp=.09
+const twistArmTime=.10
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
 const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
@@ -172,6 +175,70 @@ export class SpringFlight extends TimedFlight {
   }
   // Airborne twists start after the first takeoff, once the practice drop ends.
   get canStartTwist(){return this.count>0&&super.canStartTwist}
+  get usesCadenceTwist(){return true}
+  planTwist(amount,last){
+    if(!this.usesCadenceTwist)return super.planTwist(amount,last)
+    const chain=!!last
+    const shape=last?.shape??this.requestedTwistShape
+    const goal=shape==='puck'?puckWithStraightArms:poses.straight
+    const delay=last?.delay??this.twistPreparation(shape,goal)
+    const start=last?.start??this.t+delay
+    const segmentStart=Math.max(this.t,start)
+    const fromRate=chain?this.twistRate:0
+    const origin=this.twist
+    const target=this.twistGoal+amount
+    // At default playback speed the boost fades between roughly 60 and
+    // 145 ms between taps. The first tap always uses the relaxed pace.
+    const burst=chain?ease((.105-(this.t-last.tap))/.06):0
+    const {cruise}=this.twistTiming()
+    const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
+    // Continue from the angle and angular speed already on screen. Solve
+    // the plateau length after accounting for the area under both ramps.
+    const ramp=Math.min(twistRamp,(target-origin)/(rate+fromRate/2))
+    const rampDistance=ramp*(rate+fromRate/2)
+    const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
+    // Posture supplies the open shape. Angular speed supplies the arm overlay.
+    const turn={start,end,shape,goal,delay,straightArms:true,
+      from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
+      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap:this.t}
+    return {turn,chain}
+  }
+  sampleTwist(turn){
+    if(!this.usesCadenceTwist)return super.sampleTwist(turn)
+    const {segmentStart,end,origin,target,fromRate,rate,ramp}=turn
+    const elapsed=this.t-segmentStart,left=end-this.t
+    if(elapsed<ramp){
+      const progress=clamp(elapsed/ramp)
+      this.twistRate=fromRate+(rate-fromRate)*ease(progress)
+      return origin+fromRate*elapsed+(rate-fromRate)*ramp*rampArea(progress)
+    }
+    if(left<ramp){
+      this.twistRate=rate*ease(left/ramp)
+      return target-rate*ramp*rampArea(left/ramp)
+    }
+    this.twistRate=rate
+    return origin+rate*elapsed+(fromRate-rate)*ramp/2
+  }
+  turnBody(){
+    this.twistRate=0
+    super.turnBody()
+  }
+  poseTwistArms(){
+    if(!this.usesCadenceTwist)return super.poseTwistArms()
+    // Limit joint speed as the gymnast draws in, then leave enough time
+    // to extend the arms before the last degree of yaw.
+    const turn=this.turns[0]
+    const opening=turn?clamp((turn.end-this.t)/twistArmTime):0
+    const target=Math.min(opening,ease((this.twistRate-2.4)/1.5))
+    const change=this.stepSize/twistArmTime
+    this.armFold+=clamp(target-this.armFold,-change,change)
+    const pull=ease(this.armFold)
+    if(!pull)return
+    if(this.twistShape==='puck'){
+      this.pose=mixPose(this.basePose,poses.puck,pull)
+      this.puckWeight=pull
+    }else this.wrapArms(pull,0)
+  }
   power(){
     if(this.phase!=='bed'||this.powered)return
     this.powered=true

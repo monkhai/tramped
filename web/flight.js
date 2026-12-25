@@ -117,7 +117,7 @@ function sole(meter,pose,yaw,angle){
 
 // The integral of smoothstep. Its derivative ramps between rest and cruise
 // without an instantaneous jump in angular speed at either end.
-const rampArea=u=>u**3*(1-u/2)
+export const rampArea=u=>u**3*(1-u/2)
 const twistArms={shoulder:7,spread:4,shoulderTwist:-9,elbow:146,elbowSide:-14,
   elbowTwist:0,wrist:12,wristSide:0,wristTwist:40}
 const armChangeTime=.1
@@ -259,8 +259,22 @@ export class Flight {
       if(this.approach)this.notice=lateTwist
       return false
     }
-    const straightArms=amount===.25
     const last=this.turns.at(-1)
+    const {turn,chain}=this.planTwist(amount,last)
+    const recovery=turn.shape==='puck'?this.puckRecovery:0
+    if(!(turn.end+recovery<=this.twistDeadline+1e-9)){
+      this.notice=lateTwist
+      return false
+    }
+    if(chain)this.turns[this.turns.length-1]=turn
+    else this.turns.push(turn)
+    this.twistGoal+=amount
+    turn.targets=[...turn.targets,this.twistGoal]
+    if(this.notice===lateTwist)this.notice=''
+    return true
+  }
+  planTwist(amount,last){
+    const straightArms=amount===.25
     const changingArms=last&&last.straightArms!==straightArms
     const chain=last&&!changingArms&&this.canLinkTwist(last)
     let turn=last
@@ -281,18 +295,8 @@ export class Flight {
     }
     // Each tap adds its rotation at the same cruise velocity. Once the arms
     // start opening the next turn needs its own acceleration and braking.
-    const end=turn.end+turn.cruise*(2*amount)
-    const recovery=turn.shape==='puck'?this.puckRecovery:0
-    if(!(turn.cruise>0&&end+recovery<=this.twistDeadline+1e-9)){
-      this.notice=lateTwist
-      return false
-    }
-    if(!chain)this.turns.push(turn)
-    this.twistGoal+=amount
-    turn.targets=[...turn.targets,this.twistGoal]
-    turn.end=end
-    if(this.notice===lateTwist)this.notice=''
-    return true
+    const end=turn.cruise>0?turn.end+turn.cruise*(2*amount):NaN
+    return {turn:{...turn,end},chain}
   }
   twistRemainingAtLanding(){
     // Judge only rotation already underway. Touchdown ends this skill.
@@ -333,14 +337,17 @@ export class Flight {
       }
     }
     if(!this.twisting)return
-    const {start,end,ramp,cruise,from,targets,shape}=this.turns[0]
+    const turn=this.turns[0]
+    this.twistShape=turn.shape
+    this.twist=this.sampleTwist(turn)
+    this.yaw=this.startYaw+tau*this.twist
+  }
+  sampleTwist({start,end,ramp,cruise,from,targets}){
     const elapsed=Math.max(0,this.t-start),left=end-this.t
-    this.twistShape=shape
     const totalArea=(targets.at(-1)-from)*2*cruise
     const area=elapsed<ramp?ramp*rampArea(elapsed/ramp):
       left<ramp?totalArea-ramp*rampArea(left/ramp):elapsed-ramp/2
-    this.twist=from+area/(2*cruise)
-    this.yaw=this.startYaw+tau*this.twist
+    return from+area/(2*cruise)
   }
   poseTwistArms(){
     const turn=this.turns[0]

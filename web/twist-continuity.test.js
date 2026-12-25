@@ -7,12 +7,12 @@ function advance(g,ticks){
   for(let i=0;i<ticks;i++)g.step()
   assert.equal(g.phase,'air')
 }
-function setup(phase='air'){
+function setup(phase='air',jump=1){
   const g=new SpringFlight({...maxStats,unload:true},()=>1)
   g.press('Space')
-  for(let i=0;i<300;i++){
+  for(let i=0;i<2000;i++){
     g.step()
-    if(phase==='bed'?g.phase==='bed':g.count===1)return g
+    if(phase==='bed'?g.phase==='bed':g.count===jump)return g
   }
   assert.fail('Missing first '+phase+' phase')
 }
@@ -21,71 +21,78 @@ function tap(g,key='ArrowUp',amount){
   g.release(key)
 }
 
-test('quarter twists keep straight arms from layout, pike and puck, including after a half twist',()=>{
+test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>{
   for(const [key,shape] of [['KeyF','straight'],['KeyD','straight'],['KeyA','puck']]){
-    for(const halfTicks of [0,45,48]){
-      const g=setup()
-      g.press(key)
-      advance(g,25)
-      if(halfTicks){
-        tap(g)
-        advance(g,halfTicks)
-        assert.ok(g.pose.elbow>100)
-      }
-      const start=halfTicks?.5:0
-      tap(g,'ArrowUp',.25)
-      while(g.turns.length){
-        const {pose,twist}=g
-        advance(g,1)
-        assert.ok(Math.abs(g.pose.elbow-pose.elbow)<12)
-        if(g.twist>start&&g.twist>twist){
-          assert.equal(g.pose.elbow,poses.straight.elbow)
-          assert.equal(g.pose.hip,poses[shape].hip)
-          assert.equal(g.puckWeight,0)
-        }
-      }
-      assert.equal(g.twist,start+.25)
-    }
-  }
-})
-
-test('a linked half twist keeps the arms wrapped without interrupting yaw',()=>{
-  const g=setup()
-  advance(g,25)
-  tap(g)
-  advance(g,45)
-  assert.ok(g.pose.elbow>140)
-  assert.ok(g.twist>.48&&g.twist<.5)
-  tap(g)
-  assert.equal(g.twistGoal,1)
-  assert.equal(g.preparing,false)
-  for(let i=0;i<19;i++){
-    const {pose,twist}=g
-    g.step()
-    assert.ok(Math.abs(g.pose.elbow-pose.elbow)<12)
-    assert.ok(Math.abs((g.twist-twist)*360-7)<1e-6)
-  }
-  assert.ok(g.pose.elbow>140)
-  advance(g,8)
-  assert.equal(g.twist,1)
-  assert.equal(g.turns.length,0)
-})
-
-test('a single half twist and a tap midway through opening keep the arms and neck continuous',()=>{
-  for(const second of [null,54]){
     const g=setup()
+    g.press(key)
+    advance(g,25)
+    tap(g,'ArrowUp',.25)
+    const rates=[]
+    while(g.turns.length){
+      const {pose,twist}=g
+      advance(g,1)
+      assert.ok(Math.abs(g.pose.elbow-pose.elbow)<12)
+      if(g.twist>twist){
+        assert.equal(g.pose.elbow,poses.straight.elbow)
+        assert.equal(g.pose.hip,poses[shape].hip)
+        assert.equal(g.puckWeight,0)
+        rates.push(g.twist-twist)
+      }
+    }
+    const peak=Math.max(...rates)
+    assert.ok(rates[0]<peak/10 && rates.at(-1)<peak/10)
+    assert.equal(g.twist,.25)
+  }
+})
+
+test('rapid taps pull in the arms even for a single full twist',()=>{
+  for(const [interval,taps] of [[8,2],[36,2],[36,4],[0,1]]){
+    const g=setup('air',taps===4?3:1)
     advance(g,25)
     tap(g)
-    for(let i=0;i<128;i++){
-      const p=g.pose
-      if(i===second)tap(g)
-      g.step()
-      assert.ok(Math.abs(g.pose.elbow-p.elbow)<12)
-      assert.ok(Math.abs(g.pose.neckTwist-p.neckTwist)<2)
-      if(i===45)assert.ok(g.pose.elbow>140)
+    let peakElbow=0,peakRate=0,finish
+    for(let i=1;!finish;i++){
+      if(interval && i%interval===0 && i/interval<taps)tap(g)
+      const {twist,pose}=g
+      advance(g,1)
+      const rate=(g.twist-twist)/g.stepSize
+      assert.ok(rate>=0)
+      assert.ok(Math.abs(g.pose.elbow-pose.elbow)<17)
+      peakRate=Math.max(peakRate,rate)
+      peakElbow=Math.max(peakElbow,g.pose.elbow)
+      if(g.twist===taps/2)finish=i
     }
-    assert.equal(g.twist,second?1:.5)
+    if(interval===8){
+      assert.ok(peakElbow>130)
+      assert.ok(peakRate>3.8)
+    }else{
+      assert.ok(peakElbow<10)
+      assert.ok(peakRate<2.4)
+    }
     assert.equal(g.pose.elbow,poses.straight.elbow)
+  }
+})
+
+test('mixed taps carry yaw speed through a retap during braking',()=>{
+  for(const [first,second] of [[.25,.5],[.5,.25]]){
+    const g=setup()
+    advance(g,25)
+    tap(g,'ArrowUp',first)
+    while(g.turns[0].end-g.t>.045)advance(g,1)
+    const {twist,twistRate}=g
+    assert.ok(twistRate>0 && twist<first)
+    tap(g,'ArrowUp',second)
+    assert.equal(g.preparing,false)
+    assert.equal(g.twist,twist)
+    assert.equal(g.turns[0].fromRate,twistRate)
+    advance(g,1)
+    assert.ok(Math.abs((g.twist-twist)/g.stepSize-twistRate)<.05)
+    while(g.turns.length){
+      const before=g.twist
+      advance(g,1)
+      assert.ok(g.twist>before)
+    }
+    assert.equal(g.twist,.75)
   }
 })
 
@@ -95,7 +102,7 @@ test('releasing a shape while returning from a twist opens without refolding',()
     g.press(key)
     advance(g,25)
     tap(g)
-    advance(g,50)
+    while(g.turns.length)advance(g,1)
     assert.equal(g.twist,.5)
     g.release(key)
     for(let i=0;i<20;i++){
@@ -116,7 +123,8 @@ test('reversing an unfinished fold takes time, both on entry and between half tw
       if(retap){
         advance(g,25)
         tap(g)
-        advance(g,65)
+        while(g.turns.length)advance(g,1)
+        advance(g,4)
         assert.equal(g.twist,.5)
         assert.equal(g.activeShape,'twist')
       }else advance(g,19)
@@ -135,8 +143,9 @@ test('reversing an unfinished fold takes time, both on entry and between half tw
       assert.equal(g.activeShape,'twist')
       assert.equal(g.pose.hip,poses[goal].hip)
       assert.equal(g.pose.knee,poses[goal].knee)
-      advance(g,48)
+      while(g.turns.length)advance(g,1)
       assert.equal(g.twist,before+.5)
+      while(g.activeShape==='twist')advance(g,1)
       assert.equal(g.activeShape,shape)
     }
   }

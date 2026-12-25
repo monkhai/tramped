@@ -216,7 +216,7 @@ test('delayed airborne keydowns each keep their original timing and rotation',()
   for(const [Controller,taps,lateCount] of [
     [ReleaseFlight,[100,195,300,410,795],1],
     [ReleaseFlight,[100,195,300,645,665],2],
-    [SpringFlight,[300,400,500,600,1245],1]
+    [SpringFlight,[300,340,380,420,1060],1]
   ]){
     assert.deepEqual(fiveTaps(Controller,taps,0),expected)
     assert.deepEqual(fiveTaps(Controller,taps,lateCount),expected)
