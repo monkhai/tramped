@@ -13,6 +13,74 @@ const errors = []
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
 
+async function checkLeaderboard(mobile) {
+  const label = mobile ? 'phone' : 'desktop'
+  const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
+  const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile, locale:'en-US'})
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push([response.status(), new URL(response.url()).pathname])
+  })
+  const dialog = page.getByRole('dialog', {name:'Leaderboard'})
+  const trigger = page.getByRole('button', {name:'Leaderboard', exact:true})
+  const press = control => mobile ? control.tap() : control.click()
+  const checkArtwork = () => dialog.locator('.leaderboard-event img').evaluateAll(images =>
+    Promise.all(images.map(img => img.decode())))
+  const tryResult = dialog.getByRole('button', {name:'Try a sample result'})
+  const input = dialog.getByRole('textbox', {name:'Nickname'})
+  const submit = dialog.getByRole('button', {name:'Add to leaderboard'})
+  const status = dialog.getByRole('status')
+  try {
+    await page.goto(origin)
+    assert.ok(await trigger.isHidden())
+    await page.goto(origin + '/?preview=leaderboard')
+    assert.ok(await dialog.isVisible())
+    await checkArtwork()
+    await snap(page, label + '-leaderboard-trampoline')
+    if (mobile) {
+      for (const [width, height] of [[320, 480], [568, 320], [393, 852]]) {
+        await page.setViewportSize({width, height})
+        assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+        assert.ok(await dialog.getByRole('button', {name:'Back to games'}).isVisible())
+      }
+    }
+    await press(tryResult)
+    assert.match(await dialog.locator('.leaderboard-result-score').textContent(), /18,250/)
+    if (mobile) await press(dialog.getByRole('button', {name:'Back to rankings'}))
+    else await page.keyboard.press('Escape')
+    assert.ok(await tryResult.evaluate(el => document.activeElement === el))
+    await press(tryResult)
+    await input.fill('   ')
+    await press(submit)
+    assert.ok(await input.evaluate(el => !el.validity.valid))
+    await input.fill('  FlightFox  ')
+    await press(submit)
+    assert.match(await status.textContent(), /#3 · 18,250/)
+    assert.equal(await dialog.getByText('FlightFox (you)', {exact:true}).count(), 1)
+    await press(dialog.getByRole('button', {name:'Double Mini'}))
+    await checkArtwork()
+    assert.equal(await status.textContent(), 'No score yet')
+    await press(tryResult)
+    assert.equal(await input.inputValue(), 'FlightFox')
+    await snap(page, label + '-leaderboard-result')
+    await press(submit)
+    assert.match(await status.textContent(), /#4 · 15\.85/)
+    await snap(page, label + '-leaderboard-double-mini')
+    await press(dialog.getByRole('button', {name:'Trampoline'}))
+    assert.match(await status.textContent(), /#3 · 18,250/)
+    await press(dialog.getByRole('button', {name:'Back to games'}))
+    assert.ok(await dialog.isHidden())
+    await page.waitForFunction(() => document.activeElement?.id === 'open-leaderboard')
+    await press(trigger)
+    assert.match(await status.textContent(), /#3 · 18,250/)
+    await page.reload()
+    assert.equal(await status.textContent(), 'No score yet')
+    console.log(label, '· Leaderboard preview, independent rankings, nickname entry and return OK')
+  } finally {
+    await page.close()
+  }
+}
+
 async function exercise(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
@@ -346,6 +414,8 @@ try {
     await once(server, 'listening')
   }
   origin = process.env.PREVIEW_URL ? new URL(process.env.PREVIEW_URL).origin : 'http://127.0.0.1:' + server.address().port
+  await checkLeaderboard(true)
+  await checkLeaderboard(false)
   await exercise(true)
   await exercise(false)
   assert.deepEqual(errors, [])

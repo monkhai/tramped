@@ -2,6 +2,7 @@ import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
   athleteKey, readAthlete, athleteUrl} from './options.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
+import {leaderboardPreview} from './leaderboard.js'
 import {wardrobe,readLeotard,saveLeotard,leotardKey,leotardUrl} from '../arenas/wardrobe.js'
 
 const sound = document.querySelector('#sound')
@@ -142,7 +143,7 @@ for (const poster of posters) {
   })
 }
 window.addEventListener('keydown', e => {
-  if (dialog.open || e.metaKey || e.altKey || e.ctrlKey) return
+  if (document.querySelector('dialog[open]') || e.metaKey || e.altKey || e.ctrlKey) return
   if (['ArrowLeft', 'ArrowUp'].includes(e.key)) posters[0].focus()
   if (['ArrowRight', 'ArrowDown'].includes(e.key)) posters[1].focus()
 })
@@ -159,3 +160,6 @@ window.addEventListener('pageshow', e => {
 updateGames()
 restore()
 document.querySelector('main').inert = false
+if (new URLSearchParams(location.search).get('preview') === 'leaderboard') {
+  leaderboardPreview(() => athlete)
+}
