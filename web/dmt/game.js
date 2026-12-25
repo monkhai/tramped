@@ -8,6 +8,7 @@ import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,stepFrame} from './replay.js'
 import {activate,onPress,primaryAction} from './action.js'
+import {passSkills} from './skills.js'
 
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -27,16 +28,8 @@ const replayKeys=badges.map(b=>{
   return key
 })
 const shapeKey={tuck:'S',pike:'D',straight:'F'}
-const visibleShape=s=>s==='straight'?'layout':s
-function skill(s){
-  const n=Math.round(s.flip),quarters=Math.round(4*s.twist)
-  const twist=['','¼ twist','½ twist','¾ twist'][quarters]??quarters/4+' twist'
-  if(!n)return twist||'Straight jump'
-  const direction=s.direction==='back'?'Back':'Front'
-  return [n>1?n+'×':'',direction,visibleShape(s.shape),twist].filter(Boolean).join(' ')
-}
 function describe(s){
-  if(s.result.ok)return s.steps.filter(a=>a.leg!=='Entry').map(skill).join('  /  ')
+  if(s.result.ok)return passSkills(s.steps)
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
     case 'Hurdle too early':return 'Keep running until you reach the green stripe.'

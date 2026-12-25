@@ -57,7 +57,7 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   const last=frames.at(-1)
   assert.equal(last.result.message,'Stuck it')
   assert.equal(last.result.zone,'A')
-  assert.match(details(last),/^2× front pike ½ out\s+\/\s+Straight$/)
+  assert.equal(details(last),'Half out pike  /  Straight jump')
   assert.equal(last.steps[0].twist,.5)
   assert.ok(Math.abs(last.steps[0].flip-2)<.05)
 })
