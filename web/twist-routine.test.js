@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Flight, bodyMeter, poses, tick } from './flight.js'
+import {puckWithStraightArms} from './puck.js'
+
 import { twistRun, runSeconds } from './twist-routine.js'
 
 const inertia = bodyMeter()
@@ -50,7 +52,7 @@ function replay(fps, speed = 1) {
         const shape = s.count === 10 ? 'puck' : 'pike'
         const at = s.count === 10 ? .50 : .64
         assert.equal(held, shape)
-        assert.deepEqual(s.pose, poses[shape], 'Reach the complete saved fold before tapping Up')
+        assert.deepEqual(s.pose, shape === 'puck' ? puckWithStraightArms : poses[shape], 'Reach the complete saved fold before tapping Up')
         assert.ok(s.t >= at - 1e-9 && s.t < at + tick)
       }
     }

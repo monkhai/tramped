@@ -1,6 +1,6 @@
 import straight from '../design/poses/straight.json' with {type:'json'}
 
-// The quarter turn uses the same fold and keeps the layout's arm extension.
+// The flip and straight-arm quarter turn keep the layout's arm extension.
 export const puckWithStraightArms=Object.freeze({
   ...straight,lean:4,lumbar:4,middle:3,chest:3,neck:-3,
   hip:77,knee:91,ankle:73,spread:14

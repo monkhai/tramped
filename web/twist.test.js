@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight, bodyMeter, poses, tick} from './flight.js'
+import {puckWithStraightArms} from './puck.js'
+
 
 const inertia = bodyMeter()
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≠ ${b}`)
@@ -55,7 +57,7 @@ test('a first airborne quarter twist survives a half twist request that won’t 
 test('a quarter twist from puck retains the puck fold with extended elbows', () => {
   const f = launch({})
   f.press('KeyA')
-  until(f, () => f.pose === poses.puck)
+  until(f, () => f.pose === puckWithStraightArms)
   tap(f, .25)
   until(f, () => f.twist > 0)
   while (f.twist < .25) {
@@ -308,12 +310,25 @@ test('a missed twist combination records takeoff direction and actual shape unti
 test('holding A sets puck without a twist and releasing it opens for landing', () => {
   const f = launch()
   f.press('KeyA')
-  until(f, () => f.pose === poses.puck)
-  assert.equal(f.puckWeight, 1)
+  until(f, () => f.pose === puckWithStraightArms)
+  assert.equal(f.puckWeight, 0)
   for (let i = 0; i < 8; i++) step(f)
   f.release('KeyA')
   until(f, () => f.phase !== 'air')
   assert.equal(f.lastLanding.ok, true)
   assert.equal(f.lastLanding.shape, 'puck')
   assert.equal(f.lastLanding.twist, 0)
+})
+
+test('a half twist bends the puck arms and returns them down while A stays held', () => {
+  const f = launch({jump: 1.4})
+  f.press('KeyA')
+  until(f, () => f.pose === puckWithStraightArms)
+  tap(f)
+  until(f, () => f.twist > 0)
+  assert.deepEqual(f.pose, poses.puck)
+  assert.equal(f.puckWeight, 1)
+  until(f, () => f.pose === puckWithStraightArms)
+  assert.equal(f.twist, .5)
+  assert.equal(f.puckWeight, 0)
 })

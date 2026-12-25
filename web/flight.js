@@ -529,13 +529,15 @@ export class Flight {
     // keep them down. A fold requested during yaw waits for the last degree.
     const target=turn?(this.action==='takeoff'?'takeoff':'straight'):
       held||(this.action==='takeoff'?'takeoff':'straight')
-    if(target!==this.action||(target==='puck'&&!this.curve&&this.pose===puckWithStraightArms)){
+    const goal=target==='puck'?puckWithStraightArms:poses[target]
+
+    if(target!==this.action||(target==='puck'&&!this.curve&&this.pose===puck)){
       const puckTakeoff=target==='puck'&&this.action==='takeoff'
       const frames=puckTakeoff?24:target==='straight'?puckOpenFrames:11
-      const clip=puckTakeoff?{frames,keys:{0:this.pose,8:this.pose,[frames]:puck}}:
-        target==='puck'||this.action==='puck'||this.action==='drop'?{frames,keys:{0:this.pose,[frames]:poses[target]}}:
+      const clip=puckTakeoff?{frames,keys:{0:this.pose,8:this.pose,[frames]:goal}}:
+        target==='puck'||this.action==='puck'||this.action==='drop'?{frames,keys:{0:this.pose,[frames]:goal}}:
         this.clips[this.action+'-'+target]
-      this.curve=startShape(clip,this.pose,this.action==='takeoff',this.takeoffAge(target,dt),this.puckWeight,Number(target==='puck'))
+      this.curve=startShape(clip,this.pose,this.action==='takeoff',this.takeoffAge(target,dt),this.puckWeight)
       this.action=target
     }
     if(this.curve){
@@ -543,7 +545,7 @@ export class Flight {
       this.pose=state.pose
       this.puckWeight=state.wrap
       if(state.done)this.curve=null
-    }else this.pose=poses[target]
+    }else this.pose=goal
     if(target==='takeoff'){
       const progress=this.t/this.duration
       const lower=ease((progress-.53)/.47)

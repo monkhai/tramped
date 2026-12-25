@@ -75,7 +75,7 @@ test('both sides of the former timing gaps complete the requested turn and land'
 })
 
 test('full poses retain their timing and an almost straight body can twist without an arm snap', () => {
-  for (const [key, steps, delay] of [['KeyA', 0, .32], ['KeyA', 62, 0], ['KeyS', 62, .24], ['KeyD', 65, .24]]) {
+  for (const [key, steps, delay] of [['KeyA', 0, .32], ['KeyA', 62, .17], ['KeyS', 62, .24], ['KeyD', 65, .24]]) {
     const f = launch(9, key)
     for (let i = 0; i < steps; i++) f.step()
     assert.ok(Math.abs(tap(f).delay - delay) < 1e-9)
