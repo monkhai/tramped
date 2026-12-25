@@ -11,11 +11,6 @@ export function clearControls(physical, pointers, keepJump = false) {
   return jumpHeld
 }
 
-export function chargeLabel({hand,armed,charge}) {
-  if (hand) return charge>=1?'Full power':'Charge '+Math.min(99,Math.round(charge*100))+'%'
-  return armed?'Flip queued':''
-}
-
 export function missFeedback(landing, fallback) {
   if (landing?.reason !== 'Rotation unfinished' || !Number.isFinite(landing.flip))
     return landing?.reason || fallback

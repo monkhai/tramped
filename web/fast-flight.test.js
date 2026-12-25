@@ -25,7 +25,7 @@ test('the Fast trial demo reproduces the video at normal and half playback speed
     assert.equal(jump,6)
     assert.equal(twist,1)
     near(flip*360,360.62,.01)
-    assert.equal(board.score,250)
+    assert.equal(board.score,7)
   }
 })
 
@@ -202,7 +202,7 @@ for(const [example,turns] of [[doublePikeDemo,2],[triplePikeDemo,3]]){
       assert.equal(twist,0)
       assert.equal(to,'feet')
       assert.equal(board.last.label,turns===2?'Double back pike':'Triple back pike')
-      assert.equal(board.score,100*turns+25)
+      assert.equal(board.score,turns===2?13:21)
     }
   })
 }

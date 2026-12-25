@@ -273,7 +273,38 @@ async function exercise(mobile) {
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.match(await canvas.getAttribute('aria-label'), /^Female gymnast/)
     assert.equal(await page.locator('#controlName, .scoreboard, .flight, .telemetry').count(), 0)
-    for (const id of ['loader', 'timer', 'playback', 'charge', 'skillTally']) assert.equal(await page.isVisible('#' + id), false)
+    for (const id of ['loader', 'timer', 'playback', 'skillTally']) assert.equal(await page.isVisible('#' + id), false)
+    assert.equal(await page.locator('#charge').count(), 0)
+    const pad = key => `[data-key=${key}]`
+    const color = selector => page.locator(selector).evaluate(button => getComputedStyle(button).backgroundColor)
+    const idleColor = await color(pad('KeyS'))
+    assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
+    const protocol = mobile ? await page.context().newCDPSession(page) : null
+    const holdPad = async key => {
+      if (!protocol) {
+        await page.keyboard.down(key)
+        return () => page.keyboard.up(key)
+      }
+      const box = await page.locator(pad(key)).boundingBox()
+      await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
+        x:box.x + box.width/2, y:box.y + box.height/2
+      }]})
+      return () => protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+    }
+    const chargeOf = key => page.locator(pad(key)).evaluate(button => parseFloat(button.style.getPropertyValue('--charge')))
+    for (const [key, other] of [['ArrowLeft','ArrowRight'], ['ArrowRight','ArrowLeft']]) {
+      const release = await holdPad(key)
+      await page.waitForFunction(selector => {
+        const percent = parseFloat(document.querySelector(selector).style.getPropertyValue('--charge'))
+        return percent > 0
+      }, pad(key))
+      assert.equal(await chargeOf(other), 0, 'Only the held direction fills')
+      await page.waitForSelector(pad(key) + '.full-charge')
+      assert.equal(await chargeOf(key), 100)
+      await release()
+      await page.waitForFunction(selector => document.querySelector(selector).style.getPropertyValue('--charge') === '0%', pad(key))
+      assert.equal(await page.isVisible('#gameStatus'), false)
+    }
     const checkGameControls = async () => {
       assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
@@ -303,23 +334,16 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    let releaseJump
-    if (mobile) {
-      const protocol = await page.context().newCDPSession(page)
-      const box = await page.locator('[data-key=Space]').boundingBox()
-      await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
-        x:box.x + box.width/2, y:box.y + box.height/2
-      }]})
-      releaseJump = () => protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
-    } else {
-      await page.keyboard.down('Space')
-      releaseJump = () => page.keyboard.up('Space')
-    }
+    const releaseJump = await holdPad('Space')
+    await page.waitForSelector(pad('Space') + '.held')
+    assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
     await page.keyboard.press('ArrowUp')
     await status('#skillTally li:first-child .skill-name', 'Half twist')
-    assert.equal(await page.textContent('#skillTally li:first-child .skill-points'), '+50')
+    assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '+0.1')
     await page.waitForSelector('#stage canvas[data-bounce="3"]')
     await releaseJump()
+    await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
+    assert.equal(await color(pad('Space')), idleColor)
     assert.equal(await page.isVisible('#skillTally'), true, 'The tally survives the next plain bounce')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-name'), 'Half twist')
     const tallyFits = async other => {
@@ -331,16 +355,6 @@ async function exercise(mobile) {
       assert.ok(pill.x + pill.width < award.x, 'The skill tally leaves room for the other status')
     }
     await tallyFits('#timer')
-    await page.keyboard.down('ArrowLeft')
-    await page.waitForSelector('#charge')
-    assert.match(await page.textContent('#chargeTitle'), /^(Charge \d+%|Full power)$/)
-    assert.equal(await page.isVisible('#gameStatus'), false)
-    assert.equal(await page.isVisible('#skillTally'), true)
-    const stage = await page.locator('#stage').boundingBox()
-    const charge = await page.locator('#charge').boundingBox()
-    assert.ok(Math.abs(stage.x + stage.width - charge.x - charge.width) <= 15 &&
-      Math.abs(stage.y + stage.height - charge.y - charge.height) <= 15, 'The charge meter sits in the bottom right')
-    await page.keyboard.up('ArrowLeft')
     await tap('#pause')
     const liveTally = await page.locator('#skillTally li').allTextContents()
     assert.ok(liveTally.length > 0)
@@ -365,12 +379,11 @@ async function exercise(mobile) {
       return tally.length === expected.length && tally.every((item, i) => item.textContent === expected[i])
     }, liveTally)
     await tap('#reset')
-    await page.waitForSelector('#charge', {state:'hidden'})
     await page.waitForSelector('#skillTally', {state:'hidden'})
     assert.equal(await page.locator('#skillTally li').count(), 0)
     assert.ok(await page.isVisible('#timer'))
     await tap('#pause')
-    assert.match(await page.textContent('#sessionScore'), /^Score [1-9]\d* · Best /)
+    assert.match(await page.textContent('#sessionScore'), /^Difficulty 0\.1 · Best 0\.1$/)
     await tap('#new')
     await page.waitForSelector('#skillTally', {state:'hidden'})
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')

@@ -1,13 +1,13 @@
 import {arenaPicker} from './arenas/picker.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
-import {clearControls,chargeLabel} from './practice-controls.js'
+import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {twistDemo,strongHeightRun,strongTripleTuck,seatDrop} from './spring-demo.js'
 import {session} from '../transition/session.js'
-import {Score} from './score.js'
+import {Score,formatDifficulty} from './score.js'
 import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
 
 const $=id=>document.getElementById(id)
@@ -121,7 +121,7 @@ function openMenu(){
   chooseMinutes(player.board.minutes)
   const {score,best}=run.board
   $('sessionScore').hidden=Boolean(run.example)||(!score&&!best)
-  $('sessionScore').textContent='Score '+score+' · Best '+best
+  $('sessionScore').textContent='Difficulty '+formatDifficulty(score)+' · Best '+formatDifficulty(best)
   $('title').textContent=run.example?'Demo paused':run.board.ended?'Time’s up':'Paused'
   $('resume').textContent=run.board.ended?'Close':'Resume'
   tab('play')
@@ -274,28 +274,21 @@ function display(stats){
     const time=timeString(Math.ceil(board.remaining))
     if($('clock').textContent!==time)$('clock').textContent=time
   }
-  const showCharge=!miss&&!board.ended&&Boolean(s.hand||s.armed)
-  $('charge').hidden=!showCharge
-  if(showCharge){
-    const power=s.hand?s.charge*s.hand:s.armed
-    $('power').style.left=(50-Math.max(0,power)*50)+'%'
-    $('power').style.width=Math.abs(power)*50+'%'
-    $('chargeTitle').textContent=chargeLabel(s)
-  }
+  const power=miss||board.ended?0:s.hand?s.charge*s.hand:s.armed
   $('retry').hidden=!miss&&!board.ended
   $('retry').textContent=board.ended?'Play again':'Try again'
-  const message=board.ended?'Time’s up · '+board.score+' points':miss?'Missed landing':''
+  const message=board.ended?'Time’s up · Difficulty '+formatDifficulty(board.score):miss?'Missed landing':''
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
   if(board.recentSkills!==displayedSkills){
     displayedSkills=board.recentSkills
-    const rows=displayedSkills.map(({label,points,chain})=>{
+    const rows=displayedSkills.map(({label,difficulty,chain})=>{
       const row=document.createElement('li')
       const skill=document.createElement('strong')
       skill.className='skill-name'
       skill.textContent=label
       const gain=document.createElement('b')
-      gain.className='skill-points'
-      gain.textContent='+'+points
+      gain.className='skill-difficulty'
+      gain.textContent='+'+formatDifficulty(difficulty)
       if(chain>1){
         const link=document.createElement('span')
         link.className='skill-link'
@@ -314,6 +307,11 @@ function display(stats){
     const held=s.keys.has(b.dataset.key)
     b.classList.toggle('held',held)
     b.setAttribute('aria-pressed',String(held))
+    if(b.dataset.flip){
+      const charge=Math.max(0,power*Number(b.dataset.flip))
+      b.style.setProperty('--charge',charge*100+'%')
+      b.classList.toggle('full-charge',charge>=1)
+    }
   }
   canvas.dataset.phase=s.phase
   canvas.dataset.centerX=stats.x.toFixed(5)

@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {clearControls,chargeLabel,missFeedback} from './practice-controls.js'
-
-test('the charge meter reports power and a queued flip without a prompt',()=>{
-  assert.equal(chargeLabel({hand:1,charge:0}),'Charge 0%')
-  assert.equal(chargeLabel({hand:-1,charge:.5268}),'Charge 53%')
-  assert.equal(chargeLabel({hand:-1,charge:.999}),'Charge 99%')
-  assert.equal(chargeLabel({hand:1,charge:1}),'Full power')
-  assert.equal(chargeLabel({hand:0,armed:-.8}),'Flip queued')
-  assert.equal(chargeLabel({hand:0,armed:0}),'')
-})
+import {clearControls,missFeedback} from './practice-controls.js'
 
 test('rotation misses explain the nearest upright flip without hiding other reasons',()=>{
   const miss=angle=>missFeedback({reason:'Rotation unfinished',flip:angle/360})

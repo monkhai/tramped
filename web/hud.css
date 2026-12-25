@@ -55,7 +55,7 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
   display:grid;justify-items:center;gap:6px
 }
 .stage-corner{inset-inline-end:max(14px,env(safe-area-inset-right))}
-#loader,#gameStatus,.charge{
+#loader,#gameStatus{
   border-radius:18px;padding:8px 14px;line-height:1.25;font-weight:600;font-size:14px;
   color:white;background:#0e1c2deb
 }
@@ -70,14 +70,9 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
 #skillTally li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0}
 #skillTally li+li{border-top:1px solid #ffffff26}
 .skill-name{overflow-wrap:anywhere}
-.skill-points{flex:none;color:var(--mint);text-align:right}
+.skill-difficulty{flex:none;color:var(--mint);text-align:right}
 .skill-link{margin-left:4px;color:var(--sun);font-size:10px}
 #retry{pointer-events:auto;background:var(--sun);color:var(--ink);border-color:var(--sun)}
-.charge{width:clamp(132px,30vw,208px);font-size:12px;padding:7px 12px;color:var(--sun)}
-.track{position:relative;margin-top:5px;background:#3a506a;border-radius:999px;height:5px;overflow:hidden}
-.track i,.track::after{position:absolute;inset:0}
-#power{background:var(--sun);width:0;border-radius:999px}
-.track::after{content:"";left:calc(50% - 1px);width:2px;background:var(--paper)}
 
 .deck{
   background:#102039;padding:12px max(16px,env(safe-area-inset-right))
@@ -88,12 +83,17 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
   flex:1;min-width:0;min-height:52px;gap:6px;padding:5px;touch-action:none;-webkit-touch-callout:none;
   background:#1d3452;border-color:#395375
 }
-.pads button[data-key="Space"]{flex:1.3;background:var(--sun);color:var(--ink);border-color:var(--sun)}
 .pads button.held{background:var(--sun);color:var(--ink);border-color:var(--sun)}
-.pads button[data-key="Space"].held{filter:brightness(.9)}
+.pads button[data-flip]{
+  --fill-direction:to right;
+  background:linear-gradient(var(--fill-direction),#845c19 var(--charge,0%),#1d3452 0);
+  color:var(--paper)
+}
+.pads button[data-flip="1"]{--fill-direction:to left}
+.pads button[data-flip].full-charge{background:var(--sun);color:var(--ink);border-color:var(--sun)}
 .pads kbd{font:700 12px/1 "Helvetica Neue",Arial,sans-serif;color:var(--fog)}
 .pads button[data-key^=Arrow] kbd{font-size:19px}
-.pads button:is([data-key="Space"],.held) kbd{color:inherit;opacity:.75}
+.pads button:is(.held,.full-charge) kbd{color:inherit}
 .pads span{font-size:14px}
 
 dialog{max-width:none;width:min(490px,96vw);padding:0;max-height:92vh;max-height:92dvh;color:var(--paper);background:#142740;
@@ -135,7 +135,6 @@ h1{font-size:27px;letter-spacing:-.04em}
   .deck{padding:10px max(7px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left))}
   .pads{gap:4px}
   .pads button{padding:4px 1px}
-  .pads button[data-key="Space"]{flex:1.15}
   .pads span{font-size:clamp(9px,2.6vw,12px);white-space:nowrap}
   .pads [data-bind].long{font-size:10px}
   .sheet{padding:16px}

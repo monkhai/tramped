@@ -139,7 +139,7 @@ test('a late Space keyup cannot push the arrow release past the first shape chan
   assert.deepEqual(expected.start.keys,['KeyF'])
   assert.ok(expected.start.spin>0)
   assert.equal(expected.landing.ok,true)
-  assert.equal(expected.score,100)
+  assert.equal(expected.score,6)
   assert.deepEqual(takeoffBatch(events,true),expected)
   assert.deepEqual(takeoffBatch(events,true,true),expected)
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Score} from './score.js'
+import {Score,formatDifficulty} from './score.js'
 import {Flight,tick} from './flight.js'
 
 const landing=(jump,data={})=>Object.freeze({
@@ -11,61 +11,86 @@ function memory(){
   return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value)}
 }
 
-test('only completed landings earn points, based on their actual rotation and shape',()=>{
+test('landings earn FIG difficulty in tenths from their actual rotation and shape',()=>{
   const cases=[
     [{},'Plain bounce',0],
-    [{shape:'tuck'},'Tuck jump',25],
-    [{shape:'pike'},'Pike jump',25],
-    [{twist:.25},'Quarter twist',25],
-    [{twist:.5},'Half twist',50],
-    [{twist:.75},'¾ twist',75],
-    [{twist:.5,shape:'puck'},'Puck + half twist',50],
-    [{direction:'back',flip:1,twist:.5,shape:'puck'},'Back puck + half twist',200],
-    [{twist:1},'Full twist',100],
-    [{twist:1.5},'1½ twists',150],
-    [{direction:'front',flip:.995,shape:'tuck'},'Front tuck',125],
-    [{direction:'back',flip:1.012,twist:.5},'Back layout + half twist',200],
-    [{direction:'front',flip:2,twist:1,shape:'pike'},'Double front pike + full twist',375],
+    [{shape:'tuck'},'Tuck jump',1],
+    [{shape:'pike'},'Pike jump',1],
+    [{shape:'straddle'},'Straddle jump',1],
+    [{to:'seat',shape:'pike'},'Feet to seat (pike)',1],
+    [{from:'seat',shape:'tuck'},'Seat to feet (tuck)',0],
+    [{twist:.25},'Quarter twist',0],
+    [{twist:.5},'Half twist',1],
+    [{twist:.75},'¾ twist',1],
+    [{twist:.5,shape:'puck'},'Puck + half twist',1],
+    [{direction:'back',flip:1,twist:.5,shape:'puck'},'Back puck + half twist',6],
+    [{twist:1},'Full twist',2],
+    [{twist:1.5},'1½ twists',3],
+    [{direction:'front',flip:.995,shape:'tuck'},'Front tuck',5],
+    [{direction:'back',flip:1.012,twist:.5},'Back layout + half twist',6],
+    [{direction:'front',flip:2,twist:1,shape:'pike'},'Double front pike + full twist',14],
     [{ok:false,direction:'back',flip:1,shape:'tuck',twist:.5},'Missed landing',0]
   ]
-  for(const [data,label,points] of cases){
+  for(const [data,label,difficulty] of cases){
     const game=new Score({storage:null})
-    assert.deepEqual(game.land(landing(1,data)),{label,points})
-    assert.equal(game.score,points)
+    assert.deepEqual(game.land(landing(1,data)),{label,difficulty})
+    assert.equal(game.score,difficulty)
   }
 })
 
-test('each linked trick gets ten points once, even with repeated render updates',()=>{
+test('difficulty matches examples from the FIG tables and applies strict twist thresholds',()=>{
+  const cases=[
+    [.25,0,0], [.25+Number.EPSILON,0,1], [.75,0,1], [.75+Number.EPSILON,0,2],
+    [0,1,6,'pike'], [.5,1,6,'pike'], [0,2,11], [0,2,13,'straight'],
+    [.5,2,11,'tuck','front'], [.5,2,13,'pike','front'],
+    [2,2,15], [2,2,17,'straight'], [2.5,2,17],
+    [3,3,32], [3,3,35,'straight'], [1,4,31], [1,4,35,'pike'],
+    [.5,2.75,15,'tuck','back','back'], [0,3.75,21,'tuck','back','back'],
+    [0,4.25,23,'tuck','back','front'], [0,5,0],
+  ]
+  for(const [twist,flip,expected,shape='tuck',direction='back',to='feet'] of cases){
+    const event=landing(1,{twist,flip,shape:flip?shape:'straight',direction,to})
+    const result=new Score({storage:null}).land(event)
+    assert.equal(result.difficulty,expected,JSON.stringify(event))
+  }
+  assert.equal(formatDifficulty(0),'0.0')
+  assert.equal(formatDifficulty(15),'1.5')
+})
+
+test('linked skill difficulty is counted once with no link bonus',()=>{
   const s=new Score({storage:null})
   const tuck=n=>landing(n,{shape:'tuck'})
   assert.equal(s.land(null),null)
-  assert.equal(s.land(tuck(1)).points,25)
+  assert.equal(s.land(tuck(1)).difficulty,1)
   assert.equal(s.land(tuck(1)),null)
-  assert.equal(s.land(tuck(2)).points,35)
+  assert.equal(s.land(tuck(2)).difficulty,1)
   assert.equal(s.land(landing(1)),null)
-  assert.equal(s.land(tuck(3)).points,35)
+  assert.equal(s.land(tuck(3)).difficulty,1)
   assert.equal(s.chain,3)
   s.land(landing(4))
   assert.equal(s.chain,0)
-  assert.equal(s.land(tuck(5)).points,25)
+  assert.equal(s.land(tuck(5)).difficulty,1)
   s.land(landing(6,{ok:false}))
   assert.equal(s.chain,0)
-  assert.equal(s.score,120)
+  assert.equal(s.score,4)
 })
 
 test('the skill tally keeps the ten most recent scores until the turn restarts',()=>{
   const s=new Score({storage:null})
   for(let jump=1;jump<=12;jump++)s.land(landing(jump,{twist:jump/2}))
   assert.deepEqual(s.recentSkills.map(item=>item.chain),[12,11,10,9,8,7,6,5,4,3])
-  assert.equal(s.recentSkills[0].points,610)
+  assert.equal(s.recentSkills[0].difficulty,12)
   const recent=s.recentSkills
   s.land(landing(13))
   s.land(landing(14,{ok:false}))
   assert.equal(s.recentSkills,recent)
+  s.land(landing(15,{twist:.25}))
+  assert.equal(s.recentSkills.length,10)
+  assert.deepEqual(s.recentSkills[0],{label:'Quarter twist',difficulty:0,chain:1})
   s.recenter()
   assert.deepEqual(s.recentSkills,[])
   s.land(landing(1,{shape:'pike'}))
-  assert.deepEqual(s.recentSkills[0],{label:'Pike jump',points:25,chain:1})
+  assert.deepEqual(s.recentSkills[0],{label:'Pike jump',difficulty:1,chain:1})
   assert.equal(s.recentSkills.length,1)
   s.reset()
   assert.deepEqual(s.recentSkills,[])
@@ -83,8 +108,8 @@ test('a live half twist scores once at touchdown, followed by a plain bounce',()
     const event=s.land(flight.lastLanding)
     if(event)awards.push(event)
   }
-  assert.deepEqual(awards,[{label:'Half twist',points:50},{label:'Plain bounce',points:0}])
-  assert.equal(s.score,50)
+  assert.deepEqual(awards,[{label:'Half twist',difficulty:1},{label:'Plain bounce',difficulty:0}])
+  assert.equal(s.score,1)
 })
 
 test('recenter breaks a chain and accepts new jump numbers without extending the clock',()=>{
@@ -94,13 +119,13 @@ test('recenter breaks a chain and accepts new jump numbers without extending the
   s.recenter()
   assert.equal(s.last,null)
   assert.equal(s.chain,0)
-  assert.equal(s.score,50)
-  assert.equal(s.best,50)
+  assert.equal(s.score,1)
+  assert.equal(s.best,1)
   assert.equal(s.remaining,47.5)
-  assert.equal(s.land(landing(1,{twist:.5})).points,50)
+  assert.equal(s.land(landing(1,{twist:.5})).difficulty,1)
   s.reset()
   assert.equal(s.remaining,60)
-  assert.equal(s.best,100)
+  assert.equal(s.best,2)
   assert.equal(s.score,0)
 })
 
@@ -127,6 +152,7 @@ test('timed sessions stop at zero, including on the last fractional frame',()=>{
 
 test('each session length saves its own best and a demonstration can never overwrite it',()=>{
   const storage=memory()
+  storage.setItem('tramped.free-play.best.v1.0','500')
   const s=new Score({storage})
   for(const minutes of [0,1,3,5]){
     s.reset({minutes})
@@ -142,7 +168,7 @@ test('each session length saves its own best and a demonstration can never overw
   s.reset()
   assert.equal(s.demo,true)
   for(const minutes of [0,1,3,5]){
-    assert.equal(new Score({storage,minutes}).best,50*(minutes+1))
+    assert.equal(new Score({storage,minutes}).best,minutes+1)
   }
 })
 
@@ -155,7 +181,7 @@ test('blocked or invalid storage falls back to in-memory records across session 
     s.reset({minutes:5})
     assert.equal(s.best,0)
     s.reset({minutes:0})
-    assert.equal(s.best,25)
+    assert.equal(s.best,1)
   }
 })
 
@@ -164,6 +190,6 @@ test('a lower score from an older tab leaves a newer record intact',()=>{
   const old=new Score({storage})
   new Score({storage}).land(landing(1,{twist:1}))
   old.land(landing(1,{twist:.5}))
-  assert.equal(old.best,100)
-  assert.equal(new Score({storage}).best,100)
+  assert.equal(old.best,2)
+  assert.equal(new Score({storage}).best,2)
 })
