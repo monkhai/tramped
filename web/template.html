@@ -37,12 +37,15 @@
     </div>
     <ol id="skillTally" role="list" aria-label="Recent skills, newest first" tabindex="0" hidden></ol>
   </div>
-  <div class="feedback">
+  <div class="stage-corner">
+    <div id="loader" role="status">Loading gym…</div>
     <div class="charge" id="charge" hidden>
       <strong id="chargeTitle"></strong>
       <div class="track" aria-hidden="true"><i id="power"></i></div>
     </div>
-    <div id="gameStatus" role="status">Loading gym…</div>
+  </div>
+  <div class="feedback">
+    <div id="gameStatus" role="status"></div>
     <button id="retry" hidden>Try again</button>
   </div>
 </section>

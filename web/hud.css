@@ -49,11 +49,13 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
 #playback{padding:3px 3px 3px 14px}
 #rate{pointer-events:auto;flex:none;min-height:38px;min-width:48px;padding:4px 10px;font-size:14px;color:var(--sun)}
 #rate[aria-pressed=true]{background:var(--sun);color:var(--ink);border-color:var(--sun)}
+.feedback,.stage-corner{position:absolute;bottom:14px;text-align:center;pointer-events:none}
 .feedback{
-  position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);
-  display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none
+  left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);
+  display:grid;justify-items:center;gap:6px
 }
-#gameStatus,.charge{
+.stage-corner{inset-inline-end:max(14px,env(safe-area-inset-right))}
+#loader,#gameStatus,.charge{
   border-radius:18px;padding:8px 14px;line-height:1.25;font-weight:600;font-size:14px;
   color:white;background:#0e1c2deb
 }
@@ -129,7 +131,7 @@ h1{font-size:27px;letter-spacing:-.04em}
   .stage-status{top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .stage-pill{grid-column:1;justify-self:start;font-size:14px}
   #skillTally{grid-column:2}
-  .feedback{bottom:10px}
+  .feedback,.stage-corner{bottom:10px}
   .deck{padding:10px max(7px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left))}
   .pads{gap:4px}
   .pads button{padding:4px 1px}
@@ -145,5 +147,5 @@ h1{font-size:27px;letter-spacing:-.04em}
   .pads button{min-height:44px;flex-direction:row}
   .pads span{font-size:12px}
   .stage-status{top:8px}
-  .feedback{bottom:8px}
+  .feedback,.stage-corner{bottom:8px}
 }

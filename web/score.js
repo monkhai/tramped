@@ -67,11 +67,11 @@ export class Score {
     this.key='tramped.free-play.best.v1.'+minutes
     this.best=this.readBest()
     this.score=0
-    this.recentSkills=[]
     this.remaining=minutes?60*minutes:Infinity
     this.recenter()
   }
   recenter(){
+    this.recentSkills=[]
     this.chain=0
     this.last=null
     this.jump=0

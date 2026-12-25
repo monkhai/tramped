@@ -369,11 +369,13 @@ async function init(){
     }
     requestAnimationFrame(frame)
   }
+  $('loader').hidden=true
   ready=true
   if(demoLink==='seat')startDemo('seat')
   frame(performance.now())
 }
 init().catch(error=>{
+  $('loader').hidden=true
   $('gameStatus').textContent='Could not load the gym. WebGL 2 required.'
   console.error(error)
 })

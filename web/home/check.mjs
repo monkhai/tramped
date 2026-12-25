@@ -273,7 +273,7 @@ async function exercise(mobile) {
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.match(await canvas.getAttribute('aria-label'), /^Female gymnast/)
     assert.equal(await page.locator('#controlName, .scoreboard, .flight, .telemetry').count(), 0)
-    for (const id of ['timer', 'playback', 'charge', 'skillTally']) assert.equal(await page.isVisible('#' + id), false)
+    for (const id of ['loader', 'timer', 'playback', 'charge', 'skillTally']) assert.equal(await page.isVisible('#' + id), false)
     const checkGameControls = async () => {
       assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
@@ -336,13 +336,15 @@ async function exercise(mobile) {
     assert.match(await page.textContent('#chargeTitle'), /^(Charge \d+%|Full power)$/)
     assert.equal(await page.isVisible('#gameStatus'), false)
     assert.equal(await page.isVisible('#skillTally'), true)
+    const stage = await page.locator('#stage').boundingBox()
+    const charge = await page.locator('#charge').boundingBox()
+    assert.ok(Math.abs(stage.x + stage.width - charge.x - charge.width) <= 15 &&
+      Math.abs(stage.y + stage.height - charge.y - charge.height) <= 15, 'The charge meter sits in the bottom right')
     await page.keyboard.up('ArrowLeft')
-    await tap('#reset')
-    await page.waitForSelector('#charge', {state:'hidden'})
-    assert.equal(await page.isVisible('#skillTally'), true, 'Recenter preserves the tally')
-    const liveTally = await page.locator('#skillTally li').allTextContents()
-
     await tap('#pause')
+    const liveTally = await page.locator('#skillTally li').allTextContents()
+    assert.ok(liveTally.length > 0)
+
     await tap('#showSeat')
     await status('#mode', 'Seat drop')
     await tap('#rate')
@@ -362,7 +364,13 @@ async function exercise(mobile) {
       const tally = [...document.querySelectorAll('#skillTally li')]
       return tally.length === expected.length && tally.every((item, i) => item.textContent === expected[i])
     }, liveTally)
+    await tap('#reset')
+    await page.waitForSelector('#charge', {state:'hidden'})
+    await page.waitForSelector('#skillTally', {state:'hidden'})
+    assert.equal(await page.locator('#skillTally li').count(), 0)
+    assert.ok(await page.isVisible('#timer'))
     await tap('#pause')
+    assert.match(await page.textContent('#sessionScore'), /^Score [1-9]\d* · Best /)
     await tap('#new')
     await page.waitForSelector('#skillTally', {state:'hidden'})
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
