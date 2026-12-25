@@ -10,6 +10,7 @@ import {puck,puckWithStraightArms} from './puck.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
 import {approachDrop,drops,dropDistance,flatAngle,feetHeight} from './drops.js'
+import {noSomersaults,sampleSomersaults,saltoName} from './skills.js'
 
 export const poses={straight,pike,tuck,puck,takeoff:takeoffPose(straight)}
 export const defaults={speed:.73,strictness:.09,auto:false,focus:false,jump:1,flip:1,twist:1}
@@ -132,7 +133,8 @@ export class Flight {
   reset(){
     Object.assign(this,{phase:'ready',t:0,total:0,count:0,keys:new Set(),pose:standing,
       h:0,peak:0,incoming:0,depth:.07,v:0,freeX:0,plantX:0,vx:0,angle:0,spin:0,yaw:0,startYaw:0,
-      turns:[],queuedTwists:[],twist:0,twistGoal:0,facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
+      turns:[],queuedTwists:[],somersaultTwists:noSomersaults,twist:0,twistGoal:0,
+      facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
       basePose:standing,tuckTime:0,pikeTime:0,fall:null,
       support:'feet',startAngle:0,liftHeight:null,approach:null,airY:null,visualAngle:null,
       charge:0,hand:0,armed:0,spentArrows:[],rotation:0,lean:0,buffer:0,action:'takeoff',curve:null,
@@ -425,6 +427,7 @@ export class Flight {
     }
     this.phase='air'
     this.count++
+    this.somersaultTwists=noSomersaults
     this.v=Math.sqrt(2*this.gravity*(this.peak+dropDistance(this.support)))
     this.duration=(this.v+Math.sqrt(2*this.gravity*this.peak))/this.gravity
     this.airY=drop?.height??null
@@ -555,6 +558,12 @@ export class Flight {
     return Math.abs(signed(this.angle))>.54?'Rotation unfinished':
       this.pose.hip>30?'Open earlier':''
   }
+  advanceRotation(dt,previousTwist){
+    const previousAngle=this.angle
+    this.angle+=this.rotation*dt
+    this.somersaultTwists=sampleSomersaults(this.somersaultTwists,
+      previousAngle-this.startAngle,this.angle-this.startAngle,previousTwist,this.twist)
+  }
   air(dt){
     dt=Math.min(dt,this.duration-this.t)
     this.t+=dt
@@ -565,12 +574,13 @@ export class Flight {
     this.h=Math.max(0,height)
     if(rise||this.approach)this.airY=feetHeight+height
     this.v=initial-this.gravity*this.t
+    const previousTwist=this.twist
     if(!this.approach){
       this.posture(dt)
       this.turnBody()
       this.rotation=this.rotationStep(dt)
     }
-    this.angle+=this.rotation*dt
+    this.advanceRotation(dt,previousTwist)
     if(this.approach){
       // Brace for contact while the center of mass is still ballistic.
       // Level the rendered torso, keeping the measured rotation for scoring.
@@ -602,8 +612,9 @@ export class Flight {
     const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
       this.tuckTime>=this.pikeTime?'tuck':'pike'
     this.facing=Math.cos(this.yaw)>0?'right':'left'
-    this.lastLanding=Object.freeze({jump:this.count,ok:!miss,reason:miss,peak:this.peak,from:this.support,to,
-      flip:Math.abs(this.lastTurn),twist:this.twist,twistShape:this.twistShape,direction,shape,facing:this.facing})
+    const landing={jump:this.count,ok:!miss,reason:miss,peak:this.peak,from:this.support,to,
+      flip:Math.abs(this.lastTurn),twist:this.twist,twistShape:this.twistShape,direction,shape,facing:this.facing}
+    this.lastLanding=Object.freeze({...landing,skill:saltoName(landing,this.somersaultTwists)})
     this.turns.length=0
     this.twistGoal=this.twist
     if(miss){
