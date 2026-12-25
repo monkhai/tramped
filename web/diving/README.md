@@ -6,6 +6,8 @@ On the **10 m platform**, hold → or **Front** and release near 34%. Press **Di
 
 On the **3 m springboard**, press Space to take three steps and hurdle onto the tip. During the walk, hold → or **Front** and release near 37%. As both feet land and the board bends, press Space again when the white marker reaches green for maximum height. Keep the diver straight. You get one lift attempt per dive. An early or late press gives less height. If you skip the lift, try a slightly stronger charge around 43%.
 
+For a **forward 4½**, charge Front to 100% on the 3 m board. Hold Tuck through takeoff and time Lift in green. Release Tuck about 2.1 seconds after the feet leave the board at normal play speed. Watch the example at half speed to see the opening.
+
 ## Controls
 
 | Action | Keyboard | Touch |
@@ -35,7 +37,7 @@ Each example uses ordinary controls, including the same opening and twist delays
 | Start | Watch |
 | --- | --- |
 | 1 m springboard | [Forward 1½ pike](http://127.0.0.1:5280/diving/?height=1&watch=1) |
-| 3 m springboard | [Forward 3½ tuck](http://127.0.0.1:5280/diving/?height=3&watch=1) |
+| 3 m springboard | [Forward 4½ tuck](http://127.0.0.1:5280/diving/?height=3&watch=1) |
 | 5 m platform | [Back 1½ puck with a half twist](http://127.0.0.1:5280/diving/?height=5&watch=1) |
 | 7.5 m platform | [Forward 2½ pike with a full twist](http://127.0.0.1:5280/diving/?height=7.5&watch=1) |
 | 10 m platform | [Forward 2½ tuck with two twists](http://127.0.0.1:5280/diving/?height=10&watch=1) |
@@ -48,7 +50,13 @@ Each example uses ordinary controls, including the same opening and twist delays
 - [Entry](entry.js) locates first water contact on the moving rig within the last tick. A clean entry requires hands first, arms extended, an open body, a completed twist and no more than 20° from vertical. The practice score measures entry alignment out of 10. Difficulty and competition judging are outside this score.
 - [Replay](replay.js) preserves the frames of one attempt, including the effect of delayed inputs. Both live play and slow motion sample the approach between ticks without advancing the input clock. The [camera](camera.js), board and [splash](water.js) can all be drawn directly from a frame when scrubbing backwards.
 
-Run `node --test web/diving/dive.test.js` or add `--import ./engine/enable.mjs` before `--test` to exercise WebAssembly. The full site check covers both keyboard and phone navigation into and out of the pool.
+Run `node --test web/diving/*.test.js` or add `--import ./engine/enable.mjs` before `--test` to exercise WebAssembly. The full site check covers both keyboard and phone navigation into and out of the pool.
+
+## Rotation timing
+
+Normal play runs at 68% of simulation speed. Springboard charges up to 50% retain the same response as a platform. Above that, the springboard supplies progressively more angular momentum at takeoff. The inertia allowance also increases so a tight tuck stays near 1,088°/s at full charge. Lift only changes height. Every entry still depends on when the player opens.
+
+The [Olympic 3 m analysis, table 1](https://csb-scb.com/wp-content/uploads/2019/04/CSB2000_11th_FullProceedings.pdf#page=45) provides a reference for mid-flight tuck speeds on reverse and inward dives. The [3 m twisting study, figure 1 and table 1](https://ojs.ub.uni-konstanz.de/cpa/article/download/6503/5870#page=3) informed the transition from wrapped arms to pike. In the [timing tests](competition.test.js), a held pike follows three half-twist taps and opens 1.08 simulation seconds after takeoff. The game uses a forward approach for both rotation directions, so the study serves as a timing reference.
 
 ## Movement references
 

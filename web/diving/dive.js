@@ -9,15 +9,13 @@ import {divingMeter} from './twist.js'
 
 export {streamline}
 const lip = -.05
-// As on Double Mini, a small fixed inertia moderates very tight folds.
-const reserve = .10
 
 // Use Tramped's clock, authored shape transitions, twist queue and signed
 // arrow charge. Only support, launch, free flight and entry differ here.
 export class Dive extends TimedFlight {
   constructor({height, speed=.68}={}, meter=divingMeter(), clips) {
     super({start:startAt(height), speed, flip:1, twist:1}, meter, clips)
-    this.openMoment = meter(streamline, 0) + reserve
+    this.openMoment = meter(streamline, 0)
   }
   get start() { return this.settings.start }
   get ended() { return this.phase === 'water' }
@@ -89,6 +87,12 @@ export class Dive extends TimedFlight {
     if (this.hand) this.armed = this.hand*this.charge
     this.queuedFlip = !!this.armed
     this.launchRotation()
+    // Keep precision charges unchanged. At the top of the charge range
+    // the springboard lets the diver drive harder through the set. Fix
+    // both the impulse and the inertia allowance here, before any fold.
+    const drive = this.start.spring ? smooth(2*Math.abs(this.armed)-1) : 0
+    this.spin *= 1 + .26*drive
+    this.reserve = .10 + .08*drive
     this.keys.delete('ArrowLeft')
     this.keys.delete('ArrowRight')
     this.armed = this.hand = this.charge = 0
@@ -155,13 +159,24 @@ export class Dive extends TimedFlight {
   changeSpin() {}
   rotationStep(dt) {
     const rate = super.rotationStep(dt)
-    return rate * this.openMoment / (this.inertia(this.pose, 0) + reserve)
+    return rate * (this.openMoment+this.reserve) / (this.inertia(this.pose, 0)+this.reserve)
+  }
+  takeoffAge(target,dt) {
+    // The board and platform animations already take the arms overhead.
+    // Skip the saved clip's lead-in, keeping the actual fold and contact.
+    if (target === 'tuck' || target === 'pike') return .20
+    return super.takeoffAge(target,dt)
   }
   get shapeScale() {
     const form = this.impulseShape
     if (form === 'twist') return 1
-    const duration = form === 'pike' ? .26 : form === 'tuck' ? .22 : .16
-    return blendTime / duration
+    // The arms are already in close as a twist ends. Let a held fold
+    // follow it directly, without replaying the full overhead sweep.
+    if (form === 'pike' || form === 'tuck') {
+      if (this.activeShape === 'twist') return blendTime / .12
+      return blendTime / (form === 'pike' ? .18 : .16)
+    }
+    return blendTime / (form === 'open' ? .14 : .16)
   }
   updateShape(dt) { super.updateShape(dt * this.shapeScale) }
   motionStep(dt) { return super.motionStep(dt * this.shapeScale) }
@@ -169,6 +184,21 @@ export class Dive extends TimedFlight {
     // Accelerate into the wrap and brake on the final half. A second
     // tap while turning extends the cruise without another arm swing.
     return {ramp:.036,cruise:.154,reach:.055}
+  }
+  requestTwist(amount) {
+    const turn = this.turns.at(-1)
+    const left = turn && turn.end-this.t
+    const goal = this.twistGoal
+    if (!super.requestTwist(amount)) return false
+    if (turn && turn === this.turns.at(-1) && left < turn.ramp) {
+      // Extending the old cruise would erase braking that has already
+      // happened. Mirror the remaining brake into a ramp from this yaw
+      // and speed. Keep the original targets for judging water contact.
+      turn.start = this.t-left
+      turn.from = this.twist-(goal-this.twist)
+      turn.end = turn.start+turn.ramp+(this.twistGoal-turn.from)*2*turn.cruise
+    }
+    return true
   }
   poseTwistArms() {
     const turn = this.turns[0]
@@ -189,7 +219,7 @@ export class Dive extends TimedFlight {
     // Let the hands clear the shins before reaching overhead for entry.
     const extend = this.action === 'straight' && !this.heldShape && !this.turns.length &&
       this.basePose.hip < 55
-    this.reach = Math.max(0, Math.min(1, this.reach + (extend ? dt : -dt)/.16))
+    this.reach = Math.max(0, Math.min(1, this.reach + (extend ? dt : -dt)/.14))
   }
   turnBody() {
     super.turnBody()

@@ -334,7 +334,8 @@ test('Back and Front stay editable after Start and Lift until the last grounded 
     close(g.spin,0)
     g.step()
     assert.equal(g.phase,'air')
-    close(g.spin,launch(height,'ArrowRight').spin*.5)
+    // At half charge a springboard keeps the platform's precision range.
+    close(g.spin,launch(10,'ArrowRight').spin*.5)
     const control = charged(height,.255)
     g.press('ArrowLeft')
     assert.ok(!g.keys.has('ArrowLeft'))
@@ -363,7 +364,7 @@ test('the last direction can start on the rebound, stay held and end after toe-o
   close(g.armed,0)
   g.advance(.205)
   assert.equal(g.phase,'air')
-  close(g.spin,launch(3,'ArrowRight').spin*.4)
+  close(g.spin,launch(10,'ArrowRight').spin*.4)
   const spin = g.spin
   g.release('ArrowRight')
   close(g.spin,spin)
@@ -521,7 +522,7 @@ test('entry feedback distinguishes feet, folded hips, and unfinished twists', ()
 
 test('examples use the shared poses and input queue to complete real entries', () => {
   const keys = {Puck:'KeyA', Tuck:'KeyS', Pike:'KeyD'}
-  for (const [height,turns,shape,twist] of [[1,1.5,'Pike',0],[3,3.5,'Tuck',0],[5,1.5,'Puck',.5],
+  for (const [height,turns,shape,twist] of [[1,1.5,'Pike',0],[3,4.5,'Tuck',0],[5,1.5,'Puck',.5],
     [7.5,2.5,'Pike',1],[10,2.5,'Tuck',2]]) {
     const frames = example(height,meter,clips)
     const hit = frames.at(-1).impact

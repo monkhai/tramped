@@ -40,21 +40,21 @@ export class PracticeDive extends Dive {
 // Script ordinary button presses, never a trajectory. The opening is timed
 // from the moment the toes leave the board, in simulation milliseconds.
 const routines = {
-  1:   {shape:'KeyD', open:350},
-  3:   {shape:'KeyS', open:1230},
-  5:   {shape:'KeyA', open:645, taps:[235], back:true},
-  7.5: {shape:'KeyD', open:1370, taps:[75,190]},
-  10:  {shape:'KeyS', open:1455, taps:[425,540,655,770]}
+  1:   {shape:'KeyD', open:370, charge:.8},
+  3:   {shape:'KeyS', open:1435},
+  5:   {shape:'KeyA', open:660, taps:[235], back:true},
+  7.5: {shape:'KeyD', open:1270, taps:[75,190]},
+  10:  {shape:'KeyS', open:1340, taps:[425,540,655,770]}
 }
 export function example(height, meter, clips) {
   const game = new PracticeDive({height}, meter, clips)
-  const {shape, open, taps=[], back} = routines[game.start.height]
+  const {shape, open, taps=[], back, charge=1} = routines[game.start.height]
   const arrow = back ? 'ArrowLeft' : 'ArrowRight'
   game.press(arrow)
   game.press('Space')
   game.release('Space')
   while (!game.settled) {
-    if (game.charge === 1) game.release(arrow)
+    if (game.charge >= charge) game.release(arrow)
     if (game.phase === 'load') {
       if (!game.lift && game.t >= game.bottomTime) game.press('Space')
       if (game.t > game.bottomTime+.065) game.release('Space')
