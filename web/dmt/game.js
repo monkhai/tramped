@@ -27,11 +27,10 @@ const replayKeys=badges.map(b=>{
   return key
 })
 const shapeKey={tuck:'S',pike:'D',straight:'F'}
-const count=v=>Number(v.toFixed(1))
 const visibleShape=s=>s==='straight'?'layout':s
 function skill(s){
-  const n=Math.round(s.flip),half=Math.round(2*s.twist)
-  const twist=half===1?'½ twist':half?half/2+' twist':''
+  const n=Math.round(s.flip),quarters=Math.round(4*s.twist)
+  const twist=['','¼ twist','½ twist','¾ twist'][quarters]??quarters/4+' twist'
   if(!n)return twist||'Straight jump'
   const direction=s.direction==='back'?'Back':'Front'
   return [n>1?n+'×':'',direction,visibleShape(s.shape),twist].filter(Boolean).join(' ')
@@ -142,7 +141,7 @@ function display(s){
   }
   const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
   const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
-    Math.round(s.roll)+'°  ·  '+count(s.twist)+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
+    Math.round(s.roll)+'°  ·  '+Number(s.twist.toFixed(2))+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
   text('stage',part)
   text('metrics',info)
   if(review){
@@ -266,7 +265,7 @@ addEventListener('keydown',e=>{
   if(!simKeys.has(key))return
   if(key==='Space')return primary(e.timeStamp)
   clock.at(e.timeStamp,true)
-  game.press(key)
+  game.press(key,key==='ArrowUp'&&e.shiftKey?.25:undefined)
   dirty=true
 })
 addEventListener('keyup',e=>{

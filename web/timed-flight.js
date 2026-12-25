@@ -81,14 +81,7 @@ export class TimedFlight extends ReleaseFlight {
     const remaining=this.activeShape==='twist'?0:blendTime-this.blendElapsed
     return Math.max(remaining,travel)
   }
-  requestTwist(){
-    const turn=this.turns[0]
-    if(!turn)return super.requestTwist()
-    turn.halves++
-    turn.end+=turn.cruise
-    this.twistGoal+=.5
-    return true
-  }
+  canLinkTwist(){return true}
   poseTwistArms(){
     // Draw the arms in during preparation, keep them wrapped through the
     // last degree, then unwind over one pose transition. A new tap reverses

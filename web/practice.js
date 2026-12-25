@@ -306,7 +306,7 @@ function displayKeys(){
     'Release and press again for another flip. Hold '+label(map.KeyF)+' through takeoff for a straight flip. Release a tuck or pike to open.'
   const jumpHelp=springMode?'Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height.':'Hold '+label(map.Space)+' to build height.'
   $('help').textContent=jumpHelp+' '+$('controlSummary').textContent+' '+shapeHelp+
-    ' Tap '+label(map.ArrowUp)+' once for a half twist or twice for a full twist. Tuck opens to puck and pike opens to straight before you twist.'
+    ' Tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist. Tuck opens to puck and pike opens to straight before you twist.'
   if((timed||spring)&&release)$('help').textContent+=' Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   if(trial&&release)$('help').textContent+=' You can also tap '+label(map.ArrowUp)+' twice on the bed to queue a full twist before takeoff.'
   if(trial&&release)$('help').textContent+=' For a double back pike at default power, hold '+label(map.ArrowLeft)+
@@ -337,7 +337,7 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
-function press(action,timestamp){
+function press(action,timestamp,twist){
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
@@ -345,7 +345,7 @@ function press(action,timestamp){
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
-  run.game.press(action)
+  run.game.press(action,twist)
   updated=true
 }
 function release(action,timestamp){
@@ -398,7 +398,7 @@ addEventListener('keydown',e=>{
   if(!action)return
   e.preventDefault()
   if(e.repeat||physical.has(e.code))return
-  press(action,e.timeStamp)
+  press(action,e.timeStamp,action==='ArrowUp'&&e.shiftKey?.25:undefined)
   physical.set(e.code,action)
 })
 addEventListener('keyup',e=>{
@@ -441,19 +441,19 @@ function display(stats){
   $('height').textContent=(bed?(-stats.depth).toFixed(2).replace('-','−'):s.h.toFixed(2))
   displaySpeeds(s)
   const onBody=(idle||bed)&&s.support!=='feet'
-  // Scoring keeps the takeoff facing until touchdown. Show the actual
-  // facing as soon as a half twist finishes, including on the descent.
-  const right=s.twisting?s.facing==='right':Math.cos(s.yaw)>=0
+  // While a twist is in progress, the flip labels use the takeoff heading.
+  const heading=Math.cos(s.twisting?s.startYaw:s.yaw)
+  const right=heading>=0,sideways=Math.abs(heading)<1e-8
   $('facing').textContent=onBody?(s.support==='front'?'Front drop':s.support==='seat'?'Seat drop':'Back drop'):
-    s.twisting?'Twisting':s.preparing?'Preparing':right?'Facing right':'Facing left'
+    s.twisting?'Twisting':s.preparing?'Preparing':sideways?'Facing sideways':right?'Facing right':'Facing left'
   $('flipAngle').textContent=degrees(result?.flip??(s.angle-s.startAngle)/(2*Math.PI))
   $('twistAngle').textContent=degrees(result?.twist??s.twist)
   $('flipStat').classList.toggle('active',Boolean(s.spin||s.armed||result?.flip>.5))
   $('twistStat').classList.toggle('active',Boolean(s.twistGoal||result?.twist))
   // Directional charge is relative to the screen. A half turn swaps front
   // and back, so label the next charge from the current landing direction.
-  $('leftName').textContent=right?'Back':'Front'
-  $('rightName').textContent=right?'Front':'Back'
+  $('leftName').textContent=sideways?'Left':right?'Back':'Front'
+  $('rightName').textContent=sideways?'Right':right?'Front':'Back'
   const p=s.releaseTiming&&s.hand?s.charge*s.hand:s.armed||s.charge*s.hand
   $('power').style.left=(50-Math.max(0,p)*50)+'%'
   $('power').style.width=Math.abs(p)*50+'%'

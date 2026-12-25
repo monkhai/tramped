@@ -33,7 +33,7 @@ The prompt uses your current angular speed and remaining flight time. It gives y
 | Space | Press once to run, again to jump and once more for lift. Press after a result to start a new run. |
 | ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. An early release during the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
-| ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
+| ↑ or Shift + ↑ | Tap for a half twist or hold Shift for a quarter twist. Tuck goes to puck. Pike opens to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |

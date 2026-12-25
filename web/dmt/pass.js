@@ -97,14 +97,14 @@ export class Pass extends SpringFlight{
     if(this.keys.size)this.record({cancel:true})
     super.clearKeys()
   }
-  press(key){
+  press(key,twist){
     if(this.ended&&key!=='KeyR')return
     if(this.entry||this.leg==='Entry'&&this.phase==='air'){
       // Charge the spotter while the straight entry is descending.
       if(key==='ArrowUp'||!this.count&&key.startsWith('Arrow'))return
     }
-    if(!this.keys.has(key))this.record({key,down:true})
-    super.press(key)
+    if(!this.keys.has(key))this.record({key,down:true,...(twist===undefined?{}:{twist})})
+    super.press(key,twist)
   }
   get heldShape(){
     if(this.leg==='Entry'&&this.phase==='air')return undefined

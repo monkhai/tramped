@@ -33,10 +33,24 @@ function launch(options) {
   until(f, () => f.count === 6)
   return f
 }
-function tap(f) {
-  f.press('ArrowUp')
+function tap(f, amount) {
+  f.press('ArrowUp', amount)
   f.release('ArrowUp')
 }
+
+test('queued quarter and half twists keep their order when only the first tap fits', () => {
+  const f = new Flight({twist: .75}, inertia)
+  tap(f, .25)
+  tap(f)
+  assert.equal(f.twistQueued, 2)
+  f.press('Space')
+  until(f, () => f.phase === 'air')
+  assert.equal(f.twistGoal, .25)
+  until(f, () => f.lastLanding)
+  assert.ok(f.lastLanding.ok)
+  assert.equal(f.lastLanding.twist, .25)
+  near(f.yaw, Math.PI / 2)
+})
 
 test('upright turns ease in and out, fold the arms, and follow the power setting', () => {
   for (const twist of [0.5, 1, 1.6]) {

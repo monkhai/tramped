@@ -169,15 +169,8 @@ export class SpringFlight extends TimedFlight {
     this.starting=true
     this.touching=false
   }
-  requestTwist(){
-    // The practice drop has no airborne controls. Count taps here just
-    // like taps on the bed, and start the first turn at actual takeoff.
-    if(this.phase==='air'&&!this.count){
-      this.twistGoal+=.5
-      return true
-    }
-    return super.requestTwist()
-  }
+  // Queue taps during the practice drop until the first actual takeoff.
+  get canStartTwist(){return this.count>0&&super.canStartTwist}
   power(){
     if(this.phase!=='bed'||this.powered)return
     this.powered=true
@@ -240,9 +233,7 @@ export class SpringFlight extends TimedFlight {
   }
   touchdown(){
     const a=signed(this.jointAngle)/rad
-    let face=(this.yaw/rad)%360
-    if(face>300)face-=360
-    const orientation=face>45?180:0
+    const orientation=Math.round(this.yaw/(90*rad))%4*90
     // Include a turn still in preparation. On the final yaw tick posture
     // can lag one step behind a completed straight twist. Apply the usual
     // 15° cutoff without requiring a nonexistent shape key to be released.
@@ -281,8 +272,8 @@ export class SpringFlight extends TimedFlight {
       (!this.quietContact||Math.abs(this.x)>=.05||Math.abs(this.incomingVX)>=.03)
     this.balancing=!this.flipped&&this.support==='feet'&&
       (this.settings.recover||!this.quietContact)
-    this.facing=orientation?'left':'right'
     this.yaw=this.startYaw=orientation*rad
+    this.facing=Math.cos(this.yaw)>0?'right':'left'
     this.turns.length=0
     if(arrived&&this.count)this.twistGoal=0
     this.twist=0
@@ -360,9 +351,7 @@ export class SpringFlight extends TimedFlight {
     // A forecast is used only for rendering and the opening cue.
     const dy=this.bodyHeight-standingPlane
     this.duration=Math.max(releaseTick,(this.v+Math.sqrt(Math.max(0,this.v*this.v+2*this.gravity*dy)))/this.gravity)
-    const queued=this.twistQueued
-    this.twistGoal=0
-    for(let n=0;n<queued;n++)this.requestTwist()
+    this.startQueuedTwists()
     this.notice=''
   }
   bedPose(){
