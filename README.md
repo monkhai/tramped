@@ -50,7 +50,7 @@ npm run play
 | R | Recenter after a miss |
 | Esc | Pause, reassign keys or tune the physics |
 
-A twist tap that hasn’t started rotating at touchdown carries to the next bounce. A turn already in progress still counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
+Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
 **Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
 

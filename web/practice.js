@@ -306,9 +306,8 @@ function displayKeys(){
     'Release and press again for another flip. Hold '+label(map.KeyF)+' through takeoff for a straight flip. Release a tuck or pike to open.'
   const jumpHelp=springMode?'Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height.':'Hold '+label(map.Space)+' to build height.'
   $('help').textContent=jumpHelp+' '+$('controlSummary').textContent+' '+shapeHelp+
-    ' Tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist with straight arms. Tuck opens to puck and pike opens to straight before you twist.'
+    ' In the air, tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist with straight arms. Tuck opens to puck and pike opens to straight before you twist.'
   if((timed||spring)&&release)$('help').textContent+=' Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
-  if(trial&&release)$('help').textContent+=' You can also tap '+label(map.ArrowUp)+' twice on the bed to queue a full twist before takeoff.'
   if(trial&&release)$('help').textContent+=' For a double back pike at default power, hold '+label(map.ArrowLeft)+
     ' on the third descent. Hold '+label(map.KeyD)+' and release the arrow as the bed bends. Let go of '+
     label(map.KeyD)+' at the green cue.'
@@ -341,11 +340,16 @@ function press(action,timestamp,twist){
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
+  if(action==='ArrowUp'){
+    clock.twist(run.game,timestamp,twist)
+    updated=true
+    return
+  }
   clock.at(timestamp,true)
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
-  run.game.press(action,twist)
+  run.game.press(action)
   updated=true
 }
 function release(action,timestamp){
@@ -468,7 +472,6 @@ function display(stats){
     if(s.preparing)message=s.turns[0].shape==='puck'?'Tuck → puck':
       s.turns[0].entry.hip>55&&s.turns[0].entry.knee<30?'Pike → straight':'Opening to straight'
     else if(s.twisting)message=(s.twistShape==='puck'?'Puck':'Straight')+' · '+queue+' twist'
-    else if(s.twistQueued)message=queue+' twist queued'
     else if(idle)message=s instanceof SpringFlight?'Hold '+label(map.Space)+' to drop and bounce':'Hold '+label(map.Space)+' to jump'
     else if(!example)message=charge.hint
   }

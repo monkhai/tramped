@@ -301,7 +301,7 @@ export class Pass extends SpringFlight{
     }
     this.basePose=this.pose
   }
-  integrate(dt){
+  integrate(dt,previousTwist){
     if(this.phase==='bed'){
       this.touching=this.dynamics.load(dt,this.status==='rebound')
       this.v=this.dynamics.athlete.vel[1]
@@ -332,7 +332,7 @@ export class Pass extends SpringFlight{
     this.v=a.vel[1]
     this.vx=a.vel[0]
     this.rotation=this.spin=a.omega[2]
-    this.angle+=this.rotation*dt
+    this.advanceRotation(dt,previousTwist)
     this.h=Math.max(0,this.airY-centerHeight-this.takeoffY)
     this.peak=Math.max(this.peak,this.h)
     this.clearance=this.airY-centerHeight-this.destination
@@ -365,7 +365,6 @@ export class Pass extends SpringFlight{
     const plan=this.landing=landingFor(this)
     const landing=this.pendingLanding
     this.pendingLanding=null
-    this.setTwistQueue([])
     this.phase=this.status='landed'
     this.t=0
     this.rotation=this.spin=this.impact.spin

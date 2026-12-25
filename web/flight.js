@@ -10,6 +10,7 @@ import {puck,puckWithStraightArms} from './puck.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
 import {approachDrop,drops,dropDistance,flatAngle,feetHeight} from './drops.js'
+import {noSomersaults,sampleSomersaults,saltoName} from './skills.js'
 
 export const poses={straight,pike,tuck,puck,takeoff:takeoffPose(straight)}
 export const defaults={speed:.73,strictness:.09,auto:false,focus:false,jump:1,flip:1,twist:1}
@@ -78,10 +79,8 @@ const puckOpenFrames=13
 const puckRecovery=puckOpenFrames/fps*2/3+tick
 export const signed=a=>Math.atan2(Math.sin(a),Math.cos(a))
 
-export function twistTapAtLanding(twist,from,target){
-  // A tap starts when yaw advances past its own starting angle.
-  const waiting=twist-from<=1e-9
-  return {remaining:waiting?0:Math.max(0,(target-twist)*360),queued:waiting?target-from:0}
+export function twistShortfall(twist,from,target){
+  return twist-from<=1e-9?0:Math.max(0,(target-twist)*360)
 }
 
 // The dynamics rig has no renderer, parent transforms or GPU resources.
@@ -138,7 +137,8 @@ export class Flight {
   reset(){
     Object.assign(this,{phase:'ready',t:0,total:0,count:0,keys:new Set(),pose:standing,
       h:0,peak:0,incoming:0,depth:.07,v:0,freeX:0,plantX:0,vx:0,angle:0,spin:0,yaw:0,startYaw:0,
-      turns:[],queuedTwists:[],twist:0,twistGoal:0,facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
+      turns:[],somersaultTwists:noSomersaults,twist:0,twistGoal:0,
+      facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
       basePose:standing,tuckTime:0,pikeTime:0,fall:null,
       support:'feet',startAngle:0,liftHeight:null,approach:null,airY:null,visualAngle:null,
       charge:0,hand:0,armed:0,spentArrows:[],rotation:0,lean:0,buffer:0,action:'takeoff',curve:null,
@@ -200,9 +200,9 @@ export class Flight {
     const bend=(this.basePose.elbow-straight.elbow)/(twistArms.elbow-straight.elbow)
     return armChangeTime*clamp(bend)
   }
-  get canStartTwist(){return this.phase==='air'}
+  get canStartTwist(){return this.phase==='air'&&!this.approach}
   get twistQueued(){
-    let waiting=this.queuedTwists.length
+    let waiting=0
     for(const {targets} of this.turns){
       for(const target of targets)if(target-this.twist>1e-9)waiting++
     }
@@ -254,12 +254,9 @@ export class Flight {
   }
   canLinkTwist(turn){return this.t<=turn.end-turn.reach}
   requestTwist(amount=.5){
-    if(this.approach){this.notice=lateTwist;return false}
-    // On the bed, jump power and remaining airtime are not final yet.
     if(!this.canStartTwist){
-      this.queuedTwists=[...this.queuedTwists,amount]
-      this.twistGoal+=amount
-      return true
+      if(this.approach)this.notice=lateTwist
+      return false
     }
     const straightArms=amount===.25
     const last=this.turns.at(-1)
@@ -295,31 +292,20 @@ export class Flight {
     this.twistGoal+=amount
     turn.targets=[...turn.targets,this.twistGoal]
     turn.end=end
+    if(this.notice===lateTwist)this.notice=''
     return true
   }
-  startQueuedTwists(){
-    const queued=this.queuedTwists
-    this.queuedTwists=[]
-    this.twistGoal=0
-    for(const amount of queued)if(!this.requestTwist(amount))break
-  }
-  twistsAtLanding(){
-    const queued=this.queuedTwists.slice()
+  twistRemainingAtLanding(){
+    // Judge only rotation already underway. Touchdown ends this skill.
     let remaining=0
     for(const turn of this.turns){
       let from=turn.from
       for(const target of turn.targets){
-        const tap=twistTapAtLanding(this.twist,from,target)
-        remaining=Math.max(remaining,tap.remaining)
-        if(tap.queued)queued.push(tap.queued)
+        remaining=Math.max(remaining,twistShortfall(this.twist,from,target))
         from=target
       }
     }
-    return {remaining,queued}
-  }
-  setTwistQueue(queued){
-    this.queuedTwists=queued
-    this.twistGoal=queued.reduce((sum,amount)=>sum+amount,0)
+    return remaining
   }
   turnBody(){
     this.advanceYaw()
@@ -449,6 +435,7 @@ export class Flight {
     }
     this.phase='air'
     this.count++
+    this.somersaultTwists=noSomersaults
     this.v=Math.sqrt(2*this.gravity*(this.peak+dropDistance(this.support)))
     this.duration=(this.v+Math.sqrt(2*this.gravity*this.peak))/this.gravity
     this.airY=drop?.height??null
@@ -459,7 +446,6 @@ export class Flight {
     this.basePose=this.pose=drop?.touch??poses.takeoff
     this.tuckTime=this.pikeTime=0
     this.curve=null
-    this.startQueuedTwists()
     // Leave at the same point the raised-arm pose reached. Even a neutral
     // jump has a tiny shift in the mass center as the arms lower. Account
     // for it in launch velocity so repeated plain jumps stay over the mark.
@@ -579,6 +565,12 @@ export class Flight {
     return Math.abs(signed(this.angle))>.54?'Rotation unfinished':
       this.pose.hip>30?'Open earlier':''
   }
+  advanceRotation(dt,previousTwist){
+    const previousAngle=this.angle
+    this.angle+=this.rotation*dt
+    this.somersaultTwists=sampleSomersaults(this.somersaultTwists,
+      previousAngle-this.startAngle,this.angle-this.startAngle,previousTwist,this.twist)
+  }
   air(dt){
     dt=Math.min(dt,this.duration-this.t)
     this.t+=dt
@@ -589,12 +581,13 @@ export class Flight {
     this.h=Math.max(0,height)
     if(rise||this.approach)this.airY=feetHeight+height
     this.v=initial-this.gravity*this.t
+    const previousTwist=this.twist
     if(!this.approach){
       this.posture(dt)
       this.turnBody()
       this.rotation=this.rotationStep(dt)
     }
-    this.angle+=this.rotation*dt
+    this.advanceRotation(dt,previousTwist)
     if(this.approach){
       // Brace for contact while the center of mass is still ballistic.
       // Level the rendered torso, keeping the measured rotation for scoring.
@@ -605,13 +598,14 @@ export class Flight {
     }
     const overPlatform=this.safetyPlatforms&&this.v<0&&height<=platformTop(this.x)
     if(this.t+1e-9<this.duration&&!overPlatform)return
-    const {remaining,queued}=this.twistsAtLanding()
-    // An untouched request can wait through a flat landing as well.
-    if(!remaining)this.turns.length=0
+    const remaining=this.twistRemainingAtLanding()
+    if(!remaining){
+      this.turns.length=0
+      this.twistGoal=this.twist
+    }
     if(!this.approach&&!overPlatform){
       this.approach=approachDrop(this)
       if(this.approach){
-        this.queuedTwists=queued
         this.duration+=this.approach.time
         this.airY=feetHeight
         return
@@ -630,12 +624,12 @@ export class Flight {
     const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
       this.tuckTime>=this.pikeTime?'tuck':'pike'
     this.facing=Math.cos(this.yaw)>0?'right':'left'
-    this.lastLanding=Object.freeze({jump:this.count,ok:!miss,reason:miss,peak:this.peak,from:this.support,to,
-      flip:Math.abs(this.lastTurn),twist:this.twist,twistShape:this.twistShape,direction,shape,facing:this.facing})
+    const landing={jump:this.count,ok:!miss,reason:miss,peak:this.peak,from:this.support,to,
+      flip:Math.abs(this.lastTurn),twist:this.twist,twistShape:this.twistShape,direction,shape,facing:this.facing}
+    this.lastLanding=Object.freeze({...landing,skill:saltoName(landing,this.somersaultTwists)})
     this.turns.length=0
+    this.twistGoal=this.twist
     if(miss){
-      this.queuedTwists=[]
-      this.twistGoal=this.twist
       this.notice=miss
       this.phase='miss'
       if(overPlatform)this.airY??=feetHeight+height
@@ -646,8 +640,7 @@ export class Flight {
     if(to==='feet')this.plantX=hit
     this.approach=this.airY=this.visualAngle=null
     this.startYaw=this.yaw
-    this.setTwistQueue(queued)
-    this.twist=0
+    this.twistGoal=this.twist=0
     this.contact()
   }
   step(dt=tick){

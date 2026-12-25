@@ -8,6 +8,7 @@ import {inputClock} from '../input-clock.js'
 import {along,fromBed,barHeight,bed,bedWidth,bedLength,mat,flatHeight,hinge,corner,zone,mountArea,returnArea} from './course.js'
 import {MiniBed,block,transfer,displacement} from './rebound.js'
 import {example,frame,replay,stepFrame} from './replay.js'
+import {passSkills} from './skills.js'
 import {impact,sample as soundSample} from './sound.js'
 import {stride} from './stride.js'
 import {createAthlete} from '../../pose/athlete.js'
@@ -88,21 +89,23 @@ test('hurdle, flat bed and landing use distinct contacts with no horizontal targ
   assert.ok(b.contacts[1].x-a.contacts[1].x>.25)
   assert.ok(b.plant-a.plant>.08)
 })
-test('an unstarted mount twist carries to dismount and the final mat empties the queue',()=>{
+test('late mount taps and taps on the flat bed leave the dismount untwisted',()=>{
   const g=power(hurdle())
   until(g,s=>s.leg==='Mount'&&s.phase==='air'&&s.t>=1.42-1e-9)
   g.press('ArrowUp',.25)
   g.release('ArrowUp')
   bedContact(g)
   assert.equal(g.steps[0].twist,0)
-  assert.deepEqual(g.queuedTwists,[.25])
+  g.press('ArrowUp')
+  g.release('ArrowUp')
+  assert.equal(g.twistGoal,0)
   until(g,s=>s.leg==='Dismount'&&s.phase==='air'&&s.t>=1.55-1e-9)
-  assert.equal(g.twist,.25)
+  assert.equal(g.twist,0)
   g.press('ArrowUp',.25)
   g.release('ArrowUp')
   complete(g)
   assert.equal(g.outcome.ok,true)
-  assert.equal(g.lastLanding.twist,.25)
+  assert.equal(g.lastLanding.twist,0)
   assert.equal(g.twistQueued,0)
 })
 test('the actual spring graph drives both stroke and release and remains above the floor',()=>{
@@ -437,6 +440,8 @@ test('both demo routes land a tucked triple and a piked double, each with a half
     const [a,b]=g.steps.slice(-2)
     assert.equal(a.direction,'front')
     assert.equal(b.direction,'back')
+    assert.deepEqual([a.skill,b.skill],spotter?['Half out','Triple back half out']:
+      ['Triff half out','Double back half out'])
     const [triple,double]=spotter?[b,a]:[a,b]
     near(triple.flip,3,.02)
     near(double.flip,2,.02)
@@ -510,6 +515,7 @@ test('replay preserves the quarter twist amount from a recorded tap',()=>{
   complete(g)
   assert.ok(g.outcome.ok)
   assert.equal(g.steps[0].twist,.25)
+  assert.match(passSkills(g.steps),/^¼ twist\s+\//)
   const frames=replay(g.settings,meter,g.inputs)
   assert.deepEqual(frames.at(-1).steps,g.steps)
   assert.deepEqual(frames.at(-1).result,g.outcome)

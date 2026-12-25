@@ -38,14 +38,14 @@ function tap(f, amount) {
   f.release('ArrowUp')
 }
 
-test('queued quarter and half twists keep their order when only the first tap fits', () => {
+test('a first airborne quarter twist survives a half twist request that won’t fit', () => {
   const f = new Flight({twist: .75}, inertia)
-  tap(f, .25)
-  tap(f)
-  assert.equal(f.twistQueued, 2)
   f.press('Space')
   until(f, () => f.phase === 'air')
+  tap(f, .25)
+  tap(f)
   assert.equal(f.twistGoal, .25)
+  assert.equal(f.notice, 'Twist earlier')
   until(f, () => f.lastLanding)
   assert.ok(f.lastLanding.ok)
   assert.equal(f.lastLanding.twist, .25)
@@ -244,16 +244,17 @@ test('a tap during braking starts a separate turn and a changed power cannot str
   assert.equal(f.twisting, false)
 })
 
-test('queued taps are limited at launch and late taps never resume after a landing', () => {
+test('only taps within the airborne timing window affect a jump', () => {
   const f = new Flight({}, inertia)
   tap(f)
   f.press('Space')
   tap(f)
-  assert.equal(f.twistQueued, 2)
+  assert.equal(f.twistQueued, 0)
   assert.equal(f.twisting, false)
   until(f, () => f.phase === 'air')
+  assert.equal(f.twistGoal, 0)
+  tap(f)
   assert.equal(f.twistGoal, .5)
-  assert.ok(f.notice)
   until(f, () => f.phase === 'bed')
   const result = f.lastLanding
   assert.ok(Object.isFrozen(result) && result.ok)
@@ -281,8 +282,8 @@ test('a missed twist combination records takeoff direction and actual shape unti
     until(f, () => f.phase === 'bed')
     f.release('ArrowLeft')
     f.press('KeyS')
-    tap(f)
     until(f, () => f.phase === 'air')
+    tap(f)
     const peak = f.peak
     until(f, () => f.phase !== 'air')
     const landing = f.lastLanding

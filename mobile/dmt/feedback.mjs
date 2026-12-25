@@ -1,4 +1,5 @@
 import {clamp,start} from '../../web/dmt/course.js'
+import {passSkills} from '../../web/dmt/skills.js'
 
 export const position=x=>100*(1-Math.sqrt(clamp((-x-2.7)/(-start-2.7))))
 export const stages=s=>s.ready?'Ready':s.run?'Run-up':s.phase==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
@@ -58,9 +59,5 @@ export function details(s){
       default:return 'Watch the replay to check your timing.'
     }
   }
-  return s.steps.filter(k=>k.leg!=='Entry').map(k=>{
-    const n=Math.round(k.flip)
-    const flip=n?(n>1?n+'× ':'')+(k.direction==='back'?'back':'front')+' '+(k.shape==='straight'?'layout':k.shape):'Straight'
-    return flip+(Math.round(2*k.twist)===1?' ½ out':k.twist?' + '+k.twist+' twist':'')
-  }).join('   /   ')
+  return passSkills(s.steps)
 }

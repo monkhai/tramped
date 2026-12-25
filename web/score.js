@@ -1,3 +1,5 @@
+import {skillLabel} from './skills.js'
+
 // Free Play scoring is specific to Tramped. Flight decides whether a landing
 // succeeded and reports actual turns and shape, regardless of key presses.
 const capitalise=s=>s[0].toUpperCase()+s.slice(1)
@@ -18,7 +20,8 @@ function dropName(from,to,quarters,direction,twistQuarters){
   const count=(Math.floor(quarters/4)||'')+['','¼','½','¾'][quarters%4]
   return count+' '+direction+' to '+to
 }
-function trick({ok,flip,twist,direction,shape,from='feet',to='feet'}){
+function trick(landing){
+  const {ok,flip,twist,direction,shape,from='feet',to='feet'}=landing
   if(!ok)return {label:'Missed landing',points:0}
   const drop=from!=='feet'||to!=='feet'
   const quarters=drop?Math.round(flip*4):4*Math.round(flip)
@@ -30,6 +33,8 @@ function trick({ok,flip,twist,direction,shape,from='feet',to='feet'}){
   if(drop&&to==='feet'&&quarters===1&&!twistQuarters&&!folded)return {label:'Return to feet',points:0}
   const points=25*(quarters+twistQuarters)+(folded?25:0)+(flips&&twistQuarters?50:0)
   if(!points&&!drop)return {label:'Plain bounce',points:0}
+  const skill=skillLabel(landing)
+  if(skill)return {label:skill,points}
   const parts=[]
   if(drop){
     const name=dropName(from,to,quarters,direction,twistQuarters)

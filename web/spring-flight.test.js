@@ -247,7 +247,7 @@ test('height run keeps the setup and links a full, double and full twist on the 
     near(jumps[i].peak,target,.025)
 })
 
-test('twists requested before Space or during the initial drop wait for takeoff',()=>{
+test('twists tapped at rest, during the practice drop or on the bed do not enter the first flight',()=>{
   const g=flight(heightRun.settings)
   const tap=()=>{g.press('ArrowUp');g.release('ArrowUp')}
   tap()
@@ -255,19 +255,21 @@ test('twists requested before Space or during the initial drop wait for takeoff'
   for(let n=0;n<10;n++)g.step()
   tap()
   until(g,()=>g.phase==='bed')
-  assert.equal(g.twistQueued,2)
+  tap()
+  assert.equal(g.twistGoal,0)
   assert.equal(g.turns.length,0)
   until(g,()=>g.lastLanding)
   assert.ok(g.lastLanding.ok)
-  assert.equal(g.lastLanding.twist,1)
+  assert.equal(g.lastLanding.twist,0)
   assert.equal(g.facing,'right')
 })
 
 test('a quarter twist keeps its heading at contact and links with mixed taps on the next jump',()=>{
   const g=flight(heightRun.settings)
   const tap=amount=>{g.press('ArrowUp',amount);g.release('ArrowUp')}
-  tap(.25)
   g.press('Space')
+  until(g,()=>g.count===1)
+  tap(.25)
   until(g,()=>g.lastLanding?.jump===1)
   assert.ok(g.lastLanding.ok)
   assert.equal(g.lastLanding.twist,.25)
@@ -296,15 +298,15 @@ test('started twists at contact respect the 15° window',()=>{
   }
 })
 
-test('touchdown carries each unstarted tap to the next bounce exactly once',()=>{
-  for(const [settings,tick,taps,first,queued] of [
-    [{...heightRun.settings,progressive:true},292,[.5],0,[.5]],
-    [heightRun.settings,200,[.5,.5],0,[.5,.5]],
-    [heightRun.settings,200,[.25,.5],0,[.25,.5]],
-    [heightRun.settings,200,[.5,.25],0,[.5,.25]],
-    [heightRun.settings,161,[.5,.5],168,[.5]],
-    [heightRun.settings,161,[.5,.25],168,[.25]],
-    [heightRun.settings,155,[.25,.5],90,[.5]]
+test('touchdown discards every twist that has yet to start',()=>{
+  for(const [settings,tick,taps,first] of [
+    [{...heightRun.settings,progressive:true},292,[.5],0],
+    [heightRun.settings,200,[.5,.5],0],
+    [heightRun.settings,200,[.25,.5],0],
+    [heightRun.settings,200,[.5,.25],0],
+    [heightRun.settings,161,[.5,.5],168],
+    [heightRun.settings,161,[.5,.25],168],
+    [heightRun.settings,155,[.25,.5],90]
   ]){
     const g=flight(settings)
     g.press('Space')
@@ -317,12 +319,10 @@ test('touchdown carries each unstarted tap to the next bounce exactly once',()=>
     until(g,()=>g.phase==='bed')
     assert.equal(g.pendingLanding.ok,true)
     assert.equal(Math.round(g.pendingLanding.twist*360),first)
-    assert.deepEqual(g.queuedTwists,queued)
-    assert.equal(g.twistQueued,queued.length)
+    assert.equal(g.twistGoal,0)
+    assert.equal(g.twistQueued,0)
     until(g,()=>g.lastLanding?.jump===2)
     assert.equal(g.lastLanding.ok,true)
-    assert.equal(g.lastLanding.twist,queued.reduce((sum,amount)=>sum+amount,0))
-    until(g,()=>g.lastLanding?.jump===3)
     assert.equal(g.lastLanding.twist,0)
   }
 })

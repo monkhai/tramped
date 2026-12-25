@@ -1,14 +1,14 @@
-# Twist input at touchdown · LYR-165
+# Airborne twist taps · LYR-165
 
-In High Bounce, tap **↑** late in the descent while holding Space. Before the fix, the first bounce had 26 consecutive 5 ms input ticks, from 1.385 s through 1.510 s after takeoff, where the tap caused a **Twist unfinished** miss with 0° of yaw. The turn was still preparing when the bed confirmed touchdown. Judging the whole queued rotation charged 180° against that bounce.
+In Standard Release at max stats, tap **↑** at 100, 195, 300, 410 and 795 ms after takeoff. These are simulation times. All five taps fit and score 250 points. If a browser frame runs before dispatching the fifth keydown, the old controller uses the frame’s later simulation time. Applying the fifth at 850 ms leaves too little time for its preparation and rotation, so the game scores only four half twists. Both timestamps are airborne.
 
-Each twist tap now belongs to the first bounce on which it starts to rotate. The landing verdict uses the remaining angle of the tap in progress. Unstarted taps wait for the next takeoff and keep their original sizes and order, including mixed quarter and half twists. The spring controller still allows up to 15° of shortfall in the turn already underway. Double Mini carries taps through the flat bed and clears the queue on the final mat.
+The input clock now uses the existing 100 ms replay window for delayed twist edges. It replays presses and releases in timestamp order from the same checkpoint and accepts a recovered tap only on its original flight. Inputs on the bed or during the practice drop cannot schedule a twist. Touchdown discards unstarted taps and judges any turn already in progress. Ground inputs and unused parts of the current skill expire before the next takeoff.
 
-## Machine-checked rule
+## Machine checks
 
-`proof:twist` translates the shipped JavaScript landing calculation to Z3 and asks for counterexamples. The script checks arbitrary pairs of ordered taps, including both quarter and half twists. An exact turn boundary, including a small rounding allowance, leaves that tap and all following taps queued. At most one tap can contribute a shortfall. Every carried tap keeps its original angle.
+`proof:twist` checks the live JavaScript shortfall calculation over exact real numbers. It proves that a tap can contribute at most its original angle, every fully completed or unstarted tap contributes zero, and at most one in an ordered sequence can contribute a shortfall. It also checks the counterexample using the Standard Release controller’s actual preparation time, turn duration and first-jump deadline.
 
-The proof uses exact arithmetic and assumes the controller supplies ordered, non-overlapping yaw intervals. The game tests cover floating-point samples, actual contact and the queue’s order across the next launch with the JavaScript and WebAssembly solvers.
+The proof assumes ordered, non-overlapping yaw intervals. The replays check the input clock and the real controller, including delayed batches, the phase boundary at takeoff, and landing with queued quarter and half twists. The High Bounce replay checks the same five-tap result with the spring solver.
 
 ```sh
 python3 -m venv /tmp/tramped-twist-proof

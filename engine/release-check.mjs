@@ -16,8 +16,15 @@ async function load(path){
   return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound}
 }
 const fields=['phase','stage','count','t','total','angle','spin','yaw','twist','x','v','vx',
-  'airY','h','depth','peak','support','shape','twisting','pendingLanding','lastLanding',
+  'airY','h','depth','peak','support','shape','twisting',
   'pose','touching','outcome','hand','puckWeight','charge','armed','keys','buffer','facing']
+
+// Skill names were added after this archive. Compare the landing data they describe.
+function archivedLanding(landing){
+  if(!landing)return landing
+  const {skill,...fields}=landing
+  return fields
+}
 
 function simulate(a,b,backend){
   useEngine(backend)
@@ -28,6 +35,8 @@ function simulate(a,b,backend){
     if(y instanceof PlayableSpring)springFrame(y)
     for(const name of fields)if(!Object.is(x[name],y[name]))
       assert.deepEqual(y[name],x[name],'different '+name+' at step '+count)
+    for(const name of ['pendingLanding','lastLanding'])if(!Object.is(x[name],y[name]))
+      assert.deepEqual(archivedLanding(y[name]),x[name],'different '+name+' at step '+count)
     // The archive stores linked half turns as a count. Each one is a
     // separate yaw target with the same folded-arm profile today.
     const turns=x.turns.map(({halves,...turn})=>({...turn,straightArms:false,
@@ -57,7 +66,8 @@ function simulate(a,b,backend){
       // The display now needs the vertical contact coordinate already
       // present on the archived body. Compare it with the original too.
       const hullY=x.phase==='bed'?x.bodyHeight-a.rebound.contactPlane:0
-      assert.deepEqual(b.dReplay.frame(y),{...a.dReplay.frame(x),hullY})
+      const frame=b.dReplay.frame(y)
+      assert.deepEqual({...frame,steps:frame.steps.map(archivedLanding)},{...a.dReplay.frame(x),hullY})
     }
     assert.ok(x.outcome?.ok)
   }
@@ -65,7 +75,11 @@ function simulate(a,b,backend){
     const x=a.tReplay.example(mode,a.flight.bodyMeter()),y=b.tReplay.example(mode,b.flight.bodyMeter())
     assert.ok(x.frames.at(-1).outcome?.ok)
     assert.equal(x.frames.length,y.frames.length)
-    for(let j=0;j<x.frames.length;j++)assert.deepEqual(y.frames[j],x.frames[j],mode+' frame '+j)
+    for(let j=0;j<x.frames.length;j++){
+      const frame=x.frames[j]
+      const history=frame.history.map(step=>step.name==='2× Tuck'?{...step,name:'Double back tuck'}:step)
+      assert.deepEqual(y.frames[j],{...frame,history},mode+' frame '+j)
+    }
     assert.deepEqual(x.inputs,y.inputs)
     count+=x.frames.length
   }

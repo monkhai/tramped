@@ -28,13 +28,12 @@ function sideView(f){
 function launch(key,mirrored,preheld){
   const f=new FastFlight({},meter)
   f.press('Space')
-  if(mirrored){
-    // Face the other way with a real half twist on the first jump.
-    f.press('ArrowUp')
-    f.release('ArrowUp')
-  }
   for(let i=0;i<2000&&f.count<4;i++){
     assert.notEqual(f.phase,'miss',f.notice)
+    if(mirrored&&f.count===1&&f.phase==='air'&&f.t===0){
+      f.press('ArrowUp')
+      f.release('ArrowUp')
+    }
     if(f.count===3&&f.stage==='fall')f.press(key)
     if(f.count===3&&f.phase==='bed'&&f.t>=.1&&f.keys.has(key)){
       assert.equal(f.charge,1)

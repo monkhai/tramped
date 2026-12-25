@@ -280,7 +280,7 @@ test('twists do not start a flip and late taps are accepted even if they cause a
   assert.equal(g.lastLanding.reason,'Twist unfinished')
 })
 
-test('a twist still preparing at contact waits for the next takeoff',()=>{
+test('contact clears a twist that is still preparing',()=>{
   const g=new TimedFlight({twist:1},meter)
   g.press('Space')
   while(!g.count)g.step()
@@ -290,15 +290,15 @@ test('a twist still preparing at contact waits for the next takeoff',()=>{
   while(g.phase==='air')g.step()
   assert.equal(g.lastLanding.ok,true)
   assert.equal(g.lastLanding.twist,0)
-  assert.equal(g.twistQueued,1)
+  assert.equal(g.twistQueued,0)
   while(g.phase==='bed')g.step()
   while(g.phase==='air')g.step()
   assert.equal(g.lastLanding.ok,true)
-  assert.equal(g.lastLanding.twist,.5)
+  assert.equal(g.lastLanding.twist,0)
   assert.equal(g.twistQueued,0)
 })
 
-test('a late mixed twist queue survives the extra approach to a back drop',()=>{
+test('late mixed twists expire when the gymnast begins a back drop',()=>{
   const g=new TimedFlight({twist:1},meter)
   g.press('Space')
   while(!g.count)g.step()
@@ -309,10 +309,10 @@ test('a late mixed twist queue survives the extra approach to a back drop',()=>{
   tap(g)
   while(g.phase==='air'&&!g.approach)g.step()
   assert.equal(g.approach?.surface,'back')
-  assert.deepEqual(g.queuedTwists,[.25,.5])
+  assert.equal(g.twistGoal,0)
   while(g.phase==='air')g.step()
   assert.equal(g.lastLanding.ok,true)
   assert.equal(g.lastLanding.to,'back')
   assert.equal(g.lastLanding.twist,0)
-  assert.deepEqual(g.queuedTwists,[.25,.5])
+  assert.equal(g.twistQueued,0)
 })
