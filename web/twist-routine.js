@@ -5,9 +5,9 @@ export const runSeconds = 18.8
 const taps = {
   2: [.25],        // Half turn, then spot the opposite side of the gym.
   4: [.10, .29],   // Link the second half while the first is still turning.
-  5: [.265],       // S brings the legs into puck before the first degree.
+  5: [.265],       // A brings the legs into puck before the first degree.
   6: [.42],        // From pike, open completely before the turn begins.
-  8: [.02],        // Hold S through the twist, then finish the flip in tuck.
+  8: [.02],        // Hold A through the twist and flip.
   9: [.04]
 }
 // Let the last two jumps reach the saved pose before pressing Up.
@@ -15,12 +15,12 @@ const taps = {
 const foldedTap = { 10: .50, 11: .64 }
 const shapes = {
   3: ['KeyD', .61],
-  5: ['KeyS', .66],
+  5: ['KeyA', .66],
   6: ['KeyD', .62],
   7: ['KeyS', .41],
-  8: ['KeyS', .73],
-  9: ['KeyS', .71],
-  10: ['KeyS', .68],
+  8: ['KeyA', .79],
+  9: ['KeyA', .77],
+  10: ['KeyA', .68],
   11: ['KeyD', .72]
 }
 // Jump 7 is a front tuck while facing left. The two back somersaults

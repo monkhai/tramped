@@ -33,6 +33,7 @@ const forms={
   backPush:[.43,.95,.5,.08,-.05],frontPush:[.43,.8,.5,-.08,.05],
   seat:[.73,.53,.65,.17,.02],pike:[.73,.53,.65,.17,.02],
   straight:[.4,1.2,.65,.1,-.17],twist:[.4,1.2,.65,.05,-.21],
+  puck:[.60,.69,.65,.14,-.15],
   tuck:[.60,.69,.65,.14,-.15]
 }
 export const tuckPlane=matTop+forms.tuck[1]-forms.tuck[4]

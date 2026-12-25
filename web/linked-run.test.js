@@ -16,10 +16,10 @@ function attempt(start,puck=false,hold=false){
   const f=new ReleaseFlight({},()=>1)
   f.press('Space')
   until(f,()=>f.phase==='air')
-  if(puck)f.press('KeyS')
+  if(puck)f.press('KeyA')
   until(f,()=>Math.round(f.t*1000)===start)
   tap(f)
-  if(puck&&!hold)f.release('KeyS')
+  if(puck&&!hold)f.release('KeyA')
   if(!puck&&hold)f.press('KeyF')
   until(f,()=>f.t>=.3-1e-9)
   tap(f)
@@ -39,14 +39,12 @@ test('a straight twist ending on the last tick lands on feet and preserves the n
   assert.equal(attempt(140,false,true).lastLanding.reason,'Release the shape before landing')
 })
 
-test('puck uses the Release opening time and still needs enough room to straighten',()=>{
-  // The first full takes 708.1 ms. Allow 100 ms to unfold and a physics
-  // tick to hand the finished turn back to the opening animation.
+test('releasing puck early lets the linked turn finish straight',()=>{
   for(const start of [0,35,40]){
     const f=attempt(start,true)
     assert.equal(f.lastLanding.ok,true)
-    assert.equal(f.lastLanding.twist,start<=35?1:.5)
-    assert.equal(f.lastLanding.twistShape,'puck')
+    assert.equal(f.lastLanding.twist,1)
+    assert.equal(f.lastLanding.twistShape,'straight')
     assert.equal(f.touch.hip,0)
   }
   assert.equal(attempt(0,true,true).lastLanding.ok,false)

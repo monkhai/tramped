@@ -134,9 +134,9 @@ test('actual yaw adds flip in either direction and only during the turn',()=>{
 test('same body and turn have the same rate, even when D stays held through a twist',()=>{
   for(const direction of ['ArrowLeft','ArrowRight']){
     const play=shape=>jump(FastFlight,{shape,direction,open:1000})
-    const layout=play('KeyF'),pike=play('KeyD'),tuck=play('KeyS')
+    const layout=play('KeyF'),pike=play('KeyD'),puck=play('KeyA')
     for(let i=56;i<146;i++){
-      const a=layout.rows[i],b=pike.rows[i],c=tuck.rows[i]
+      const a=layout.rows[i],b=pike.rows[i],c=puck.rows[i]
       assert.equal(b.shape,'straight')
       assert.equal(c.shape,'puck')
       near(a.spin,b.spin)
