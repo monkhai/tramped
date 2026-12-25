@@ -160,7 +160,7 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    'Tap '+label(map.ArrowUp)+' for a half twist, twice for a full twist, or hold Shift and tap it for a quarter twist. Hold '+label(map.KeyA)+' to flip or twist in puck. Tuck and pike open to straight before you twist. '+
+    'Tap '+label(map.ArrowUp)+' for a half twist, twice for a full twist, or hold Shift and tap it for a quarter twist with straight arms. Hold '+label(map.KeyA)+' to flip or twist in puck. Tuck and pike open to straight before you twist. '+
     'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+

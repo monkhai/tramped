@@ -43,7 +43,7 @@ npm run play
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | A, S, D, F | Hold puck, tuck, pike or layout. Release to open |
-| ↑ or Shift + ↑ | Add a half twist or a quarter twist using Shift. Hold A to twist in puck with bent arms. Tuck and pike open to straight |
+| ↑ or Shift + ↑ | Add a half twist or a quarter twist with straight arms using Shift. Hold A to twist in puck. Tuck and pike open to straight |
 | C | Cycle cameras |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo or reassign keys |

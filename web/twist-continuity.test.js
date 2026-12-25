@@ -21,7 +21,7 @@ function tap(g,key='ArrowUp',amount){
   g.release(key)
 }
 
-test('quarter twists keep the selected arm position, including after a half twist',()=>{
+test('quarter twists keep straight arms from layout, pike and puck, including after a half twist',()=>{
   for(const [key,shape] of [['KeyF','straight'],['KeyD','straight'],['KeyA','puck']]){
     for(const halfTicks of [0,45,48]){
       const g=setup()
@@ -39,9 +39,9 @@ test('quarter twists keep the selected arm position, including after a half twis
         advance(g,1)
         assert.ok(Math.abs(g.pose.elbow-pose.elbow)<12)
         if(g.twist>start&&g.twist>twist){
-          assert.equal(g.pose.elbow,poses[shape].elbow)
+          assert.equal(g.pose.elbow,poses.straight.elbow)
           assert.equal(g.pose.hip,poses[shape].hip)
-          assert.equal(g.puckWeight,Number(shape==='puck'))
+          assert.equal(g.puckWeight,0)
         }
       }
       assert.equal(g.twist,start+.25)
