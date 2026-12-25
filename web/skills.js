@@ -20,8 +20,12 @@ export function sampleSomersaults(samples,fromAngle,toAngle,fromTwist,toTwist){
 const counts=['','','Double','Triple','Quad']
 const backSingles={2:'Full',4:'Double full',6:'Triple full',8:'Quad full'}
 const frontSingles={1:'Barani',3:'Rudy',5:'Randy',7:'Adolph'}
-const twistWords=['','half','full','rudy','double full','randy','triple full','adolph']
-const twistWord=half=>twistWords[half]||half/2+' twists'
+const twistWords=['','half','full','full half','double full','double full half','triple full','triple full half']
+function twistWord(halves,forward){
+  // Keep "half" in established compounds such as half in half out.
+  if(forward&&halves>1&&frontSingles[halves])return frontSingles[halves]
+  return twistWords[halves]||halves/2+' twists'
+}
 const capitalise=s=>s[0].toUpperCase()+s.slice(1)
 
 export function saltoName({flip,twist,direction,from='feet',to='feet',ok=true},samples=noSomersaults){
@@ -50,16 +54,26 @@ export function saltoName({flip,twist,direction,from='feet',to='feet',ok=true},s
     previous=cumulative
     return part
   })
-  if(back&&flips===2&&split.every(part=>part===2))return 'Full full'
+  if(back&&flips===2){
+    if(split.every(part=>part===2))return 'Full full'
+    if(split[0]===3&&split[1]===1)return 'Full half Barani out'
+  }
   if(back&&flips===3&&split[0]===2&&halves===2)return 'Full in triple'
   if(back&&flips===4&&split[0]===2&&halves===2)return 'Full in quadriff'
   // A front half-out and a back half-out share a split. Keep the direction
   // explicit when the element differs from the usual front/back convention.
   const usualDirection=back===!(halves%2)
   const namedCount=usualDirection?(['','','','Triff','Quadriff'][flips]??basic):basic
-  const parts=split.flatMap((part,i)=>part?[
-    twistWord(part)+' '+(i===0?'in':i===flips-1?'out':flips===3?'middle':'in salto '+(i+1))
-  ]:[])
+  let forward=!back
+  const parts=split.flatMap((part,i)=>{
+    if(!part)return []
+    const word=twistWord(part,forward)
+    // An odd number of half twists reverses the athlete's facing for the
+    // next somersault even though rotation continues around the same axis.
+    if(part%2)forward=!forward
+    const phase=i===0?'in':i===flips-1?'out':flips===3?'middle':'in salto '+(i+1)
+    return [word+' '+phase]
+  })
   if(flips===3&&back&&split.every(part=>part===2))return 'Full full full'
   const placement=parts.join(' ')
   return namedCount?namedCount+' '+placement:capitalise(placement)

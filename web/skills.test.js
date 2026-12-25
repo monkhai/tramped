@@ -55,3 +55,22 @@ test('named skills use direction, somersault count and actual twist placement',(
   assert.equal(saltoName({...fullFull,from:'back'},[1]),'')
   assert.equal(saltoName({...fullFull,to:'seat'},[1]),'')
 })
+
+test('odd half twists change which phases can use forward twist names',()=>{
+  const cases=[
+    ['back',2,2,[1.5],'Full half Barani out'],
+    ['front',2,2,[1.5],'Double front Rudy in half out'],
+    ['back',2,2,[.5],'Half in Rudy out'],
+    ['back',2,1.5,[0],'Double back full half out'],
+    ['front',2,1.5,[0],'Rudy out'],
+    ['front',2,2.5,[1],'Full in Rudy out'],
+    ['back',3,2.5,[0,0],'Triple back double full half out'],
+    ['front',3,2.5,[0,0],'Triff Randy out'],
+    ['back',3,4,[.5,.5],'Triff half in Adolph out'],
+    ['back',3,4,[.5,1],'Triff half in half middle triple full out'],
+    ['back',3,3.5,[0,0],'Triple back triple full half out']
+  ]
+  for(const [direction,flip,twist,samples,name] of cases){
+    assert.equal(saltoName({direction,flip,twist},samples),name,JSON.stringify({direction,flip,twist,samples}))
+  }
+})
