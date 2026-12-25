@@ -105,6 +105,7 @@ async function exercise(mobile) {
       await preview.locator('.arena-athlete').evaluate(img => img.decode())
     }
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath)
+    assert.equal(await page.getAttribute('.diving', 'href'), '/diving/')
     const male = preferences.getByRole('radio', {name:'Male', exact:true})
     const female = preferences.getByRole('radio', {name:'Female'})
     assert.ok(await male.isChecked())
@@ -118,6 +119,7 @@ async function exercise(mobile) {
     await decode(page.locator('.athlete, #choose-arena img'))
     assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
     assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
+    assert.equal(await page.getAttribute('.diving .athlete', 'src'), '/assets/dive-female.webp')
     assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/gym-trampoline-female.webp')
     await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
@@ -416,6 +418,68 @@ async function exercise(mobile) {
     }
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
+    // Diving uses the athlete and leotard, with its own pool in place of the arena.
+    const pool = '/diving/?athlete=female&leotard=sofia-2022'
+    assert.equal(await page.getAttribute('.diving', 'href'), pool)
+    if (mobile) await tap('.diving .go')
+    else {
+      await page.locator('.mini').focus()
+      await page.keyboard.press('ArrowRight')
+      assert.ok(await page.locator('.diving:focus-visible').count())
+      await page.keyboard.press('Enter')
+    }
+    await page.waitForURL(origin + pool)
+    await page.waitForSelector('body[data-view=ready]')
+    assert.match(await page.getAttribute('canvas', 'aria-label'), /^Female gymnast/)
+    await status('#level', '10 m platform')
+    assert.deepEqual(await page.locator('[data-height]').allTextContents(), ['1 m','3 m','5 m','7.5 m','10 m'])
+    assert.deepEqual(await page.locator('.pads span').allTextContents(),
+      ['Puck','Tuck','Pike','Layout','Dive','Back','Twist','Front'])
+    await checkGameControls()
+    if (mobile) {
+      await snap(page, 'landscape-diving')
+      for (const [width,height] of [[480,320],[320,480],[393,852]]) {
+        await page.setViewportSize({width,height})
+        await checkGameControls()
+        await checkControls(page.locator('#starts'),width,height)
+      }
+    }
+    await snap(page, label + '-diving')
+    await tap('[data-height="5"]')
+    await status('#level', '5 m platform')
+    await tap('#watch')
+    await page.waitForSelector('body[data-view=replay]')
+    await status('#source', 'Example')
+    await page.locator('#seek').evaluate(slider => {
+      slider.value = slider.max
+      slider.dispatchEvent(new Event('input'))
+    })
+    await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
+    await tap('#exit')
+    await tap('[data-height="3"]')
+    await status('#level', '3 m springboard')
+    assert.equal(new URL(page.url()).searchParams.get('height'), '3')
+    await tap('#camera')
+    assert.match(await page.getAttribute('#camera', 'aria-label'), /Side/)
+    if (mobile) await tap('#dive')
+    else await page.keyboard.press('Space')
+    await page.waitForSelector('body[data-view=result]')
+    await status('#verdict', 'Rip entry')
+    await tap('#replay')
+    await status('#source', 'Your dive')
+    await tap('#play')
+    await page.waitForSelector('#play[aria-label="Play replay"]')
+    const before = await page.locator('#seek').evaluate(slider => slider.valueAsNumber)
+    await tap('#next')
+    await page.waitForFunction(frame => document.querySelector('#seek').valueAsNumber === frame+1, before)
+    await tap('#speed')
+    await status('#speed', '0.5×')
+    await tap('#reset')
+    await page.waitForSelector('body[data-view=ready]')
+    await status('#level', '3 m springboard')
+    await tap('.games-link')
+    await page.waitForSelector('.trampoline')
+    if (mobile) await page.setViewportSize({width:852, height:393})
     await tap('#settings')
     await male.check()
     await decode(current.locator('img'))
@@ -446,7 +510,7 @@ async function exercise(mobile) {
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
     }
-    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
+    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini, Diving and return OK')
   } finally {
     await page.close()
   }

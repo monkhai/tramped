@@ -13,6 +13,7 @@ await renderer('home/render-entry.js', async render => {
       {input:Buffer.from(frame, 'base64')})
   }
   const suffix = athlete === 'female' ? '-female' : ''
+  if (process.argv.includes('dive')) return save('dive' + suffix, await render('dive', athlete))
   save('tuck' + suffix, await render('tuck', athlete))
   save('entry' + suffix, await render('entry', clips, athlete))
 })

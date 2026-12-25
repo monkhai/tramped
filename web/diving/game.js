@@ -1,0 +1,296 @@
+import {bodyMeter, commands, poses} from '../flight.js'
+import {releaseTick} from '../release-flight.js'
+import {session} from '../../transition/session.js'
+import {inputClock} from '../input-clock.js'
+import {pads, shapes} from '../dmt/pads.js'
+import {onPress} from '../dmt/action.js'
+import {readAthlete} from '../home/options.js'
+import {readLeotard} from '../arenas/wardrobe.js'
+import {PracticeDive, example, frame} from './replay.js'
+import {divingScene} from './scene.js'
+import {views} from './camera.js'
+
+const $ = id => document.getElementById(id)
+const canvas = document.querySelector('canvas')
+const buttons = [...document.querySelectorAll('.pads button')]
+const starts = [...document.querySelectorAll('[data-height]')]
+const params = new URLSearchParams(location.search)
+const clips = session(poses,__CLIPS__).clips
+const meter = bodyMeter()
+const physical = new Set()
+const pointers = pads(input,['KeyA',...shapes])
+const clock = inputClock(dt => game.advance(Math.min(.5,dt)), () => game)
+let game = new PracticeDive({height:params.get('height')},meter,clips)
+let render, review, previous, camera = 0, dirty = true
+
+const labels = {KeyA:'Puck', KeyS:'Tuck', KeyD:'Pike', KeyF:'Layout', ArrowUp:'Twist', ArrowLeft:'Back', ArrowRight:'Front'}
+const format = n => Number(n.toFixed(2))
+const angle = n => Math.round(Math.abs(n))+'°'
+const turns = n => n % 1 === .5 ? (Math.floor(n) || '')+'½' : format(n)
+function entryInfo(hit) {
+  const skill = hit.ok ? hit.target === 180 ? 'dive' : turns(hit.target/360) : angle(hit.roll)
+  const twist = hit.twist ? ' · '+turns(hit.twist)+' twist' : ''
+  $('skill').textContent = hit.direction+' '+skill+' · '+hit.shape+twist
+  $('verdict').textContent = hit.message
+  $('score').textContent = hit.score+' / 10'
+  const error = Math.round(Math.abs(hit.error))
+  const tilt = error ? error+'° '+(hit.error < 0 ? 'short of' : 'past')+' vertical' : 'Vertical'
+  $('detail').textContent = tilt+' · '+hit.speed.toFixed(1)+' m/s'
+  $('hint').textContent = hit.hint
+}
+
+function display(s) {
+  const ready = s.phase === 'ready'
+  const result = s.impact && s.t >= .55
+  const view = review ? 'replay' : ready ? 'ready' : result ? 'result' : 'live'
+  if (document.body.dataset.view !== view) {
+    document.body.dataset.view = view
+    $('starts').hidden = view !== 'ready'
+    $('loader').hidden = true
+    $('result').hidden = view !== 'result'
+    $('transport').hidden = !review
+    document.querySelector('.pads').hidden = !!review
+    $('watch').disabled = view === 'live' || !!review
+    if (view === 'result') entryInfo(s.impact)
+  }
+  canvas.dataset.phase = s.phase
+  if (ready) for (const button of starts) {
+    button.setAttribute('aria-pressed', String(+button.dataset.height === s.start.height))
+  }
+  $('level').textContent = s.start.height+' m '+(s.start.spring ? 'springboard' : 'platform')
+  const charge = s.armed || s.hand*s.charge
+  const phase = {ready:'Hold ← or → to charge a flip', push:'Push', hop:'Hop', load:'Rebound'}
+  const spin = angle(s.angle*180/Math.PI)+(s.twist ? ' · '+format(s.twist)+' twist' : '')
+  $('motion').textContent = s.impact ? s.impact.message+' · '+angle(s.impact.roll) :
+    charge ? (charge > 0 ? 'Back' : 'Front')+' · '+Math.round(100*Math.abs(charge))+'%' :
+    phase[s.phase] ?? spin
+  $('summary').hidden = view === 'result'
+  if (review) {
+    $('source').textContent = review.demo ? 'Example' : 'Your dive'
+    $('time').textContent = ((s.total-review.frames[0].total)/game.timeScale).toFixed(2)+' s'
+    $('inputs').textContent = [...s.keys].map(key => labels[key]).filter(Boolean).join(' · ')
+    $('seek').value = Math.floor(review.index)
+    $('speed').textContent = review.speed+'×'
+    $('play').textContent = review.play ? 'Ⅱ' : '▶'
+    $('play').setAttribute('aria-label',review.play ? 'Pause replay' : 'Play replay')
+    return
+  }
+  for (const button of buttons) {
+    const {key, flip} = button.dataset
+    const held = s.keys.has(key)
+    button.classList.toggle('held',held)
+    button.setAttribute('aria-pressed',String(held))
+    if (key === 'Space') button.disabled = !(ready || result)
+    else if (key === 'ArrowUp') button.disabled = s.phase !== 'air'
+    else if (flip) button.disabled = !!s.impact || !held && (s.phase === 'air' || !!s.armed)
+    else button.disabled = !!s.impact
+    if (flip) {
+      const fill = Math.max(0,charge*Number(flip))
+      button.style.setProperty('--charge',100*fill+'%')
+      button.classList.toggle('full-charge',fill >= 1)
+    }
+  }
+}
+
+function clear() {
+  physical.clear()
+  pointers.clear()
+  game.clearKeys()
+  previous = null
+  clock.reset()
+  dirty = true
+}
+function reset(height=game.start.height) {
+  clear()
+  review = null
+  game = new PracticeDive({height},meter,clips)
+}
+function launch(time) {
+  if (!render || review || $('guide').open) return
+  if (game.ended && game.t >= .55) reset()
+  if (game.phase !== 'ready') return
+  clock.at(time,true)
+  game.press('Space')
+  game.release('Space')
+  dirty = true
+}
+function input(key, down, time, amount) {
+  if (!render || review || game.ended || $('guide').open) return false
+  if (!down) clock.release(game,key,time)
+  else {
+    if (game.keys.has(key)) return false
+    if (key === 'ArrowUp') clock.twist(game,time,amount)
+    else {
+      clock.at(time,true)
+      game.press(key)
+    }
+    if (!game.keys.has(key)) return false
+  }
+  dirty = true
+}
+
+onPress($('dive'),launch)
+for (const button of buttons) {
+  const key = button.dataset.key
+  if (key === 'Space') continue
+  button.onpointerdown = e => {
+    if (e.button !== 0 || button.disabled) return
+    e.preventDefault()
+    button.setPointerCapture(e.pointerId)
+    pointers.down(e.pointerId,key,e.timeStamp)
+  }
+  button.onpointermove = e => {
+    if (!pointers.owns(e.pointerId)) return
+    const next = document.elementFromPoint(e.clientX,e.clientY)?.closest('.pads button')
+    if (next) pointers.slide(e.pointerId,next.dataset.key,e.timeStamp)
+  }
+  button.onpointerup = e => pointers.up(e.pointerId,e.timeStamp)
+  button.onpointercancel = button.onlostpointercapture = e => {
+    if (pointers.owns(e.pointerId)) clear()
+  }
+  // Keyboard and accessibility clicks can toggle a hold without a pointer.
+  button.onclick = e => {
+    if (e.detail) return
+    const id = 'assist:'+key
+    if (pointers.owns(id)) pointers.up(id,e.timeStamp)
+    else {
+      pointers.down(id,key,e.timeStamp)
+      if (key === 'ArrowUp') pointers.up(id,e.timeStamp)
+    }
+  }
+}
+
+function changeView() {
+  camera = (camera+1)%views.length
+  $('camera').setAttribute('aria-label','Change camera, current view '+views[camera])
+  dirty = true
+}
+function pause() {
+  if ($('guide').open) return $('guide').close()
+  clear()
+  $('guide').showModal()
+}
+function showReplay(demo) {
+  if (demo ? game.phase !== 'ready' && !game.ended : !game.ended) return
+  clear()
+  // The result appears while the splash is still settling. Include the
+  // whole entry even when Replay is tapped on the first available frame.
+  if (!demo) while (!game.settled) game.step()
+  const frames = demo ? example(game.start.height,meter,clips) : game.replay()
+  review = {demo,frames,index:0,speed:1,play:true}
+  $('seek').max = frames.length-1
+  previous = null
+}
+function exit() {
+  review = null
+  clear()
+}
+function seek(i) {
+  review.play = false
+  review.index = Math.max(0, Math.min(review.frames.length-1, Math.round(i)))
+  dirty = true
+}
+function toggle() {
+  if (review.index >= review.frames.length-1) review.index = 0
+  review.play = !review.play
+  previous = null
+  dirty = true
+}
+function bind(button, action) {
+  button.addEventListener('click',() => {
+    button.blur()
+    if (render) action()
+  })
+}
+for (const button of starts) bind(button,() => {
+  const height = +button.dataset.height
+  reset(height)
+  const url = new URL(location.href)
+  url.searchParams.set('height',height)
+  url.searchParams.delete('watch')
+  try { history.replaceState(history.state,'',url) }
+  catch { /* Selecting a height also works offline. */ }
+})
+bind($('watch'),() => showReplay(true))
+bind($('replay'),() => showReplay(false))
+bind($('retry'),() => reset())
+bind($('reset'),() => reset())
+bind($('camera'),changeView)
+bind($('help'),pause)
+bind($('resume'),pause)
+bind($('play'),toggle)
+bind($('exit'),exit)
+bind($('previous'),() => seek(Math.floor(review.index)-1))
+bind($('next'),() => seek(Math.floor(review.index)+1))
+bind($('speed'),() => {
+  review.speed = review.speed === 1 ? .5 : review.speed === .5 ? .25 : 1
+  dirty = true
+})
+$('seek').oninput = e => seek(+e.target.value)
+$('guide').onclose = clear
+addEventListener('keydown',e => {
+  const key = e.code
+  if (!render || e.altKey || e.metaKey || e.ctrlKey) return
+  if ($('guide').open) {
+    if (!e.repeat && key === 'KeyH') pause()
+    return
+  }
+  if (key === 'Space' && e.target.tagName === 'BUTTON') return
+  if (!commands.includes(key) && !['KeyR','KeyC','KeyH','KeyV','KeyP','Escape'].includes(key)) return
+  e.preventDefault()
+  if (review && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+    return seek(Math.floor(review.index)+(key === 'ArrowLeft' ? -1 : 1))
+  }
+  if (e.repeat) return
+  if (key === 'KeyC') return changeView()
+  if (key === 'KeyR') return reset()
+  if (key === 'KeyH') return pause()
+  if (review) {
+    if (key === 'Escape' || key === 'KeyP') exit()
+    if (key === 'Space') toggle()
+    return
+  }
+  if (key === 'Escape') return pause()
+  if (key === 'Space') return launch(e.timeStamp)
+  if (key === 'KeyP' || key === 'KeyV') return showReplay(key === 'KeyV')
+  if (input(key,true,e.timeStamp,e.shiftKey && key === 'ArrowUp' ? .25 : undefined) !== false) physical.add(key)
+})
+addEventListener('keyup',e => {
+  if (physical.delete(e.code)) input(e.code,false,e.timeStamp)
+})
+addEventListener('blur',() => {
+  clear()
+  if (review) review.play = false
+})
+document.addEventListener('visibilitychange',clear)
+addEventListener('resize',() => { dirty = true })
+
+function loop(now) {
+  requestAnimationFrame(loop)
+  if ($('guide').open || document.hidden) return
+  let s
+  if (review) {
+    if (!dirty && !review.play) return
+    const elapsed = previous == null ? 0 : Math.min(.25,(now-previous)/1000)
+    previous = now
+    const end = review.frames.length-1
+    if (review.play) review.index = Math.min(end,review.index+elapsed*game.timeScale*review.speed/releaseTick)
+    if (review.index === end) review.play = false
+    s = review.frames[Math.floor(review.index)]
+  } else {
+    if (!dirty && (game.settled || game.phase === 'ready' && (!game.hand || game.charge === 1))) return
+    clock.at(now)
+    s = frame(game)
+  }
+  render(s,views[camera])
+  display(s)
+  dirty = false
+}
+divingScene(canvas,readAthlete(),readLeotard(location.search)).then(draw => {
+  render = draw
+  if (params.has('watch')) showReplay(true)
+  requestAnimationFrame(loop)
+}).catch(error => {
+  $('loader').textContent = 'Could not load the pool. WebGL 2 required.'
+  console.error(error)
+})

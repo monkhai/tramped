@@ -5,7 +5,8 @@ export const homeFiles = [
   'home.css', 'return.css',
   ...['tramped.svg', 'mark.svg', 'favicon.svg', 'orbit.svg', 'track.svg',
     'tuck.webp', 'entry.webp', 'tuck-female.webp', 'entry-female.webp',
-    'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
+    'dive.webp', 'dive-female.webp', 'waves.svg',
+    'trampoline.svg', 'double-mini.svg', 'diving.svg', 'settings.svg'].map(name => 'assets/' + name)
 ]
 
 // Share the offline iOS stills. Only the selected background and the
@@ -16,7 +17,8 @@ export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sp
 export const games = {
   'trampoline.html': '../index.html',
   'dmt/index.html': '../dmt/index.html',
-  'dmt/touch.html': '../dmt/index.html'
+  'dmt/touch.html': '../dmt/index.html',
+  'diving/index.html': '../diving/index.html'
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
@@ -26,7 +28,7 @@ export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'a
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.
 export function hostedGame(page, route) {
   const event = route === 'trampoline.html' ? 'trampoline'
-    : 'mini'
+    : route.startsWith('diving/') ? 'diving' : 'mini'
   const brand = /<div class="brand"[^>]*>[^\n]*?<\/div>/
   if (!brand.test(page) || !page.includes('</style>')) {
     throw Error('Missing game header in ' + route)
@@ -37,7 +39,7 @@ export function hostedGame(page, route) {
       <source media="(max-width: 380px)" srcset="/assets/mark.svg">
       <img alt="Tramped" src="/assets/tramped.svg" draggable="false">
     </picture>
-    ${event === 'trampoline' ? '' : '<span>Double Mini</span>'}
+    ${event === 'trampoline' ? '' : `<span>${event === 'diving' ? 'Diving' : 'Double Mini'}</span>`}
   </a>`
   return page.replace(brand, home).replace('</style>', `</style>
 <link rel="stylesheet" href="/return.css">

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102039">
+<title>Diving · Tramped</title>
+<style>/* STYLE */</style>
+</head>
+<body data-view="load">
+<main>
+<header>
+  <div class="brand">TRAMPED <span>Diving</span></div>
+  <nav aria-label="Game">
+    <button id="watch" title="Watch example dive (V)" aria-label="Watch example dive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span>Example</span></button>
+    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+    <button id="reset" title="Reset (R)" aria-label="Reset dive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11A8.5 8.5 0 1 1 6 18M4 4v7h7"/></svg></button>
+    <button id="help" title="Pause and controls (H)" aria-label="Pause and controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg></button>
+  </nav>
+</header>
+<section id="stage" aria-label="Diving pool">
+  <canvas aria-label="Diving pool"></canvas>
+  <div id="loader" role="status">Loading pool…</div>
+  <div id="summary" hidden><strong id="level"></strong><span id="motion"></span></div>
+  <div id="starts" hidden>
+    <div role="group" aria-label="Springboard"><span>Springboard</span>
+      <button data-height="1">1 m</button><button data-height="3">3 m</button>
+    </div>
+    <div role="group" aria-label="Platform"><span>Platform</span>
+      <button data-height="5">5 m</button><button data-height="7.5">7.5 m</button><button data-height="10">10 m</button>
+    </div>
+  </div>
+  <div id="result" hidden>
+    <div id="skill"></div>
+    <h2 role="status"><span id="verdict"></span><span id="score"></span></h2>
+    <p id="detail"></p>
+    <p id="hint"></p>
+    <div class="row"><button id="replay">Replay</button><button id="retry">Try again</button></div>
+  </div>
+</section>
+<section class="deck" aria-label="Game controls">
+  <div id="transport" hidden>
+    <div id="description"><strong id="source"></strong><span id="inputs"></span><span id="time"></span></div>
+    <div class="row">
+      <button id="play" aria-label="Pause replay">Ⅱ</button>
+      <button id="previous" aria-label="Previous frame">‹</button>
+      <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Replay frame">
+      <button id="next" aria-label="Next frame">›</button>
+      <button id="speed">1×</button>
+      <button id="exit">Exit</button>
+    </div>
+  </div>
+  <div class="pads">
+    <button data-key="KeyA"><kbd>A</kbd><span>Puck</span></button>
+    <button data-key="KeyS"><kbd>S</kbd><span>Tuck</span></button>
+    <button data-key="KeyD"><kbd>D</kbd><span>Pike</span></button>
+    <button data-key="KeyF"><kbd>F</kbd><span>Layout</span></button>
+    <button id="dive" data-key="Space" aria-keyshortcuts="Space"><kbd>Space</kbd><span>Dive</span></button>
+    <button data-key="ArrowLeft" data-flip="1" aria-label="Charge back flip"><kbd>←</kbd><span>Back</span></button>
+    <button data-key="ArrowUp" aria-label="Add a half twist"><kbd>↑</kbd><span>Twist</span></button>
+    <button data-key="ArrowRight" data-flip="-1" aria-label="Charge forward flip"><kbd>→</kbd><span>Front</span></button>
+  </div>
+</section>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="sheet">
+    <div class="titlebar"><h1 id="guideTitle">Diving</h1><button id="resume">Resume</button></div>
+    <div class="panel">
+      <p>Enter hands first, as close to vertical as you can. Choose a height and tap <b>Dive</b> for a straight forward dive.</p>
+      <dl>
+        <dt>Space</dt><dd>Start the push. On a springboard the first hop loads the board for takeoff.</dd>
+        <dt>← →</dt><dd>Hold Back or Front to charge a flip. Release to set the power, or hold through takeoff for full power.</dd>
+        <dt>A S D F</dt><dd>Hold Puck, Tuck, Pike or Layout to spin faster. Let go to slow down and reach overhead.</dd>
+        <dt>↑</dt><dd>Tap in flight for a half twist. Hold Puck to stay folded while twisting. Shift + ↑ adds a quarter twist.</dd>
+        <dt>V P</dt><dd>Watch the example or replay your dive. Use Space to pause and ← or → to step through it.</dd>
+        <dt>C R</dt><dd>Change camera or return to the board.</dd>
+      </dl>
+      <p>Each dive earns up to 10 practice points for entry alignment. Complete your twist and open before your hands touch the water.</p>
+    </div>
+  </div>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* GAME */</script>
+</body>
+</html>

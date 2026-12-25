@@ -9,6 +9,7 @@ import {stride} from '../dmt/stride.js'
 import {entryAnchor} from '../dmt/entry-contact.js'
 import {doubleMini} from '../dmt/apparatus.js'
 import {materials} from '../dmt/materials.js'
+import {streamline} from '../diving/dive.js'
 
 async function entry(saved, athlete) {
   const clips = session(poses, saved).clips
@@ -54,13 +55,14 @@ async function entry(saved, athlete) {
 
 // The blue panel uses a tight crop of the actual rotating tuck. Include
 // the bun and pointed socks in the bounds, even at the edge of the poster.
-async function tuck(athlete) {
+async function airborne(athlete, diving=false) {
   const rig = await performanceAthlete(athlete)
-  rig.applyPose(poses.tuck)
+  rig.applyPose(diving ? streamline : poses.tuck)
   const scene = new T.Scene(), pivot = new T.Group()
   pivot.add(rig.root)
   // Show the singlet's back panel or the long sleeve and chest crest.
-  if (athlete === 'female') pivot.rotation.set(0, -.48, 2.30, 'ZXY')
+  if (diving) pivot.rotation.set(0,.60,-2.32,'ZYX')
+  else if (athlete === 'female') pivot.rotation.set(0, -.48, 2.30, 'ZXY')
   else pivot.rotation.set(0, .38, 2.20, 'ZXY')
   scene.add(pivot)
   const bounds = new T.Box3().setFromObject(pivot, true)
@@ -78,4 +80,4 @@ async function tuck(athlete) {
   return png
 }
 
-window.renderStudy = {entry, tuck}
+window.renderStudy = {entry, tuck:athlete => airborne(athlete), dive:athlete => airborne(athlete,true)}

@@ -10,7 +10,7 @@ await rm(dest('tumbling/index.html'), {force:true})
 await mkdir(dest('assets'), {recursive:true})
 for (const file of homeFiles) await copyFile(source(file), dest(file))
 await appendFile(dest('home.css'), '\n' + await readFile(source('../arenas/wardrobe.css'), 'utf8'))
-// Set both game links before the poster accepts a tap, even on a slow connection.
+// Set all game links before the poster accepts a tap, even on a slow connection.
 const bundle = await build({
   entryPoints:[fileURLToPath(source('home.js'))], bundle:true, target:['es2021','safari16'],
   format:'iife', minify:true, write:false
@@ -33,4 +33,4 @@ for (const [route, file] of Object.entries(games)) {
   const page = await readFile(source(file), 'utf8')
   await writeFile(dest(route), hostedGame(page, route))
 }
-console.log('Built the game selector, Trampoline, Double Mini and the athlete viewer in dist/')
+console.log('Built the game selector, Trampoline, Double Mini, Diving and the athlete viewer in dist/')

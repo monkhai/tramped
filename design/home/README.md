@@ -1,28 +1,31 @@
 # Split poster
 
-Tap anywhere in the blue half for **Trampoline** or the orange half for **Double Mini**. In portrait the panels stack. In landscape they sit side by side. The diagonal edges are also the boundaries of the two links. On a keyboard, use the arrow keys to choose a panel and Enter to play. Tab reaches the settings and sound buttons.
+Tap the blue panel for **Trampoline**, orange for **Double Mini** or teal for **Diving**. In portrait the panels stack. In landscape they sit side by side. The links follow the diagonal edges. On a keyboard, use the arrow keys to choose a panel and Enter to play. Tab reaches the settings and sound buttons.
 
-![Desktop home with both events](desktop.webp)
+![Desktop home with three events](desktop.webp)
 
 | Phone in portrait | Phone in landscape |
 | --- | --- |
-| <img src="portrait.webp" alt="Stacked Trampoline and Double Mini panels" width="234"> | <img src="landscape.webp" alt="Both events side by side" width="506"> |
+| <img src="portrait.webp" alt="Stacked Trampoline, Double Mini and Diving panels" width="234"> | <img src="landscape.webp" alt="Three events side by side" width="506"> |
 
 ## Try a round trip
 
 1. Open **Trampoline**. Hold **Jump** or Space for two bounces. Free Play starts in High Bounce with the existing tuned defaults.
 2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
 3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
+4. Open **Diving**. Choose **3 m** and watch the example. Exit the replay and tap **Dive** for a straight dive from the springboard.
 
-Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. Both illustrations and the current court show the selection immediately. Both games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
+Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. All three posters, the games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
 
 **Menu sounds** and **Reduce motion** take effect immediately and apply only to the menu. The desktop Double Mini game has its own sound control.
 
-**Choose leotard** applies the championship print to either gymnast. **Tramped** restores the default outfit. The arena preview shows the selected print, while the two event posters use the gymnast’s default kit.
+**Choose leotard** applies the championship print to either gymnast. **Tramped** restores the default outfit. The arena preview shows the selected print, while the event posters use the gymnast’s default kit.
 
 Open **Choose arena** and swipe, click the arrows or use the left and right keys. Switch between **Trampoline** and **Double Mini** to preview each apparatus. **Use** saves the venue for both games. Back or Escape cancels the preview. The arrow beside the Tramped logo returns to the poster. When local storage is available the browser remembers the venue and switches.
 
 Double Mini opens the two-thumb layout for a coarse primary pointer and the keyboard layout otherwise. Both layouts also have direct links below.
+
+Diving opens in its own pool with the selected gymnast and leotard. The arena selection stays available for the next Trampoline or Double Mini session.
 
 ## Run a preview
 
@@ -42,6 +45,7 @@ Open [the local preview](http://127.0.0.1:5280/). Set `PORT` to use another port
 | `/trampoline.html` | Free Play |
 | `/dmt/` | Double Mini with keyboard and pointer controls |
 | `/dmt/touch.html` | Double Mini with the two-thumb controls |
+| `/diving/` | [Diving](../../web/diving/README.md) with keyboard and touch controls |
 | `/turntable.html` | Athlete viewer |
 
 Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `demo` still open Free Play with their query and fragment intact. An ordinary tracking parameter leaves the visitor on the poster.
@@ -52,10 +56,10 @@ Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `de
 
 The orange panel uses [Watch pass](../../web/dmt/replay.js) from the merged [run and two-foot entry](../../web/dmt/entry.js). The [exporter](../../web/home/render-entry.js) samples the actual hurdle **520 ms after takeoff**. With the current 5 ms simulation step that is replay index 660, 18 steps or 90 ms before first bed contact. The pose comes from `stride`, and `entryAnchor` places the athlete relative to the inclined bed. Both are rendered in one transparent frame so resizing the page preserves the gap under the feet. Camera, lighting and framing are specific to the poster. There are no pose overrides.
 
-With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to render both the tuck and Double Mini entry for the male gymnast. Run `npm run poster:entry -- female` for the female entry and tuck. Both panels use the Flight 01 mark. The normal build uses the checked-in renders.
+With Chromium available through Playwright and `cwebp` on PATH, run `npm run poster:entry` to render both the tuck and Double Mini entry for the male gymnast. Run `npm run poster:entry -- female` for the female entry and tuck. The teal panel uses the [overhead entry pose](../../web/diving/dive.js). Render it with `npm run poster:entry -- male dive` and `npm run poster:entry -- female dive`. The normal build uses the checked-in renders.
 
 ## Checks
 
 - `npm test` and `npm run test:wasm` cover the release routes, game templates and simulation.
-- `npm run check:site` starts a temporary local server using the built site. It drives phone taps, swipes and desktop keys in Chromium, checks short screens and safe areas, takes a saved gymnast and venue into both games and opens the viewer and the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
+- `npm run check:site` starts a temporary local server using the built site. It drives phone taps, swipes and desktop keys in Chromium, checks short screens and safe areas, takes a saved gymnast and leotard into all three games, tests the Diving replay and opens the viewer and the old seat-drop link. Set `SITE_SCREENSHOTS` to a directory to save the captures or `PREVIEW_URL` to a reachable deployment origin to test that build.
 - The browser check and art exporter use `playwright-core`. Set `PLAYWRIGHT_PATH` to an existing Playwright module if it is installed outside this checkout.

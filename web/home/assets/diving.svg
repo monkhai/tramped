@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 42">
+  <title>DIVING</title>
+  <g fill="#fff9eb" fill-rule="evenodd" transform="translate(7 1) skewX(-9)">
+    <path d="M0 0H14C26 0 32.5 7.5 32.5 20S26 40 14 40H0ZM12 10V30H13C18 30 20 26 20 20S18 10 13 10Z"/>
+    <path transform="translate(35 0)" d="M0 0H12V40H0Z"/>
+    <path transform="translate(49 0)" d="M0 0H13L18 25H18.5L23.5 0H36L25.5 40H10Z"/>
+    <path transform="translate(87 0)" d="M0 0H12V40H0Z"/>
+    <path transform="translate(102 0)" d="M0 0H13L22 21H22.2L21.5 0H33V40H20L11 19H10.8L11.5 40H0Z"/>
+    <path transform="translate(137 0)" d="M33 13H21Q20 9 17 9Q12 9 12 20T18 31Q21 31 22 30V25H17V17H33V37Q27 41 17 41C6 41 0 33 0 20S6 -1 17 -1Q32 -1 33 13Z"/>
+  </g>
+</svg>
