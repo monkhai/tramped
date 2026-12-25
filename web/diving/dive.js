@@ -1,20 +1,14 @@
 import {TimedFlight} from '../timed-flight.js'
-import {poses, standing} from '../flight.js'
 import {blendTime, releaseTick} from '../release-flight.js'
-import {blend} from '../dmt/approach.js'
 import {smooth} from '../dmt/course.js'
-import {boardMotion, bottomTime, canLift, flex, freeBoard, liftAt, liftOffset, startAt} from './takeoff.js'
-import {walk, walkTime, gather, hurdle, hurdleTime} from './hurdle.js'
+import {boardMotion, bottomTime, releaseTime, canLift, flex, freeBoard, liftAt, liftOffset,
+  startAt, ready, platformPush, pushTime, boardPose, streamline} from './takeoff.js'
+import {walk, walkTime, gather, hurdle, hurdleTime, releaseSpeed} from './hurdle.js'
 import {meetWater, judge} from './entry.js'
 import {divingMeter} from './twist.js'
 
-const ready = {...standing, shoulder:177, spread:-7, elbow:1, lean:4, neck:12}
-const crouch = {...standing, hip:44, knee:76, ankle:-25, lean:24, lumbar:6, neck:-21,
-  shoulder:-46, spread:8, elbow:9}
-export const streamline = {...poses.takeoff, spread:-11}
-const pushTime = .52
+export {streamline}
 const lip = -.05
-const rad = Math.PI / 180
 // As on Double Mini, a small fixed inertia moderates very tight folds.
 const reserve = .10
 
@@ -34,30 +28,38 @@ export class Dive extends TimedFlight {
     this.boardSpeed = this.depth = this.reach = 0
     this.stride = this.impact = this.lift = null
     this.gain = 0
-    if (!this.start.spring) return this.plant(ready)
+    if (!this.start.spring) return this.position(this.plant(ready))
     // Determine the two endpoints from the rig. Gravity and the horizontal
     // gap then set the hurdle velocity and the speed that loads the board.
-    this.plant(gather)
-    const endX = this.x, endY = this.airY
-    this.placeStep(walkTime)
-    const vx = (endX-this.x)/hurdleTime
-    const vy = (endY-this.airY)/hurdleTime + this.gravity*hurdleTime/2
+    const end = this.plant(gather)
+    const from = this.approachAt('walk',walkTime)
+    const vx = (end.x-from.x)/hurdleTime
+    const vy = (end.airY-from.airY)/hurdleTime + this.gravity*hurdleTime/2
     this.incoming = this.gravity*hurdleTime-vy
     this.bottomTime = bottomTime(this.gravity,this.incoming)
-    this.drive = {pose:this.pose,stride:this.stride,x:this.x,y:this.airY,vx,vy}
-    this.placeStep(0)
+    this.releaseTime = releaseTime(this.gravity,this.incoming)
+    this.loadTime = Math.round(this.releaseTime/releaseTick)*releaseTick
+    this.drive = {...from,vx,vy}
+    this.position(this.approachAt('walk',0))
   }
-  plant(pose) {
+  position({pose,stride=null,x,airY,depth}) {
     this.pose = this.basePose = pose
+    this.stride = stride
+    this.x = x
+    this.airY = airY
+    this.depth = depth
+  }
+  plant(pose, depth=0) {
     const foot = this.inertia.sole(pose, 0, 0, (rig, center, sole) =>
       ({height:sole.height, toe:rig.joints.toe.matrixWorld.elements[12] - center.x}))
-    this.x = lip - foot.toe
-    this.airY = this.start.height - this.depth * flex(lip) + foot.height
+    return {pose, stride:null, depth, x:lip-foot.toe,
+      airY:this.start.height-depth*flex(lip)+foot.height}
   }
   press(key, amount) {
     if (key === 'KeyR') return this.reset()
     if (this.ended || key === 'ArrowUp' && !this.canStartTwist) return
-    if (key.startsWith('Arrow') && key !== 'ArrowUp' && (this.phase === 'air' || this.queuedFlip)) return
+    const direction = key === 'ArrowLeft' || key === 'ArrowRight'
+    if (direction && this.phase === 'air') return
     if (key === 'Space' && this.phase !== 'ready') {
       if (!canLift(this) || this.keys.has(key)) return
       this.lift = liftAt(liftOffset(this))
@@ -68,27 +70,30 @@ export class Dive extends TimedFlight {
     this.phase = this.start.spring ? 'walk' : 'push'
     this.t = 0
   }
-  commitFlip(request) {
-    if (!request || this.queuedFlip || this.phase === 'air' || this.ended) return
-    this.armed = request
-    this.queuedFlip = true
+  // A fresh hold replaces the previous release. This also covers
+  // switching direction by lifting one of two overlapping keys.
+  readArrows() {
+    super.readArrows()
+    if (this.hand) this.armed = 0
   }
-  // A direction can be set on the platform or held through the push.
-  // Releasing after toe-off cannot add another somersault impulse.
+  commitFlip(request) {
+    if (this.phase === 'air' || this.ended) return
+    this.armed = request
+  }
+  // Sample the final direction exactly once, when the feet leave the
+  // surface. The start and timed lift supply no angular impulse.
   launch() {
-    const base = 3.35 + this.boardSpeed
+    const base = this.start.spring ? 1.65 + this.boardSpeed : 3.35
     this.v = base + 1.32*(this.lift?.power ?? 0)
     this.gain = (this.v**2-base**2)/(2*this.gravity)
-    const set = this.armed || this.hand*this.charge
-    // Use a gentler forward set when driving more vertically. Charged
-    // flips keep their full impulse and get the extra airtime for tricks.
-    const rate = this.lift ? this.start.rate+(this.start.highRate-this.start.rate)*this.lift.power : this.start.rate
-    const basic = rate * rad / this.fullSpin
-    this.armed = set ? Math.sign(set) * (basic + (1-basic)*Math.abs(set)) : -basic
-    this.queuedFlip = true
+    if (this.hand) this.armed = this.hand*this.charge
+    this.queuedFlip = !!this.armed
     this.launchRotation()
+    this.keys.delete('ArrowLeft')
+    this.keys.delete('ArrowRight')
     this.armed = this.hand = this.charge = 0
     this.phase = 'air'
+    this.basePose = streamline
     this.count++
     this.t = 0
     this.vx = this.start.spring ? 2.15 : 1.85
@@ -96,57 +101,52 @@ export class Dive extends TimedFlight {
     this.rotation = this.spin
     this.peak = this.airY
   }
-  push() {
-    const u = this.t / pushTime
-    this.plant(u < .65 ? blend(ready, crouch, smooth(u/.65)) :
-      blend(crouch, streamline, smooth((u-.65)/.35)))
-    if (u >= 1-1e-9) this.launch()
+  // This motion depends only on the apparatus and time. A display frame
+  // between ticks can sample it without spending inputs or advancing time.
+  approachAt(phase,t) {
+    if (phase === 'push') return this.plant(platformPush(t))
+    if (phase === 'walk') {
+      const {pose,stride,x,foot,depth} = walk(t,this.inertia)
+      return this.inertia.sole(pose,0,0,(_,center,sole) => ({
+        pose,stride,depth,x:x+center.x,airY:this.start.height-depth*flex(foot)+sole.height
+      }),stride)
+    }
+    if (phase === 'hurdle') {
+      const {x,airY,vx,vy} = this.drive
+      const depth = freeBoard(t,releaseSpeed)*(1-smooth(t/hurdleTime))
+      return {...hurdle(this.drive,t),depth,x:x+t*vx,airY:airY+t*(vy-this.gravity*t/2)}
+    }
+    if (phase !== 'load') return
+    // Fit the return to the nearest simulation tick. Spreading the
+    // fraction over the recoil avoids a half-speed frame at separation.
+    const u = Math.min(1,t/this.loadTime)
+    const time = t+(this.releaseTime-this.loadTime)*smooth((u-.5)*2)
+    const board = boardMotion(time, this.gravity, this.incoming)
+    const depth = Math.max(0,board.depth)
+    return {...this.plant(boardPose(u,depth),depth),speed:board.speed}
   }
-  placeStep(t) {
-    const {pose,stride,x,foot,depth} = walk(t,this.inertia)
-    this.pose = this.basePose = pose
-    this.stride = stride
-    this.depth = depth
-    this.inertia.sole(pose,0,0,(_, center, sole) => {
-      this.x = x + center.x
-      this.airY = this.start.height - depth*flex(foot) + sole.height
-    },stride)
-  }
-  walk() {
-    this.placeStep(this.t)
-    if (this.t < walkTime-1e-9) return
-    this.phase = 'hurdle'
-    this.v = this.drive.vy
-    this.t = this.depth = 0
-  }
-  hurdle() {
-    const {x,y,vx,vy} = this.drive
-    this.x = x + this.t*vx
-    this.v = vy - this.gravity*this.t
-    this.airY = y + this.t*(vy - this.gravity*this.t/2)
-    const {pose,stride} = hurdle(this.drive,this.t)
-    this.pose = pose
-    this.stride = stride
-    if (this.t < hurdleTime-1e-9) return
-    this.phase = 'load'
-    this.t = this.v = 0
-    this.stride = null
-    this.plant(gather)
-  }
-  load() {
-    const {speed, depth} = boardMotion(this.t, this.gravity, this.incoming)
-    this.depth = Math.max(0, depth)
-    if (speed > 0) this.bottom = this.depth
-    const pose = speed > 0 ? blend(gather, crouch, smooth(this.t/this.bottomTime)) :
-      blend(crouch, streamline, smooth(1-this.depth/this.bottom))
-    // Start the arm swing as the feet load the board. By the time the
-    // knees extend the hands are already travelling up past the hips.
-    const swing = smooth(this.t/.295)
-    pose.shoulder = gather.shoulder+(streamline.shoulder-gather.shoulder)*swing
-    pose.spread = gather.spread+(streamline.spread-gather.spread)*swing
-    this.plant(pose)
-    if (depth <= 0) {
-      this.boardSpeed = -speed
+  prepare() {
+    const {phase,t} = this
+    const position = this.approachAt(phase,t)
+    this.position(position)
+    if (phase === 'push') {
+      if (t >= pushTime-1e-9) this.launch()
+    } else if (phase === 'walk') {
+      if (t < walkTime-1e-9) return
+      this.phase = 'hurdle'
+      this.v = this.drive.vy
+      this.t = this.depth = 0
+    } else if (phase === 'hurdle') {
+      this.v = this.drive.vy-this.gravity*t
+      if (t < hurdleTime-1e-9) return
+      this.phase = 'load'
+      this.t = this.v = 0
+      this.position(this.plant(gather))
+    } else {
+      if (position.speed > 0) this.bottom = this.depth
+      if (t < this.loadTime-1e-9) return
+      this.depth = 0
+      this.boardSpeed = -position.speed
       this.launch()
     }
   }
@@ -177,9 +177,16 @@ export class Dive extends TimedFlight {
   }
   posture(dt) {
     super.posture(dt)
-    // A diver keeps the overhead line through descent. After opening a fold
-    // the hands clear the shins before they extend past the head.
     if (this.action === 'takeoff' && !this.turns.length) this.pose = this.basePose = streamline
+    // The shape clips start from full extension. Finish pushing through
+    // the toes underneath the clip, even with a fold held at takeoff.
+    // Keep this residual out of basePose so it is only applied once.
+    if (this.t < .08) {
+      const follow = this.start.spring ? boardPose(1+this.t/this.loadTime,0) : platformPush(pushTime+this.t)
+      this.pose = {...this.pose}
+      for (const key in streamline) this.pose[key] += follow[key]-streamline[key]
+    }
+    // Let the hands clear the shins before reaching overhead for entry.
     const extend = this.action === 'straight' && !this.heldShape && !this.turns.length &&
       this.basePose.hip < 55
     this.reach = Math.max(0, Math.min(1, this.reach + (extend ? dt : -dt)/.16))
@@ -235,11 +242,8 @@ export class Dive extends TimedFlight {
     if (this.hand) this.advanceCharge(dt)
     if (this.phase === 'ready') return
     this.t += dt
-    if (this.phase === 'push') this.push()
-    else if (this.phase === 'walk') this.walk()
-    else if (this.phase === 'hurdle') this.hurdle()
-    else if (this.phase === 'load') this.load()
-    else if (this.phase === 'air') this.air(dt)
+    if (this.phase === 'air') this.air(dt)
     else if (this.ended) this.submerge(dt)
+    else this.prepare()
   }
 }

@@ -2,9 +2,18 @@ import {Dive} from './dive.js'
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, hand, charge, armed, keys, stride, bottomTime, lift, gain} = g
+    twist, impact, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain} = g
   return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, hand, charge, armed, keys:new Set(keys), stride, bottomTime, lift, gain}
+    twist, impact, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain}
+}
+
+// Only the automatic approach can be sampled between input ticks.
+// At takeoff, hand control straight back to the recorded flight poses.
+export function renderFrame(game, s, remainder) {
+  if (!remainder) return s
+  const t = s.t+remainder
+  const sample = game.approachAt(s.phase,t)
+  return sample ? {...s,...sample,t,total:s.total+remainder} : s
 }
 
 // Store exactly what happened on each 5 ms tick, including interrupted
@@ -31,10 +40,10 @@ export class PracticeDive extends Dive {
 // Script ordinary button presses, never a trajectory. The opening is timed
 // from the moment the toes leave the board, in simulation milliseconds.
 const routines = {
-  1:   {shape:'KeyD', open:345},
+  1:   {shape:'KeyD', open:350},
   3:   {shape:'KeyS', open:1230},
-  5:   {shape:'KeyA', open:640, taps:[280], back:true},
-  7.5: {shape:'KeyD', open:1440, taps:[400,515]},
+  5:   {shape:'KeyA', open:645, taps:[235], back:true},
+  7.5: {shape:'KeyD', open:1370, taps:[75,190]},
   10:  {shape:'KeyS', open:1455, taps:[425,540,655,770]}
 }
 export function example(height, meter, clips) {
@@ -45,16 +54,14 @@ export function example(height, meter, clips) {
   game.press('Space')
   game.release('Space')
   while (!game.settled) {
+    if (game.charge === 1) game.release(arrow)
     if (game.phase === 'load') {
       if (!game.lift && game.t >= game.bottomTime) game.press('Space')
       if (game.t > game.bottomTime+.065) game.release('Space')
     }
     if (game.phase === 'air') {
       const ms = Math.round(game.t*1000)
-      if (!ms) {
-        game.release(arrow)
-        game.press(shape)
-      }
+      if (!ms) game.press(shape)
       if (taps.includes(ms)) game.press('ArrowUp')
       if (taps.includes(ms-65)) game.release('ArrowUp')
       if (ms === open) game.release(shape)

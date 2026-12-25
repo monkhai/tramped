@@ -6,12 +6,12 @@ import {savedClips} from '../../transition/saved-clips.mjs'
 import {poses} from '../flight.js'
 import {inputClock} from '../input-clock.js'
 import {releaseTick} from '../release-flight.js'
-import {boardMotion, canLift, flex, freeBoard, liftOffset, perfect, starts, startAt} from './takeoff.js'
+import {boardMotion, canLift, flex, freeBoard, liftOffset, perfect, pushTime, starts, startAt} from './takeoff.js'
 import {walkTime, hurdleTime} from './hurdle.js'
 import {divingMeter} from './twist.js'
 import {divingAthlete} from './athlete.js'
 import {contactPoint} from './entry.js'
-import {PracticeDive, example} from './replay.js'
+import {PracticeDive, example, frame, renderFrame} from './replay.js'
 import {focus, views} from './camera.js'
 
 const meter = divingMeter()
@@ -33,6 +33,22 @@ function finish(g) {
   assert.ok(g.settled)
   return g.impact
 }
+function charged(height, seconds) {
+  const g = ready(height)
+  g.press('Space')
+  g.release('Space')
+  g.press('ArrowRight')
+  g.advance(seconds)
+  g.release('ArrowRight')
+  while (g.phase !== 'air') g.step()
+  return g
+}
+function straightDive(height) {
+  // Ordinary arrow holds, in seconds at simulation speed. Releasing
+  // sooner or later produces a different entry angle at the same height.
+  const duration = {1:.265,3:.220,5:.225,7.5:.195,10:.175}
+  return charged(height,duration[height])
+}
 
 test('two springboards and three platforms with the high platform as the default', () => {
   assert.deepEqual(starts.filter(s => s.spring).map(s => s.height), [1,3])
@@ -50,28 +66,96 @@ test('three alternating steps lead into a one-foot hurdle and a two-foot landing
     const p = side.toe.matrixWorld.elements
     return {x:g.x+p[12]-center.x,y:g.airY+p[13]-center.y-3}
   }),g.stride)
-  for (const [t,support,x] of [[.21,0,-2.74],[.63,1,-2.05],[.98,0,-1.47],[1.30,1,-.92]]) {
+  for (const [t,support,x] of [[.18,0,-2.855],[.67,1,-2.255],[1.095,0,-1.585],[1.38,1,-.73]]) {
     g.advance(t-g.total)
     assert.equal(g.phase,'walk')
     const feet = toes()
     close(feet[support].x,x,.025)
     assert.ok(feet[1-support].y > feet[support].y+.025)
   }
+  assert.ok(g.stride.far.knee >= 45 && g.stride.far.knee <= 50)
   g.advance(walkTime-g.total)
   assert.equal(g.phase,'hurdle')
   const start = g.airY, speed = g.v
   assert.ok(toes()[0].y > .4 && toes()[1].y < .04)
-  g.advance(.17)
-  close(g.airY,start+.17*(speed-.17*g.gravity/2))
+  g.advance(.1)
+  close(g.airY,start+.1*(speed-.1*g.gravity/2))
   assert.ok(g.stride.near.hip > 90 && g.stride.near.knee > 85)
   assert.ok(g.stride.far.knee < 2 && g.pose.shoulder > 170)
-  g.advance(hurdleTime-.17)
+  g.advance(.3)
+  assert.ok(g.stride.near.knee < 2 && g.stride.far.knee < 2)
+  assert.ok(toes().every(p => p.y > .45))
+  g.advance(hurdleTime-.4)
   close(g.airY,start+hurdleTime*(speed-hurdleTime*g.gravity/2))
   assert.equal(g.phase,'load')
   const [left,right] = toes()
   close(left.x,-.05)
   close(right.x,left.x)
   close(left.y,right.y)
+  assert.ok(g.pose.knee >= 50 && g.pose.knee <= 65)
+  assert.ok(g.pose.lean > 30 && g.pose.shoulder < -30)
+  assert.ok(Math.abs(g.pose.hip-g.pose.knee-g.pose.ankle) <= 6)
+})
+
+test('steps, arm swing and toe-off carry through each phase without snapping', () => {
+  for (const height of [3,10]) {
+    const g = launch(height)
+    g.advance(.075)
+    const frames = g.replay()
+    let velocity
+    for (let i=1;i<frames.length;i++) {
+      const a = frames[i-1], b = frames[i]
+      if (a.phase === 'walk') assert.ok(b.x >= a.x)
+      for (const side of ['near','far']) {
+        const from = a.stride?.[side] ?? a.pose
+        const to = b.stride?.[side] ?? b.pose
+        // Local joint travel per 5 ms, including the switch from two
+        // independent legs to the symmetric pose on the board.
+        for (const [joint,limit] of [['hip',4],['knee',4.5],['shoulder',6.5],['ankle',8]]) {
+          assert.ok(Math.abs(to[joint]-from[joint])<limit, joint+' at '+b.total)
+        }
+      }
+      const vx = (b.x-a.x)/releaseTick, vy = (b.airY-a.airY)/releaseTick
+      if (velocity) assert.ok(Math.hypot(vx-velocity.x,vy-velocity.y) < 1, 'Speed jump at '+b.total)
+      velocity = {x:vx,y:vy}
+    }
+  }
+})
+
+test('fractional display frames follow the approach without altering input or replay', () => {
+  for (const height of [1,5]) {
+    const g = ready(height)
+    g.press('Space')
+    g.release('Space')
+    g.press('ArrowRight')
+    g.advance(.323)
+    const s = frame(g), before = g.replay(), remainder = g.buffer
+    const middle = renderFrame(g,s,remainder)
+    close(middle.total,.323)
+    assert.notEqual(middle.pose.shoulder,s.pose.shoulder)
+    assert.deepEqual(g.replay(),before)
+    assert.equal(renderFrame(g,s,0),s)
+    while (g.phase !== 'air') g.step()
+    const air = frame(g)
+    assert.equal(renderFrame(g,air,.003),air)
+    assert.deepEqual(renderFrame(g,s,remainder),middle)
+  }
+})
+
+test('a shape held before launch starts immediately while the ankles finish extending', () => {
+  for (const height of [3,10]) for (const key of ['KeyA','KeyS','KeyD','KeyF']) {
+    const g = ready(height)
+    g.press(key)
+    g.press('Space')
+    while (g.phase !== 'air') g.step()
+    const ankle = g.pose.ankle
+    g.step()
+    assert.notEqual(g.action,'takeoff')
+    assert.ok(g.pose.ankle > ankle)
+    g.advance(.075)
+    close(g.pose.ankle,poses.takeoff.ankle)
+    assert.ok(g.pose.shoulder < 178)
+  }
 })
 
 test('the hurdle loads a flexible tip, rebounds and rings down after toe-off', () => {
@@ -79,6 +163,8 @@ test('the hurdle loads a flexible tip, rebounds and rings down after toe-off', (
   close(boardMotion(0,g.gravity,g.incoming).depth, 0)
   close(boardMotion(0,g.gravity,g.incoming).speed, g.incoming)
   close(boardMotion(g.bottomTime,g.gravity,g.incoming).speed,0)
+  close(boardMotion(g.releaseTime,g.gravity,g.incoming).depth,0)
+  assert.ok(Math.abs(g.loadTime-g.releaseTime) <= releaseTick/2)
   close(flex(-2.8), 0)
   close(flex(0), 1)
   assert.ok(flex(-1) > flex(-2))
@@ -94,13 +180,13 @@ test('the hurdle loads a flexible tip, rebounds and rings down after toe-off', (
     g.step()
   }
   assert.deepEqual([...phases], ['walk','hurdle','load'])
-  assert.ok(g.bottom > .2 && g.bottom < .25)
+  assert.ok(g.bottom > .55 && g.bottom < .75)
   close(g.depth, 0)
   assert.ok(g.boardSpeed > 0 && g.boardSpeed < g.incoming)
   const platform = launch(5)
   close(platform.depth, 0)
   close(platform.boardSpeed, 0)
-  close(g.v - platform.v, g.boardSpeed)
+  assert.ok(g.v > platform.v && g.v > g.boardSpeed)
   assert.ok(g.total > platform.total)
   assert.ok(freeBoard(.05,g.boardSpeed) < 0)
   assert.ok(freeBoard(.15,g.boardSpeed) > 0)
@@ -124,7 +210,8 @@ test('the indicated window gives maximum height once per approach on both spring
       g.press('Space')
       assert.equal(g.lift,saved)
       g.advance(4)
-      assert.equal(g.impact.message,'Rip entry')
+      assert.equal(g.impact.message,'Feet first')
+      close(g.impact.roll,0)
       assert.equal(g.replay().at(-1).lift,saved)
       return g
     }
@@ -132,7 +219,7 @@ test('the indicated window gives maximum height once per approach on both spring
     finish(normal)
     const best = timed(0)
     assert.equal(best.lift.power,1)
-    assert.ok(best.gain > .7)
+    close(best.gain,.76,.005)
     close(best.peak-normal.peak,best.gain,.0001)
     for (const sign of [-1,1]) {
       close(timed(sign*(perfect-.006)).peak,best.peak)
@@ -166,26 +253,41 @@ test('a lift delivered after toe-off uses the original tap timestamp, including 
     g.press('Space')
     g.release('Space')
     clock.at(0)
-    for (let t=20;t<=2060;t+=20) clock.at(t)
+    const tap = Math.round(1000*(walkTime+hurdleTime+g.bottomTime))
+    for (let t=20;t<tap;t+=20) clock.at(t)
     if (late) {
-      clock.at(2160)
-      clock.at(2260)
+      clock.at(tap+120)
+      clock.at(tap+250)
       assert.equal(g.phase,'air')
     }
-    assert.ok(clock.tap(g,'Space',2080))
-    clock.at(2300)
+    assert.ok(clock.tap(g,'Space',tap))
+    clock.at(tap+300)
     assert.equal(g.lift.power,1)
     assert.equal(g.count,1)
-    assert.ok(!clock.tap(g,'Space',2290))
+    assert.ok(!clock.tap(g,'Space',tap+290))
     finish(g)
     return g.replay()
   }
   assert.deepEqual(run(true),run(false))
 })
 
-test('a straight dive reaches the water hands first at all five heights', () => {
+test('Space alone gives a jump with no rotation, including when a shape is held', () => {
   for (const {height} of starts) {
     const g = launch(height)
+    assert.equal(g.flipped,false)
+    g.press('KeyS')
+    g.advance(.35)
+    g.release('KeyS')
+    const hit = finish(g)
+    close(hit.roll,0)
+    assert.equal(hit.message,'Feet first')
+    assert.match(hit.hint,/Back or Front/)
+  }
+})
+
+test('a player-charged straight dive reaches the water hands first at all five heights', () => {
+  for (const {height} of starts) {
+    const g = straightDive(height)
     const {airY, v, vx, x} = g
     const hit = finish(g)
     assert.equal(hit.part, 'hand')
@@ -205,25 +307,90 @@ test('a straight dive reaches the water hands first at all five heights', () => 
   }
 })
 
-test('the first charged release sets one signed impulse and the air cannot supply a second', () => {
-  const partial = ready(10)
-  partial.press('ArrowLeft')
-  partial.advance(.255)
-  partial.release('ArrowLeft')
-  close(partial.armed, .5)
-  partial.press('ArrowRight')
-  partial.press('Space')
-  partial.advance(.52)
-  const front = launch(10, 'ArrowRight'), back = launch(10, 'ArrowLeft')
-  close(front.rotation, -back.rotation)
-  assert.ok(partial.spin > Math.abs(launch().spin) && partial.spin < back.spin)
-  const before = partial.spin
-  partial.press('ArrowRight')
-  partial.advance(.55)
-  partial.release('ArrowRight')
-  assert.ok(partial.spin > .999*before && partial.spin < before)
-  assert.equal(partial.hand, 0)
-  assert.equal(partial.pendingSpin, 0)
+test('Back and Front stay editable after Start and Lift until the last grounded tick', () => {
+  for (const {height} of starts) {
+    const g = ready(height)
+    g.press('ArrowLeft')
+    g.advance(.505)
+    g.release('ArrowLeft')
+    close(g.armed,1)
+    g.press('Space')
+    g.release('Space')
+    const duration = g.start.spring ? walkTime+hurdleTime+g.loadTime : pushTime
+    g.advance(duration-.26)
+    g.press('ArrowRight')
+    assert.equal(g.hand,-1)
+    close(g.armed,0)
+    if (g.start.spring) {
+      g.advance(.035)
+      g.press('Space')
+      g.release('Space')
+      assert.equal(g.lift.power,1)
+      assert.equal(g.hand,-1)
+    }
+    g.advance(.505+duration-releaseTick-g.total)
+    g.release('ArrowRight')
+    close(g.armed,-.5)
+    close(g.spin,0)
+    g.step()
+    assert.equal(g.phase,'air')
+    close(g.spin,launch(height,'ArrowRight').spin*.5)
+    const control = charged(height,.255)
+    g.press('ArrowLeft')
+    assert.ok(!g.keys.has('ArrowLeft'))
+    g.advance(.55)
+    g.release('ArrowLeft')
+    control.advance(.55)
+    close(g.spin,control.spin)
+    close(g.angle,control.angle)
+    assert.equal(g.hand,0)
+    assert.equal(g.pendingSpin,0)
+  }
+})
+
+test('the last direction can start on the rebound, stay held and end after toe-off', () => {
+  const g = ready(3)
+  g.press('Space')
+  g.release('Space')
+  g.press('ArrowLeft')
+  g.advance(walkTime+hurdleTime+g.loadTime-.205)
+  g.press('Space')
+  g.release('Space')
+  assert.equal(g.lift.power,1)
+  g.press('ArrowRight')
+  close(g.armed,1)
+  g.release('ArrowLeft')
+  close(g.armed,0)
+  g.advance(.205)
+  assert.equal(g.phase,'air')
+  close(g.spin,launch(3,'ArrowRight').spin*.4)
+  const spin = g.spin
+  g.release('ArrowRight')
+  close(g.spin,spin)
+  assert.equal(g.keys.size,0)
+})
+
+test('an arrow released just before toe-off uses its timestamp even if delivered in flight', () => {
+  function run(late) {
+    const g = ready(5)
+    const clock = inputClock(dt => g.advance(dt), () => g, canLift)
+    clock.at(0)
+    g.press('Space')
+    g.release('Space')
+    clock.at(440,true)
+    g.press('ArrowRight')
+    clock.at(670)
+    if (late) {
+      clock.at(730)
+      assert.equal(g.phase,'air')
+    }
+    clock.release(g,'ArrowRight',695)
+    clock.at(790)
+    const frames = g.replay()
+    close(frames.find(f => f.phase === 'push' && f.t > .694).armed,-.50)
+    return frames
+  }
+  assert.deepEqual(run(true),run(false))
 })
 
 test('folding changes rotation, preserving the same ballistic path and launch momentum', () => {
@@ -334,12 +501,12 @@ test('entry feedback distinguishes feet, folded hips, and unfinished twists', ()
   feet.press('KeyF')
   const folded = launch(10,'ArrowLeft')
   folded.press('KeyD')
-  const forward = launch(10,'ArrowRight')
+  const forward = charged(10,.135)
   forward.press('KeyD')
   const late = launch()
   late.advance(1.7)
   late.press('ArrowUp')
-  const good = finish(launch())
+  const good = finish(straightDive(10))
   for (const [g,message] of [[feet,'Feet first'], [folded,'Still folded'],
     [forward,'Still folded'], [late,'Twist unfinished']]) {
     const hit = finish(g)

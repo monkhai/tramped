@@ -7,7 +7,7 @@ import {pads, shapes} from '../dmt/pads.js'
 import {onPress} from '../dmt/action.js'
 import {readAthlete} from '../home/options.js'
 import {readLeotard} from '../arenas/wardrobe.js'
-import {PracticeDive, example, frame} from './replay.js'
+import {PracticeDive, example, frame, renderFrame} from './replay.js'
 import {divingScene} from './scene.js'
 import {views} from './camera.js'
 import {walkTime, hurdleTime} from './hurdle.js'
@@ -46,8 +46,9 @@ function showTiming(s) {
   // Enlarge the last part of the scale without changing the timing window.
   // Freeze at the actual press, including when seeking through a replay.
   const peak = walkTime+hurdleTime+s.bottomTime
-  const pos = offset => 100*Math.min(1,(peak+offset)/(peak+.165))**2+'%'
-  const offset = s.lift?.offset ?? (flying ? .165 : liftOffset(s))
+  const recoil = s.loadTime-s.bottomTime
+  const pos = offset => 100*Math.min(1,(peak+offset)/(peak+recoil))**2+'%'
+  const offset = s.lift?.offset ?? (flying ? recoil : liftOffset(s))
   const inside = Math.abs(offset) <= perfect
   timing.style.setProperty('--early',pos(-perfect))
   timing.style.setProperty('--late',pos(perfect))
@@ -59,11 +60,12 @@ function showTiming(s) {
 function entryInfo(hit) {
   const skill = hit.ok ? hit.target === 180 ? 'dive' : turns(hit.target/360) : angle(hit.roll)
   const twist = hit.twist ? ' · '+turns(hit.twist)+' twist' : ''
-  $('skill').textContent = hit.direction+' '+skill+' · '+hit.shape+twist
+  $('skill').textContent = (hit.roll ? hit.direction+' '+skill : 'Jump')+' · '+hit.shape+twist
   $('verdict').textContent = hit.message
   $('score').textContent = hit.score+' / 10'
   const error = Math.round(Math.abs(hit.error))
-  const tilt = error ? error+'° '+(hit.error < 0 ? 'short of' : 'past')+' vertical' : 'Vertical'
+  const tilt = !hit.roll ? 'No rotation' :
+    error ? error+'° '+(hit.error < 0 ? 'short of' : 'past')+' vertical' : 'Vertical'
   $('detail').textContent = tilt+' · '+hit.speed.toFixed(1)+' m/s'
   $('hint').textContent = hit.hint
 }
@@ -92,7 +94,8 @@ function display(s) {
   }
   $('level').textContent = s.start.height+' m '+(s.start.spring ? 'springboard' : 'platform')
   const charge = s.armed || s.hand*s.charge
-  const phase = {ready:'Hold ← or → to charge a flip', push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
+  const phase = {ready:touch.matches ? 'Hold Back or Front to rotate' : 'Hold ← or → to rotate',
+    push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
   const spin = angle(s.angle*180/Math.PI)+(s.twist ? ' · '+format(s.twist)+' twist' : '')
   $('motion').textContent = s.impact ? s.impact.message+' · '+angle(s.impact.roll) :
     charge ? (charge > 0 ? 'Back' : 'Front')+' · '+Math.round(100*Math.abs(charge))+'%' :
@@ -119,7 +122,7 @@ function display(s) {
     button.setAttribute('aria-pressed',String(held))
     if (key === 'Space') button.disabled = !(ready || result || lift)
     else if (key === 'ArrowUp') button.disabled = s.phase !== 'air'
-    else if (flip) button.disabled = !!s.impact || !held && (s.phase === 'air' || !!s.armed)
+    else if (flip) button.disabled = !!s.impact || s.phase === 'air'
     else button.disabled = !!s.impact
     if (flip) {
       const fill = Math.max(0,charge*Number(flip))
@@ -306,7 +309,7 @@ addEventListener('resize',() => { dirty = true })
 function loop(now) {
   requestAnimationFrame(loop)
   if ($('guide').open || document.hidden) return
-  let s
+  let s, remainder
   if (review) {
     if (!dirty && !review.play) return
     const elapsed = previous == null ? 0 : Math.min(.25,(now-previous)/1000)
@@ -314,13 +317,16 @@ function loop(now) {
     const end = review.frames.length-1
     if (review.play) review.index = Math.min(end,review.index+elapsed*game.timeScale*review.speed/releaseTick)
     if (review.index === end) review.play = false
-    s = review.frames[Math.floor(review.index)]
+    const tick = Math.floor(review.index)
+    s = review.frames[tick]
+    remainder = (review.index-tick)*releaseTick
   } else {
     if (!dirty && (game.settled || game.phase === 'ready' && (!game.hand || game.charge === 1))) return
     clock.at(now)
     s = frame(game)
+    remainder = game.buffer
   }
-  render(s,views[camera])
+  render(renderFrame(game,s,remainder),views[camera])
   display(s)
   dirty = false
 }

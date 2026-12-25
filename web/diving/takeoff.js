@@ -1,14 +1,14 @@
-import {walkTime, hurdleTime} from './hurdle.js'
+import {walkTime, hurdleTime, gather, motion} from './hurdle.js'
 import {smooth} from '../dmt/course.js'
+import {poses,standing} from '../flight.js'
 
-// Metres above the water. A no-arrow dive has a modest forward set.
-// The two springboard rates are for a normal and a full-height set.
+// Metres above the water. Height and lift never pick a rotation.
 export const starts = [
-  {height:1, spring:true, rate:148, highRate:125},
-  {height:3, spring:true, rate:123, highRate:108},
-  {height:5, spring:false, rate:127},
-  {height:7.5, spring:false, rate:110},
-  {height:10, spring:false, rate:99}
+  {height:1, spring:true},
+  {height:3, spring:true},
+  {height:5, spring:false},
+  {height:7.5, spring:false},
+  {height:10, spring:false}
 ]
 export function startAt(height) {
   return starts.find(start => start.height === Number(height)) ?? starts.at(-1)
@@ -17,7 +17,7 @@ export function startAt(height) {
 // The two-foot landing loads the tip. While the diver is on it, solve
 // d'' + 2γd' + ω²d = g from the downward speed on return. Positive d is
 // down. After separation the lighter board rings freely about zero.
-const omega = 13, damping = 1.1
+const omega = 8.4, damping = .36
 const w = Math.sqrt(omega**2 - damping**2)
 export function boardMotion(t, gravity, incoming) {
   const rest = gravity / omega**2
@@ -35,11 +35,28 @@ export function boardMotion(t, gravity, incoming) {
 export function bottomTime(gravity,incoming) {
   return Math.atan2(incoming*w,damping*incoming-gravity)/w
 }
+// Damping makes the return to the rest height slightly longer than the
+// downward stroke. Locate the return from depth and its time derivative.
+export function releaseTime(gravity,incoming) {
+  let t = 2*bottomTime(gravity,incoming)
+  for (let i=0;i<3;i++) {
+    const {depth,speed} = boardMotion(t,gravity,incoming)
+    t -= depth/speed
+  }
+  return t
+}
 export const perfect = .055
+// Use the two-foot touchdown as the shared time origin for the lift
+// meter and camera, even when jumping straight to a replay frame.
+export function contactTime(g) {
+  if (g.phase === 'ready') return -walkTime-hurdleTime
+  if (g.phase === 'walk') return g.t-walkTime-hurdleTime
+  if (g.phase === 'hurdle') return g.t-hurdleTime
+  if (g.phase === 'load') return g.t
+  return g.loadTime+g.t
+}
 export function liftOffset(g) {
-  const untilContact = g.phase === 'walk' ? walkTime+hurdleTime :
-    g.phase === 'hurdle' ? hurdleTime : 0
-  return g.t-untilContact-g.bottomTime
+  return contactTime(g)-g.bottomTime
 }
 export function canLift(g) {
   return !g.lift && approaching(g)
@@ -61,4 +78,47 @@ export function freeBoard(t, speed) {
 export function flex(x) {
   const u = Math.max(0, Math.min(1, 1 + x / 2.8))
   return u*u*(3-u)/2
+}
+
+export const streamline = {...poses.takeoff,spread:-11}
+export const ready = {...standing,shoulder:177,spread:-7,elbow:1,lean:4,neck:12}
+export const pushTime = .70
+// The standing set uses a gymnast's 220° arm drive and 77° knee dip.
+// Reverse the arms before the bottom of the squat, then finish the
+// ankle extension through toe-off. See the movement references.
+export const platformPush = motion([
+  [0,ready],
+  [115,{hip:5,knee:8,ankle:-3,lean:5,neck:4,shoulder:142,spread:32,elbow:3}],
+  [225,{hip:19,knee:31,ankle:-12,lean:12,neck:-6,shoulder:49,spread:50,elbow:5}],
+  [340,{hip:39,knee:64,ankle:-25,lean:23,neck:-16,shoulder:-47,spread:15,elbow:6}],
+  [405,{hip:46,knee:77,ankle:-31,lean:28,neck:-20,shoulder:-38,spread:10,elbow:10}],
+  [505,{hip:39,knee:65,ankle:-26,lean:20,neck:-16,shoulder:39,spread:10,elbow:12}],
+  [605,{hip:26.5,knee:47.5,ankle:-21,lean:11,neck:-9,shoulder:132,spread:3,elbow:6}],
+  [660,{hip:15.5,knee:28.5,ankle:-11,lean:6,neck:-4,shoulder:158,spread:-3,elbow:4}],
+  [680,{hip:10,knee:19.5,ankle:-.5,lean:4,neck:-2,shoulder:166,spread:-6,elbow:3}],
+  [700,{hip:4,knee:9,ankle:22,lean:2,neck:-1,shoulder:173,spread:-8,elbow:2}],
+  [730,{hip:0,knee:2,ankle:58.5,shoulder:179,spread:-10,elbow:1}],
+  [770,streamline]
+])
+
+// At touchdown the hips and knees have already folded. Extend the hips
+// first while keeping the knees soft, then straighten the legs with the
+// rising board. Here the ankle channel is the heel lift above the surface.
+const recoil = motion([
+  [0,{...gather,ankle:5}],
+  [110,{hip:35,knee:52,lean:30,neck:-22,shoulder:-28,spread:11,elbow:10}],
+  [280,{hip:29,knee:47,lean:21,neck:-17,shoulder:10,spread:14,elbow:14}],
+  [500,{hip:23,knee:43,lean:13,neck:-11,shoulder:73,spread:12,elbow:10}],
+  [740,{hip:15,knee:28,lean:8,neck:-6,shoulder:139,spread:3,elbow:5}],
+  [880,{hip:9,knee:17,ankle:6,lean:4,neck:-3,shoulder:162,spread:-4,elbow:3}],
+  [1000,{hip:3,knee:6,ankle:36,lean:1,neck:-1,shoulder:175,spread:-9,elbow:1}],
+  [1080,{hip:0,knee:1,ankle:61,shoulder:179,spread:-10,elbow:1}],
+  [1160,streamline]
+])
+export function boardPose(u, depth) {
+  const pose = recoil(u)
+  // Follow the local slope near the tip until the heels lift.
+  const slope = Math.atan(1.5*depth/2.8)*180/Math.PI
+  pose.ankle += pose.hip-pose.knee + slope*(1-smooth((u-.74)/.22))
+  return pose
 }

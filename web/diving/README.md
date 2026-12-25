@@ -2,9 +2,9 @@
 
 From the repository root, run `npm ci`, `npm run diving` and `npm run play`. Open [the pool](http://127.0.0.1:5280/diving/) in a WebGL 2 browser. The generated `web/diving/index.html` also works offline. To play from the [game selector](../../design/home/README.md), use `npm run build:site` and `npm run preview`.
 
-Start on the **10 m platform** and press **Dive** or Space. After the score appears, press Space once to return to the board. You can change height or charge a flip before starting again.
+On the **10 m platform**, hold → or **Front** and release near 34%. Press **Dive** or Space and stay straight for a hands-first entry. Space alone gives you a feet-first jump. After the score appears, press Space once to return to the board. You can change height or charge a flip before starting again.
 
-On the **3 m springboard**, press Space to take three steps and hurdle onto the tip. Follow the white marker. As both feet land and the board bends, press Space again in the green zone for maximum height. You get one lift attempt per dive. An early or late press gives less height. Skipping the press gives the normal springboard rebound.
+On the **3 m springboard**, press Space to take three steps and hurdle onto the tip. During the walk, hold → or **Front** and release near 37%. As both feet land and the board bends, press Space again when the white marker reaches green for maximum height. Keep the diver straight. You get one lift attempt per dive. An early or late press gives less height. If you skip the lift, try a slightly stronger charge around 43%.
 
 ## Controls
 
@@ -22,7 +22,9 @@ On the **3 m springboard**, press Space to take three steps and hurdle onto the 
 | Reset to the selected height | R | Reset |
 | Pause and see controls | H | Pause |
 
-Release a direction to lock the charge or keep holding it through takeoff. You can charge before starting. After takeoff, tuck to spin faster or open by releasing the shape. Hold Puck to stay folded through a twist. Tap Twist repeatedly to link halves without unwinding the arms in between. Give the arms time to reach overhead before the water.
+**Before takeoff**, release the arrow to keep the power shown. Start another hold in either direction to replace it. You can do this before or after Space, during the hurdle and even on the rebound after Lift. If you hold through takeoff, the diver uses the charge you have built at that instant.
+
+**In flight**, the arrows can no longer add or reverse a flip. Tuck to spin faster or open by releasing the shape. Hold Puck to stay folded through a twist. Tap Twist repeatedly to link halves without unwinding the arms in between. Give the arms time to reach overhead before the water.
 
 **Replay** shows which buttons were held. Press Space to pause or play, use ← and → to move one simulation tick, or drag the timeline. The speed button cycles through normal, half and quarter speed. Escape exits the replay.
 
@@ -42,12 +44,18 @@ Each example uses ordinary controls, including the same opening and twist delays
 
 - The [approach](hurdle.js) solves the stance and swing legs separately, then launches the high-knee hurdle from one foot. The two-foot landing speed loads a [damped spring](takeoff.js). The green zone is centred on the first instant the board stops moving down. The game uses the original press timestamp and reports the extra height from the change in launch speed. A rigid platform skips the loading cycle.
 - The [diving rig](athlete.js) uses the selected athlete and team print with competition briefs or a sleeveless racing suit. The [twist](twist.js) raises one hand above the head and folds the other arm across the chest. The rendered athlete and the water-contact test use the same arm targets.
-- [Flight](dive.js) uses Tramped’s 200 Hz input and pose controller. Each height has a fixed forward set for a basic dive. A charge sets a single signed impulse at toe-off. The centre of mass follows a ballistic path while the current pose changes the rotation rate. Twisting the same shape around its long axis gives no extra somersault impulse.
+- [Flight](dive.js) uses Tramped’s 200 Hz input and pose controller. The last arrow charge sets a single signed impulse at toe-off. Start and Lift supply no rotation. The centre of mass follows a ballistic path while the current pose changes the rotation rate. Twisting the same shape around its long axis gives no extra somersault impulse.
 - [Entry](entry.js) locates first water contact on the moving rig within the last tick. A clean entry requires hands first, arms extended, an open body, a completed twist and no more than 20° from vertical. The practice score measures entry alignment out of 10. Difficulty and competition judging are outside this score.
-- [Replay](replay.js) preserves the frames of one attempt, including the effect of delayed inputs. The [camera](camera.js), board and [splash](water.js) can all be drawn directly from a frame when scrubbing backwards.
+- [Replay](replay.js) preserves the frames of one attempt, including the effect of delayed inputs. Both live play and slow motion sample the approach between ticks without advancing the input clock. The [camera](camera.js), board and [splash](water.js) can all be drawn directly from a frame when scrubbing backwards.
 
 Run `node --test web/diving/dive.test.js` or add `--import ./engine/enable.mjs` before `--test` to exercise WebAssembly. The full site check covers both keyboard and phone navigation into and out of the pool.
 
 ## Movement references
+
+The approach uses curves fitted to published measurements and adapted to the Tramped rig. These are original poses. The timing and joint angles combine observations across athletes.
+
+- **Walk and hurdle.** The stance foot rolls from heel to toe, with a brief overlap between steps, following the [normal gait cycle](https://now.aapmr.org/biomechanics-normal-gait/). The step lengths increase from 0.60 to 0.67 to 0.855 m. The power knee stays bent during the first 160 ms of the last step. The free knee drives up and the legs come together near the apex. [Dennis Rewt’s joint traces](https://era.ed.ac.uk/server/api/core/bitstreams/a79db20e-31c6-4e53-826f-e7026a56f160/content#page=59) in figures 5.2–5.3 and 5.6–5.11 also informed the hip and knee flexion before touchdown.
+- **Board contact.** The [3 m competition study](https://assets.its.uiowa.edu/com/elearning/Anatomy/Pizzimenti/canada_divers1991.pdf#page=133) provided reference sequences and timing for the hurdle and two-foot rebound. Both boards use a 0.74 s hurdle and about 0.45 s of contact. The diver opens the hips first, then extends the knees and ankles as the board rises.
+- **Platform.** [Mkaouer and colleagues’ study of standing somersaults](https://pmc.ncbi.nlm.nih.gov/articles/PMC4096086/) measured five gymnasts using three arm swings. The platform push uses the middle technique’s approximate 220° shoulder excursion and 77° knee bend. The hands continue overhead for the dive while the player controls the rotation.
 
 The [NFHS approach illustrations and notes](https://assets.nfhs.org/umbraco/media/1017138/2020-21-diving-officials-guidelines-manual.pdf#page=15) informed the raised knee and landing on two feet. The arm positions draw on the [FINA diving manual, figure 6.27](https://resources.fina.org/fina/document/2021/03/02/57dafac3-31f3-4935-927c-826dbbced46e/2020-09-24-FINA-Diving-Officials-Manual-2017-2021.pdf#page=43) and competition images of [Jack Laugher](https://www.businessinsider.com/diver-sport-is-a-bitch-after-woeful-tokyo-olympics-display-2021-7) and [Cao Yuan](https://www.scmp.com/sport/paris-olympics-2024/aquatics/article/3274036/paris-olympics-diving-champion-cao-yuan-backs-china-fend-us-medal-scrap). The straight entry follows the extended line visible in [Tom Daley and Matty Lee's Olympic platform dives](https://www.itv.com/news/2021-07-26/tokyo-2020-tom-daley-and-matty-lee-win-mens-synchronised-diving-gold). The game uses Tramped’s original models and generated poses.

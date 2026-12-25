@@ -66,7 +66,8 @@ export function judge(dive, hit) {
   const message = turning ? 'Twist unfinished' : folded ? 'Still folded' :
     hit.part === 'feet' ? 'Feet first' : !reached ? 'Arms down' :
     ok ? tilt <= 6 ? 'Rip entry' : 'Hands first' : 'Off vertical'
-  const hint = turning ? 'Start the twist sooner.' : folded || !reached ?
+  const hint = !roll ? 'Charge Back or Front before takeoff to rotate.' :
+    turning ? 'Start the twist sooner.' : folded || !reached ?
     'Let go of the shape earlier to reach overhead.' :
     ok ? '' : error < 0 ? 'Hold your shape longer or add rotation.' : 'Open earlier or use less rotation.'
   return {ok, message, hint, shape, roll, error, target, score, splash,

@@ -13,7 +13,7 @@ Tap the blue panel for **Trampoline**, orange for **Double Mini** or teal for **
 1. Open **Trampoline**. Hold **Jump** or Space for two bounces. Free Play starts in High Bounce with the existing tuned defaults.
 2. Choose the arrow beside the Tramped logo to leave the session. Open **Double Mini**. Tap **Run**, then **Jump** in the green band. On a keyboard, press Space separately for each action.
 3. Rotate the phone during the run. The arrow stays at the top left, clear of the run-up readout. Go back to choose a new game.
-4. Open **Diving**. Choose **3 m** and watch the example. Exit the replay and tap **Start**. Tap **Lift** as the marker reaches green to get maximum height.
+4. Open **Diving**. Choose **3 m** and watch the example. Exit the replay and tap **Start**. Hold **Front** during the walk and release near 37%. Tap **Lift** in the green zone for maximum height. Keep the diver straight for a hands-first entry.
 
 Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female**. All three posters, the games and the arena browser follow that choice. On a keyboard, Tab to the selected gymnast and use the left or right arrow to change it.
 
