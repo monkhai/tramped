@@ -3,6 +3,7 @@ import {blend} from '../dmt/approach.js'
 import {clamp,smooth} from '../dmt/course.js'
 import {rad,gravity,seconds,mix,reach,twist,surface,geometry} from './motion.js'
 import {shapes} from './connection.js'
+import {noSomersaults,sampleSomersaults,saltoName as recognizeSalto,skillLabel} from '../skills.js'
 
 const tau=2*Math.PI
 const names={...poses,twist,open:poses.straight}
@@ -39,6 +40,7 @@ export function beginSalto(g,impulse){
   g.rotation=-g.momentum
   g.yaw=Math.PI
   g.halves=0
+  g.somersaultTwists=noSomersaults
   g.turns=[]
   g.hold=Array.from(g.keys).some(k=>shapes[k]===g.type)?g.type:null
   g.started=g.type
@@ -51,7 +53,7 @@ export function beginSalto(g,impulse){
   g.puckWeight=0
   g.minimumHold=.095
   g.brace=0
-  g.origin={x:g.x,y:g.airY,vy:g.v}
+  g.origin={x:g.x,y:g.airY,vy:g.v,angle:g.angle}
 }
 export function addTwist(g){
   const at=Math.max(g.t,g.turns.at(-1)?.end??0)
@@ -62,6 +64,7 @@ export function moveSalto(g){
   g.x=from.x+g.vx*t
   g.v=from.vy-gravity*t
   g.airY=from.y+from.vy*t-.5*gravity*t*t
+  const previousYaw=g.yaw,previousAngle=g.angle
   const turn=g.turns[0]
   if(turn){
     const u=clamp((t-turn.start)/halfTime)
@@ -83,6 +86,8 @@ export function moveSalto(g){
   g.rate=mix(c.rate,g.rates[target],u)
   g.rotation=-g.momentum*g.rate
   g.angle+=g.rotation*seconds
+  g.somersaultTwists=sampleSomersaults(g.somersaultTwists,
+    previousAngle-from.angle,g.angle-from.angle,(previousYaw-Math.PI)/tau,(g.yaw-Math.PI)/tau)
   g.pose=u===1?names[target]:blend(c.pose,names[target],u)
   g.puckWeight=mix(c.wrap,Number(target==='puck'),u)
   if(target==='tuck')g.tucked+=seconds
@@ -125,8 +130,11 @@ export function openingCue(g){
   return {delay,turns,shape:g.hold}
 }
 export function saltoName(g,turns){
-  const fold=g.tucked>.12?'Tuck':g.piked>.12?'Pike':'Layout'
-  if(turns===1&&fold==='Layout'&&g.halves===2)return 'Full'
+  const shape=g.tucked>.12?'tuck':g.piked>.12?'pike':'straight'
+  const skill=recognizeSalto({flip:turns,twist:g.halves/2,direction:'back'},g.somersaultTwists)
+  if(skill==='Full'&&shape==='straight')return skill
+  if(skill)return skillLabel({skill,shape})
+  const fold={tuck:'Tuck',pike:'Pike',straight:'Layout'}[shape]
   const n=turns>1?turns+'× ':''
   const yaw=g.halves?['','½','1','1½','2','2½','3'][g.halves]??String(g.halves/2):''
   return n+fold+(yaw?' · '+yaw:'')

@@ -5,6 +5,7 @@ import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
 import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
+import {noSomersaults,saltoName} from './skills.js'
 
 export const springDefaults=Object.freeze({...releaseDefaults,strictness:.0980392})
 export const maxStats=Object.freeze({jump:1,flip:1,twist:1})
@@ -220,9 +221,10 @@ export class SpringFlight extends TimedFlight {
     const direction=Math.abs(turns)<.01?'':(turns>0)===(this.facing==='right')?'back':'front'
     const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
       this.tuckTime>=this.pikeTime?'tuck':'pike'
-    return Object.freeze({jump:this.count,from:this.liftoffSupport,to,ok:!reason,reason,peak:this.peak,
+    const landing={jump:this.count,from:this.liftoffSupport,to,ok:!reason,reason,peak:this.peak,
       flip:Math.abs(turns),direction,twist:this.twist,shape,twistShape:this.twistShape,
-      facing:Math.cos(this.yaw)>0?'right':'left'})
+      facing:Math.cos(this.yaw)>0?'right':'left'}
+    return Object.freeze({...landing,skill:saltoName(landing,this.somersaultTwists)})
   }
   crash(reason){
     this.lastLanding=this.result('feet',reason)
@@ -337,6 +339,7 @@ export class SpringFlight extends TimedFlight {
     this.liftoffSupport=this.support
     this.phase='air'
     this.count++
+    this.somersaultTwists=noSomersaults
     this.t=0
     this.startAngle=this.angle
     this.takeoffSpeed=this.v
@@ -398,7 +401,7 @@ export class SpringFlight extends TimedFlight {
       this.formTime=Math.max(0,this.formTime-dt)
     }
   }
-  integrate(dt){
+  integrate(dt,previousTwist){
     this.updateForm(dt)
     const bed=this.phase==='bed'
     // Small off-axis impulses accumulate during contact confirmation.
@@ -431,7 +434,8 @@ export class SpringFlight extends TimedFlight {
     this.v=b.vel[1]
     this.vx=b.vel[0]
     this.rotation=this.spin=b.omega[2]
-    this.angle+=this.rotation*dt
+    if(bed)this.angle+=this.rotation*dt
+    else this.advanceRotation(dt,previousTwist)
     this.airY=this.bodyHeight-matTop
     const {low,x,clearance}=this.dynamics.gap
     // Publish the bottom of the collision shape separately from the gap.
@@ -462,12 +466,13 @@ export class SpringFlight extends TimedFlight {
     this.observe()
     if(this.phase==='miss')return
     this.t+=dt
+    const previousTwist=this.twist
     if(this.phase==='bed')this.bedPose()
     else if(this.count){
       this.posture(dt)
       this.turnBody()
       this.spin=this.rotationStep(dt)
     }
-    this.integrate(dt)
+    this.integrate(dt,previousTwist)
   }
 }

@@ -100,7 +100,7 @@ test('same timed snap in both modes produces the same continuous eight skills',(
   const a=hold.frames.at(-1),b=tap.frames.at(-1)
   assert.equal(a.outcome.message,'Stuck it')
   assert.deepEqual(a.history,b.history)
-  assert.deepEqual(a.history.map(h=>h.name),['Round-off','Flic','Whip','Full','Whip','Flic','Whip','2× Tuck'])
+  assert.deepEqual(a.history.map(h=>h.name),['Round-off','Flic','Whip','Full','Whip','Flic','Whip','Double back tuck'])
   assert.ok(a.history.slice(0,-1).every(h=>h.snap>.98))
   assert.equal(hold.inputs.filter(e=>e.key===space&&e.down).length,8)
   assert.equal(tap.inputs.filter(e=>e.key===space&&e.down).length,1)
@@ -165,7 +165,7 @@ test('a tight fold in flight with a centered opening can finish or transition',(
   for(const mode of ['hold','tap'])for(const fold of ['KeyS','KeyD'])for(const index of [4,8]){
     const g=finish({mode,fold,index})
     assert.ok(g.outcome.ok,mode+' '+fold+' '+index+' '+g.outcome.message)
-    assert.equal(g.history[index-1].name,fold==='KeyS'?'2× Tuck':'2× Pike')
+    assert.equal(g.history[index-1].name,fold==='KeyS'?'Double back tuck':'Double back pike')
     assert.equal(g.history.length,8)
     if(index===4)assert.equal(g.history[4].type,'flic')
   }
