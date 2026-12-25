@@ -6,6 +6,7 @@ import {PNG} from 'pngjs'
 import {bodyMeter,poses} from './flight.js'
 import {seatPose,SpringFlight} from './spring-flight.js'
 import {seatDrop} from './spring-demo.js'
+import {stride} from './dmt/stride.js'
 import {measure} from './anatomy.js'
 import {displayRig} from './visuals/rig.js'
 import {seatSupport,seatView} from './visuals/seat.js'
@@ -18,6 +19,7 @@ import {cutPattern} from './visuals/drape.js'
 import {selectDetails} from './visuals/surface.js'
 import {resolution} from './visuals/charts.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
+import {legStudy} from '../scripts/athlete/leg-study.mjs'
 import files from './visuals/registration.json' with {type:'json'}
 import schema from './visuals/shading.json' with {type:'json'}
 
@@ -383,8 +385,8 @@ test('Closed fists put the thumb outside the curled fingers and the finger pads 
   }
 })
 
-test('Both hands touch the trousers without cutting through either held grip',()=>{
-  const rig=displayRig(),v=new Vector3()
+for(const athlete of ['male','female'])test(athlete+' — Both hands touch the legs without cutting through either held grip',()=>{
+  const rig=displayRig(athlete),v=new Vector3()
   const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position,bindPoint:bind}=upper.geometry.attributes
   const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
@@ -421,8 +423,8 @@ test('Both hands touch the trousers without cutting through either held grip',()
   }
 })
 
-test('Hands sweep around the shin when entering or leaving a tuck',()=>{
-  const rig=displayRig(),v=new Vector3()
+for(const athlete of ['male','female'])test(athlete+' — Hands sweep around the shin when entering or leaving a tuck',()=>{
+  const rig=displayRig(athlete),v=new Vector3()
   const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position:p,bindPoint:b}=upper.geometry.attributes
   const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
@@ -480,8 +482,8 @@ test('The grip pulls the fabric over both calves and releases without changing t
   assert.deepEqual(copy(),held)
 })
 
-test('Pike reaches around the calves without hand intersections or a wrist snap',()=>{
-  const rig=displayRig(),v=new Vector3()
+for(const athlete of ['male','female'])test(athlete+' — Pike reaches around the calves without hand intersections or a wrist snap',()=>{
+  const rig=displayRig(athlete),v=new Vector3()
   const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position,bindPoint:b}=upper.geometry.attributes
   const panels=rig.sides[0].thigh.parent.children.filter(m=>m.material?.name.startsWith('Silver'))
@@ -517,6 +519,143 @@ test('Pike reaches around the calves without hand intersections or a wrist snap'
         }
         assert.ok(closest>=0,label+' inside calf by '+(-closest)+' mm')
       }
+    }
+  }
+})
+
+test('The female leotard stays joined at the waist as the spine bends',()=>{
+  const rig=displayRig('female')
+  const upper=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
+  const {bindPoint,position}=upper.geometry.attributes
+  const pelvis=rig.sides[0].thigh.parent
+  const current=new Vector3(),rest=new Vector3()
+  // The upper and lower meshes overlap here. Both sets of vertices
+  // should move with the pelvis, including in the deepest folds.
+  const waist=[]
+  for(let i=0;i<bindPoint.count;i++){
+    const h=bindPoint.getY(i)
+    if(!bindPoint.getW(i)&&h>=.078&&h<=.1)waist.push(i)
+  }
+  assert.ok(waist.length>0)
+  for(const name of ['standing','tuck','pike','puck','seat']){
+    rig.applyPose(stillPose(name))
+    const toPelvis=pelvis.matrixWorld.clone().invert().multiply(upper.matrixWorld)
+    for(const i of waist){
+      current.fromBufferAttribute(position,i).applyMatrix4(toPelvis)
+      rest.fromBufferAttribute(bindPoint,i)
+      assert.ok(current.distanceTo(rest)<.00001,name+' pulled the waist away from the hip')
+    }
+  }
+})
+
+test('The female gymnast has fitted legs and a sock cuff without the trouser folds',()=>{
+  const rig=displayRig('female')
+  rig.applyPose(stillPose('standing'))
+  const legs=rig.root.getObjectsByProperty('isMesh',true).filter(m=>m.material.userData.leotard)
+  assert.equal(legs.length,2)
+  for(const mesh of legs){
+    const {cutPoint,cutHeight,position}=mesh.geometry.attributes
+    assert.equal(mesh.material.userData.drape,undefined)
+    assert.ok(cutHeight.array.every(v=>v===0))
+    function breadth(depth){
+      let lo=Infinity,hi=-Infinity
+      for(let i=0;i<position.count;i++)if(Math.abs(cutPoint.getX(i)-depth)<.0025){
+        lo=Math.min(lo,position.getZ(i))
+        hi=Math.max(hi,position.getZ(i))
+      }
+      assert.ok(hi>lo,'missing section at '+depth)
+      return hi-lo
+    }
+    const thigh=breadth(.218),calf=breadth(.576),ankle=breadth(.797),cuff=breadth(.842)
+    assert.ok(thigh>calf&&calf>cuff&&cuff>ankle)
+    // The panel follows the hip inward and lies flat across the centre.
+    function front(depth,width=Infinity){
+      let x=-Infinity
+      for(let i=0;i<position.count;i++){
+        if(Math.abs(cutPoint.getX(i)-depth)>.0025||Math.abs(position.getZ(i))>width)continue
+        x=Math.max(x,position.getX(i))
+      }
+      assert.ok(x>0,'missing front at '+depth)
+      return x
+    }
+    assert.ok(front(.031)<front(.135)-.008,'loose fabric in front of the thigh')
+    near(front(.071,.005),front(.071,.024),.004)
+  }
+})
+
+test('The female pelvis shares the upper thigh edges and stays closed when either hip moves',()=>{
+  const rig=displayRig('female')
+  rig.applyPose({})
+  const legs=rig.root.getObjectsByProperty('isMesh',true).filter(m=>m.material.userData.leotard)
+  const [a,b]=legs.map(m=>m.geometry.attributes.position)
+  for(const {geometry:g} of legs){
+    const {count,stride}=g.userData.rings,indices=g.index.array
+    // Each edge on the upper leg ring belongs to a pelvis triangle with
+    // the opposite winding. The last ring vertex repeats the first UV.
+    const edges=new Set()
+    for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
+      const u=indices[i+j],v=indices[i+(j+1)%3],w=indices[i+(j+2)%3]
+      if(w>=count&&u<stride&&v<stride){
+        assert.equal(u,(v+1)%(stride-1))
+        edges.add(v)
+      }
+    }
+    assert.equal(edges.size,stride-1)
+  }
+  const centre=[]
+  for(let i=legs[0].geometry.userData.rings.count;i<a.count;i++)if(a.getZ(i)===0)centre.push(i)
+  assert.ok(centre.some(i=>a.getY(i)>.1)&&centre.some(i=>a.getY(i)<-.08))
+  function joined(){
+    for(const i of centre){
+      near(a.getX(i),b.getX(i),1e-7)
+      near(a.getY(i),b.getY(i),1e-7)
+      near(a.getZ(i),b.getZ(i),1e-7)
+    }
+  }
+  for(const name of ['tuck','pike','seat']){
+    rig.applyPose(stillPose(name))
+    joined()
+  }
+  for(const hipTwist of [-18,0,18]){
+    rig.applyPose({hip:65,hipSide:14,hipTwist,knee:50})
+    joined()
+  }
+  for(let i=0;i<24;i++){
+    const step=stride({phase:'run',x:-15+i*.32,t:1+i*.04})
+    rig.applyPose(step.pose,false,0,step)
+    joined()
+  }
+  // A cached leg must follow its neighbour even when its own pose holds.
+  const limb=hip=>({hip,knee:30,ankle:30,shoulder:0,elbow:0})
+  const drive=hip=>rig.applyPose({},false,0,{weight:1,near:limb(12),far:limb(hip)})
+  drive(0)
+  const held=centre.map(i=>a.getX(i))
+  drive(80)
+  joined()
+  assert.ok(centre.some((i,k)=>Math.abs(a.getX(i)-held[k])>.008))
+  const version=a.version
+  drive(80)
+  assert.equal(a.version,version)
+})
+
+test('Both gymnasts keep the same skeleton and grounded soles across all ten light studies',async()=>{
+  const male=displayRig(),female=displayRig('female')
+  assert.ok(male.root.getObjectByName('Curls'))
+  assert.ok(female.root.getObjectByName('Competition bun'))
+  assert.equal(displayRig('unknown').female,false)
+  shadeAthlete(female,await readFile(new URL('visuals/female-shading.bin',import.meta.url)))
+  for(const name of schema.order){
+    const pose=stillPose(name),wrap=Number(name==='puck')
+    for(const rig of [male,female])rig.applyPose(pose,false,wrap)
+    for(const key of Object.keys(male.joints))
+      assert.deepEqual(point(female.joints[key]),point(male.joints[key]),name+' '+key)
+    const a=measure(male),b=measure(female)
+    near(a.minY,b.minY)
+    near(a.center.distanceTo(b.center),0)
+    for(const mesh of female.root.getObjectsByProperty('isMesh',true)){
+      const {position,normal,shadeA}=mesh.geometry.attributes
+      assert.equal(shadeA.count,position.count)
+      assert.ok(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite),name+' '+mesh.name)
     }
   }
 })
@@ -595,8 +734,45 @@ test('Every pose and relief tile has surface data at the resolution used by the 
   const detail=await read('fiber')
   assert.deepEqual([detail.width,detail.height],[1792,1920])
   const split=924*detail.width*4
-  for(const part of [detail.data.subarray(0,split),detail.data.subarray(split)])
+  for(const part of [detail.data.subarray(128*detail.width*4,split),detail.data.subarray(split)])
     assert.ok(part.some((x,i)=>i%4===0&&x<100),'missing material detail')
+  const fitted=await read('female-fiber')
+  for(let y=0;y<128;y++){
+    const row=atlas=>atlas.data.subarray(4*y*atlas.width,4*(y*atlas.width+128))
+    assert.deepEqual(row(detail),row(fitted),'Both Tramped kits should carry the same crest')
+  }
+})
+
+test('The female material atlas covers the uniform, crest and a seamless pair of leg maps',async()=>{
+  const map=PNG.sync.read(await readFile(new URL('visuals/female-fiber.png',import.meta.url)))
+  assert.deepEqual([map.width,map.height],[1536,2048])
+  const sample=(x,y)=>map.data[(y*map.width+x)*4]
+  function variation(left,top,width,height){
+    let lo=255,hi=0,count=0
+    for(let y=top;y<top+height;y+=4)for(let x=left;x<left+width;x+=4){
+      const value=sample(x,y)
+      lo=Math.min(lo,value)
+      hi=Math.max(hi,value)
+      if(Math.abs(value-128)>6)count++
+    }
+    assert.ok(count>450&&hi-lo>45,'missing contrast at '+left+', '+top)
+  }
+  variation(0,0,128,128)
+  for(const x of [0,512,1024])variation(x,290,512,453)
+  // The front meridian appears twice so both sides interpolate through
+  // the same height and colour at the duplicated vertex of each ring.
+  for(const x of [0,768]){
+    for(const y of [1170,1440,1710])variation(x,y,768,155)
+    for(let y=1024;y<2048;y++)assert.equal(sample(x+8,y),sample(x+759,y))
+  }
+  // A change to the hip contour can move the leg projection without
+  // changing the atlas size or the UV seam. Allow one grey level of rounding.
+  const photo=PNG.sync.read(await readFile(new URL('../design/materials/legs.png',import.meta.url)))
+  const projected=new Uint8Array(map.width*map.height)
+  legStudy(photo,projected)
+  const start=map.width*1024
+  assert.ok(projected.subarray(start).every((v,i)=>Math.abs(v-map.data[4*(start+i)])<=1),
+    'Leg maps no longer match the fit. Run node scripts/athlete/fiber.mjs --female')
 })
 
 test('A change of the third closest pose fades its relief out before the maps swap',()=>{
@@ -616,11 +792,12 @@ test('A change of the third closest pose fades its relief out before the maps sw
   for(let i=0;i<4;i++)near(a[i],c[i])
 })
 
-for(const mode of ['raw','projected'])test('Seat drop plants both palms on the '+mode+' bed and returns to feet',()=>{
+for(const athlete of ['male','female'])for(const mode of ['raw','projected'])
+test(athlete+' — Seat drop plants both palms on the '+mode+' bed and returns to feet',()=>{
   const meter=bodyMeter()
   const g=new SpringFlight(seatDrop.settings,meter)
   const control=new SpringFlight(seatDrop.settings,meter)
-  const r=displayRig(),world=new Group(),bed=createTrampoline()
+  const r=displayRig(athlete),world=new Group(),bed=createTrampoline()
   const fit=contactSheet(bed,TRAMPOLINE.height)
   world.add(r.root)
   const mesh=r.root.children.find(m=>m.geometry?.attributes.bindPoint)

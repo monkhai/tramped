@@ -1,7 +1,7 @@
 // Compare the actual offline WebGL canvases, both rendered by the same
 // software GPU. No recorded video, reference PNG files or local server.
 import {execFileSync} from 'node:child_process'
-import {copyFileSync} from 'node:fs'
+import {appendFileSync,copyFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -30,7 +30,7 @@ function clock(){
   }
 }
 
-async function capture(browser,directory,game,samples,fallback=false){
+async function capture(browser,directory,game,samples,fallback=false,athlete='male'){
   const page=await browser.newPage({viewport:{width:900,height:550},deviceScaleFactor:1})
   const errors=[],images=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -41,7 +41,10 @@ async function capture(browser,directory,game,samples,fallback=false){
     if(fallback)await page.addInitScript(()=>{window.WebAssembly=undefined})
     const free=game==='trampoline'
     const path=join(directory,'web',free?'':game,'index.html')
-    await page.goto(pathToFileURL(path).href+(free?'?demo=seat':''))
+    const url=pathToFileURL(path)
+    if(free)url.searchParams.set('demo','seat')
+    if(athlete==='female')url.searchParams.set('athlete',athlete)
+    await page.goto(url.href)
     await page.waitForFunction(()=>window.readyToDraw(),null,{timeout:45000,polling:80})
     await page.evaluate(free=>{
       window.draw(0)
@@ -178,6 +181,15 @@ function trackCamera(){
 }
 
 await withRelease(async directory=>{
+  // The archive always wears its default singlet. Give just that material
+  // today's print and crest, keeping the original cut, shading and rig.
+  for(const file of ['team-kit.js','fiber.png'])
+    copyFileSync(join(root,'web/visuals',file),join(directory,'web/visuals',file))
+  appendFileSync(join(directory,'web/visuals/skin.js'),`
+    import {teamFabric,singletPrint} from './team-kit.js'
+    skinSurface.parameters+=teamFabric
+    skinSurface.waist=singletPrint('true')
+  `)
   // Keep the archived Double Mini controller, solver, course, pose and camera.
   // Only give its temporary build the same equipment artwork as the current
   // renderer. The geometry and suspension have independent dimension tests.
@@ -220,6 +232,17 @@ await withRelease(async directory=>{
         assert.ok(a[i].data.equals(b[i].data),game+' image changed at '+samples[i])
       }
       console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
+      if(spring||game==='dmt'){
+        // Sample the new mesh at the same instants, including a landing.
+        const ticks=samples.filter((_,i)=>i%3===0)
+        const wasm=await capture(browser,root,game,ticks,false,'female')
+        const js=await capture(browser,root,game,ticks,true,'female')
+        ticks.forEach((t,i)=>{
+          assert.ok(wasm[i].data.equals(js[i].data),game+' female differs between Wasm and JS at '+t)
+          assert.ok(!wasm[i].data.equals(b[samples.indexOf(t)].data),game+' ignored the female gymnast at '+t)
+        })
+        console.log(game+' · '+ticks.length+' female frames match JS fallback and differ from the default')
+      }
     }
   }finally{await browser.close()}
 },['web/index.html','web/build.mjs','web/template.html','web/hud.css',

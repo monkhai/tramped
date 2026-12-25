@@ -1,6 +1,6 @@
 # Tramped Metal
 
-Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. There is no WebAssembly runtime in the app.
+Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. The Metal game uses this native solver for play.
 
 ## Run
 
@@ -12,13 +12,13 @@ For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside
 
 ## Graphics
 
-`graphics-source.mjs` pins the approved athlete graphics at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches. To update the art, change the revision, run the tests, and inspect the result on a device.
+`graphics-source.mjs` pins the production skeleton, core deformers and contact lighting at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches.
 
-The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). The trampoline, floor shadows and camera come from the live scene. The athlete and contact lighting use the pinned tree. This keeps the camera, pose, webbing and [contact calculations](../proofs/README.md) in sync with the browser.
+The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Both gymnast fits, heads and light studies come from the web build, along with the trampoline, floor shadows and camera. The packer stores separate model tables and shares identical compressed streams across them. Only the equipped mesh is decoded.
 
 The packer evaluates the complete reference scene on the Mac and records the gym, fabric maps, mesh attributes, cloth patterns and calf-grip calibration in `game.generated.bin`. It generates a separate JavaScriptCore program with the live skeleton, input clock and simulation. Metro includes both generated files in Release builds. Leave them out of Git.
 
-The measuring rig uses its original bones and sole coordinates. The display rig keeps the 133,303 athlete vertices, including the pointed socks. The Metal renderer adapts the web lighting and materials. It blends only the trampoline weave. The two legs and upper body use disjoint reusable buffers, and a pose update finishes before the scene is submitted. Whole-body rotation alone reuses the previous deformation.
+The measuring rig uses its original bones and sole coordinates. The male display rig has 133,303 vertices and the female rig has 113,712, including the pointed socks. The Metal renderer adapts the web lighting and materials. It blends only the trampoline weave. The two legs and upper body use disjoint reusable buffers. Each half of the [fitted pelvis](../pose/assets/SOURCES.md#female-pelvis-and-upper-thighs) reads both hip rotations and writes only its own leg buffer. A pose update finishes before the scene is submitted. Whole-body rotation alone reuses the previous deformation.
 
 Metal can keep up to three commands in flight. Only dynamic streams get multiple pages. A mesh keeps its last page until it changes, then rotates to a free one. The CPU copies the model transform into the command. Independent meshes recompute normals in parallel after the game worker finishes reading the JavaScriptCore arrays. The Metal functions specialize by material, keeping the same textures and resolution. The fixed frame and pads skip their draws only when their entire bounding boxes are below the image.
 
@@ -26,9 +26,25 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. After a miss, tap Restart.
 
+## Championship arenas
+
+Open **Settings → Gymnast** to choose **Male** or **Female**. Both posters and the venue previews follow the choice saved on this iPhone. You can return home during a run, change the gymnast and tap **Play Trampoline** to resume in the same arena.
+
+Open **Settings → Choose arena** on the split poster, or tap the arena name above the court to pause play. Swipe or use the arrows to cycle through the training gym and 20 World and European Championship venues dating back to 2011. Switch between **Trampoline** and **Double Mini** to preview each apparatus. Tap **Use** to save the arena for play or go back to keep the current one. The selected court appears on the Settings poster.
+
+Open **Choose leotard** to browse the men's individual trampoline champions' designs. Tap **Use** to save one independently of the arena. **Tramped** restores each gymnast’s own kit. You can also change the leotard while play is paused in the arena picker.
+
+Double Mini is available for previews and stays locked on the home screen. The next powered bounce after a shape, flip or twist input earns the venue’s badge. Tramped saves your arena and badges on the device.
+
+The picker shares WebP room backgrounds and transparent gymnast images with the web poster. With Playwright and Chromium available, run `node arena-preview.mjs` in `mobile/` after changing venue or leotard art, or `node poster.mjs` after changing the Home or Settings illustrations. Add `--female` to either command to update only the female gymnast’s images. Use `node poster.mjs --male` for just the male Home and Settings posters. Refresh the pods when adding or removing files and rebuild the app. The home buttons and arena controls are native.
+
+The packer renders the shared web venue art at build time and compresses repeated geometry and texture data once. Metal uploads the selected room when you switch venues and keeps the live apparatus and athlete buffers. Changing the leotard replaces one print texture. The fitted suit shares it across the torso and both hips. See [size and memory measurements](../web/arenas/size.md).
+
 ## Checks
 
-Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay also drives the reference and release programs through the same 342 ticks. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
+To run the native picker checks, install the Release app on an iPhone simulator first. From `mobile/arena-tests`, run `xcodegen generate` and open `ArenaChecks.xcodeproj`. Select the same simulator and run ⌘U. The tests switch gymnasts, relaunch the app and resume a run. They also compare the court before and after a pause, switch apparatus, wrap across the last venue, rotate the phone, cancel a selection and equip independent venues and leotards for play. They change the simulator’s saved venue and leotard.
+
+Run `npm test` in this folder. The input tests cover shape changes, twists, zoom and recovery. The packer check compares both gymnasts’ skin, torso, leg and foot inputs with the web renderer byte for byte. The solver comparison checks 793 rounded state values for each of 1,549 independent spring steps. On macOS a JavaScriptCore replay drives both gymnasts through the same 342 ticks in the reference and release programs. It compares every HUD result and samples 58 frames for mesh placement, vertex positions, spring matrices, UVs, lighting and camera parity. The test also changes zoom and redraws on the same physics step.
 
 The landing test reads the actual Metal input buffers 45 times across the sixth landing. It checks the centre bed vertex, torso transform and movement between adjacent 5 ms simulation steps. On jump seven it projects the torso into portrait and landscape at 40 instants and checks that the screen motion follows the physical rise and fall. Three additional replays release pike before or at the third contact. They check the feet and seat outcomes and sample the following return to feet at 0.5 ms intervals.
 

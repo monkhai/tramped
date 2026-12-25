@@ -127,8 +127,8 @@ export function soften(values,{indices,list,count},passes=1){
     for(let i=0;i<count;i++)if(n[i])values[i]+=.58*(.5*tmp[i]/n[i]-values[i])
     for(const {m,start} of list){
       if(!/^(Silver|Rib)/.test(m.material.name))continue
-      const stride=m.material.name.startsWith('Silver')?73:61
-      for(let i=start;i<start+m.geometry.attributes.position.count;i+=stride)
+      const {stride,count}=m.geometry.userData.rings
+      for(let i=start;i<start+count;i+=stride)
         values[i]=values[i+stride-1]=(values[i]+values[i+stride-1])*.5
     }
   }

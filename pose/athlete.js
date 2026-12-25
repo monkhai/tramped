@@ -79,7 +79,7 @@ function surface(parent, geometry, material = shade) {
 // A row is [distance along bone, depth radius, width radius, front offset, side offset].
 // Cross-sections at a hinge fan out over the outside of the bend. They keep the
 // same radius as the limb folds, so a bent knee doesn't pinch into a thin line.
-function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=shade, sectionZ, shift, centerZ, sculpt, rise, spacing, finish} = {}) {
+function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=shade, sectionZ, shift, centerZ, sculpt, rise, spacing, finish, extension=0} = {}) {
   if(spacing) rows=refine(rows,spacing)
   const axis = down ? -1 : 1
   const bends = hinges.map(([pivot,joint,transition])=>{
@@ -93,9 +93,12 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
   })
   const g = new THREE.BufferGeometry()
   const stride = steps+1, count = rows.length*stride
-  const coords = new THREE.BufferAttribute(new Float32Array(3*count),3)
-  const colors = new THREE.BufferAttribute(new Float32Array(3*count),3)
-  const uv = new THREE.BufferAttribute(new Float32Array(2*count),2)
+  // The fitted pelvis shares the thigh ring. Its remaining vertices use
+  // the same buffers, outside the regular rows and their UV wrap seam.
+  g.userData.rings={stride,count}
+  const coords = new THREE.BufferAttribute(new Float32Array(3*(count+extension)),3)
+  const colors = new THREE.BufferAttribute(new Float32Array(3*(count+extension)),3)
+  const uv = new THREE.BufferAttribute(new Float32Array(2*(count+extension)),2)
   const profileX = new Float32Array(count), profileZ = new Float32Array(count)
   const indices = []
   const sin = Array.from({length:stride},(_,i)=>Math.sin(tau*i/steps))

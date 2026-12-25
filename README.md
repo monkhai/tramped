@@ -1,8 +1,10 @@
 # Tramped
 
-Trampoline and Double Mini share an athlete, a gym and a set of body shapes. Both browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
+Trampoline and Double Mini share two gymnasts, a gym and a set of body shapes. Both browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
 
 **Play from the [split poster](design/home/README.md)** on a phone or computer. Run `npm ci`, `npm run build:site` and `npm run preview` from the repository root. Open [the home screen](http://127.0.0.1:5280/) and choose Trampoline or Double Mini. The arrow beside the Tramped logo returns to the poster.
+
+Open **Settings → Gymnast** to choose **Male** (the original default) or **Female**. The poster and arena previews update right away. The browser remembers the choice for both games. Append `?athlete=female` or `?athlete=male` to a game or viewer URL to try that model without changing the saved preference.
 
 ## Standalone games
 
@@ -16,11 +18,13 @@ For the two web games, run `npm ci`, `npm run build` and `npm run play` from the
 
 ## Championship arenas
 
-Open the arena picker in the game header to switch between six World Championships, six European Championships and the training gym. On wide screens, use the arrows to move between venues. The picker pauses play and lets you change disciplines.
+On the split poster, open **Settings → Choose arena**. Swipe or use the arrows to preview 12 World Championships, eight European Championships and the training gym. Choose **Use** to take the venue into either game. You can also switch arenas from the game header. The picker pauses play and lets you change disciplines.
+
+Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue and in either game. Choose **Tramped** to return to the original kit.
 
 Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
 
-Try [Pamplona 2025](http://127.0.0.1:5280/?arena=pamplona-2025) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that venue directly. The [arena notes](web/arenas/README.md) list the event and equipment references, preview build and browser checks.
+Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=birmingham-2011&leotard=sofia-2022) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that combination directly. See [arena and leotard references](web/arenas/README.md) and [download and memory measurements](web/arenas/size.md).
 
 ## Play High Bounce
 
@@ -39,7 +43,7 @@ npm run play
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | S, D, F | Hold tuck, pike or layout. Release to open |
-| ↑ | Add half a twist. A tuck moves into puck, a pike opens to straight |
+| ↑ or Shift + ↑ | Add a half twist or a quarter twist with straight arms using Shift. A tuck moves into puck and a pike opens to straight |
 | C | Cycle cameras |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo or reassign keys |
@@ -57,6 +61,8 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
 
 ## Athlete study
+
+[Inspect the female gymnast](http://127.0.0.1:5280/turntable.html?athlete=female&pose=standing&angle=60) in the same poses. This view starts with Compare off because the paintings depict the original male gymnast.
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)
 

@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {batch,paint,satin,vinyl} from '../dmt/materials.js'
 import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 import {createSupports} from '../../studies/trampoline/supports.js'
+import {padCorner,platformPad,platformWedge} from './platforms.js'
 import {stands} from './stands.js'
 
 // Batch the rigid fittings into one instanced draw and the printed panels
@@ -10,7 +11,7 @@ import {stands} from './stands.js'
 function fixtures(root,entry){
   const padded=batch(root)
   const blue=satin(entry.pad,{bumpMap:vinyl(),bumpScale:.0018,roughness:.55})
-  const cushion=(x,y,z,w,h,d,angle=0)=>padded.box(x,y,z,w,h,d,blue,.019,angle)
+  const cushion=(x,y,z,w,h,d,angle=0)=>padded.box(x,y,z,w,h,d,blue,padCorner,angle)
   const boxes=[],panels=new Map()
   const transform=new T.Object3D(),tint=new T.Color()
   function box(x,y,z,w,h,d,color,yaw=0,roll=0){
@@ -47,7 +48,7 @@ function fixtures(root,entry){
   return {root,box,plane,cushion,finish}
 }
 
-function carpet({plane},entry,centre,beds){
+function carpet({plane},entry,centre,beds,grain){
   const map=paint(1536,768,(c,w,h,random)=>{
     c.fillStyle=entry.floor
     c.fillRect(0,0,w,h)
@@ -83,6 +84,8 @@ function carpet({plane},entry,centre,beds){
       }
     }
     c.restore()
+    // Individual fibres disappear when the phone packer halves the map.
+    if(!grain)return
     const image=c.getImageData(0,0,w,h),a=image.data
     for(let i=0;i<a.length;i+=4){
       const n=(random()-.5)*9
@@ -147,10 +150,11 @@ function platforms({box,plane,cushion},entry,x,z){
     c.fillText('TRAMPED',w/2,76)
   })
   for(const s of [-1,1]){
-    const mid=x+s*3.535
-    box(mid,1.02,z,1.87,.06,2.62,'#6b7782')
-    cushion(mid,1.164,z,1.87,.234,2.65)
-    cushion(x+s*2.67,1.254,z,.61,.075,2.61,s*.13)
+    const mid=x+s*platformPad.x
+    box(mid,1.02,z,platformPad.length,.06,2.62,'#6b7782')
+    for(const pad of [platformPad,platformWedge]){
+      cushion(x+s*pad.x,pad.y,z,pad.length,pad.thickness,pad.width,s*pad.angle)
+    }
     box(mid,1.241,z+1.326,1.862,.015,.012,piping)
     box(mid,1.083,z+1.326,1.862,.018,.012,edge)
     for(const sign of [-1,1]){
@@ -182,16 +186,16 @@ function surround(f,entry,x,z,shared=false){
   }
 }
 
-export function championship(entry,sport){
+export function championship(entry,sport,{grain=true}={}){
   const root=new T.Group(),f=fixtures(root,entry)
   root.name=entry.venue+' · '+entry.year
   const centre=sport==='dmt'?-4:0
   const z=sport==='trampoline'?-5.1:-6.5
-  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z])
+  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z],grain)
   stands(f,entry,centre)
   judges(f,entry,centre)
   if(sport==='trampoline'){
-    root.position.y=-1.15
+    root.position.y=-TRAMPOLINE.height
     platforms(f,entry,0,0)
     surround(f,entry,0,0)
   }

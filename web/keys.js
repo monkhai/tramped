@@ -2,7 +2,7 @@
 // associates the physical key (KeyboardEvent.code) with one of those IDs.
 export const actions=Object.freeze({
   Space:'Jump',KeyS:'Tuck',KeyD:'Pike',KeyF:'Layout',
-  ArrowLeft:'Flip left',ArrowRight:'Flip right',ArrowUp:'Half twist',
+  ArrowLeft:'Flip left',ArrowRight:'Flip right',ArrowUp:'Twist',
   KeyR:'Recenter',KeyC:'Camera'
 })
 const ids=Object.keys(actions)

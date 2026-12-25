@@ -486,6 +486,17 @@ test('the recorded keys reproduce the same landing, including on a retry after a
   assert.ok(play.some(f=>f.puckWeight>.8))
   assert.ok(play.every(f=>Number.isFinite(f.airY)&&Number.isFinite(f.x)))
 })
+test('replay preserves the quarter twist amount from a recorded tap',()=>{
+  const g=until(hurdle(),s=>s.leg==='Mount'&&s.phase==='air')
+  g.press('ArrowUp',.25)
+  g.release('ArrowUp')
+  complete(g)
+  assert.ok(g.outcome.ok)
+  assert.equal(g.steps[0].twist,.25)
+  const frames=replay(g.settings,meter,g.inputs)
+  assert.deepEqual(frames.at(-1).steps,g.steps)
+  assert.deepEqual(frames.at(-1).result,g.outcome)
+})
 test('the running rig alternates planted feet and airborne strides',()=>{
   const g=make(),rig=createAthlete()
   let contact=false,plants=0,highest=0

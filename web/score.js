@@ -1,15 +1,16 @@
 // Free Play scoring is specific to Tramped. Flight decides whether a landing
 // succeeded and reports actual turns and shape, regardless of key presses.
 const capitalise=s=>s[0].toUpperCase()+s.slice(1)
-function twistName(halves){
-  return ['','half twist','full twist','1½ twists','double twist'][halves]||halves/2+' twists'
+const twistNames={1:'quarter twist',2:'half twist',3:'¾ twist',4:'full twist',6:'1½ twists',8:'double twist'}
+function twistName(quarters){
+  return twistNames[quarters]??quarters/4+' twists'
 }
-function dropName(from,to,quarters,direction,halves){
+function dropName(from,to,quarters,direction,twistQuarters){
   if(!quarters)return from===to?to+' bounce':from+' to '+to
   if(quarters===1)return from==='feet'?to+' drop':'return to feet'
   // A named exit needs the correct takeoff surface, direction and amount
   // of rotation. Give twisting variations a literal description.
-  if(to==='feet'&&!halves){
+  if(to==='feet'&&!twistQuarters){
     if(from==='front'&&quarters===5&&direction==='back')return 'Cody'
     if(from==='back'&&quarters===3&&direction==='back')return 'back pullover'
     if(from==='back'&&quarters===5&&direction==='front')return 'ball out'
@@ -21,23 +22,23 @@ function trick({ok,flip,twist,direction,shape,from='feet',to='feet'}){
   if(!ok)return {label:'Missed landing',points:0}
   const drop=from!=='feet'||to!=='feet'
   const quarters=drop?Math.round(flip*4):4*Math.round(flip)
-  const flips=Math.floor(quarters/4),halves=Math.round(twist*2)
+  const flips=Math.floor(quarters/4),twistQuarters=Math.round(twist*4)
   const folded=shape==='tuck'||shape==='pike'
   const namedShape=folded||shape==='puck'
   // The plain quarter-turn recovery is free. A full somersault is
   // still required for the extra somersault + twist bonus.
-  if(drop&&to==='feet'&&quarters===1&&!halves&&!folded)return {label:'Return to feet',points:0}
-  const points=25*quarters+50*halves+(folded?25:0)+(flips&&halves?50:0)
+  if(drop&&to==='feet'&&quarters===1&&!twistQuarters&&!folded)return {label:'Return to feet',points:0}
+  const points=25*(quarters+twistQuarters)+(folded?25:0)+(flips&&twistQuarters?50:0)
   if(!points&&!drop)return {label:'Plain bounce',points:0}
   const parts=[]
   if(drop){
-    const name=dropName(from,to,quarters,direction,halves)
+    const name=dropName(from,to,quarters,direction,twistQuarters)
     parts.push(namedShape?name+' ('+shape+')':name)
   }else if(flips){
     const count=['','','double ','triple '][flips]??flips+'× '
     parts.push(count+direction+' '+(namedShape?shape:'layout'))
-  }else if(namedShape)parts.push(halves?shape:shape+' jump')
-  if(halves)parts.push(twistName(halves))
+  }else if(namedShape)parts.push(twistQuarters?shape:shape+' jump')
+  if(twistQuarters)parts.push(twistName(twistQuarters))
   return {label:capitalise(parts.join(' + ')),points}
 }
 

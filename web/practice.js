@@ -20,7 +20,12 @@ const demoLink=new URLSearchParams(location.search).get('demo')
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
-const arenas=arenaPicker('trampoline',()=>{clock.reset();updated=true})
+const arenas=arenaPicker('trampoline',()=>{
+  clock.reset()
+  player.game.setSafetyPlatforms(arenas.competing)
+  if(run!==player)run.game.setSafetyPlatforms(arenas.competing)
+  updated=true
+})
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
@@ -31,6 +36,7 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     createPracticeFlight(meter,clips)
+  game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
 }
@@ -154,7 +160,7 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    'Tap '+label(map.ArrowUp)+' once for a half twist or twice for a full twist. Tuck opens to puck and pike opens to straight before you twist. '+
+    'Tap '+label(map.ArrowUp)+' for a half twist, twice for a full twist, or hold Shift and tap it for a quarter twist with straight arms. Tuck opens to puck and pike opens to straight before you twist. '+
     'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
@@ -181,7 +187,7 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
-function press(action,timestamp){
+function press(action,timestamp,twist){
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
@@ -189,7 +195,7 @@ function press(action,timestamp){
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
-  run.game.press(action)
+  run.game.press(action,twist)
   updated=true
 }
 function release(action,timestamp){
@@ -244,7 +250,7 @@ addEventListener('keydown',e=>{
   if(!action)return
   e.preventDefault()
   if(e.repeat||physical.has(e.code))return
-  press(action,e.timeStamp)
+  press(action,e.timeStamp,action==='ArrowUp'&&e.shiftKey?.25:undefined)
   physical.set(e.code,action)
 })
 addEventListener('keyup',e=>{

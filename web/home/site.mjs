@@ -1,9 +1,17 @@
+import {arenas} from '../arenas/catalog.js'
+
 // The deployed site and local preview publish only these files.
 export const homeFiles = [
-  'index.html', 'home.css', 'home.js', 'options.js', 'return.css',
+  'home.css', 'return.css',
   ...['tramped.svg', 'mark.svg', 'favicon.svg', 'orbit.svg', 'track.svg',
-    'tuck.webp', 'entry.webp', 'trampoline.svg', 'double-mini.svg'].map(name => 'assets/' + name)
+    'tuck.webp', 'entry.webp', 'tuck-female.webp', 'entry-female.webp',
+    'trampoline.svg', 'double-mini.svg', 'settings.svg'].map(name => 'assets/' + name)
 ]
+
+// Share the offline iOS stills. Only the selected background and the
+// independent athlete layer are needed when Settings opens.
+export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sport =>
+  ['portrait','landscape','athlete','female'].map(view => id + '-' + sport + '-' + view + '.webp')))
 
 export const games = {
   'trampoline.html': '../index.html',
@@ -11,7 +19,8 @@ export const games = {
   'dmt/touch.html': '../../mobile/dmt/build/DoubleMini.html'
 }
 
-export const siteFiles = [...homeFiles, ...Object.keys(games), 'turntable.html']
+export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
+  ...Object.keys(games), 'turntable.html']
 
 // Standalone games have no enclosing site. Replace only their header brand
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.

@@ -1,8 +1,14 @@
 import vm from 'node:vm'
+import {inflateSync} from 'node:zlib'
+import {arenas} from '../web/arenas/catalog.js'
+import {displayRig} from '../web/visuals/rig.js'
+import {createKernel} from '../engine/wasm.js'
+import {useEngine} from '../engine/runtime.js'
+import {createCanvas,loadImage} from '@napi-rs/canvas'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const src=fs.readFileSync('.expo/reference.js','utf8')
-const ctx=vm.createContext({performance:{now:Date.now},arenaBake:{legs:[],feet:[],hinges:[]}})
+const ctx=vm.createContext({performance:{now:Date.now},arenaBake:{legs:[],feet:[]}})
 vm.runInContext(src,ctx)
 let ms=0
 function frame(...commands){
@@ -32,6 +38,8 @@ assert.ok(!ctx.arenaSource.includes('// @'))
 assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
 assert.ok(ctx.artMaps[0].length>2e6&&ctx.artMaps[1].length>8e5)
+const fittedMap=await loadImage(Buffer.from(ctx.artMaps[2]))
+assert.deepEqual([fittedMap.width,fittedMap.height],[1536,2048],'Incomplete female material atlas')
 for(const item of player)assert.equal(item.extra.length,item.pos.length*4)
 for(const o of ctx.drawList){
   assert.equal(o.pos.length,o.norm.length)
@@ -83,3 +91,111 @@ for(const aspect of [390/620,844/390]){
   }
 }
 console.log('Portrait and landscape zoom preserve the simulation')
+
+// Compare just the blue poster, away from the captions and diagonal.
+// A small amount of JPEG noise is expected at the edges of the crop.
+function tuck(image){
+  const {width:w,height:h}=image,wide=w>h
+  const ctx=createCanvas(80,80).getContext('2d')
+  ctx.drawImage(image,w*(wide?.08:.14),h*(wide?.23:.16),w*(wide?.3:.72),h*(wide?.44:.22),0,0,80,80)
+  return ctx.getImageData(0,0,80,80).data
+}
+const difference=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length
+for(const shape of ['tall','compact']){
+  for(const orientation of ['portrait','landscape']){
+    const sizes=[],poses=[]
+    for(const screen of ['home','settings','home-female','settings-female']){
+      const file='modules/arena/ios/HomePosters/'+[screen,shape,orientation].join('-')+'.jpg'
+      const image=await loadImage(file)
+      assert.equal(image.height>image.width,orientation==='portrait',file)
+      sizes.push([image.width,image.height])
+      poses.push(tuck(image))
+    }
+    for(const size of sizes)assert.deepEqual(size,sizes[0])
+    assert.ok(difference(poses[0],poses[1])<1,'Male gymnast moved in Settings')
+    assert.ok(difference(poses[2],poses[3])<1,'Female gymnast moved in Settings')
+    assert.ok(difference(poses[0],poses[2])>10,'Both choices show the same gymnast')
+  }
+}
+console.log('Both Home and Settings gymnasts match in both orientations for tall and compact phones')
+
+const cutout=createCanvas(512,512).getContext('2d')
+for(const {id} of arenas){
+  for(const sport of ['trampoline','dmt']){
+    for(const orientation of ['portrait','landscape','athlete','female']){
+      const path='modules/arena/ios/ArenaPreviews/'+[id,sport,orientation].join('-')+'.webp'
+      const image=await loadImage(path)
+      const overlay=orientation==='athlete'||orientation==='female'
+      const expected=overlay?[512,512]:orientation==='portrait'?[828,1792]:[1664,832]
+      assert.deepEqual([image.width,image.height],expected,path)
+      if(overlay){
+        cutout.clearRect(0,0,512,512)
+        cutout.drawImage(image,0,0)
+        const pixels=cutout.getImageData(0,0,512,512).data
+        let opaque=0,transparent=0
+        for(let i=3;i<pixels.length;i+=4){
+          if(pixels[i]===255)opaque++
+          if(pixels[i]===0)transparent++
+        }
+        assert.ok(opaque>1000&&transparent>pixels.length/8,'Expected an isolated gymnast in '+path)
+      }
+    }
+  }
+}
+console.log('All venues include both room orientations and both gymnast cutouts for each sport')
+
+const catalog=JSON.parse(JSON.parse(fs.readFileSync('arenas.generated.js','utf8').slice('export default '.length)))
+const {rooms,athletes,table}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
+assert.deepEqual(catalog.map(a=>a.id),arenas.map(a=>a.id))
+assert.deepEqual(Object.keys(rooms),arenas.slice(1).map(a=>a.id))
+for(const [i,entry] of catalog.entries()){
+  assert.equal(entry.winner,arenas[i].winner)
+  assert.equal(entry.team,arenas[i].team)
+  for(const key of ['swatch','femaleSwatch','fabric','art']){
+    const swatch=key==='swatch'||key==='femaleSwatch'
+    if(!i&&!swatch){
+      assert.equal(entry[key],undefined)
+      continue
+    }
+    const image=await loadImage(Buffer.from(entry[key],'base64'))
+    if(key==='art')assert.ok(image.width>0&&image.height>0)
+    else assert.deepEqual([image.width,image.height],swatch?[512,640]:[256,320])
+  }
+}
+const streams=Object.values(rooms).flat().flatMap(mesh=>
+  ['pos','norm','uv','rgb','index','extra','texture'].map(field=>mesh[field]))
+const size=([,n,type,length])=>length||n*globalThis[type].BYTES_PER_ELEMENT
+const unique=new Map(streams.map(s=>[s[0],size(s)]))
+const total=values=>values.reduce((a,b)=>a+b,0)
+const packed=total([...unique.values()])
+const separate=total(streams.map(size))
+assert.ok(packed<separate*.6,'Arenas should share repeated streams')
+console.log(catalog.length+' leotard previews, '+Object.keys(rooms).length+' competition prints, '+(packed/1048576).toFixed(2)+' MiB shared venue data')
+
+// The packer uses a pinned skeleton. Compare its actual bind data with
+// the live web rig before any pose can overwrite the packet headers.
+const binary=fs.readFileSync('game.generated.bin')
+const kernel=createKernel(fs.readFileSync('../engine/tramped.wasm'))
+for(const name of ['male','female']){
+  const checked=new Set()
+  function compare(key,input){
+    const stream=athletes[name].table[key]??table[key]
+    const [start,,,compressed]=stream
+    const bytes=binary.subarray(start,start+size(stream))
+    const web=Buffer.from(input.buffer,input.byteOffset,input.byteLength)
+    assert.ok(web.equals(compressed?inflateSync(bytes):bytes),name+' '+key+' differs from the web fit')
+    checked.add(key)
+  }
+  let leg=0,foot=0
+  useEngine({...kernel,bindMesh(input,extra,skin){
+    if(skin){
+      compare('skin',skin)
+      compare('body',input)
+    }else if(input[0]===2)compare('leg'+leg++,input)
+    else if(input[0]===3)compare('foot'+foot++,input)
+    return kernel.bindMesh(input,extra,skin)
+  }})
+  try{displayRig(name)}finally{useEngine(null)}
+  assert.equal(checked.size,6,name+' must bind both legs, both feet, skin and torso')
+}
+console.log('Both gymnasts match the web skin, torso, leg and foot inputs byte for byte')

@@ -37,6 +37,10 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 
 The desktop [Double Mini game](../../web/dmt/README.md) uses the same Run, Jump and Lift sequence. In both players the action is triggered on press. Only the second press ends the logical run hold, so the recorded inputs and hurdle solver keep their original timing.
 
+## Championship arenas
+
+Tap the arena button in the header to choose a venue, change the leotard or open **Badges**. Use any champion's design with any arena. Tap **Run**, then **Jump** to earn a championship badge. Your venue, leotard and badge collection survive a relaunch offline. The Double Mini review app and Tramped Metal each have their own collection.
+
 ## Review checks
 
 - Run `npm test` and `npm run test:wasm` from the root for input, pose and replay checks.

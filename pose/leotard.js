@@ -106,7 +106,7 @@ const paint=({opening=standardOpening,panels='',detail=armDetail,waist=gathers,t
 `
 export function makeKit(){
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.72})
-  const u={clothColor:{value:new T.Color()},panelColor:{value:new T.Color()},
+  const u={homeDesign:{value:true},clothColor:{value:new T.Color()},panelColor:{value:new T.Color()},
            bindingColor:{value:new T.Color()},patternIndex:{value:0}}
   mat.name='Gymnast • skin and interchangeable leotard'
   mat.onBeforeCompile=shader=>{
@@ -128,6 +128,8 @@ export function makeKit(){
   }
   function dress(kit){
     if(!validKit(kit))throw new TypeError('Invalid leotard design')
+    // A custom sweep from the pose editor can use the same pattern index.
+    u.homeDesign.value=kit===homeKit
     u.clothColor.value.set(kit.body)
     u.panelColor.value.set(kit.accent)
     u.bindingColor.value.set(kit.binding)

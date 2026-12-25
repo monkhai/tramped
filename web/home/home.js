@@ -1,32 +1,66 @@
-import {key, readOptions, doubleMiniPath} from './options.js'
+import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
+  athleteKey, readAthlete, athleteUrl} from './options.js'
+import {arenaById, arenaUrl} from '../arenas/catalog.js'
+import {venueBrowser} from './venues.js'
+import {wardrobe,readLeotard,saveLeotard,leotardKey,leotardUrl} from '../arenas/wardrobe.js'
 
 const sound = document.querySelector('#sound')
+const soundIcons = document.querySelectorAll('.sound-icon')
 const audio = document.querySelector('#audio')
 const reduce = document.querySelector('#reduce')
 const settings = document.querySelector('#settings')
 const dialog = document.querySelector('#preferences')
-const controls = dialog.querySelector('form').elements.controls
+const athletes = dialog.querySelector('form').elements.athlete
+const trampoline = document.querySelector('.trampoline')
 const mini = document.querySelector('.mini')
 const posters = [...document.querySelectorAll('.poster')]
 const coarse = matchMedia('(pointer: coarse)')
-const arena = new URLSearchParams(location.search).get('arena')
-const suffix = arena ? '?arena=' + encodeURIComponent(arena) : ''
-if (arena) document.querySelector('.trampoline').href = '/trampoline.html' + suffix
+const requested = () => new URLSearchParams(location.search).get('arena')
+let arena = arenaById(requested() ?? readArena())
+let athlete = readAthlete()
+let leotard = readLeotard(location.search)
+let showLeotard
+function equip(entry) {
+  leotard = entry
+  saveLeotard(entry)
+  try { history.replaceState(history.state, '', leotardUrl(location.href, entry)) }
+  catch { /* Game links still include the selected leotard. */ }
+  updateGames()
+  note(460)
+}
+const venues = venueBrowser(entry => {
+  arena = entry
+  saveArena(entry.id)
+  try { history.replaceState(history.state, '', arenaUrl(location.href, entry)) }
+  catch { /* Restricted web views can block history changes. */ }
+  updateGames()
+  note(460)
+})
+
+function updateGames() {
+  const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
+  trampoline.href = '/trampoline.html' + suffix
+  mini.href = doubleMiniPath() + suffix
+  for (const poster of posters) {
+    const img = poster.querySelector('.athlete')
+    const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
+    if (img.getAttribute('src') !== src) img.src = src
+  }
+  athletes.value = athlete
+  if (dialog.open) {
+    venues.showCurrent(arena, leotard, athlete)
+    showLeotard(leotard, athlete)
+  }
+}
 
 function applyOptions() {
   sound.setAttribute('aria-pressed', String(audio.checked))
-  sound.querySelector('use').setAttribute('href', audio.checked ? '#speaker' : '#muted')
+  for (const icon of soundIcons) icon.setAttribute('href', audio.checked ? '#speaker' : '#muted')
   document.body.classList.toggle('reduce', reduce.checked)
-  const path = doubleMiniPath(controls.value)
-  mini.href = path + suffix
-  document.querySelector('#controls-note').textContent = path === '/dmt/touch.html'
-    ? 'Tap Run, then tap Jump when the marker reaches green.'
-    : 'Press Space to run, then press it again in the green to jump.'
 }
 
 function restore() {
   const options = readOptions()
-  if (['auto', 'touch', 'keyboard'].includes(options.controls)) controls.value = options.controls
   audio.checked = options.audio !== false
   reduce.checked = options.reduce === true
   applyOptions()
@@ -56,7 +90,7 @@ function save() {
   note(460)
   try {
     localStorage.setItem(key, JSON.stringify({
-      audio: audio.checked, reduce: reduce.checked, controls: controls.value
+      audio: audio.checked, reduce: reduce.checked
     }))
   } catch { /* Changes still apply to the open menu. */ }
 }
@@ -67,12 +101,37 @@ sound.addEventListener('click', () => {
 })
 settings.addEventListener('click', () => {
   note(370)
+  showLeotard ??= wardrobe(document.querySelector('#choose-leotard'),equip)
+  showLeotard(leotard, athlete)
+  venues.showCurrent(arena, leotard, athlete)
   dialog.showModal()
 })
-dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close() })
-dialog.addEventListener('change', save)
-coarse.addEventListener('change', applyOptions)
-window.addEventListener('storage', e => { if (e.key === key) restore() })
+dialog.addEventListener('change', e => {
+  if (e.target.name !== 'athlete') return save()
+  athlete = athletes.value
+  try { localStorage.setItem(athleteKey, athlete) }
+  catch { /* Links still carry the current selection. */ }
+  try { history.replaceState(history.state, '', athleteUrl(location.href, athlete)) }
+  catch { /* Restricted web views can block history changes. */ }
+  updateGames()
+  note(460)
+})
+coarse.addEventListener('change', updateGames)
+window.addEventListener('storage', e => {
+  if (e.key === key) restore()
+  if (e.key === athleteKey && !new URLSearchParams(location.search).has('athlete')) {
+    athlete = readAthlete()
+    updateGames()
+  }
+  if (e.key === leotardKey) {
+    leotard = readLeotard(location.search)
+    updateGames()
+  }
+  if (e.key === arenaKey && !requested()) {
+    arena = arenaById(e.newValue)
+    updateGames()
+  }
+})
 
 // Keep ordinary link behavior for keyboard, middle click and open in new tab.
 for (const poster of posters) {
@@ -89,6 +148,14 @@ window.addEventListener('keydown', e => {
 })
 window.addEventListener('pageshow', e => {
   for (const poster of posters) poster.removeAttribute('aria-busy')
-  if (e.persisted) restore()
+  if (e.persisted) {
+    arena = arenaById(requested() ?? readArena())
+    athlete = readAthlete()
+    leotard = readLeotard(location.search)
+    updateGames()
+    restore()
+  }
 })
+updateGames()
 restore()
+document.querySelector('main').inert = false

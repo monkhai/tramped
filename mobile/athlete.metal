@@ -3,9 +3,9 @@ using namespace metal;
 // Compile out unrelated materials, texture reads and vertex attributes.
 // Each draw has exactly one surface type, including the transparent bed.
 constant int mode [[function_constant(0)]];
-constant bool hasPoint = mode!=1;
+constant bool hasPoint = mode!=1 && mode!=9;
 constant bool hasNormal = mode==0 || (mode>=2 && mode<=6);
-constant bool hasUV = mode==1 || mode==2 || (mode>=4 && mode<=7);
+constant bool hasUV = mode==1 || mode==2 || (mode>=4 && mode<=7) || mode==9;
 constant bool hasBind = mode>=2 && mode<=5;
 constant bool hasDetail = mode==3 || mode==4 || mode==6;
 struct Extra { uint4 light; float4 bind; float4 detail; };
@@ -95,6 +95,19 @@ float grainAt(texture2d<float> fiber,float2 p){
     return (fiber.sample(atlas,p/float2(1792.,1920.)).r-.50196)*.54839;
 }
 
+// The standing atlas contains front, profile and rear views. The
+// deformed normal lights the surface, the original normal selects it.
+float fittedStudy(texture2d<float> fiber,float3 p,float lateral,float front){
+    float scale=1024./1.30,row=(.99-p.y)*scale;
+    float col=mix(1280.+p.z*scale,256.-p.z*scale,front);
+    float2 size=float2(1536.,2048.);
+    float face=fiber.sample(atlas,float2(col,row)/size).r;
+    float profile=fiber.sample(atlas,float2(768.+p.x*scale,row)/size).r;
+    return (mix(face,profile,lateral)-.50196)*.54839;
+}
+
+// @WAIST
+// @EMBOSS
 float3 warmSkin(float3 c){
     float3 light=float3(.374,.174,mix(-.018,.108,smoothstep(.061,.165,c.b)));
     float shadows=1.-smoothstep(.10,.73,c.g);
@@ -135,8 +148,9 @@ float3 studio(float3 c,float3 n,float3 V,float roughness,float occ,float skin){
 
 fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]],
     texture2d<float> fabricDetails [[texture(1)]],texture2d<float> fiber [[texture(2)]],
-    constant Light& light [[buffer(1)]]) {
+    constant Light& light [[buffer(1)]], constant float4& padTint [[buffer(2)]]) {
     const float3 cameraPosition=light.eye.xyz,roomPoint=hasPoint?in.point:float3(0);
+    const bool female=light.eye.w>.5;
     const float3 vViewPosition=cameraPosition-roomPoint,geometryViewDir=safeUnit(vViewPosition);
     float3 normal=hasNormal?safeUnit(in.normal):float3(0);
     float4 diffuseColor=float4(in.rgb,1);
@@ -145,6 +159,12 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         diffuseColor*=tex.sample(repeated,in.uv*(mode==2?bedRepeat:float2(1)));
     float3 outgoingLight=diffuseColor.rgb;
     if(mode==1)return float4(outgoingLight,1);
+    if(mode==9){
+        constexpr sampler canvas(filter::linear,mip_filter::linear,address::clamp_to_edge);
+        float4 art=tex.sample(canvas,in.uv);
+        if(art.a<.4)discard_fragment();
+        return float4(outgoingLight*art.rgb,1);
+    }
     if(mode==7){
         // @FLOOR
         return float4(outgoingLight,1);
@@ -166,17 +186,20 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
     }
     if(mode==5){
         float3 casing=in.bind.xyz;
+        if(padTint.a>0. && casing.y>0.)diffuseColor.rgb=padTint.rgb;
         float2 cutUV=in.uv;
         // @CUSHION
         outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,.58,.7,0.);
         // @GLOSS
         return float4(outgoingLight,1);
     }
+    // Both parts of the suit use a one-pixel placeholder for the home kit.
+    bool hasPrint=tex.get_width()>1;
     if(mode==3){
         float3 rest=in.bind.xyz;
         float limb=in.bind.w,overheadReach=light.shape.x,hemDistance=in.detail.x;
         float4 raised=float4(0.,in.detail.zw,in.detail.y);
-        float patternIndex=0.;
+        float patternIndex=hasPrint?2.:0.;
         // @DYES
         // @KIT
         float triceps=clamp(1.-abs(h-.37)/.107,0.,1.);
@@ -186,18 +209,39 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         float mask=smoothstep(.32,.62,limb)*smoothstep(-.062,.012,h)*(1.-smoothstep(.521,.575,h));
         float detail=studyAt(fabricDetails,armUV+.5,light)*mask
              +studyAt(fabricDetails,coreUV+.5,light)*(1.-smoothstep(.12,.31,limb))*.42;
-        float grainBody=grainAt(fiber,float2(868.+x*766.496,766.496*(.914-h)));
-        diffuseColor.rgb*=exp(clamp(detail,-.17,.15)*mix(1.34,1.035,fabric)+grainBody*.42);
-        outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,mix(.53,.78,fabric),saturate(in.rgb.r),1.-fabric);
+        if(female){
+            float3 fit=in.detail.xyz;
+            float lateral=smoothstep(.27,.93,in.detail.w*sign(fit.z))*smoothstep(.28,.77,limb);
+            float photo=fittedStudy(fiber,fit,lateral,step(0.,x));
+            normal=emboss(roomPoint,normal,.00132*photo+.001*stones+kitRelief);
+            diffuseColor.rgb*=exp(clamp(1.26*photo,-.22,.215));
+        }else{
+            float grainBody=grainAt(fiber,float2(868.+x*766.496,766.496*(.914-h)));
+            diffuseColor.rgb*=exp(clamp(detail,-.17,.15)*mix(1.34,1.035,fabric)+grainBody*.42);
+        }
+        outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,mix(.53,female?.59:.78,fabric),saturate(in.rgb.r),1.-fabric);
         float lit=smoothstep(.013,.043,dot(outgoingLight,float3(.25,.65,.10)));
         float3 reflected=outgoingLight*float3(1.11,.96,.858)+lit*(.009+outgoingLight*float3(.127,.183,.286));
         outgoingLight=mix(outgoingLight,reflected,fabric*(1.-max(ink,binding)));
+        if(female){
+            // @BODICE
+        }
         return float4(outgoingLight,1);
     }
     if(mode==4){
         float2 clothUV=in.uv,jointFold=light.shape.yz;
         float3 fit=in.detail.xyz;
         float legSign=in.bind.w;
+        if(female){
+            float legSkin,legRelief;
+            float3 hipDye;
+            // @LEOTARD
+            normal=emboss(roomPoint,normal,legRelief);
+            outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,
+                mix(.68,.55,legSkin),saturate(in.rgb.r),legSkin);
+            // @HIP
+            return float4(outgoingLight,1);
+        }
         // @WEAVE
         float relief=studyAt(fabricDetails,in.bind.xy,light);
         float fil=grainAt(fiber,float2(1010.+fit.x*903.8,1080.-908.*fit.y));
@@ -209,6 +253,16 @@ fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]
         return float4(outgoingLight*float3(1.06,1.019,.993)*1.126,1);
     }
     if(mode==6){
+        if(in.detail.w<0.){
+            float2 strands=in.uv;
+            float3 p=in.detail.xyz;
+            if(strands.y>1.)p=(p-float3(-.088,.286,0.))*1.19+float3(-.086,.305,0.);
+            float3 axis=safeUnit(p-(strands.y>1.?float3(-.086,.305,0.):float3(.014,.177,0.)));
+            float detail=fittedStudy(fiber,p+float3(0.,.59,0.),smoothstep(.27,.93,abs(axis.z)),step(0.,axis.x));
+            outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,.57,saturate(in.rgb.r/.214),0.);
+            // @HAIR
+            return float4(outgoingLight,1);
+        }
         float skin=in.detail.w;
         float3 c=studio(diffuseColor.rgb,normal,geometryViewDir,.61,saturate(in.rgb.r/.69),skin);
         if(in.detail.z>0.)c+=c*max(float3(0.),1.-c)*float3(.49,.45,.53);

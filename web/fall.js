@@ -4,6 +4,7 @@
 // with mass measured in athletes. The final coordinate is bed height.
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {bedProfile} from '../studies/trampoline/bed.js'
+import {padCorner,platformColliders} from './arenas/platforms.js'
 import {feetHeight} from './drops.js'
 
 const dt=1/240,rad=Math.PI/180,half=TRAMPOLINE.bedLength/2
@@ -88,6 +89,13 @@ function skeleton(q,v){
   return {pivots,centers,x,y,vx,vy}
 }
 
+function rigidContact(c,nx,ny,gap,contacts,wing=false){
+  const normal=vector(),tangent=vector()
+  add(normal,c.jx,nx);add(normal,c.jy,ny)
+  add(tangent,c.jx,ny);add(tangent,c.jy,-nx)
+  contacts.push({normal,tangent,gap,wing})
+}
+
 // Also collide with the sides of the pads. A limb hanging over an edge
 // must not jump to pad height as soon as it swings back toward the bed.
 function padContact(c,radius,contacts){
@@ -99,15 +107,32 @@ function padContact(c,radius,contacts){
   if(distance>radius+.1)return
   const horizontal=dx>0&&dy>0?dx/distance:Number(dx>dy)
   const nx=side*(inside?-1:1)*horizontal,ny=Math.sqrt(1-horizontal**2)
-  const normal=vector(),tangent=vector()
-  add(normal,c.jx,nx);add(normal,c.jy,ny)
-  add(tangent,c.jx,ny);add(tangent,c.jy,-nx)
-  contacts.push({normal,tangent,gap:distance-radius})
+  rigidContact(c,nx,ny,distance-radius,contacts)
+}
+
+function platformContact(c,radius,contacts){
+  const side=Math.sign(c.x),x=Math.abs(c.x)
+  for(const pad of platformColliders){
+    const dx=x-pad.x,dy=c.y-pad.y
+    if(Math.abs(dx)>pad.reach+radius+.1)continue
+    // Measure the circle against the cushion in the cushion's own axes.
+    // Using a finite box lets a limb slide off or pass below the overhang.
+    const {sin,cos}=pad
+    const along=cos*dx+sin*dy,up=cos*dy-sin*dx
+    const a=Math.abs(along)-pad.halfLength,b=Math.abs(up)-pad.halfThickness
+    const ax=Math.max(0,a),ay=Math.max(0,b),outside=Math.hypot(ax,ay)
+    const gap=outside+Math.min(0,Math.max(a,b))-padCorner-radius
+    if(gap>.1)continue
+    const nx=(outside?ax/outside:Number(a>b))*(along<0?-1:1)
+    const ny=(outside?ay/outside:Number(b>=a))*(up<0?-1:1)
+    rigidContact(c,side*(cos*nx-sin*ny),sin*nx+cos*ny,gap,contacts,true)
+  }
 }
 
 export class Fall{
   constructor(game,terrain=null){
     this.terrain=terrain
+    this.safetyPlatforms=game.safetyPlatforms??false
     const a=game.angle,p=game.pose
     const sign=this.sign=Math.cos(game.yaw)<0?-1:1
     this.initial=p
@@ -115,6 +140,7 @@ export class Fall{
     this.gravity=game.gravity
     this.bedX=terrain?terrain.hit:clamp(game.x,-half+.22,half-.22)
     this.t=this.buffer=this.quiet=0
+    this.wingImpact=null
     this.settled=false
     const q=this.q=vector(),v=this.v=vector()
     q[hips]=sign*a-p.lean*rad
@@ -136,6 +162,12 @@ export class Fall{
     v[X]=sign*game.vx-body.vx;v[Y]=game.v-body.vy
     this.body=skeleton(q,v)
     this.readPose()
+  }
+  setSafetyPlatforms(enabled){
+    if(this.safetyPlatforms===enabled)return
+    this.safetyPlatforms=enabled
+    this.settled=false
+    this.quiet=0
   }
   advance(seconds){
     if(this.settled)return
@@ -177,6 +209,7 @@ export class Fall{
           continue
         }
         padContact(c,radius,contacts)
+        if(this.safetyPlatforms)platformContact(c,radius,contacts)
         const onBed=dist<half
         const scale=onBed?profile(x,hit):0
         const surface=onBed?q[bed]*scale:-TRAMPOLINE.height
@@ -195,12 +228,16 @@ export class Fall{
     mass[bed][bed]=.17+dt*(damping+dt*stiffness)
     force[bed]=-stiffness*q[bed]-(damping+dt*stiffness)*v[bed]
     const stops=[]
-    const reach=this.reach*clamp(1-this.t/.55,0,1)
+    const onWing=this.wingImpact!==null
+    // Once the pad takes the impact, release the protective reach and let
+    // the limbs yield to their momentum and contact forces.
+    const reach=onWing?0:this.reach*clamp(1-this.t/.55,0,1)
     for(const [i,min,max,rest,k,d] of hinges){
       const parent=links[i-hips][0],a=q[i]-q[parent]
       const brace=i===arm?1.5*reach:i===forearm?.55*reach:0
-      const b=d+(k+brace)*dt+brace*.09
-      const torque=k*(rad*rest-a)+brace*(rad*(i===arm?155:85)-a)-b*(v[i]-v[parent])
+      const stiffness=onWing&&i>=thigh?k*.35:k
+      const b=d+(stiffness+brace)*dt+brace*.09
+      const torque=stiffness*(rad*rest-a)+brace*(rad*(i===arm?155:85)-a)-b*(v[i]-v[parent])
       force[i]+=torque;force[parent]-=torque
       mass[i][i]+=dt*b;mass[parent][parent]+=dt*b;mass[i][parent]-=dt*b
       const nearMin=a<min*rad+.19
@@ -221,8 +258,9 @@ export class Fall{
       return row
     }
     for(const {j,gap} of stops)constrain(j,gap)
-    for(const {normal,tangent,gap} of contacts){
+    for(const {normal,tangent,gap,wing} of contacts){
       const push=constrain(normal,gap)
+      if(wing)push.wing=true
       constrain(tangent,0,push)
     }
     // Project the impulses onto the allowed hinge motion and Coulomb
@@ -234,6 +272,7 @@ export class Fall{
       row.impulse=normal?clamp(desired,-limit,limit):Math.max(0,desired)
       add(v,delta,row.impulse-impulse)
     }
+    if(!onWing&&this.safetyPlatforms&&constraints.some(row=>row.wing&&row.impulse>0))this.wingImpact=this.t
     this.t+=dt
     // Dissipate the last small oscillations and put a resting body to
     // sleep. No time or energy is passed back into the scored jump.
@@ -258,6 +297,14 @@ export class Fall{
     const pose=this.pose={}
     for(const key in p)pose[key]=p[key]*(1-loose)
     pose.spread+=loose*10
+    if(this.wingImpact!==null){
+      // The contacts solve in the flip plane. Let the shoulders and hips
+      // relax sideways as the articulated body settles on the cushion.
+      const u=clamp((this.t-this.wingImpact)/.16,0,1)
+      pose.ragdoll=u*u*(3-2*u)
+      pose.spread+=22*pose.ragdoll
+      pose.hipSide=(pose.hipSide??0)+13*pose.ragdoll
+    }
     const bend=(a,b)=>(q[a]-q[b])/rad
     Object.assign(pose,{lumbar:bend(hips,low),middle:bend(low,mid),chest:bend(mid,chest),
       neck:bend(chest,head),hip:bend(thigh,hips)-pose.lean,knee:bend(thigh,shin),

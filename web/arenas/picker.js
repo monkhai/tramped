@@ -1,9 +1,11 @@
 import * as T from 'three'
-import {doubleMiniPath} from '../home/options.js'
+import {arenaKey,doubleMiniPath,saveArena,readAthlete,athleteUrl} from '../home/options.js'
 import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './catalog.js'
 import {badge,ticket} from './art.js'
 import {badgeBook} from './badges.js'
 import {championship,disposeRoom} from './field.js'
+import {fitLeotard} from './fabric.js'
+import {wardrobe,readLeotard,saveLeotard,leotardUrl} from './wardrobe.js'
 
 const name=entry=>entry===gym?entry.city:entry.city+' '+entry.year
 const svg=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
@@ -15,16 +17,16 @@ const sports=[
   ['dmt','Double Mini',svg('<path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/>')]
 ]
 
-export function arenaPicker(sport,refresh){
+export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}={}){
   const home=document.querySelector('.games-link')
-  const book=badgeBook()
+  const book=badgeBook(storage)
   const controls=document.createElement('div')
   controls.className='arena-controls'
   controls.setAttribute('role','group')
   controls.setAttribute('aria-label','Arenas')
   controls.innerHTML=`
     <button aria-label="Previous arena" title="Previous arena">${svg('<path d="m15 6-6 6 6 6"/>')}</button>
-    <button aria-haspopup="dialog" aria-controls="arenas">
+    <button id="chooseArena" aria-haspopup="dialog" aria-controls="arenas">
       <i class="arena-mark">${stadium}<img alt="">${star}</i>
       <span class="arena-label"><small></small><strong></strong></span>
       ${svg('<path d="m6 9 6 6 6-6"/>')}
@@ -45,6 +47,7 @@ export function arenaPicker(sport,refresh){
       <button class="arena-back">${svg('<path d="M20 12H4m7-7-7 7 7 7"/>')} Arenas</button>
       <button aria-label="Close arenas">${svg('<path d="m6 6 12 12M6 18 18 6"/>')}</button>
     </div>
+    <button id="choose-leotard"></button>
     <div id="arena-options">
       <div class="arena-progress"><span></span><progress aria-label="Badges collected" max="${championships.length}"></progress><b></b></div>
       <div class="arena-grid"></div>
@@ -56,7 +59,19 @@ export function arenaPicker(sport,refresh){
   document.body.append(dialog)
 
   const room=new T.Group()
-  let selected=arenaById(new URLSearchParams(location.search).get('arena')),replace,timer
+  const athlete=readAthlete()
+  const params=new URLSearchParams(location.search)
+  // Hosted links carry both choices. Old shared runs stay independent of
+  // the venue and leotard saved on the recipient's home screen.
+  let selected=arenaById(params.get('arena')??storage?.getItem(arenaKey)),replace,timer
+  let leotard=home?arenaById(params.get('leotard')):readLeotard(params,storage),applyPrint
+  const showLeotard=wardrobe(dialog.querySelector('#choose-leotard'),entry=>{
+    leotard=entry
+    applyPrint?.(entry)
+    saveLeotard(entry,storage)
+    reflect()
+    dismiss()
+  })
   const options=new Map()
   function option(entry){
     const b=document.createElement('button')
@@ -85,7 +100,8 @@ export function arenaPicker(sport,refresh){
     grid.append(column)
   }
   grid.append(option(gym))
-  for(const [id,label,icon] of sports){
+  links.hidden=!showLinks
+  for(const [id,label,icon] of showLinks?sports:[]){
     const link=document.createElement('a')
     link.innerHTML=icon+label
     link.dataset.sport=id
@@ -125,8 +141,9 @@ export function arenaPicker(sport,refresh){
     choose.querySelector('small').textContent=selected===gym?'Arenas':selected.series===worlds?'Worlds':'Europeans'
   }
   function reflect(){
-    const url=arenaUrl(location.href,selected)
-    if(url.href!==location.href){
+    const link=url=>leotardUrl(athleteUrl(arenaUrl(url,selected),athlete),leotard)
+    const url=link(location.href)
+    if(!storage&&url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}
     }
     clearTimeout(timer)
@@ -140,20 +157,23 @@ export function arenaPicker(sport,refresh){
     status.textContent=name(selected)
     for(const [entry,button] of options)button.setAttribute('aria-pressed',entry===selected)
     // Hosted pages return to the poster. Downloaded games use relative URLs.
+    if(!showLinks)return
     const base=new URL(sport==='trampoline'?'./':'../',url)
     const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
-    if(home)home.href=arenaUrl(new URL('/',url),selected)
-    for(const link of links.children){
-      const id=link.dataset.sport
+    if(home)home.href=link(new URL('/',url))
+    for(const target of links.children){
+      const id=target.dataset.sport
       if(id===sport)continue
       const file=url.protocol==='file:'?'index.html':''
-      link.href=arenaUrl(new URL(paths[id]+file,base),selected)
+      target.href=link(new URL(paths[id]+file,base))
     }
   }
   function select(entry){
     if(entry===selected)return
     replace(entry)
     selected=entry
+    if(home)saveArena(entry.id)
+    else storage?.setItem(arenaKey,entry.id)
     reflect()
     refresh()
   }
@@ -165,9 +185,11 @@ export function arenaPicker(sport,refresh){
   next.onclick=e=>cycle(1,e)
   choose.onclick=e=>{
     if(e.detail)choose.blur()
+    onOpen?.()
     refresh()
     book.sync()
     updateBook()
+    showLeotard(leotard,athlete)
     showBadges(false)
     dialog.showModal()
     if(selected!==gym)options.get(selected).focus()
@@ -192,9 +214,14 @@ export function arenaPicker(sport,refresh){
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()
   })
   return {
+    athlete,
     get open(){return dialog.open},
     get current(){return selected},
     get competing(){return selected!==gym},
+    dress(rig){
+      applyPrint=fitLeotard(rig)
+      applyPrint(leotard)
+    },
     earn(){
       if(!book.earn(selected))return
       choose.classList.add('earned')

@@ -2,6 +2,8 @@ import ExpoModulesCore
 import MetalKit
 import simd
 import JavaScriptCore
+import SwiftUI
+import zlib
 
 @_silgen_name("arenaStep")
 private func stepBed(_ data: UnsafeMutableRawPointer,_ count: Int32)
@@ -30,6 +32,7 @@ private func bytes(_ v: JSValue, _ f: (UnsafeMutableRawPointer,Int)->Void) {
 // A page can still be referenced by any outstanding submission. Use
 // the same capacity for the resource rings and the command queue fence.
 private let frameDepth=3
+private let allMaterials=0x3ff
 private final class Mesh {
     let dynamic:Bool
     private var streams=[JSValue?]()
@@ -143,12 +146,13 @@ private final class Mesh {
         normals(buffers[0].contents(),buffers[1].contents(),buffers[6].contents(),
                 Int32(buffers[0].length/12),Int32(count),indexType == .uint16 ? 2:4)
     }
-    func draw(_ encoder:MTLRenderCommandEncoder){
+    func draw(_ encoder:MTLRenderCommandEncoder, leotard:MTLTexture? = nil){
         encoder.setVertexBuffer(buffers[7],offset:0,index:7)
         for i in 0...4 {encoder.setVertexBuffer(buffers[i],offset:0,index:i)}
         // Copy the transform into the command so the next tick can edit it.
         encoder.setVertexBytes(buffers[5].contents(),length:64,index:5)
-        encoder.setFragmentTexture(texture,index:0)
+        let suit = mode == 3 || mode == 4
+        encoder.setFragmentTexture(suit ? (leotard ?? texture) : texture,index:0)
         if indexed {
             encoder.drawIndexedPrimitives(type:.triangle,indexCount:count,indexType:indexType,indexBuffer:buffers[6],indexBufferOffset:0,instanceCount:instances)
         }else{
@@ -407,12 +411,17 @@ private final class Simulation {
     private var costs:JSValue?
     var fabric:MTLTexture!
     var fiber:MTLTexture!
+    var femaleFiber:MTLTexture!
+    private var leotard:MTLTexture?
     let gpu:MTLDevice
     let queue:MTLCommandQueue
     private var pipelines=[MTLRenderPipelineState]()
     let depth:MTLDepthStencilState
     var context:JSContext!
     var meshes=[Mesh]()
+    private var roomMeshes=[Mesh]()
+    private var refreshRoom=false
+    private var padTint=SIMD4<Float>.zero
     private var dirty=[Mesh]()
     var previous:MTLCommandBuffer?
     private var slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
@@ -429,12 +438,16 @@ private final class Simulation {
         z.isDepthWriteEnabled=true
         depth=device.makeDepthStencilState(descriptor:z)!
     }
-    func load(_ game:[String:String],allowProfile:Bool=true){
+    func load(_ game:[String:String],athlete:Gymnast,allowProfile:Bool=true){
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
         slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
         context=JSContext()
+        leotard=nil
+        refreshRoom=false
+        padTint = .zero
+        roomMeshes.removeAll()
         frames=0
         lastHUD=0
         measurement=Measurement()
@@ -474,6 +487,25 @@ private final class Simulation {
             }
             return copied
         }
+        let inflateStream: @convention(block) (Int,Int,JSValue) -> Bool = { offset,length,value in
+            guard offset>=0,offset<=data.count,length>0,length<=data.count-offset else{return false}
+            var valid=false
+            bytes(value){ dest,n in
+                var count=uLongf(n)
+                valid=data.withUnsafeBytes { raw in
+                    let source=raw.baseAddress!.advanced(by:offset).assumingMemoryBound(to:Bytef.self)
+                    return uncompress(dest.assumingMemoryBound(to:Bytef.self),&count,source,uLong(length))==Z_OK && count==n
+                }
+            }
+            return valid
+        }
+        context.setObject(inflateStream,forKeyedSubscript:"arenaInflate" as NSString)
+        let earn: @convention(block) (String) -> Void = { id in
+            let key=NativeArena.badgeKey(id)
+            guard UserDefaults.standard.string(forKey:key) != "1" else{return}
+            UserDefaults.standard.set("1",forKey:key)
+        }
+        context.setObject(earn,forKeyedSubscript:"arenaEarn" as NSString)
         let mesh: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in renderMesh(p,Int32(n/8)) } }
         context.setObject(read,forKeyedSubscript:"arenaRead" as NSString)
         context.setObject(mesh,forKeyedSubscript:"arenaMesh" as NSString)
@@ -483,10 +515,9 @@ private final class Simulation {
         }
         let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
         if trace {context.evaluateScript("globalThis.traceCosts=true")}
+        context.setObject(athlete.rawValue,forKeyedSubscript:"athlete" as NSString)
         context.evaluateScript(source)
         costs=trace ? context.objectForKeyedSubscript("frameCosts"):nil
-        // All mutable JS storage is now independent of the mapped art file.
-        context.setObject(NSNull(),forKeyedSubscript:"arenaRead" as NSString)
         if !error.isEmpty{return}
         if verify {print("Scene ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         events=context.objectForKeyedSubscript("inputs")
@@ -506,6 +537,7 @@ private final class Simulation {
             }
             fabric=try texture(maps.atIndex(0))
             fiber=try texture(maps.atIndex(1))
+            femaleFiber=try texture(maps.atIndex(2))
             context.setObject(NSNull(),forKeyedSubscript:"artMaps" as NSString)
             if verify {
                 print("Graphics",revision,"fabric",fabric.width,fabric.height,"fiber",fiber.width,fiber.height)
@@ -521,7 +553,7 @@ private final class Simulation {
             spec.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
             var materials=[MTLRenderPipelineState]()
             let values=MTLFunctionConstantValues()
-            for mode in 0..<9 {
+            for mode in 0..<10 {
                 var id=Int32(mode)
                 values.setConstantValue(&id,type:.int,index:0)
                 spec.vertexFunction=try lib.makeFunction(name:"project",constantValues:values)
@@ -533,13 +565,35 @@ private final class Simulation {
             if verify {print("Scene and Metal ready ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         }catch{self.error=error.localizedDescription}
     }
+    func selectAthlete(_ choice:Gymnast){
+        guard error.isEmpty,context.objectForKeyedSubscript("selectAthlete")?.call(withArguments:[choice.rawValue])?.toBool()==true else{return}
+        meshes.removeAll()
+    }
+    // The torso normally uses a white texel. Replace just that binding, on
+    // the game queue, without reloading the athlete, arena or simulation.
+    func selectLeotard(_ data:Data?){
+        guard let data else{leotard=nil;return}
+        guard let image=UIImage(data:data)?.cgImage else{error="Invalid leotard artwork";return}
+        do {
+            leotard=try MTKTextureLoader(device:gpu).newTexture(cgImage:image,options:[
+                .SRGB:true,.generateMipmaps:true,.origin:MTKTextureLoader.Origin.topLeft
+            ])
+        }catch{self.error=error.localizedDescription}
+    }
+    func selectArena(_ id:String){
+        guard error.isEmpty,context.objectForKeyedSubscript("selectArena")?.call(withArguments:[id])?.toBool()==true else{return}
+        bytes(context.objectForKeyedSubscript("arenaPad")){ p,n in
+            if n==16 {padTint=p.loadUnaligned(as:SIMD4<Float>.self)}
+        }
+        refreshRoom=true
+    }
     // Pass --verify-game --bench-render to measure rendering without a display
     // link. The integrated run uses the exact game tick and the normal renderer.
     // The GPU-only run repeats a submitted pose, with no CPU writes in flight.
     private var bench = false
     private var tickTotal=0.0,encodeTotal=0.0,syncTotal=0.0
     private func render(_ cmd:MTLCommandBuffer,_ pass:MTLRenderPassDescriptor,
-                        _ mask:Int = 0x1ff,_ update:Bool = true){
+                        _ mask:Int = allMaterials,_ update:Bool = true){
         if update {
             dirty.removeAll(keepingCapacity:true)
             for mesh in meshes where mesh.upload() {dirty.append(mesh)}
@@ -559,19 +613,25 @@ private final class Simulation {
         bytes(light){p,n in
             encoder.setVertexBytes(p,length:n,index:9)
             encoder.setFragmentBytes(p,length:n,index:1)
+            // Use the same selector as Light.eye.w, including a mid-run swap.
+            let female=p.load(fromByteOffset:31*MemoryLayout<Float>.stride,as:Float.self)>0.5
+            encoder.setFragmentTexture(female ? femaleFiber : fiber,index:2)
         }
+        encoder.setFragmentBytes(&padTint,length:16,index:2)
         encoder.setFragmentTexture(fabric,index:1)
-        encoder.setFragmentTexture(fiber,index:2)
+
         encoder.setFrontFacing(.counterClockwise)
         encoder.setCullMode(.back)
         var material:Int32 = -1
-        for m in meshes where m.mode != 2 && mask & (1 << m.mode) != 0 {
-            if m.belowScreen(bottom,extent){continue}
-            if material != m.mode {
-                material=m.mode
-                encoder.setRenderPipelineState(pipelines[Int(material)])
+        for list in [roomMeshes,meshes] {
+            for m in list where m.mode != 2 && mask & (1 << m.mode) != 0 {
+                if m.belowScreen(bottom,extent){continue}
+                if material != m.mode {
+                    material=m.mode
+                    encoder.setRenderPipelineState(pipelines[Int(material)])
+                }
+                m.draw(encoder,leotard:leotard)
             }
-            m.draw(encoder)
         }
         if mask & 4 != 0 {
             encoder.setCullMode(.none)
@@ -663,14 +723,14 @@ private final class Simulation {
             print("GPU group",tag,String(format:"%.3f ms  %.1f fps",ms,1000/ms))
             fflush(stdout)
         }
-        measure("full",511,144)
+        measure("full",allMaterials,144)
         if ProcessInfo.processInfo.arguments.contains("--bench-groups"){
             for (name,mask) in [("clear",0),("walls",2),("floor",128),("seats",256),
                                 ("steel",1),("pads",32),("bed",4),("trunk",8),("legs",16),("headSocks",64),
                                 ("athlete",88),("room",386),("trampoline",37)]{
                 measure(name,mask,48)
             }
-            measure("full-end",511,96)
+            measure("full-end",allMaterials,96)
         }
         print("Bench complete",sample,"frames");fflush(stdout)
     }
@@ -683,13 +743,23 @@ private final class Simulation {
         let info=tick.call(withArguments:[time,aspect,magnification])
         if !error.isEmpty {return nil}
         let measured=verify ? CACurrentMediaTime():0
-        if meshes.isEmpty {
+        let installingScene=meshes.isEmpty || refreshRoom
+        if installingScene {
             let objects=ctx.objectForKeyedSubscript("drawList")!
+            let roomCount=Int(ctx.objectForKeyedSubscript("roomCount").toInt32())
             let blit=cmd.makeBlitCommandEncoder()!
-            for i in 0..<Int(objects.forProperty("length").toInt32()) {
-                meshes.append(Mesh(objects.atIndex(i),gpu,blit))
+            // A gymnast swap keeps the current room. Its immutable CPU
+            // buffers were released after the original Metal upload.
+            if roomMeshes.isEmpty || refreshRoom {
+                roomMeshes=(0..<roomCount).map {Mesh(objects.atIndex($0),gpu,blit)}
+            }
+            if meshes.isEmpty {
+                for i in roomCount..<Int(objects.forProperty("length").toInt32()) {
+                    meshes.append(Mesh(objects.atIndex(i),gpu,blit))
+                }
             }
             blit.endEncoding()
+            refreshRoom=false
         }
         let slot=frames%slots.count
         let retired=slots[slot]
@@ -724,7 +794,7 @@ private final class Simulation {
             print("Metal view",target.width,target.height,"athlete vertices",meshes.filter{(3...6).contains($0.mode) && $0.mode != 5}.reduce(0){$0+$1.buffers[0].length/12})
         }
         if verify && !bench && (frames==1 || frames==5 || frames%120==0) {
-            let message="Metal frame \(frames) at \(time), \(meshes.count) draws, \(stats)"
+            let message="Metal frame \(frames) at \(time), \(roomMeshes.count+meshes.count) draws, \(stats)"
             cmd.addCompletedHandler { buffer in
                 print(message, buffer.error?.localizedDescription ?? "OK")
                 fflush(stdout)
@@ -739,6 +809,8 @@ private final class Simulation {
         cmd.commit()
         slots[slot]=cmd
         previous=cmd
+        // Keep the poster in place until Metal has finished the first frame.
+        if installingScene,surface != nil {cmd.waitUntilCompleted()}
         guard time-lastHUD>32 else{return nil}
         lastHUD=time
         return Reading(charge:stats[1],missed:stats[4]>0)
@@ -772,6 +844,17 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private var caps=[Pad]()
     private let meter=Meter()
     private let restart=UIButton(type:.system)
+    private let arenaButton=UIButton(type:.system)
+    private var arenas=[NativeArena]()
+    private var selectedArena:NativeArena?
+    private var selectedLeotard:NativeArena?
+    private var picker:UIViewController?
+    private lazy var home=NativeHome(play:{[weak self] in self?.play()},
+        openSettings:{[weak self] in self?.showArenaPicker(settings:true)})
+    private var showingHome=false
+    private var pendingGame:[String:String]?
+    private let previews=ArenaPreviewImages()
+    private let homeButton=UIButton(type:.system)
     private let zoomPanel=UIView()
     private let zoomButton=UIButton(type:.system)
     private let zoomSlider=UISlider()
@@ -848,7 +931,29 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         screen.delegate=self
         addSubview(screen)
         addSubview(meter)
+        var arenaStyle=UIButton.Configuration.filled()
+        arenaStyle.baseBackgroundColor=navy
+        arenaStyle.baseForegroundColor = .white
+        arenaStyle.cornerStyle = .capsule
+        arenaStyle.image=UIImage(systemName:"sportscourt")
+        arenaStyle.imagePadding=6
+        arenaStyle.titleLineBreakMode = .byTruncatingTail
+        arenaButton.configuration=arenaStyle
+        arenaButton.accessibilityIdentifier="chooseArena"
+        arenaButton.addTarget(self,action:#selector(showArenas),for:.touchUpInside)
+        arenaButton.isHidden=true
+        addSubview(arenaButton)
         setupZoom()
+        var homeStyle=UIButton.Configuration.filled()
+        homeStyle.baseBackgroundColor=navy
+        homeStyle.baseForegroundColor = .white
+        homeStyle.cornerStyle = .capsule
+        homeStyle.image=UIImage(systemName:"chevron.left")
+        homeButton.configuration=homeStyle
+        homeButton.accessibilityLabel="Home"
+        homeButton.addTarget(self,action:#selector(showHome),for:.touchUpInside)
+        homeButton.isHidden=true
+        addSubview(homeButton)
         var style=UIButton.Configuration.filled()
         style.baseBackgroundColor=orange
         style.baseForegroundColor=panel
@@ -873,7 +978,13 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     override func layoutSubviews(){
         super.layoutSubviews()
         let portrait=bounds.height>bounds.width
-        let width=expanded ? min(300,max(96,bounds.width-32)):96
+        let usableWidth=bounds.width-safeAreaInsets.left-safeAreaInsets.right-32
+        let headerTop=max(14,safeAreaInsets.top+8)
+        let width=expanded ? min(300,max(96,usableWidth-168)):96
+        homeButton.frame=CGRect(x:safeAreaInsets.left+16,y:headerTop,width:44,height:44)
+        arenaButton.frame=CGRect(x:safeAreaInsets.left+68,y:headerTop,
+                                 width:min(194,max(80,usableWidth-width-60)),height:44)
+        home.frame=bounds
         zoomPanel.frame=CGRect(x:bounds.width-safeAreaInsets.right-width-16,y:max(14,safeAreaInsets.top+8),width:width,height:44)
         zoomButton.frame=CGRect(x:width-96,y:0,width:96,height:44)
         zoomSlider.frame=CGRect(x:16,y:0,width:max(0,width-114),height:44)
@@ -893,20 +1004,116 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     private var generation=0
     func load(_ game:[String:String]){
+        pendingGame=game
+        arenaButton.isHidden=true
+        arenas=game["arenaCatalog"].flatMap {try? JSONDecoder().decode([NativeArena].self,from:Data($0.utf8))} ?? []
+        let savedID=UserDefaults.standard.string(forKey:NativeArena.selectionKey)
+        let savedLeotard=UserDefaults.standard.string(forKey:NativeArena.leotardKey)
+        selectedLeotard=arenas.first {$0.id==savedLeotard} ?? arenas.first
+        updateArenaTitle(arenas.first {$0.id==savedID} ?? arenas.first)
+        preparePreviews(browsing:false)
+        home.frame=bounds
+        addSubview(home)
+        showHome()
+    }
+    @objc private func showHome(){
+        showingHome=true
+        home.isHidden=false
+        for child in subviews where child !== home {child.accessibilityElementsHidden=true}
+        pauseGame()
+        onStatus(["home":true])
+    }
+    private func revealGame(){
+        guard !showingHome else{return}
+        home.isHidden=true
+        for child in subviews where child !== home {child.accessibilityElementsHidden=false}
+        homeButton.isHidden=false
+    }
+    private func play(){
+        guard picker==nil,showingHome else{return}
+        showingHome=false
+        ready=false
+        resumeGame()
+        let athlete=home.athlete
+        guard let game=pendingGame else{
+            worker.async { [engine] in engine.selectAthlete(athlete) }
+            return
+        }
+        pendingGame=nil
         started=false
+        let initial=selectedArena
+        let initialLeotard=selectedLeotard?.fabric
         generation+=1
         let current=generation
         worker.async { [weak self,engine] in
-            engine.load(game)
+            engine.load(game,athlete:athlete)
             if engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render"){
                 engine.runBenchmark()
-                engine.load(game,allowProfile:false)
+                engine.load(game,athlete:athlete,allowProfile:false)
             }
+            if let id=initial?.id {engine.selectArena(id)}
+            engine.selectLeotard(initialLeotard)
             DispatchQueue.main.async {
                 guard let self=self,self.generation==current else{return}
                 self.started=true
             }
         }
+    }
+    private func updateArenaTitle(_ arena:NativeArena?){
+        selectedArena=arena
+        guard let arena else{return}
+        arenaButton.configuration?.title=arena.title
+        arenaButton.accessibilityLabel="Choose arena, current arena "+arena.title
+        updateBadge(earned:arena.earned)
+    }
+    private func updateBadge(earned:Bool){
+        arenaButton.configuration?.image=earned
+            ? UIImage(systemName:"star.circle.fill")?.withTintColor(.systemYellow,renderingMode:.alwaysOriginal)
+            : UIImage(systemName:"sportscourt")
+        arenaButton.accessibilityValue=earned ? "Badge earned":nil
+    }
+    private func preparePreviews(browsing:Bool){
+        guard let index=arenas.firstIndex(where:{$0.id==selectedArena?.id}) else{return}
+        previews.prepare(arenas,index:index,wide:bounds.width>bounds.height,sport:browsing ? .trampoline:nil)
+    }
+    @objc private func showArenas(){showArenaPicker(settings:false)}
+    private func showArenaPicker(settings:Bool){
+        guard (settings ? showingHome : ready),picker==nil,let selectedArena,let selectedLeotard else{return}
+        var responder:UIResponder?=self
+        while let current=responder,!(current is UIViewController){responder=current.next}
+        guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
+        pauseGame()
+        preparePreviews(browsing:true)
+        let flow=UIHostingController(rootView:NativeArenaSettings(arenas:arenas,current:selectedArena,
+            currentLeotard:selectedLeotard,fromSettings:settings,images:previews,
+            choose:{[weak self] arena in self?.applyArena(arena)},
+            equip:{[weak self] leotard in self?.applyLeotard(leotard)},
+            close:{[weak self] in self?.closeArenas()}))
+        picker=flow
+        flow.overrideUserInterfaceStyle = .dark
+        flow.modalPresentationStyle = .fullScreen
+        presenter.present(flow,animated:true)
+    }
+    private func applyArena(_ choice:NativeArena){
+        guard choice.id != selectedArena?.id else{return}
+        UserDefaults.standard.set(choice.id,forKey:NativeArena.selectionKey)
+        updateArenaTitle(choice)
+        if pendingGame==nil {worker.async { [engine] in engine.selectArena(choice.id) }}
+    }
+    private func applyLeotard(_ choice:NativeArena){
+        guard choice.id != selectedLeotard?.id else{return}
+        selectedLeotard=choice
+        UserDefaults.standard.set(choice.id,forKey:NativeArena.leotardKey)
+        if pendingGame==nil {worker.async { [engine] in engine.selectLeotard(choice.fabric) }}
+    }
+    private func closeArenas(){
+        home.athlete = .current
+        picker?.dismiss(animated:true){ [weak self] in self?.arenasDidClose() }
+    }
+    private func arenasDidClose(){
+        picker=nil
+        preparePreviews(browsing:false)
+        if UIApplication.shared.applicationState == .active {resumeGame()}
     }
     @objc private func restartRun(){
         guard missed,restart.isEnabled else{return}
@@ -934,6 +1141,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         engine.inputs.put(9,0)
     }
     @objc private func resumeGame(){
+        guard picker==nil,!showingHome else{return}
         engine.inputs.put(10,0)
         screen.isPaused=false
     }
@@ -952,12 +1160,21 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                 guard self.generation==current,self.started else{return}
                 if !error.isEmpty {
                     self.started=false
+                    self.arenaButton.isHidden=true
                     self.onStatus(["error":error])
                     print(error);fflush(stdout)
                 } else if let hud=hud {
                     self.meter.show(hud)
                     self.setMissed(hud.missed)
-                    if !self.ready {self.ready=true;self.onStatus(["ready":true])}
+                    self.arenaButton.isHidden=self.arenas.isEmpty
+                    if self.arenaButton.accessibilityValue==nil,self.selectedArena?.earned==true {
+                        self.updateBadge(earned:true)
+                    }
+                    if !self.ready {
+                        self.ready=true
+                        self.revealGame()
+                        self.onStatus(["ready":true])
+                    }
                 }
             }
         }

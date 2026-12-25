@@ -1,4 +1,5 @@
 import {names,turntable} from './turntable.js'
+import {readAthlete,athleteUrl} from '../home/options.js'
 import {degrees,angles} from './stills.js'
 import registration from './registration.json' with {type:'json'}
 import tuck from '../../design/reference-turns/tuck.png'
@@ -17,10 +18,16 @@ const tall=['standing','takeoff','straight','twist']
 const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')
 const params=new URLSearchParams(location.search)
+const athlete=readAthlete()
+const gymnast=athlete==='female'?'Female gymnast':'Male gymnast'
+const gameLink=document.querySelector('.brand')
+gameLink.href=athleteUrl(gameLink.href,athlete)
+canvas.setAttribute('aria-label',gymnast+'. Drag to rotate.')
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
 let name=Object.hasOwn(names,params.get('pose'))?params.get('pose'):'seat'
 let angle=degrees(Number(params.get('angle'))||0),pitch=0,zoom=1,offset=0
-let compare=params.get('compare')!=='0',playing=false,start=0,origin=0,drag=null,queued=false,view
+let compare=params.has('compare')?params.get('compare')!=='0':athlete!=='female'
+let playing=false,start=0,origin=0,drag=null,queued=false,view
 let previous=''
 const images={}
 const chips={},marks={}
@@ -77,7 +84,7 @@ function draw(){
   range.style.setProperty('--progress',angle*100/359+'%')
   range.setAttribute('aria-valuetext',angle+' degrees')
   for(const a of angles)marks[a].setAttribute('aria-pressed',angle===a)
-  canvas.setAttribute('aria-label',names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
+  canvas.setAttribute('aria-label',gymnast+'. '+names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
   el('loading').hidden=true
   if(playing)request()
 }
@@ -89,10 +96,11 @@ function request(){
 }
 function remember(){
   if(location.protocol==='file:')return
-  const url=new URL(location.href)
+  const url=athleteUrl(location.href,athlete)
   url.searchParams.set('pose',name)
   url.searchParams.set('angle',angle)
-  if(compare)url.searchParams.delete('compare')
+  if(compare&&athlete==='female')url.searchParams.set('compare','1')
+  else if(compare)url.searchParams.delete('compare')
   else url.searchParams.set('compare','0')
   history.replaceState(null,'',url)
 }
@@ -150,7 +158,7 @@ el('save').onclick=()=>{
   const w=Math.round(Math.min(2048,2048*ratio)),h=Math.round(w/ratio)
   view.draw(name,angle,w,h,{pitch,zoom,offset})
   a.href=canvas.toDataURL('image/png')
-  a.download='tramped-'+name+'-'+code(angle)+'.png'
+  a.download='tramped-'+(athlete==='female'?'female-':'')+name+'-'+code(angle)+'.png'
   a.click();request()
 }
 range.oninput=()=>{stop();setAngle(Number(range.value),false)}
@@ -190,7 +198,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
 const sizes=new ResizeObserver(request)
 sizes.observe(canvas);sizes.observe(reference)
 choose(name)
-turntable(canvas,true).then(v=>{view=v;request()}).catch(e=>{
+turntable(canvas,true,athlete).then(v=>{view=v;request()}).catch(e=>{
   el('loading').textContent='The 3D model requires WebGL 2.'
   console.error(e)
 })
