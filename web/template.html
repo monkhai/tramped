@@ -28,19 +28,21 @@
 </header>
 <section id="stage" aria-label="Practice hall">
   <canvas aria-label="3D gymnast on the trampoline"></canvas>
-  <div class="stage-pill" id="timer" hidden>
-    <svg aria-hidden="true"><use href="#time-icon"/></svg><span id="clock" role="timer" aria-label="Time remaining"></span>
-  </div>
-  <div class="stage-pill" id="playback" hidden>
-    <span id="mode"></span><button id="rate" aria-label="Half-speed demo" aria-pressed="false">1×</button>
+  <div class="stage-status">
+    <div class="stage-pill" id="timer" hidden>
+      <svg aria-hidden="true"><use href="#time-icon"/></svg><span id="clock" role="timer" aria-label="Time remaining"></span>
+    </div>
+    <div class="stage-pill" id="playback" hidden>
+      <span id="mode"></span><button id="rate" aria-label="Half-speed demo" aria-pressed="false">1×</button>
+    </div>
+    <ol id="skillTally" role="list" aria-label="Recent skills, newest first" tabindex="0" hidden></ol>
   </div>
   <div class="feedback">
     <div class="charge" id="charge" hidden>
       <strong id="chargeTitle"></strong>
       <div class="track" aria-hidden="true"><i id="power"></i></div>
     </div>
-    <div id="award" hidden><strong id="skill"></strong><b id="gain"></b><span id="chain"></span></div>
-    <div id="hint" role="status">Loading gym…</div>
+    <div id="gameStatus" role="status">Loading gym…</div>
     <button id="retry" hidden>Try again</button>
   </div>
 </section>

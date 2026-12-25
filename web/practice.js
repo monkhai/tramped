@@ -1,7 +1,7 @@
 import {arenaPicker} from './arenas/picker.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
-import {clearControls,chargeFeedback,missFeedback} from './practice-controls.js'
+import {clearControls,chargeLabel} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
@@ -12,12 +12,11 @@ import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './k
 
 const $=id=>document.getElementById(id)
 const all=s=>[...document.querySelectorAll(s)]
-const canvas=document.querySelector('canvas'),menu=$('menu')
+const canvas=document.querySelector('canvas'),menu=$('menu'),tally=$('skillTally')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
-const touch=matchMedia('(pointer: coarse)')
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -33,9 +32,9 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     createPracticeFlight(meter,clips)
   example?.warmUp?.(game)
-  return {game,board,elapsed:0,started:false,example,awardUntil:0,hold:0}
+  return {game,board,elapsed:0,started:false,example,hold:0}
 }
-let player=createRun(0),run=player
+let player=createRun(0),run=player,displayedSkills=null
 function clear(keepJump=false){
   const jumpHeld=clearControls(physical,pointers,keepJump)
   if(!run.example)run.game.clearKeys()
@@ -76,7 +75,6 @@ function recenter(retry=false){
   run.game.reset()
   if(jumpHeld)run.game.press('Space')
   run.board.recenter()
-  run.awardUntil=0
   clock.reset()
 }
 function camera(){view=(view+1)%cameras.length;updated=true}
@@ -155,7 +153,7 @@ function displayKeys(){
   $('help').textContent='Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height. '+
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
-    'If the pose finishes before the flip starts, you miss its boost. When prompted, release the shape to slow the flip and land. '+
+    'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
     'Tap '+label(map.ArrowUp)+' once for a half twist or twice for a full twist. Tuck opens to puck and pike opens to straight before you twist. '+
     'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
@@ -240,6 +238,8 @@ addEventListener('keydown',e=>{
     saveKeys(assign(map,capturing,e.code),msg)
     return
   }
+  if(e.target===tally&&tally.scrollHeight>tally.clientHeight&&
+    ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.code))return
   const action=lookup(map,e.code)
   if(!action)return
   e.preventDefault()
@@ -260,46 +260,49 @@ function interrupt(){
 addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
 
-const degrees=v=>Math.round(Math.abs(v)*360)+'°'
 const timeString=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
 function display(stats){
-  const {game:s,board,example,awardUntil}=run
-  const idle=s.phase==='ready',miss=s.phase==='miss'
+  const {game:s,board}=run
+  const miss=s.phase==='miss'
   if(board.minutes){
     const time=timeString(Math.ceil(board.remaining))
     if($('clock').textContent!==time)$('clock').textContent=time
   }
-  const charge=chargeFeedback(s,map)
   const showCharge=!miss&&!board.ended&&Boolean(s.hand||s.armed)
   $('charge').hidden=!showCharge
   if(showCharge){
     const power=s.hand?s.charge*s.hand:s.armed
     $('power').style.left=(50-Math.max(0,power)*50)+'%'
     $('power').style.width=Math.abs(power)*50+'%'
-    $('chargeTitle').textContent=charge.title
-  }
-  let message=miss?missFeedback(s.lastLanding,s.notice):s.notice
-  const queue=degrees(s.twistGoal)
-  if(board.ended)message='Time’s up · '+board.score+' points'
-  else if(example?.hint&&!miss)message=example.hint(s,map)
-  else if(charge.urgent)message=charge.hint
-  else if(!message){
-    if(s.preparing)message=s.turns[0].shape==='puck'?'Tuck → puck':
-      s.turns[0].entry.hip>55&&s.turns[0].entry.knee<30?'Pike → straight':'Opening to straight'
-    else if(s.twisting)message=(s.twistShape==='puck'?'Puck':'Straight')+' · '+queue+' twist'
-    else if(s.twistQueued)message=queue+' twist queued'
-    else if(idle)message='Hold '+(touch.matches?'Jump':label(map.Space))+' to drop and bounce'
-    else if(!example)message=charge.hint
+    $('chargeTitle').textContent=chargeLabel(s)
   }
   $('retry').hidden=!miss&&!board.ended
   $('retry').textContent=board.ended?'Play again':'Try again'
-  if($('hint').textContent!==message)$('hint').textContent=message
-  const showAward=board.last?.points>0&&awardUntil>s.total&&!message
-  $('award').hidden=!showAward
-  if(showAward){
-    $('skill').textContent=board.last.label
-    $('gain').textContent='+'+board.last.points
-    $('chain').textContent=board.chain>1?'×'+board.chain+' linked':''
+  const message=board.ended?'Time’s up · '+board.score+' points':miss?'Missed landing':''
+  if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
+  if(board.recentSkills!==displayedSkills){
+    displayedSkills=board.recentSkills
+    const rows=displayedSkills.map(({label,points,chain})=>{
+      const row=document.createElement('li')
+      const skill=document.createElement('strong')
+      skill.className='skill-name'
+      skill.textContent=label
+      const gain=document.createElement('b')
+      gain.className='skill-points'
+      gain.textContent='+'+points
+      if(chain>1){
+        const link=document.createElement('span')
+        link.className='skill-link'
+        link.textContent='×'+chain
+        link.setAttribute('aria-label',chain+' linked skills')
+        gain.append(link)
+      }
+      row.append(skill,gain)
+      return row
+    })
+    tally.replaceChildren(...rows)
+    tally.hidden=rows.length===0
+    tally.scrollTop=0
   }
   for(const b of pads){
     const held=s.keys.has(b.dataset.key)
@@ -365,6 +368,6 @@ async function init(){
   frame(performance.now())
 }
 init().catch(error=>{
-  $('hint').textContent='Could not load the gym. Use a browser with WebGL 2.'
+  $('gameStatus').textContent='Could not load the gym. WebGL 2 required.'
   console.error(error)
 })

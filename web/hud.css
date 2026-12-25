@@ -36,29 +36,40 @@ nav>button:last-child{background:#2a4261}
 
 #stage{min-height:0;position:relative;isolation:isolate;background:#ead9c1;overflow:hidden}
 canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
+.stage-status{
+  position:absolute;top:14px;inset-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:8px;pointer-events:none
+}
 .stage-pill{
-  position:absolute;top:14px;left:50%;transform:translateX(-50%);gap:9px;
+  grid-column:2;grid-row:1;justify-self:center;gap:9px;max-width:100%;
   padding:8px 14px;border:1px solid #e9edf344;border-radius:999px;background:#0e1c2deb;
-  color:white;font-size:16px;font-weight:700;white-space:nowrap
+  color:white;font-size:16px;font-weight:700
 }
 .stage-pill svg{color:var(--sun);width:16px;height:16px}
 #playback{padding:3px 3px 3px 14px}
-#rate{min-height:38px;min-width:48px;padding:4px 10px;font-size:14px;color:var(--sun)}
+#rate{pointer-events:auto;flex:none;min-height:38px;min-width:48px;padding:4px 10px;font-size:14px;color:var(--sun)}
 #rate[aria-pressed=true]{background:var(--sun);color:var(--ink);border-color:var(--sun)}
 .feedback{
   position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);
   display:grid;justify-items:center;gap:6px;text-align:center;pointer-events:none
 }
-#hint,#award,.charge{
+#gameStatus,.charge{
   border-radius:18px;padding:8px 14px;line-height:1.25;font-weight:600;font-size:14px;
   color:white;background:#0e1c2deb
 }
-#hint:empty{display:none}
-#award{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;animation:pop .15s ease-out}
-#gain{color:var(--mint)}
-#chain{font-size:12px;color:var(--sun)}
-#chain:empty{display:none}
-@keyframes pop{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+#gameStatus:empty{display:none}
+#skillTally{
+  grid-column:3;grid-row:1;justify-self:end;width:max-content;max-width:min(250px,100%);
+  max-height:min(48dvh,330px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  margin:0;padding:3px 10px;list-style:none;pointer-events:auto;
+  background:#0e1c2deb;border-radius:16px;color:white;font-size:12px
+}
+#skillTally:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+#skillTally li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0}
+#skillTally li+li{border-top:1px solid #ffffff26}
+.skill-name{overflow-wrap:anywhere}
+.skill-points{flex:none;color:var(--mint);text-align:right}
+.skill-link{margin-left:4px;color:var(--sun);font-size:10px}
 #retry{pointer-events:auto;background:var(--sun);color:var(--ink);border-color:var(--sun)}
 .charge{width:clamp(132px,30vw,208px);font-size:12px;padding:7px 12px;color:var(--sun)}
 .track{position:relative;margin-top:5px;background:#3a506a;border-radius:999px;height:5px;overflow:hidden}
@@ -114,7 +125,9 @@ h1{font-size:27px;letter-spacing:-.04em}
   header{gap:6px;padding:max(7px,env(safe-area-inset-top)) max(9px,env(safe-area-inset-right)) 7px max(9px,env(safe-area-inset-left))}
   .brand svg{width:28px;height:24px}
   nav{gap:5px}
-  .stage-pill{top:10px;font-size:14px}
+  .stage-status{top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stage-pill{grid-column:1;justify-self:start;font-size:14px}
+  #skillTally{grid-column:2}
   .feedback{bottom:10px}
   .deck{padding:10px max(7px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left))}
   .pads{gap:4px}
@@ -130,7 +143,6 @@ h1{font-size:27px;letter-spacing:-.04em}
   .deck{padding-block:6px max(6px,env(safe-area-inset-bottom))}
   .pads button{min-height:44px;flex-direction:row}
   .pads span{font-size:12px}
-  .stage-pill{top:8px}
+  .stage-status{top:8px}
   .feedback{bottom:8px}
 }
-@media(prefers-reduced-motion:reduce){#award{animation:none}}

@@ -51,6 +51,23 @@ test('each linked trick gets ten points once, even with repeated render updates'
   assert.equal(s.score,120)
 })
 
+test('the skill tally keeps the ten most recent scores, including across a recenter',()=>{
+  const s=new Score({storage:null})
+  for(let jump=1;jump<=12;jump++)s.land(landing(jump,{twist:jump/2}))
+  assert.deepEqual(s.recentSkills.map(item=>item.chain),[12,11,10,9,8,7,6,5,4,3])
+  assert.equal(s.recentSkills[0].points,610)
+  const recent=s.recentSkills
+  s.land(landing(13))
+  s.land(landing(14,{ok:false}))
+  s.recenter()
+  assert.equal(s.recentSkills,recent)
+  s.land(landing(1,{shape:'pike'}))
+  assert.deepEqual(s.recentSkills[0],{label:'Pike jump',points:25,chain:1})
+  assert.deepEqual(s.recentSkills.slice(1),recent.slice(0,9))
+  s.reset()
+  assert.deepEqual(s.recentSkills,[])
+})
+
 test('a live half twist scores once at touchdown, followed by a plain bounce',()=>{
   const flight=new Flight({},()=>1)
   const s=new Score({storage:null})

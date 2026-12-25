@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch} from './spring-flight.js'
 import {springDemo,tripleTuck,twistDemo,heightRun} from './spring-demo.js'
-import {standard} from './keys.js'
 import {Score} from './score.js'
 import {inputClock} from './input-clock.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
@@ -142,7 +141,6 @@ test('early lift demo scores a direct triple back tuck after two plain jumps',()
   let rate=0,openAt,award
   g.advance(tripleTuck.seconds/g.timeScale,s=>{
     tripleTuck.input(s)
-    assert.equal(typeof tripleTuck.hint(s,standard),'string')
     assert.equal(s.keys.has('KeyD'),false)
     if(s.openNow)openAt??=s.t
     if(s.count===3&&s.stage==='rise')rate=Math.max(rate,Math.abs(s.spin)*180/Math.PI)

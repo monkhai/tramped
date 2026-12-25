@@ -66,6 +66,7 @@ export class Score {
     this.key='tramped.free-play.best.v1.'+minutes
     this.best=this.readBest()
     this.score=0
+    this.recentSkills=[]
     this.remaining=minutes?60*minutes:Infinity
     this.recenter()
   }
@@ -90,6 +91,7 @@ export class Score {
     const award=points&&this.chain?points+10:points
     this.chain=points?this.chain+1:0
     this.last={label,points:award}
+    if(award)this.recentSkills=[{...this.last,chain:this.chain},...this.recentSkills].slice(0,10)
     this.score+=award
     if(!this.demo&&this.score>this.best){
       this.best=this.readBest()
