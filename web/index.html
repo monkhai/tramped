@@ -94,7 +94,8 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
   background:#1d3452;border-color:#395375
 }
 .pads button[data-key="Space"]{flex:1.3;background:var(--sun);color:var(--ink);border-color:var(--sun)}
-.pads button.held{background:var(--mint);color:var(--ink);border-color:var(--mint)}
+.pads button.held{background:var(--sun);color:var(--ink);border-color:var(--sun)}
+.pads button[data-key="Space"].held{filter:brightness(.9)}
 .pads kbd{font:700 12px/1 "Helvetica Neue",Arial,sans-serif;color:var(--fog)}
 .pads button[data-key^=Arrow] kbd{font-size:19px}
 .pads button:is([data-key="Space"],.held) kbd{color:inherit;opacity:.75}
