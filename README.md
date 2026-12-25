@@ -68,6 +68,12 @@ In **Timing**, **Last twist** shows the start of rotation after takeoff, prepara
 
 **Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
 
+### Rotation lab
+
+[Compare two movements](http://127.0.0.1:5280/rotation.html) after `npm run build:site` and `npm run preview`. To use it offline, run `npm run rotation` and open `dist/rotation.html`. This separate study leaves the playable games, their HUD and saved runs unchanged.
+
+Start with **Twist**, pin B as A, then shorten B’s middle hold by 50 ms. Scrub past the return to pike. Compare flip speed, accumulated rotation and tilt at the same time. [Methods, reference footage and reproducible runs](studies/rotation/README.md).
+
 ## Double Mini
 
 Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** on the green runway stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a double pike example.
