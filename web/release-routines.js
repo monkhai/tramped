@@ -15,13 +15,13 @@ const twists = [
   {up:[.25]},
   {shape:'KeyD', open:.61},
   {up:[.10,.29]},
-  {shape:'KeyS', open:.75, up:[.29]},
+  {shape:'KeyA', open:.75, up:[.29]},
   {shape:'KeyD', open:.80, up:[.44]},
   {arrow:'ArrowLeft', shape:'KeyS', open:.655},
   // The first half twist changes facing. Switch arrows to flip backward again.
-  {arrow:'ArrowRight', shape:'KeyS', open:.900, up:[.025]},
-  {arrow:'ArrowLeft', shape:'KeyS', open:.805, up:[.050]},
-  {shape:'KeyS', open:.76, up:[.50]},
+  {arrow:'ArrowRight', shape:'KeyA', open:.900, up:[.025]},
+  {arrow:'ArrowLeft', shape:'KeyA', open:.805, up:[.050]},
+  {shape:'KeyA', open:.76, up:[.50]},
   {shape:'KeyD', open:.90, up:[.64]}
 ]
 

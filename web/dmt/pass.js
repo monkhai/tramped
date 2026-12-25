@@ -106,6 +106,10 @@ export class Pass extends SpringFlight{
     if(!this.keys.has(key))this.record({key,down:true,...(twist===undefined?{}:{twist})})
     super.press(key,twist)
   }
+  get requestedTwistShape(){
+    const held=this.heldShape
+    return (held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve))?'puck':'straight'
+  }
   get heldShape(){
     if(this.leg==='Entry'&&this.phase==='air')return undefined
     return super.heldShape

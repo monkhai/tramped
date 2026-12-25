@@ -36,7 +36,7 @@ test('Twist timing demo lands two full twists with opposite flip speed changes',
     if(jump.twist)assert.ok(Math.abs(jump.flip-1)*360<1)
   }
   assert.deepEqual(landings.filter(j=>j.twist).map(j=>j.twistShape),['straight','puck'])
-  assert.deepEqual(entries.map(e=>e.shape),['straight','tuck'])
+  assert.deepEqual(entries.map(e=>e.shape),['straight','puck'])
   assert.ok(entries[0].after>entries[0].before)
   assert.ok(Math.abs(entries[1].after/entries[1].before-.8)<.001)
   assert.deepEqual(replay(timedTwists.speed*.5,24),{landings,entries})

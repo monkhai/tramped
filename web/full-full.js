@@ -16,7 +16,7 @@ export function fullFull(s) {
   if (s.phase === 'ready' && !s.count) s.press('Space')
   if (s.phase === 'bed' && s.count === jumpNumber - 1) {
     hold(s, 'ArrowLeft', s.t < .36)
-    hold(s, 'KeyS', s.t > .40)
+    hold(s, 'KeyA', s.t > .40)
   }
   if (s.phase !== 'air' || s.count !== jumpNumber) return
   s.release('Space')
@@ -24,5 +24,5 @@ export function fullFull(s) {
   hold(s, 'ArrowUp', taps.some(t => frame >= t && frame < t + 8))
   // Releasing during the second twist opens the athlete at the end
   // of the turn, without entering a tight tuck on the way down.
-  hold(s, 'KeyS', s.twist < 1.65)
+  hold(s, 'KeyA', s.twist < 1.65)
 }

@@ -47,7 +47,7 @@ function replay(fps, speed = 1) {
     if (!up && s.keys.has('ArrowUp')) {
       jump.taps++
       if (s.count === 10 || s.count === 11) {
-        const shape = s.count === 10 ? 'tuck' : 'pike'
+        const shape = s.count === 10 ? 'puck' : 'pike'
         const at = s.count === 10 ? .50 : .64
         assert.equal(held, shape)
         assert.deepEqual(s.pose, poses[shape], 'Reach the complete saved fold before tapping Up')
@@ -75,7 +75,7 @@ test('each Up tap adds a half turn and both twisting somersaults open for landin
   for (const [i, jump] of jumps.entries()) {
     assert.ok(jump.end > jump.start)
     assert.ok(Math.abs(jump.hip) < .01 && Math.abs(jump.knee) < .01, 'Legs extended at touchdown')
-    assert.ok(Math.abs(jump.turn - flips[i]) < .01, 'Finish within 3.6° of upright')
+    assert.ok(Math.abs(jump.turn - flips[i]) < .01, 'Finish within 3.6° of upright, jump '+(i+1)+' got '+jump.turn)
     assert.ok(jump.landing.ok)
     assert.equal(jump.landing.jump, i + 1)
     assert.equal(jump.landing.twist, jump.taps / 2)
@@ -85,11 +85,11 @@ test('each Up tap adds a half turn and both twisting somersaults open for landin
   assert.ok(jumps[5].maxHip > 95, 'Show a full pike before opening for the turn')
   assert.equal(jumps[6].landing.direction, 'front')
   for (const jump of jumps.slice(7, 9)) {
-    assert.ok(jump.maxHip > 95)
+    assert.ok(jump.maxHip >= poses.puck.hip)
     assert.equal(jump.landing.direction, 'back')
     assert.ok(jump.overlap > .3, 'Twist and somersault must visibly overlap')
   }
-  assert.deepEqual(jumps.slice(9).map(j => j.landing.shape), ['tuck', 'pike'])
+  assert.deepEqual(jumps.slice(9).map(j => j.landing.shape), ['puck', 'pike'])
   assert.ok(jumps.slice(9).every(j => j.releasedDuringTwist))
 })
 

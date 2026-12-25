@@ -67,7 +67,7 @@ export function bedDeflection(state,leg,{rest,land,release}){
   return Math.max(0,state.depth-Math.max(0,ref-leg))
 }
 const clips=Object.fromEntries(ids.map(id=>[id,makeClip(id,poses)]))
-const shapeKey={KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
+const shapeKey={KeyA:'puck',KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
 export const commands=['Space','ArrowLeft','ArrowRight','ArrowUp',...Object.keys(shapeKey)]
 const dir=k=>k==='ArrowLeft'?1:k==='ArrowRight'?-1:0
 const tau=2*pi
@@ -139,7 +139,7 @@ export class Flight {
       h:0,peak:0,incoming:0,depth:.07,v:0,freeX:0,plantX:0,vx:0,angle:0,spin:0,yaw:0,startYaw:0,
       turns:[],somersaultTwists:noSomersaults,twist:0,twistGoal:0,
       facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
-      basePose:standing,tuckTime:0,pikeTime:0,fall:null,
+      basePose:standing,tuckTime:0,pikeTime:0,puckTime:0,fall:null,
       support:'feet',startAngle:0,liftHeight:null,approach:null,airY:null,visualAngle:null,
       charge:0,hand:0,armed:0,spentArrows:[],rotation:0,lean:0,buffer:0,action:'takeoff',curve:null,
       powered:false,starting:false,duration:0,notice:'',lastTurn:0,touch:standing,bottom:0})
@@ -220,7 +220,7 @@ export class Flight {
         const legs=clamp(pose.hip/tuck.hip+pose.knee/tuck.knee)
         return mix(.32,.17,Math.sqrt((arms+legs)/2))*(1-wrap)
       }
-      const delay=remaining(p,this.puckWeight)
+      const delay=Math.max(remaining(p,this.puckWeight),goal===puck?0:armChangeTime*this.puckWeight)
       if(this.action!=='tuck'||!this.curve)return delay
       // A late fold skips some lead-in. Spread its maximum time saving
       // over the first two thirds of the remaining motion, never crediting
@@ -253,6 +253,7 @@ export class Flight {
     return {ramp:half*.25,cruise:half*.75,reach:half*.39}
   }
   canLinkTwist(turn){return this.t<=turn.end-turn.reach}
+  get requestedTwistShape(){return this.heldShape==='puck'?'puck':'straight'}
   requestTwist(amount=.5){
     if(!this.canStartTwist){
       if(this.approach)this.notice=lateTwist
@@ -267,9 +268,7 @@ export class Flight {
       // Pick the destination once. A linked tap keeps the same body
       // position, even if a different shape key is pressed during the turn.
       const entry=this.basePose
-      const held=this.heldShape
-      const tucked=held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve)
-      const shape=last?.shape??(tucked?'puck':'straight')
+      const shape=last?.shape??this.requestedTwistShape
       const goal=straightArms&&shape==='puck'?puckWithStraightArms:poses[shape]
       // No axial rotation during the shape change. Reserve the transition
       // as well as the turn before accepting a tap near the end of a jump.
@@ -444,7 +443,7 @@ export class Flight {
     this.armed=0
     this.action=drop?'drop':'takeoff'
     this.basePose=this.pose=drop?.touch??poses.takeoff
-    this.tuckTime=this.pikeTime=0
+    this.tuckTime=this.pikeTime=this.puckTime=0
     this.curve=null
     // Leave at the same point the raised-arm pose reached. Even a neutral
     // jump has a tiny shift in the mass center as the arms lower. Account
@@ -530,11 +529,13 @@ export class Flight {
     // keep them down. A fold requested during yaw waits for the last degree.
     const target=turn?(this.action==='takeoff'?'takeoff':'straight'):
       held||(this.action==='takeoff'?'takeoff':'straight')
-    if(target!==this.action){
-      const frames=target==='straight'?puckOpenFrames:11
-      const clip=this.action==='puck'||this.action==='drop'?{frames,keys:{0:this.pose,[frames]:poses[target]}}:
+    if(target!==this.action||(target==='puck'&&!this.curve&&this.pose===puckWithStraightArms)){
+      const puckTakeoff=target==='puck'&&this.action==='takeoff'
+      const frames=puckTakeoff?24:target==='straight'?puckOpenFrames:11
+      const clip=puckTakeoff?{frames,keys:{0:this.pose,8:this.pose,[frames]:puck}}:
+        target==='puck'||this.action==='puck'||this.action==='drop'?{frames,keys:{0:this.pose,[frames]:poses[target]}}:
         this.clips[this.action+'-'+target]
-      this.curve=startShape(clip,this.pose,this.action==='takeoff',this.takeoffAge(target,dt),this.puckWeight)
+      this.curve=startShape(clip,this.pose,this.action==='takeoff',this.takeoffAge(target,dt),this.puckWeight,Number(target==='puck'))
       this.action=target
     }
     if(this.curve){
@@ -552,9 +553,17 @@ export class Flight {
     this.basePose=this.pose
     // Classify the actual fold, not an early key tap or the landing pose.
     if(this.pose.hip>75){
-      if(this.pose.knee>90)this.tuckTime+=dt
+      if(target==='puck')this.puckTime+=dt
+      else if(this.pose.knee>90)this.tuckTime+=dt
       else if(this.pose.knee<30)this.pikeTime+=dt
     }
+  }
+  get landingShape(){
+    const {tuckTime,pikeTime,puckTime}=this
+    const longest=Math.max(tuckTime,pikeTime,puckTime)
+    if(longest<.04)return this.twistShape||'straight'
+    if(longest===puckTime)return 'puck'
+    return longest===tuckTime?'tuck':'pike'
   }
   rotationStep(){
     // Launch fixes angular momentum. Redistribute mass during a turn
@@ -621,8 +630,7 @@ export class Flight {
     // Left/right stay screen-relative. Front/back describe the athlete's
     // direction at takeoff, even after a half twist changes the facing.
     const direction=!this.lastTurn?'':(this.lastTurn>0)===(this.facing==='right')?'back':'front'
-    const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
-      this.tuckTime>=this.pikeTime?'tuck':'pike'
+    const shape=this.landingShape
     this.facing=Math.cos(this.yaw)>0?'right':'left'
     const landing={jump:this.count,ok:!miss,reason:miss,peak:this.peak,from:this.support,to,
       flip:Math.abs(this.lastTurn),twist:this.twist,twistShape:this.twistShape,direction,shape,facing:this.facing}

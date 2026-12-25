@@ -15,7 +15,7 @@ const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
-const closed=s=>s==='straight'||s==='twist'||s==='tuck'
+const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
 const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
@@ -219,8 +219,7 @@ export class SpringFlight extends TimedFlight {
   result(to,reason=''){
     const turns=(this.angle-this.startAngle)/(2*Math.PI)
     const direction=Math.abs(turns)<.01?'':(turns>0)===(this.facing==='right')?'back':'front'
-    const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
-      this.tuckTime>=this.pikeTime?'tuck':'pike'
+    const shape=this.landingShape
     const landing={jump:this.count,from:this.liftoffSupport,to,ok:!reason,reason,peak:this.peak,
       flip:Math.abs(turns),direction,twist:this.twist,shape,twistShape:this.twistShape,
       facing:Math.cos(this.yaw)>0?'right':'left'}
@@ -342,7 +341,7 @@ export class SpringFlight extends TimedFlight {
     this.takeoffSpeed=this.v
     this.reversals=0
     this.peak=0
-    this.tuckTime=this.pikeTime=0
+    this.tuckTime=this.pikeTime=this.puckTime=0
     this.action=this.support==='feet'?'takeoff':'drop'
     this.basePose=this.pose=this.support==='feet'?poses.takeoff:impactPose(this.support)
     this.curve=null

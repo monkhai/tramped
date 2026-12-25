@@ -52,10 +52,10 @@ test('a first airborne quarter twist survives a half twist request that won’t 
   near(f.yaw, Math.PI / 2)
 })
 
-test('a quarter twist from tuck retains the puck fold with extended elbows', () => {
+test('a quarter twist from puck retains the puck fold with extended elbows', () => {
   const f = launch({})
-  f.press('KeyS')
-  until(f, () => f.pose === poses.tuck)
+  f.press('KeyA')
+  until(f, () => f.pose === poses.puck)
   tap(f, .25)
   until(f, () => f.twist > 0)
   while (f.twist < .25) {
@@ -89,8 +89,8 @@ test('upright turns ease in and out, fold the arms, and follow the power setting
   }
 })
 
-test('a tucked athlete enters puck and a piked athlete opens before any yaw, then resumes the hold', () => {
-  for (const [key, held, turn] of [['KeyS', 'tuck', 'puck'], ['KeyD', 'pike', 'straight']]) {
+test('a tucked or piked athlete opens before any yaw, then resumes the hold', () => {
+  for (const [key, held, turn] of [['KeyS', 'tuck', 'straight'], ['KeyD', 'pike', 'straight']]) {
     const f = launch({jump: 1.4, twist: 1.6})
     f.press(key)
     until(f, () => f.pose.hip === poses[held].hip && !f.curve)
@@ -128,14 +128,14 @@ test('a new fold waits through a straight turn and only starts if the key is sti
 
 test('a second tap while preparing keeps both halves in puck and release opens after yaw', () => {
   const f = launch({jump: 1.4})
-  f.press('KeyS')
+  f.press('KeyA')
   tap(f)
   step(f)
   assert.ok(f.preparing)
   tap(f)
   assert.equal(f.twistGoal, 1)
   until(f, () => f.twist > .1)
-  f.release('KeyS')
+  f.release('KeyA')
   until(f, () => !f.twisting)
   near(f.twist, 1)
   assert.equal(f.twistShape, 'puck')
@@ -148,14 +148,14 @@ test('a second tap while preparing keeps both halves in puck and release opens a
 
 test('a second puck tap must leave room to open for landing even if the turn itself fits', () => {
   const f = launch()
-  f.press('KeyS')
+  f.press('KeyA')
   tap(f)
   assert.ok(f.turns[0].end + f.turns[0].cruise < f.duration)
   tap(f)
   assert.equal(f.twistGoal, .5)
   assert.equal(f.notice, 'Twist earlier')
   until(f, () => f.twist > .1)
-  f.release('KeyS')
+  f.release('KeyA')
   until(f, () => f.phase !== 'air')
   assert.ok(f.lastLanding.ok)
   assert.equal(f.lastLanding.twist, .5)
@@ -164,10 +164,10 @@ test('a second puck tap must leave room to open for landing even if the turn its
 
 test('changing to a pike during a puck turn waits through a late linked tap', () => {
   const f = launch({jump: 1.4, twist: 1.6})
-  f.press('KeyS')
+  f.press('KeyA')
   tap(f)
   until(f, () => f.twist > .42)
-  f.release('KeyS')
+  f.release('KeyA')
   f.press('KeyD')
   tap(f)
   assert.equal(f.twistQueued, 1)
@@ -185,7 +185,7 @@ test('interrupted folds never leak into yaw, including the first and last moving
     f.press(key)
     for (let n = 0; n < frames; n++) step(f)
     if (key === 'KeyS') f.release(key)
-    const shape = key === 'KeyS' && frames === 60 ? 'puck' : 'straight'
+    const shape = 'straight'
     tap(f)
     until(f, () => !f.preparing && !f.twisting)
     near(f.twist, .5)
@@ -303,4 +303,17 @@ test('a missed twist combination records takeoff direction and actual shape unti
     assert.equal(f.facing, 'right')
     assert.equal(f.twistGoal, 0)
   }
+})
+
+test('holding A sets puck without a twist and releasing it opens for landing', () => {
+  const f = launch()
+  f.press('KeyA')
+  until(f, () => f.pose === poses.puck)
+  assert.equal(f.puckWeight, 1)
+  for (let i = 0; i < 8; i++) step(f)
+  f.release('KeyA')
+  until(f, () => f.phase !== 'air')
+  assert.equal(f.lastLanding.ok, true)
+  assert.equal(f.lastLanding.shape, 'puck')
+  assert.equal(f.lastLanding.twist, 0)
 })
