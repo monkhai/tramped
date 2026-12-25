@@ -191,6 +191,11 @@ function press(action,timestamp,twist){
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
+  if(action==='ArrowUp'&&!run.board.ended&&run.game.canStartTwist){
+    clock.twist(run.game,timestamp,twist)
+    updated=true
+    return
+  }
   clock.at(timestamp,true)
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)

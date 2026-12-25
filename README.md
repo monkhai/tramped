@@ -22,7 +22,7 @@ On the split poster, open **Settings → Choose arena**. Swipe or use the arrows
 
 Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue and in either game. Choose **Tramped** to return to the original kit.
 
-Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
+Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and Double Mini share the same collection in this browser.
 
 Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=birmingham-2011&leotard=sofia-2022) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that combination directly. See [arena and leotard references](web/arenas/README.md) and [download and memory measurements](web/arenas/size.md).
 
@@ -56,7 +56,7 @@ Each airborne twist tap applies to the current jump. A turn already in progress 
 
 ## Double Mini
 
-Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a guided pass.
+Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) includes a guided pass.
 
 ## Trampoline for iPhone
 

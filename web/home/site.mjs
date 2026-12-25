@@ -16,7 +16,7 @@ export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sp
 export const games = {
   'trampoline.html': '../index.html',
   'dmt/index.html': '../dmt/index.html',
-  'dmt/touch.html': '../../mobile/dmt/build/DoubleMini.html'
+  'dmt/touch.html': '../dmt/index.html'
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
@@ -26,7 +26,7 @@ export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'a
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.
 export function hostedGame(page, route) {
   const event = route === 'trampoline.html' ? 'trampoline'
-    : route === 'dmt/touch.html' ? 'touch' : 'mini'
+    : 'mini'
   const brand = /<div class="brand"[^>]*>[^\n]*?<\/div>/
   if (!brand.test(page) || !page.includes('</style>')) {
     throw Error('Missing game header in ' + route)

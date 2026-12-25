@@ -45,6 +45,8 @@ async function capture(browser,directory,game,samples,fallback=false,athlete='ma
     if(free)url.searchParams.set('demo','seat')
     if(athlete==='female')url.searchParams.set('athlete',athlete)
     await page.goto(url.href)
+    // Compare the apparatus at the archived canvas size, independent of the HUD.
+    if(game==='dmt')await page.addStyleTag({content:'#stage canvas{width:100vw;height:100vh}'})
     await page.waitForFunction(()=>window.readyToDraw(),null,{timeout:45000,polling:80})
     await page.evaluate(free=>{
       window.draw(0)

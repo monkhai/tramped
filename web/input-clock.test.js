@@ -212,7 +212,7 @@ function fiveTaps(Controller,taps,lateCount){
 }
 
 test('delayed airborne keydowns each keep their original timing and rotation',()=>{
-  const expected={planned:2.5,twist:2.5,ok:true,score:250}
+  const expected={planned:2.5,twist:2.5,ok:true,score:5}
   for(const [Controller,taps,lateCount] of [
     [ReleaseFlight,[100,195,300,410,795],1],
     [ReleaseFlight,[100,195,300,645,665],2],

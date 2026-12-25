@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {bodyMeter} from '../../web/flight.js'
 import {replay} from '../../web/dmt/replay.js'
 import {primaryAction} from '../../web/dmt/action.js'
-import {pads} from './pads.mjs'
+import {pads} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
 import {atGreen,available,details,guide,position} from './feedback.mjs'
 
