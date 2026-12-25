@@ -65,8 +65,11 @@ function send(key,down,at){
   if(!draw||review||game.ended)return false
   if(down){
     if(arenas.open||help.open||!available(frame(game,false),key))return false
-    clock.at(at,true)
-    game.press(key)
+    if(key==='ArrowUp')clock.twist(game,at)
+    else{
+      clock.at(at,true)
+      game.press(key)
+    }
     if(!game.keys.has(key))return false
     haptic('press')
   }else if(arenas.open||help.open)game.release(key)

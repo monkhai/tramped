@@ -79,6 +79,10 @@ const puckOpenFrames=13
 const puckRecovery=puckOpenFrames/fps*2/3+tick
 export const signed=a=>Math.atan2(Math.sin(a),Math.cos(a))
 
+export function twistShortfall(twist,from,target){
+  return twist-from<=1e-9?0:Math.max(0,(target-twist)*360)
+}
+
 // The dynamics rig has no renderer, parent transforms or GPU resources.
 // Project the current shape onto the screen's flip axis, including yaw.
 // Rotating the long axis onto Z gives a second measure for the twist.
@@ -133,7 +137,7 @@ export class Flight {
   reset(){
     Object.assign(this,{phase:'ready',t:0,total:0,count:0,keys:new Set(),pose:standing,
       h:0,peak:0,incoming:0,depth:.07,v:0,freeX:0,plantX:0,vx:0,angle:0,spin:0,yaw:0,startYaw:0,
-      turns:[],queuedTwists:[],somersaultTwists:noSomersaults,twist:0,twistGoal:0,
+      turns:[],somersaultTwists:noSomersaults,twist:0,twistGoal:0,
       facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
       basePose:standing,tuckTime:0,pikeTime:0,fall:null,
       support:'feet',startAngle:0,liftHeight:null,approach:null,airY:null,visualAngle:null,
@@ -196,9 +200,9 @@ export class Flight {
     const bend=(this.basePose.elbow-straight.elbow)/(twistArms.elbow-straight.elbow)
     return armChangeTime*clamp(bend)
   }
-  get canStartTwist(){return this.phase==='air'}
+  get canStartTwist(){return this.phase==='air'&&!this.approach}
   get twistQueued(){
-    let waiting=this.queuedTwists.length
+    let waiting=0
     for(const {targets} of this.turns){
       for(const target of targets)if(target-this.twist>1e-9)waiting++
     }
@@ -250,12 +254,9 @@ export class Flight {
   }
   canLinkTwist(turn){return this.t<=turn.end-turn.reach}
   requestTwist(amount=.5){
-    if(this.approach){this.notice=lateTwist;return false}
-    // On the bed, jump power and remaining airtime are not final yet.
     if(!this.canStartTwist){
-      this.queuedTwists=[...this.queuedTwists,amount]
-      this.twistGoal+=amount
-      return true
+      if(this.approach)this.notice=lateTwist
+      return false
     }
     const straightArms=amount===.25
     const last=this.turns.at(-1)
@@ -291,13 +292,20 @@ export class Flight {
     this.twistGoal+=amount
     turn.targets=[...turn.targets,this.twistGoal]
     turn.end=end
+    if(this.notice===lateTwist)this.notice=''
     return true
   }
-  startQueuedTwists(){
-    const queued=this.queuedTwists
-    this.queuedTwists=[]
-    this.twistGoal=0
-    for(const amount of queued)if(!this.requestTwist(amount))break
+  twistRemainingAtLanding(){
+    // Judge only rotation already underway. Touchdown ends this skill.
+    let remaining=0
+    for(const turn of this.turns){
+      let from=turn.from
+      for(const target of turn.targets){
+        remaining=Math.max(remaining,twistShortfall(this.twist,from,target))
+        from=target
+      }
+    }
+    return remaining
   }
   turnBody(){
     this.advanceYaw()
@@ -438,7 +446,6 @@ export class Flight {
     this.basePose=this.pose=drop?.touch??poses.takeoff
     this.tuckTime=this.pikeTime=0
     this.curve=null
-    this.startQueuedTwists()
     // Leave at the same point the raised-arm pose reached. Even a neutral
     // jump has a tiny shift in the mass center as the arms lower. Account
     // for it in launch velocity so repeated plain jumps stay over the mark.
@@ -591,6 +598,11 @@ export class Flight {
     }
     const overPlatform=this.safetyPlatforms&&this.v<0&&height<=platformTop(this.x)
     if(this.t+1e-9<this.duration&&!overPlatform)return
+    const remaining=this.twistRemainingAtLanding()
+    if(!remaining){
+      this.turns.length=0
+      this.twistGoal=this.twist
+    }
     if(!this.approach&&!overPlatform){
       this.approach=approachDrop(this)
       if(this.approach){
@@ -600,7 +612,7 @@ export class Flight {
       }
     }
     const to=this.approach?.surface??'feet'
-    const fault=this.turns.length?'Twist unfinished':this.approach?'':this.landingFault()
+    const fault=remaining>0?'Twist unfinished':this.approach?'':this.landingFault()
     // A failed rotation passes its free trajectory to the fall solver.
     // Only a feet-first landing plants the socks or tests their footprint.
     const hit=to==='feet'&&!fault?this.x+this.sole.dx:this.x
