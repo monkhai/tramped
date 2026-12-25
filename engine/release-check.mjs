@@ -16,7 +16,7 @@ async function load(path){
   return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound}
 }
 const fields=['phase','stage','count','t','total','angle','spin','yaw','twist','x','v','vx',
-  'airY','h','depth','peak','support','shape','twisting','turns','pendingLanding','lastLanding',
+  'airY','h','depth','peak','support','shape','twisting','pendingLanding','lastLanding',
   'pose','touching','outcome','hand','puckWeight','charge','armed','keys','buffer','facing']
 
 function simulate(a,b,backend){
@@ -28,6 +28,11 @@ function simulate(a,b,backend){
     if(y instanceof PlayableSpring)springFrame(y)
     for(const name of fields)if(!Object.is(x[name],y[name]))
       assert.deepEqual(y[name],x[name],'different '+name+' at step '+count)
+    // The archive stores linked half turns as a count. Each one is a
+    // separate yaw target with the same folded-arm profile today.
+    const turns=x.turns.map(({halves,...turn})=>({...turn,straightArms:false,
+      goal:a.flight.poses[turn.shape],targets:Array.from({length:halves},(_,i)=>turn.from+(i+1)/2)}))
+    assert.deepEqual(y.turns,turns,'different turns at step '+count)
     compareBeds(x.dynamics,y.dynamics,count++)
   }
   for(const key of ['springDemo','tripleTuck','heightRun','strongHeightRun','strongTripleTuck','seatDrop','twistDemo']){

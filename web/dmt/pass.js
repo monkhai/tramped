@@ -365,6 +365,7 @@ export class Pass extends SpringFlight{
     const plan=this.landing=landingFor(this)
     const landing=this.pendingLanding
     this.pendingLanding=null
+    this.setTwistQueue([])
     this.phase=this.status='landed'
     this.t=0
     this.rotation=this.spin=this.impact.spin

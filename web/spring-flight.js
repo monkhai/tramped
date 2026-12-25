@@ -234,10 +234,9 @@ export class SpringFlight extends TimedFlight {
   touchdown(){
     const a=signed(this.jointAngle)/rad
     const orientation=Math.round(this.yaw/(90*rad))%4*90
-    // Include a turn still in preparation. On the final yaw tick posture
-    // can lag one step behind a completed straight twist. Apply the usual
-    // 15° cutoff without requiring a nonexistent shape key to be released.
-    const remaining=this.turns.length?(this.twistGoal-this.twist)*360:0
+    // Judge the tap in progress and carry any unstarted taps across contact.
+    const {remaining,queued}=this.twistsAtLanding()
+    // Posture can lag the last yaw sample by one tick.
     const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
       this.twistShape==='straight'&&!this.heldShape
     const arrived=this.phase==='air'
@@ -275,7 +274,7 @@ export class SpringFlight extends TimedFlight {
     this.yaw=this.startYaw=orientation*rad
     this.facing=Math.cos(this.yaw)>0?'right':'left'
     this.turns.length=0
-    if(arrived&&this.count)this.twistGoal=0
+    this.setTwistQueue(queued)
     this.twist=0
     this.twistShape=''
     this.touch=this.pose

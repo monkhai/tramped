@@ -78,6 +78,12 @@ const puckOpenFrames=13
 const puckRecovery=puckOpenFrames/fps*2/3+tick
 export const signed=a=>Math.atan2(Math.sin(a),Math.cos(a))
 
+export function twistTapAtLanding(twist,from,target){
+  // A tap starts when yaw advances past its own starting angle.
+  const waiting=twist-from<=1e-9
+  return {remaining:waiting?0:Math.max(0,(target-twist)*360),queued:waiting?target-from:0}
+}
+
 // The dynamics rig has no renderer, parent transforms or GPU resources.
 // Project the current shape onto the screen's flip axis, including yaw.
 // Rotating the long axis onto Z gives a second measure for the twist.
@@ -296,6 +302,24 @@ export class Flight {
     this.queuedTwists=[]
     this.twistGoal=0
     for(const amount of queued)if(!this.requestTwist(amount))break
+  }
+  twistsAtLanding(){
+    const queued=this.queuedTwists.slice()
+    let remaining=0
+    for(const turn of this.turns){
+      let from=turn.from
+      for(const target of turn.targets){
+        const tap=twistTapAtLanding(this.twist,from,target)
+        remaining=Math.max(remaining,tap.remaining)
+        if(tap.queued)queued.push(tap.queued)
+        from=target
+      }
+    }
+    return {remaining,queued}
+  }
+  setTwistQueue(queued){
+    this.queuedTwists=queued
+    this.twistGoal=queued.reduce((sum,amount)=>sum+amount,0)
   }
   turnBody(){
     this.advanceYaw()
@@ -581,16 +605,20 @@ export class Flight {
     }
     const overPlatform=this.safetyPlatforms&&this.v<0&&height<=platformTop(this.x)
     if(this.t+1e-9<this.duration&&!overPlatform)return
+    const {remaining,queued}=this.twistsAtLanding()
+    // An untouched request can wait through a flat landing as well.
+    if(!remaining)this.turns.length=0
     if(!this.approach&&!overPlatform){
       this.approach=approachDrop(this)
       if(this.approach){
+        this.queuedTwists=queued
         this.duration+=this.approach.time
         this.airY=feetHeight
         return
       }
     }
     const to=this.approach?.surface??'feet'
-    const fault=this.turns.length?'Twist unfinished':this.approach?'':this.landingFault()
+    const fault=remaining>0?'Twist unfinished':this.approach?'':this.landingFault()
     // A failed rotation passes its free trajectory to the fall solver.
     // Only a feet-first landing plants the socks or tests their footprint.
     const hit=to==='feet'&&!fault?this.x+this.sole.dx:this.x
@@ -605,8 +633,9 @@ export class Flight {
     this.lastLanding=Object.freeze({jump:this.count,ok:!miss,reason:miss,peak:this.peak,from:this.support,to,
       flip:Math.abs(this.lastTurn),twist:this.twist,twistShape:this.twistShape,direction,shape,facing:this.facing})
     this.turns.length=0
-    this.twistGoal=this.twist
     if(miss){
+      this.queuedTwists=[]
+      this.twistGoal=this.twist
       this.notice=miss
       this.phase='miss'
       if(overPlatform)this.airY??=feetHeight+height
@@ -617,7 +646,8 @@ export class Flight {
     if(to==='feet')this.plantX=hit
     this.approach=this.airY=this.visualAngle=null
     this.startYaw=this.yaw
-    this.twistGoal=this.twist=0
+    this.setTwistQueue(queued)
+    this.twist=0
     this.contact()
   }
   step(dt=tick){
