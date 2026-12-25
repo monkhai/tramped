@@ -61,7 +61,7 @@ export function fitSock(mesh,ankle,side,state){
   const {position:p,uv,color}=g.attributes
   const xyz=p.array,flat=xyz.slice(),extended=xyz.slice(),loaded=xyz.slice()
   const squeeze=new Float32Array(p.count),rise=squeeze.slice()
-  const knit=new Color(0xe5e2ef)
+  const knit=new Color(state.barefoot?0xffffff:0xe5e2ef)
   let t0,profile
   for(let i=0;i<p.count;i++){
     const t=uv.getY(i),phi=turn*uv.getX(i),u=Math.sin(phi)*side,f=Math.cos(phi)
@@ -73,8 +73,8 @@ export function fitSock(mesh,ankle,side,state){
     const tendon=.0019*bell(d-.054,.061)*bell(u+.15,.29)*top
     const hollow=.0023*bell(d-.064,.027)*bell(u-.52,.36)*top
     const gathered=bell(d-.001,.024)
-    const crease=.58*Math.sin(d*374+u*3.1)+.42*Math.cos(d*576-u*2.4)
-    const pad=d>.103?toeBox(z,d):0
+    const crease=state.barefoot?0:.58*Math.sin(d*374+u*3.1)+.42*Math.cos(d*576-u*2.4)
+    const pad=d>.103?toeBox(z,d)*(state.barefoot?2.2:1):0
     const nail=s(d,.124,.16)*(1-s(d,.20,.217))
     const toes=.0023*nail*pad*top+.0015*bell(d-.149,.013)*top-.0013*bell(d-.171,.007)*top
     const archBand=.0015*bell(d-.048-.028*u,.006)-.0012*bell(d-.041-.028*u,.008)
@@ -96,7 +96,7 @@ export function fitSock(mesh,ankle,side,state){
     rise[i]=.0048*s(u,-.3,.72)*s(d,.113,.198)*s(contactLine,.012,.061)+.0061*s(d,.177,.213)
     // When standing, lift only the top of the knit over the digits.
     // Preserve the loaded sole and the ankle used for contact.
-    const restPad=toeBox(side*flat[i*3+2],t+.006)
+    const restPad=toeBox(side*flat[i*3+2],t+.006)*(state.barefoot?1.9:1)
     const ball=s(t,.124,.160)*(1-s(t,.20,.209))
     flat[i*3]-=.0033*restPad*ball*top+.0018*bell(t-.156,.014)*top
     flat[i*3+1]+=.0033*(restPad-.38)*ball*s(t,.131,.199)

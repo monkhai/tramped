@@ -1,4 +1,5 @@
-import {bodyMeter, commands, poses} from '../flight.js'
+import {commands, poses} from '../flight.js'
+import {divingMeter} from './twist.js'
 import {releaseTick} from '../release-flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
@@ -9,6 +10,8 @@ import {readLeotard} from '../arenas/wardrobe.js'
 import {PracticeDive, example, frame} from './replay.js'
 import {divingScene} from './scene.js'
 import {views} from './camera.js'
+import {walkTime, hurdleTime} from './hurdle.js'
+import {approaching, canLift, liftOffset, perfect} from './takeoff.js'
 
 const $ = id => document.getElementById(id)
 const canvas = document.querySelector('canvas')
@@ -16,17 +19,43 @@ const buttons = [...document.querySelectorAll('.pads button')]
 const starts = [...document.querySelectorAll('[data-height]')]
 const params = new URLSearchParams(location.search)
 const clips = session(poses,__CLIPS__).clips
-const meter = bodyMeter()
+const meter = divingMeter()
 const physical = new Set()
 const pointers = pads(input,['KeyA',...shapes])
-const clock = inputClock(dt => game.advance(Math.min(.5,dt)), () => game)
+const clock = inputClock(dt => game.advance(Math.min(.5,dt)), () => game, canLift)
 let game = new PracticeDive({height:params.get('height')},meter,clips)
 let render, review, previous, camera = 0, dirty = true
 
-const labels = {KeyA:'Puck', KeyS:'Tuck', KeyD:'Pike', KeyF:'Layout', ArrowUp:'Twist', ArrowLeft:'Back', ArrowRight:'Front'}
+const labels = {KeyA:'Puck', KeyS:'Tuck', KeyD:'Pike', KeyF:'Layout', Space:'Lift', ArrowUp:'Twist', ArrowLeft:'Back', ArrowRight:'Front'}
 const format = n => Number(n.toFixed(2))
 const angle = n => Math.round(Math.abs(n))+'°'
 const turns = n => n % 1 === .5 ? (Math.floor(n) || '')+'½' : format(n)
+const touch = matchMedia('(pointer: coarse)')
+const action = $('dive').querySelector('span')
+const timing = $('timing')
+
+function liftResult(s) {
+  const label = !s.lift ? 'Standard lift' : s.lift.power === 1 ? 'Perfect lift' :
+    s.lift.offset < 0 ? 'Early' : 'Late'
+  return s.gain ? label+' · +'+s.gain.toFixed(2)+' m' : label
+}
+function showTiming(s) {
+  const flying = s.phase === 'air'
+  timing.hidden = !s.start.spring || !(approaching(s) || flying && s.t < .56)
+  if (timing.hidden) return
+  // Enlarge the last part of the scale without changing the timing window.
+  // Freeze at the actual press, including when seeking through a replay.
+  const peak = walkTime+hurdleTime+s.bottomTime
+  const pos = offset => 100*Math.min(1,(peak+offset)/(peak+.165))**2+'%'
+  const offset = s.lift?.offset ?? (flying ? .165 : liftOffset(s))
+  const inside = Math.abs(offset) <= perfect
+  timing.style.setProperty('--early',pos(-perfect))
+  timing.style.setProperty('--late',pos(perfect))
+  timing.style.setProperty('--marker',pos(offset))
+  timing.classList.toggle('perfect',inside)
+  $('cue').textContent = s.lift || flying ? liftResult(s) : review ? 'Lift timing' :
+    inside ? 'Lift now!' : touch.matches ? 'Tap Lift in green' : 'Press Space in green'
+}
 function entryInfo(hit) {
   const skill = hit.ok ? hit.target === 180 ? 'dive' : turns(hit.target/360) : angle(hit.roll)
   const twist = hit.twist ? ' · '+turns(hit.twist)+' twist' : ''
@@ -51,7 +80,11 @@ function display(s) {
     $('transport').hidden = !review
     document.querySelector('.pads').hidden = !!review
     $('watch').disabled = view === 'live' || !!review
-    if (view === 'result') entryInfo(s.impact)
+    if (view === 'result') {
+      entryInfo(s.impact)
+      $('liftResult').hidden = !s.start.spring
+      if (s.start.spring) $('liftResult').textContent = liftResult(s)
+    }
   }
   canvas.dataset.phase = s.phase
   if (ready) for (const button of starts) {
@@ -59,12 +92,13 @@ function display(s) {
   }
   $('level').textContent = s.start.height+' m '+(s.start.spring ? 'springboard' : 'platform')
   const charge = s.armed || s.hand*s.charge
-  const phase = {ready:'Hold ← or → to charge a flip', push:'Push', hop:'Hop', load:'Rebound'}
+  const phase = {ready:'Hold ← or → to charge a flip', push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
   const spin = angle(s.angle*180/Math.PI)+(s.twist ? ' · '+format(s.twist)+' twist' : '')
   $('motion').textContent = s.impact ? s.impact.message+' · '+angle(s.impact.roll) :
     charge ? (charge > 0 ? 'Back' : 'Front')+' · '+Math.round(100*Math.abs(charge))+'%' :
     phase[s.phase] ?? spin
   $('summary').hidden = view === 'result'
+  showTiming(s)
   if (review) {
     $('source').textContent = review.demo ? 'Example' : 'Your dive'
     $('time').textContent = ((s.total-review.frames[0].total)/game.timeScale).toFixed(2)+' s'
@@ -75,12 +109,15 @@ function display(s) {
     $('play').setAttribute('aria-label',review.play ? 'Pause replay' : 'Play replay')
     return
   }
+  const lift = canLift(s)
+  action.textContent = result ? 'Ready' : ready && s.start.spring ? 'Start' : lift ? 'Lift' : 'Dive'
+  $('dive').classList.toggle('perfect',lift && Math.abs(liftOffset(s)) <= perfect)
   for (const button of buttons) {
     const {key, flip} = button.dataset
     const held = s.keys.has(key)
     button.classList.toggle('held',held)
     button.setAttribute('aria-pressed',String(held))
-    if (key === 'Space') button.disabled = !(ready || result)
+    if (key === 'Space') button.disabled = !(ready || result || lift)
     else if (key === 'ArrowUp') button.disabled = s.phase !== 'air'
     else if (flip) button.disabled = !!s.impact || !held && (s.phase === 'air' || !!s.armed)
     else button.disabled = !!s.impact
@@ -107,11 +144,12 @@ function reset(height=game.start.height) {
 }
 function launch(time) {
   if (!render || review || $('guide').open) return
-  if (game.ended && game.t >= .55) reset()
-  if (game.phase !== 'ready') return
-  clock.at(time,true)
-  game.press('Space')
-  game.release('Space')
+  if (game.ended && game.t >= .55) return reset()
+  if (game.phase === 'ready') {
+    clock.at(time,true)
+    game.press('Space')
+    game.release('Space')
+  } else if (game.lift || !clock.tap(game,'Space',time)) return
   dirty = true
 }
 function input(key, down, time, amount) {

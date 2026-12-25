@@ -31,7 +31,7 @@ export function meetWater(g, before, dt) {
     const back = (wet+dry)/2, u = back/dt
     const airY = g.airY - (g.v + g.gravity*back/2)*back
     const angle = g.angle - g.rotation*back
-    const pose = blend(g.pose,before.pose,u)
+    const pose = blend(g.pose,{wrap:0,...before.pose},u)
     const yaw = g.yaw + (before.yaw-g.yaw)*u
     const probe = g.inertia.sole(pose,yaw,angle,contactPoint)
     if (airY > probe.height) dry = back

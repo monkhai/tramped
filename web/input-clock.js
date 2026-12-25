@@ -29,7 +29,7 @@ function remember(frame,game,time,now){
   return f
 }
 
-export function inputClock(advance, liveGame = () => null) {
+export function inputClock(advance, liveGame = () => null, canTap) {
   let previous = null
   let flight = null
   const recent = [],available=[]
@@ -38,11 +38,21 @@ export function inputClock(advance, liveGame = () => null) {
     while(recent.length>length)recycle(recent.pop())
   }
   const historyMs = 100
+  // A single tap on a touch device can be dispatched after the next
+  // animation frame, even after leaving the surface it acted on.
+  const tapHistoryMs = canTap ? 260 : historyMs
+  function tap(game,key){
+    if(!canTap?.(game))return false
+    game.press(key)
+    game.release(key)
+    return true
+  }
   function replayInput(game,event){
     const {time,key}=event
-    if(!(time<previous&&previous-time<=historyMs)||liveGame()!==game)return false
+    const limit=event.tap?tapHistoryMs:historyMs
+    if(!(time<previous&&previous-time<=limit)||liveGame()!==game)return false
     const index=recent.findLastIndex(frame=>frame.time<=time&&frame.game===game&&
-      (key==='ArrowUp'||frame.state.hand))
+      (event.tap?canTap(frame.state):key==='ArrowUp'||frame.state.hand))
     if(index<0)return false
     // Deliver every recorded edge in timestamp order from the same checkpoint.
     const match=recent[index]
@@ -54,7 +64,9 @@ export function inputClock(advance, liveGame = () => null) {
     let cursor=match.time
     for(const input of events){
       replay.advance((input.time-cursor)/1000)
-      if(input.down){
+      if(input.tap){
+        if(!tap(replay,input.key))return false
+      }else if(input.down){
         if(replay.count===input.jump&&replay.canStartTwist)replay.press(input.key,input.amount)
       }else replay.release(input.key)
       cursor=input.time
@@ -83,9 +95,9 @@ export function inputClock(advance, liveGame = () => null) {
       const game = liveGame()
       // Keep a checkpoint before a frame that can race a flip release or
       // an airborne twist. A frame can straddle the start of the window.
-      while (recent.length && recent[0].end < now-historyMs) recycle(recent.shift())
+      while (recent.length && recent[0].end < now-tapHistoryMs) recycle(recent.shift())
       const twistFlight=game?.canStartTwist||game?.phase==='bed'&&typeof game.requestTwist==='function'
-      if (!input && (game?.hand||twistFlight) && !game.fall && elapsed > 0 && elapsed <= 1) {
+      if (!input && (game?.hand||twistFlight||game&&canTap?.(game)) && !game.fall && elapsed > 0 && elapsed <= 1) {
         recent.push(remember(available.pop(),game,previous,now))
       }
       previous = now
@@ -94,6 +106,13 @@ export function inputClock(advance, liveGame = () => null) {
       if(!current?.canStartTwist)flight=null
       else if(flight?.game!==current||flight.jump!==current.count)flight={game:current,jump:current.count,time:now}
       return result
+    },
+    tap(game,key,timestamp){
+      if(!canTap||liveGame()!==game)return false
+      if(replayInput(game,{time:localTime(timestamp),key,tap:true}))return true
+      if(!canTap(game))return false
+      this.at(timestamp,true)
+      return liveGame()===game&&tap(game,key)
     },
     twist(game,timestamp,amount){
       const time=localTime(timestamp)

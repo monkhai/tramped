@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {measure} from '../anatomy.js'
-import {lighting, performanceAthlete} from '../visuals/athlete.js'
-import {fitLeotard} from '../arenas/fabric.js'
+import {lighting} from '../visuals/athlete.js'
+import {divingAthlete} from './athlete.js'
 import {focus} from './camera.js'
 import {hall, tower} from './pool.js'
 import {poolWater} from './water.js'
@@ -12,16 +12,15 @@ export async function divingScene(canvas, athlete, leotard) {
   scene.background = new T.Color(0xd4eaf8)
   scene.fog = new T.Fog(0xdaf0fc)
   const light = lighting(scene, renderer, false)
-  const swimmer = performanceAthlete(athlete)
+  const rig = divingAthlete(athlete,leotard)
   hall(scene)
   const water = poolWater(scene)
   const platforms = new Map()
   let active, width, height, lastPose, lastWrap
-  const rig = await swimmer, person = new T.Group()
-  fitLeotard(rig)(leotard)
+  const person = new T.Group()
   person.add(rig.root)
   scene.add(person)
-  canvas.setAttribute('aria-label',(rig.female ? 'Female' : 'Male')+' gymnast at the diving pool')
+  canvas.setAttribute('aria-label',(rig.female ? 'Female' : 'Male')+' diver at the pool')
   return (g, view) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
@@ -49,7 +48,7 @@ export async function divingScene(canvas, athlete, leotard) {
       person.rotation.set(0,0,0)
       rig.root.position.set(0,0,0)
       person.updateMatrixWorld(true)
-      rig.applyPose(g.pose,false,g.puckWeight)
+      rig.applyPose(g.pose,false,g.puckWeight,g.stride)
       rig.root.position.copy(measure(rig,'center').center).negate()
     }
     person.rotation.set(0,g.yaw,g.angle,'ZYX')

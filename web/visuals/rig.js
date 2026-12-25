@@ -37,17 +37,19 @@ function bindTorso(bind,rig,state){
   }
 }
 
-export function displayRig(athlete){
+export function displayRig(athlete,{barefoot=false,arms=fitArms,fitBody}={}){
   const female=athlete==='female'
-  const state={female}
+  const state={female,barefoot,bareLegs:female||barefoot}
   const binding=math?.bindMesh?{}:null
   const rig=createAthlete({
-    sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
+    sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),
+    arms:(sides,p)=>arms(sides,p,state),tailored:true,
     // Keep the one-piece waist overlap on the pelvis in deep folds.
-    waistStart:female?.105:undefined,pelvis:female?pelvis:null,
+    waistStart:state.bareLegs?.105:undefined,pelvis:state.bareLegs?pelvis:null,
     binding,body:(m,j,s)=>{
       const deform=fitUpper(m,j,s,state,binding)
       if(female)fitFemaleUpper(m)
+      fitBody?.(m,female)
       return deform
     }
   })

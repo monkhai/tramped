@@ -1,9 +1,10 @@
 .brand span{font-size:15px;font-weight:600;letter-spacing:0;font-style:normal}
+main{grid-template-columns:minmax(0,1fr)}
 #watch{width:auto;padding:0 15px;color:var(--sun)}
 #watch svg{width:16px}
 body[data-view=load] .pads{visibility:hidden}
 #stage{background:#2b8bb4}
-#starts,#summary,#result,#loader{
+#starts,#summary,#result,#loader,#timing{
   position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);
   background:#0b2039ed;border:1px solid #fff3;box-shadow:0 5px 20px #05244b2b
 }
@@ -22,6 +23,21 @@ body[data-view=load] .pads{visibility:hidden}
   font-size:14px;line-height:1.2;pointer-events:none
 }
 #motion{color:#c4dced}
+#timing{
+  bottom:18px;width:340px;padding:10px 20px 16px;border-radius:18px;
+  text-align:center;font-size:15px;pointer-events:none
+}
+#timing .track{
+  margin-top:10px;position:relative;height:9px;border-radius:6px;
+  background:linear-gradient(to right,#466583 var(--early),var(--mint) var(--early) var(--late),#466583 var(--late))
+}
+#timing i{
+  position:absolute;top:50%;left:var(--marker);transform:translate(-50%,-50%);
+  height:21px;width:6px;border-radius:4px;background:var(--paper);box-shadow:0 0 0 2px #0b2039bb
+}
+#timing.perfect strong,#result #liftResult{color:var(--mint)}
+#timing.perfect i{background:var(--sun)}
+.pads #dive.perfect:not(:disabled){background:var(--mint);border-color:var(--mint)}
 #result{bottom:18px;padding:16px 22px;border-radius:20px;width:350px;text-align:center}
 #result h2{font-size:23px;margin:5px 0 4px;letter-spacing:-.02em}
 #score{color:var(--mint);margin-left:10px}
@@ -72,11 +88,18 @@ body[data-view=load] .pads{visibility:hidden}
 }
 @media(max-height:550px) and (orientation:portrait){
   #starts{bottom:4px;padding-block:4px}
+  #timing{bottom:6px;padding-block:6px 12px;font-size:13px}
 }
 @media(max-width:580px) and (orientation:landscape){
   .pads button:not([data-key^=Arrow]) kbd{display:none}
 }
 @media(max-height:540px) and (orientation:landscape){
+  #timing{
+    left:auto;right:max(10px,env(safe-area-inset-right));bottom:8px;transform:none;
+    width:min(40vw,246px);border-radius:13px;padding:6px 14px 11px;font-size:13px
+  }
+  #timing .track{margin-top:6px;height:7px}
+  #timing i{height:16px}
   #starts{
     left:auto;right:max(10px,env(safe-area-inset-right));bottom:auto;top:50%;transform:translateY(-50%);
     padding:8px;gap:6px;flex-direction:column;border-radius:18px

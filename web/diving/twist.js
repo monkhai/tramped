@@ -1,0 +1,48 @@
+import {Matrix4, Quaternion, Vector3} from 'three'
+import {bodyMeter} from '../flight.js'
+import {fitArms} from '../visuals/positions.js'
+import {smooth} from '../dmt/course.js'
+
+const vector = (x,y,z) => new Vector3(x,y,z)
+const basis = (x,y) => new Quaternion().setFromRotationMatrix(
+  new Matrix4().makeBasis(x,y,vector().crossVectors(x,y)))
+
+// In chest coordinates +X is forward and +Z is the right shoulder.
+// Put one hand over the crown, the other across the sternum. The elbow
+// plane fixes humeral rotation. Only joint angles change, never lengths.
+function wrap(origin, upper, aim, fingers, palm) {
+  const y = upper.normalize().negate()
+  const lower = aim.sub(origin).addScaledVector(y,.30).normalize()
+  const bend = Math.acos(-y.dot(lower))
+  const x = lower.addScaledVector(y,-lower.dot(y)).normalize()
+  const arm = basis(x,y)
+  const forearm = new Quaternion().setFromAxisAngle(vector(0,0,1),bend)
+  const up = fingers.normalize().negate()
+  const hand = basis(vector().crossVectors(up,palm).normalize(),up)
+  const wrist = arm.clone().multiply(forearm).invert().multiply(hand)
+  return {origin,arm,forearm,wrist}
+}
+
+const high = wrap(vector(.012,.184,.168),vector(.105,.275,.052),
+  vector(.015,.568,-.022),vector(-.15,-.66,-.73),vector(0,1,0))
+const low = wrap(vector(.033,.14,-.165),vector(.136,-.265,.015),
+  vector(.169,.057,-.025),vector(-.17,.45,.86),vector(-1,0,0))
+
+export function divingArms(sides,pose) {
+  if (!pose.wrap) return
+  for (const {s,shoulder,elbow,wrist} of sides) {
+    const target = s > 0 ? high : low
+    const weight = smooth(s > 0 ? pose.wrap/.94 : (pose.wrap-.08)/.92)
+    shoulder.position.lerp(target.origin,weight)
+    shoulder.quaternion.slerp(target.arm,weight)
+    elbow.quaternion.slerp(target.forearm,weight)
+    wrist.quaternion.slerp(target.wrist,weight)
+  }
+}
+export const divingMeter = () => bodyMeter(divingArms)
+
+export function fitDivingArms(sides,pose,state) {
+  if (pose.wrap) state.hold = .74*smooth(pose.wrap)
+  fitArms(sides,pose.hold ? {...pose,hold:0} : pose)
+  divingArms(sides,pose)
+}

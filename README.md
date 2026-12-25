@@ -61,7 +61,7 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 
 ## Diving
 
-Choose a **1 or 3 m springboard** or a **5, 7.5 or 10 m platform**. Tap **Dive** or press Space to start a straight dive. For more rotation, charge Back or Front before takeoff, hold a shape and release it in time to reach overhead. [Watch a 3 m tuck](http://127.0.0.1:5280/diving/?height=3&watch=1) or read the [controls and replay guide](web/diving/README.md).
+Choose a **1 or 3 m springboard** or a **5, 7.5 or 10 m platform**. Press Space to start. On a springboard, press Space again as the marker reaches green for the most height. Charge Back or Front before takeoff, hold a shape and release it in time to reach overhead. After scoring, Space returns you to the board. Press again when you're ready. [Watch a 3 m tuck](http://127.0.0.1:5280/diving/?height=3&watch=1) or read the [controls and replay guide](web/diving/README.md).
 
 ## Trampoline for iPhone
 

@@ -10,6 +10,7 @@ import {entryAnchor} from '../dmt/entry-contact.js'
 import {doubleMini} from '../dmt/apparatus.js'
 import {materials} from '../dmt/materials.js'
 import {streamline} from '../diving/dive.js'
+import {divingAthlete} from '../diving/athlete.js'
 
 async function entry(saved, athlete) {
   const clips = session(poses, saved).clips
@@ -56,7 +57,7 @@ async function entry(saved, athlete) {
 // The blue panel uses a tight crop of the actual rotating tuck. Include
 // the bun and pointed socks in the bounds, even at the edge of the poster.
 async function airborne(athlete, diving=false) {
-  const rig = await performanceAthlete(athlete)
+  const rig = diving ? divingAthlete(athlete) : await performanceAthlete(athlete)
   rig.applyPose(diving ? streamline : poses.tuck)
   const scene = new T.Scene(), pivot = new T.Group()
   pivot.add(rig.root)

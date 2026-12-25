@@ -101,10 +101,10 @@ const threads=`
 
 export function fitLeg(thigh,knee,ankle,side,state){
   return (g,rows,stride,material,px,pz,hinges)=>{
-    material.userData.threads=state.female?legSurface():threads
-    material.userData.leotard=state.female
-    if(state.female)material.bumpMap=null
-    const drape=state.female?null:cutPattern(side)
+    material.userData.threads=state.bareLegs?legSurface():threads
+    material.userData.leotard=state.bareLegs
+    if(state.bareLegs)material.bumpMap=null
+    const drape=state.bareLegs?null:cutPattern(side)
     if(drape)material.userData.drape=drape.map
     material.roughness=.61
     material.bumpScale=.00013
@@ -179,8 +179,8 @@ export function fitLeg(thigh,knee,ankle,side,state){
         color.setXYZ(i,color.getX(i)*1.135*ao,color.getY(i)*1.171*ao,color.getZ(i)*1.204*ao)
       }
     }
-    if(state.female)fitLegs(rows,stride,side,fixedX,fixedZ,tucked,piked,color,cos,sin)
-    const joint=state.female?fitPelvis(g,side,thigh,state):null
+    if(state.bareLegs)fitLegs(rows,stride,side,fixedX,fixedZ,tucked,piked,color,cos,sin,state.barefoot)
+    const joint=state.bareLegs?fitPelvis(g,side,thigh,state):null
     const packet=()=>legPacket({side,heights:heights.array,fixedX,fixedZ,tucked,piked,
       pressure,seat,bend,cut:cut.array,sin,cos,skin:joint?.skin},hinges)
     const base=color.array.slice()

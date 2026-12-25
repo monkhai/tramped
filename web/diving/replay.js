@@ -2,9 +2,9 @@ import {Dive} from './dive.js'
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, hand, charge, armed, keys} = g
+    twist, impact, hand, charge, armed, keys, stride, bottomTime, lift, gain} = g
   return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, hand, charge, armed, keys:new Set(keys)}
+    twist, impact, hand, charge, armed, keys:new Set(keys), stride, bottomTime, lift, gain}
 }
 
 // Store exactly what happened on each 5 ms tick, including interrupted
@@ -31,27 +31,32 @@ export class PracticeDive extends Dive {
 // Script ordinary button presses, never a trajectory. The opening is timed
 // from the moment the toes leave the board, in simulation milliseconds.
 const routines = {
-  1:   {shape:'KeyD', open:480},
-  3:   {shape:'KeyS', open:800},
-  5:   {shape:'KeyA', open:580, half:280, back:true},
-  7.5: {shape:'KeyD', open:1230, half:450},
-  10:  {shape:'KeyS', open:1470, half:450}
+  1:   {shape:'KeyD', open:345},
+  3:   {shape:'KeyS', open:1230},
+  5:   {shape:'KeyA', open:640, taps:[280], back:true},
+  7.5: {shape:'KeyD', open:1440, taps:[400,515]},
+  10:  {shape:'KeyS', open:1455, taps:[425,540,655,770]}
 }
 export function example(height, meter, clips) {
   const game = new PracticeDive({height}, meter, clips)
-  const {shape, open, half, back} = routines[game.start.height]
+  const {shape, open, taps=[], back} = routines[game.start.height]
   const arrow = back ? 'ArrowLeft' : 'ArrowRight'
   game.press(arrow)
   game.press('Space')
+  game.release('Space')
   while (!game.settled) {
+    if (game.phase === 'load') {
+      if (!game.lift && game.t >= game.bottomTime) game.press('Space')
+      if (game.t > game.bottomTime+.065) game.release('Space')
+    }
     if (game.phase === 'air') {
       const ms = Math.round(game.t*1000)
       if (!ms) {
         game.release(arrow)
         game.press(shape)
       }
-      if (ms === half) game.press('ArrowUp')
-      if (ms === half + 65) game.release('ArrowUp')
+      if (taps.includes(ms)) game.press('ArrowUp')
+      if (taps.includes(ms-65)) game.release('ArrowUp')
       if (ms === open) game.release(shape)
     }
     game.step()

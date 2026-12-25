@@ -1,8 +1,9 @@
 import {smooth} from '../dmt/course.js'
+import {walkTime, hurdleTime} from './hurdle.js'
 
 export const views = ['Follow','Side','Wide']
 
-// Stay anchored to the board during the hop and crouch, then ease into
+// Follow the approach into the hurdle and crouch, then ease into
 // flight and settle on the surface. No camera history is needed on a seek.
 export function focus(camera, g, view) {
   const {height, spring} = g.start
@@ -16,7 +17,11 @@ export function focus(camera, g, view) {
   const surface = g.airY > 2.1 ? g.airY : .5 + Math.max(0, g.airY+1.1)**2/6.4
   const center = anchor + (surface-anchor)*chase
   const high = smooth((center-1.4)/7)
-  const x = wide ? 1.3 : (spring ? .16 : .46)*(1-flight) + g.x*flight
+  const approach = !spring ? 1 : g.phase === 'ready' ? 0 : g.phase === 'walk' ?
+    smooth(g.t/(walkTime+hurdleTime)) : g.phase === 'hurdle' ?
+    smooth((walkTime+g.t)/(walkTime+hurdleTime)) : 1
+  const board = spring ? -2.25+2.41*approach : .46
+  const x = wide ? 1.3-2.45*(1-approach) : board*(1-flight) + g.x*flight
   const y = wide ? (height+3.7)*.5 : center - flight*.4*high
   const yaw = side || wide ? 0 : .29-.18*flight
   const pitch = side ? .075 : wide ? .14 : .26+.41*high

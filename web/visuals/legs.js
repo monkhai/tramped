@@ -54,9 +54,15 @@ export function legPoint(d,f,u,profile=section(d*1000)){
   return [limbX,limbZ]
 }
 
-export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
+export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin,barefoot){
   for(let r=0;r<rows.length;r++){
-    const d=rows[r][0],profile=section(d*1000),foot=s(d,.790,.82)
+    const d=rows[r][0],profile=section(d*1000),foot=barefoot?0:s(d,.790,.82)
+    if(barefoot){
+      // Blend the old cuff into the ankle, just above the heel.
+      const taper=s(d,.797,.826)*(1-s(d,.836,.871))
+      profile[0]-=.004*taper
+      profile[1]-=.003*taper
+    }
     for(let j=0;j<stride;j++){
       const i=r*stride+j,f=cos[j],u=side*sin[j],back=Math.max(0,-f)
       const [depth,width]=legPoint(d,f,u,profile)

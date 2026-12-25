@@ -22,6 +22,10 @@
   <canvas aria-label="Diving pool"></canvas>
   <div id="loader" role="status">Loading pool…</div>
   <div id="summary" hidden><strong id="level"></strong><span id="motion"></span></div>
+  <div id="timing" hidden>
+    <strong id="cue"></strong>
+    <div class="track" aria-hidden="true"><i></i></div>
+  </div>
   <div id="starts" hidden>
     <div role="group" aria-label="Springboard"><span>Springboard</span>
       <button data-height="1">1 m</button><button data-height="3">3 m</button>
@@ -34,8 +38,9 @@
     <div id="skill"></div>
     <h2 role="status"><span id="verdict"></span><span id="score"></span></h2>
     <p id="detail"></p>
+    <p id="liftResult" hidden></p>
     <p id="hint"></p>
-    <div class="row"><button id="replay">Replay</button><button id="retry">Try again</button></div>
+    <div class="row"><button id="replay">Replay</button><button id="retry">Back to board</button></div>
   </div>
 </section>
 <section class="deck" aria-label="Game controls">
@@ -66,9 +71,10 @@
   <div class="sheet">
     <div class="titlebar"><h1 id="guideTitle">Diving</h1><button id="resume">Resume</button></div>
     <div class="panel">
-      <p>Enter hands first, as close to vertical as you can. Choose a height and tap <b>Dive</b> for a straight forward dive.</p>
+      <p>Enter hands first, as close to vertical as you can. Choose a height and press Space for a straight forward dive.</p>
       <dl>
-        <dt>Space</dt><dd>Start the push. On a springboard the first hop loads the board for takeoff.</dd>
+        <dt>Space</dt><dd>Start the dive. After your score, press once to get back on the board. Press again when you're ready.</dd>
+        <dt>Lift</dt><dd>On a springboard, start the approach. As both feet land, press Space again or tap Lift when the marker reaches green for maximum height. Skip it for a normal dive.</dd>
         <dt>← →</dt><dd>Hold Back or Front to charge a flip. Release to set the power, or hold through takeoff for full power.</dd>
         <dt>A S D F</dt><dd>Hold Puck, Tuck, Pike or Layout to spin faster. Let go to slow down and reach overhead.</dd>
         <dt>↑</dt><dd>Tap in flight for a half twist. Hold Puck to stay folded while twisting. Shift + ↑ adds a quarter twist.</dd>
