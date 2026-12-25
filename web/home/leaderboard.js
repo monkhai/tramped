@@ -1,58 +1,83 @@
-const boards = {
-  trampoline: {
-    event: 'Trampoline', format: '1-minute run', art: 'tuck', lines: 'orbit', title: 'trampoline',
-    sample: 18250,
-    entries: [
-      ['Skybound', 24850], ['HalfOut', 21375], ['PikePilot', 17900],
-      ['BedScout', 16350], ['AirMilo', 14875]
-    ]
-  },
-  dmt: {
-    event: 'Double Mini', format: 'Two-skill pass', art: 'entry', lines: 'track', title: 'double-mini',
-    sample: 15.85,
-    entries: [
-      ['StickShift', 18.75], ['RunwayRae', 17.60], ['HalfOut', 16.45],
-      ['BlueMat', 15.30], ['SpringKit', 14.95]
-    ]
-  }
+const webTrampoline = {
+  event: 'Trampoline', format: '10-skill routine', art: 'tuck', lines: 'orbit', title: 'trampoline',
+  breakdown: [['Center', 910], ['Flight time', 1580], ['Difficulty', 1230]],
+  entries: [
+    ['Skybound', 4485], ['HalfOut', 4065], ['PikePilot', 3690],
+    ['BedScout', 3450], ['AirMilo', 3175]
+  ]
+}
+const webDoubleMini = {
+  event: 'Double Mini', format: 'Two-skill pass', art: 'entry', lines: 'track', title: 'double-mini',
+  sample: 1585,
+  entries: [
+    ['StickShift', 1875], ['RunwayRae', 1760], ['HalfOut', 1645],
+    ['BlueMat', 1530], ['SpringKit', 1495]
+  ]
+}
+const iosTrampoline = {
+  ...webTrampoline, breakdown: [['Center', 875], ['Flight time', 1440], ['Difficulty', 1040]],
+  entries: [
+    ['PocketPike', 4120], ['AirtimeKai', 3815], ['BounceKit', 3540],
+    ['MatSide', 3290], ['UpAndOver', 3075]
+  ]
 }
 
-export function leaderboardPreview(gymnast) {
+export function leaderboardPreview(gymnast, params) {
+  const ios = params.get('platform') === 'ios'
+  const platform = ios ? 'iOS app' : 'Web'
+  const scenario = params.get('outcome')
+  const boards = ios ? {trampoline: iosTrampoline} : {trampoline: webTrampoline, dmt: webDoubleMini}
   const trigger = document.querySelector('#open-leaderboard')
   const dialog = document.querySelector('#leaderboard')
   const find = selector => dialog.querySelector(selector)
-  const buttons = [...dialog.querySelectorAll('[data-board]')]
+  const apparatus = find('.apparatus')
+  const buttons = [...apparatus.querySelectorAll('[data-board]')]
   const rankings = find('[aria-label="Rankings"]')
-  const result = find('.leaderboard-result')
-  const sample = find('#leaderboard-sample')
+  const run = find('.leaderboard-run')
+  const heading = run.querySelector('h2')
+  const primary = run.querySelector('[type=submit]')
+  const secondary = run.querySelector('.leaderboard-cancel')
+  const startButton = find('#leaderboard-start')
   const nicknameInput = find('#leaderboard-nickname')
   const personal = find('#leaderboard-personal-status')
   const tbody = find('tbody')
-  // Sample scores and nicknames live only for the lifetime of this page.
-  const submitted = new Map()
+  const court = find('.leaderboard-court')
+  const skills = find('.leaderboard-skills')
+  // Identity, attempts and scores exist only in this tab's mock session.
+  const bests = new Map()
   let selected = 'trampoline'
+  let view = 'board'
+  let signedIn = false
   let nickname = ''
+  let attempt
+  let timer
 
-  function formatScore(score) {
-    const digits = selected === 'dmt' ? 2 : 0
-    return score.toLocaleString(undefined, {minimumFractionDigits: digits, maximumFractionDigits: digits})
-  }
+  const board = () => boards[selected]
+  const skillTarget = () => selected === 'trampoline' ? 10 : 2
+  const sampleScore = () => board().sample ?? board().breakdown.reduce((total, [, points]) => total + points, 0)
+  const scoreFormat = new Intl.NumberFormat(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})
+  const formatScore = points => scoreFormat.format(points / 100)
 
-  function render() {
-    const board = boards[selected]
-    dialog.dataset.board = selected
-    find('.leaderboard-lines').src = '/assets/' + board.lines + '.svg'
-    find('.leaderboard-athlete').src = '/assets/' + board.art + (gymnast() === 'female' ? '-female' : '') + '.webp'
-    find('.leaderboard-event-title').src = '/assets/' + board.title + '.svg'
-    find('.leaderboard-event-format').textContent = board.format
-    find('caption').textContent = board.event + ' · ' + board.format
-    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.board === selected))
-
-    const entries = board.entries.map(([name, score]) => ({name, score}))
-    if (submitted.has(selected)) {
-      entries.push({name: nickname, score: submitted.get(selected), yours: true})
+  function standings() {
+    const entries = board().entries.map(([name, score]) => ({name, score}))
+    if (bests.has(selected)) {
+      entries.push({name: nickname, score: bests.get(selected), yours: true})
       entries.sort((a, b) => b.score - a.score)
     }
+    return entries
+  }
+
+  function renderBoard() {
+    const {event, format, art, lines, title} = board()
+    dialog.dataset.board = selected
+    find('.leaderboard-lines').src = '/assets/' + lines + '.svg'
+    find('.leaderboard-athlete').src = '/assets/' + art + (gymnast() === 'female' ? '-female' : '') + '.webp'
+    find('.leaderboard-event-title').src = '/assets/' + title + '.svg'
+    find('.leaderboard-event-format').textContent = format
+    find('caption').textContent = platform + ' · ' + event + ' · ' + format
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.board === selected))
+
+    const entries = standings()
     const rank = entries.findIndex(entry => entry.yours) + 1
     tbody.replaceChildren()
     for (const [index, entry] of entries.slice(0, 5).entries()) {
@@ -62,66 +87,229 @@ export function leaderboardPreview(gymnast) {
       row.insertCell().textContent = entry.yours ? entry.name + ' (you)' : entry.name
       row.insertCell().textContent = formatScore(entry.score)
     }
-    personal.textContent = rank ? '#' + rank + ' · ' + formatScore(submitted.get(selected)) + ' points' : 'No score yet'
-    sample.hidden = rank > 0
+    personal.textContent = rank ? '#' + rank + ' · ' + formatScore(bests.get(selected)) + ' points' : 'No score yet'
   }
 
-  function showRankings() {
-    result.hidden = true
+  function showBoard(focus = false) {
+    clearTimeout(timer)
+    view = 'board'
+    dialog.dataset.view = view
     rankings.hidden = false
-    render()
+    run.hidden = true
+    apparatus.hidden = ios
+    renderBoard()
+    if (focus) startButton.focus()
+  }
+
+  function show(next) {
+    view = next
+    dialog.dataset.view = view
+    const screen = screens[view]
+    const {event, format, breakdown} = board()
+    rankings.hidden = true
+    apparatus.hidden = true
+    run.hidden = false
+    heading.textContent = screen.title
+    find('.leaderboard-run-event').textContent = platform + ' · ' + event + ' · ' + format
+    const score = find('.leaderboard-run-score')
+    score.hidden = !screen.score
+    score.textContent = screen.score ? formatScore(sampleScore()) + ' points' : ''
+    const components = find('.leaderboard-breakdown')
+    components.hidden = !breakdown || view !== 'result'
+    components.replaceChildren()
+    if (!components.hidden) {
+      for (const [label, points] of breakdown) {
+        const part = document.createElement('div')
+        const name = document.createElement('dt')
+        name.textContent = label
+        const value = document.createElement('dd')
+        value.textContent = formatScore(points)
+        part.append(name, value)
+        components.append(part)
+      }
+    }
+    find('.leaderboard-run-detail').textContent = typeof screen.detail === 'function' ? screen.detail() : screen.detail
+    primary.hidden = !screen.action
+    primary.textContent = screen.action ?? ''
+    secondary.hidden = !screen.back
+    secondary.textContent = screen.back ?? ''
+    court.hidden = view !== 'playing'
+    if (!court.hidden) court.querySelector('img').src = '/arenas/gym-' + selected + '-landscape.webp'
+    skills.hidden = !['playing', 'incomplete'].includes(view)
+    if (!skills.hidden) updateSkills()
+    find('.leaderboard-verifying').hidden = view !== 'verifying'
+    const needsNickname = view === 'nickname'
+    find('.leaderboard-nickname-field').hidden = !needsNickname
+    nicknameInput.disabled = !needsNickname
+    if (needsNickname) {
+      nicknameInput.value = ''
+      nicknameInput.setCustomValidity('')
+    }
+    heading.focus()
+  }
+
+  function begin() {
+    attempt = {landed:0, retried:false, improved:false}
+    show('playing')
+  }
+
+  function updateSkills() {
+    const target = skillTarget()
+    skills.querySelector('strong').textContent = attempt.landed + ' / ' + target
+    const progress = skills.querySelector('progress')
+    progress.max = target
+    progress.value = attempt.landed
+  }
+
+  function playSample() {
+    if (primary.hidden) return
+    primary.hidden = true
+    heading.focus()
+    const incomplete = scenario === 'incomplete' && selected === 'trampoline'
+    const finish = incomplete ? 8 : skillTarget()
+    function land() {
+      attempt.landed++
+      updateSkills()
+      if (attempt.landed === finish) show(incomplete ? 'incomplete' : 'result')
+      else timer = setTimeout(land, 260)
+    }
+    timer = setTimeout(land, 260)
+  }
+
+  function verify() {
+    show('verifying')
+    timer = setTimeout(() => {
+      if (scenario === 'retry' && !attempt.retried) {
+        attempt.retried = true
+        show('retry')
+        return
+      }
+      if (scenario === 'rejected') {
+        show('rejected')
+        return
+      }
+      const score = sampleScore()
+      attempt.improved = score > (bests.get(selected) ?? 0)
+      if (attempt.improved) bests.set(selected, score)
+      show('posted')
+    }, 1300)
+  }
+
+  const screens = {
+    practice: {
+      title:'Trampoline', detail:'Practice is available in the installed app. Explore the ranked flow here.',
+      action:'See ranked board', forward:() => showBoard(true), back:'Back to games', backward:() => dialog.close()
+    },
+    signin: {
+      title:'Sign in to play ranked', detail:'Use the demo player to see the full flow.',
+      action:'Continue as demo player', forward:() => { signedIn = true; begin() }, back:'Back to leaderboard'
+    },
+    playing: {
+      title:'Ranked run', detail:() => selected === 'trampoline'
+        ? 'Link ten eligible skills. The tenth clean landing ends the routine.'
+        : 'Land a full two-skill pass to earn a score.',
+      action:'Play sample run', forward:playSample,
+      back:'Exit run'
+    },
+    result: {
+      title:'Run complete', score:true, detail:() => selected === 'trampoline'
+        ? '10 of 10 skills landed. This routine is eligible to post.'
+        : 'Two-skill pass landed. This result is eligible to post.',
+      action:'Post score', forward:() => nickname ? verify() : show('nickname'), back:'View leaderboard'
+    },
+    incomplete: {
+      title:'Routine incomplete', detail:'A missed landing ended this run. Land all ten skills to post a score.',
+      action:'Try again', forward:begin, back:'View leaderboard'
+    },
+    nickname: {
+      title:'Choose your nickname', score:true, detail:'This name appears on the public leaderboard.',
+      action:'Post score', forward:() => {
+        const name = nicknameInput.value.trim()
+        if (!name) {
+          nicknameInput.setCustomValidity('Enter a nickname.')
+          nicknameInput.reportValidity()
+          return
+        }
+        nickname = name
+        verify()
+      },
+      back:'Back to result', backward:() => show('result')
+    },
+    verifying: {
+      title:'Verifying run', detail:'Checking the recorded inputs against the ranked rules.'
+    },
+    retry: {
+      title:'Connection lost', score:true, detail:'Your result is ready. Retry to post this same run.',
+      action:'Retry submission', forward:verify, back:'View leaderboard'
+    },
+    rejected: {
+      title:'Run could not be verified', detail:'The recorded inputs did not produce a valid ranked result.',
+      action:'Play again', forward:begin, back:'View leaderboard'
+    },
+    posted: {
+      title:'Score posted', score:true, detail:() => {
+        const rank = standings().findIndex(entry => entry.yours) + 1
+        return (attempt.improved ? 'New personal best' : 'Personal best kept') + ' · Rank #' + rank
+      },
+      action:'View leaderboard', forward:() => showBoard(true), back:'Play again', backward:begin
+    }
+  }
+
+  function goBack() {
+    const screen = screens[view]
+    if (screen.backward) screen.backward()
+    else showBoard(true)
   }
 
   function open() {
-    showRankings()
+    showBoard()
     dialog.showModal()
   }
 
   for (const button of buttons) {
     button.addEventListener('click', () => {
       selected = button.dataset.board
-      showRankings()
+      showBoard()
     })
   }
-  sample.addEventListener('click', () => {
-    const board = boards[selected]
-    find('.leaderboard-result-event').textContent = board.event + ' · ' + board.format
-    find('.leaderboard-result-score').textContent = formatScore(board.sample) + ' points'
-    nicknameInput.value = nickname
-    nicknameInput.setCustomValidity('')
-    rankings.hidden = true
-    result.hidden = false
-    find('.leaderboard-result h2').focus()
+  startButton.addEventListener('click', () => signedIn ? begin() : show('signin'))
+  run.addEventListener('submit', event => {
+    event.preventDefault()
+    screens[view]?.forward?.()
   })
-  function cancelResult() {
-    showRankings()
-    sample.focus()
-  }
-  find('.leaderboard-cancel').addEventListener('click', cancelResult)
+  secondary.addEventListener('click', goBack)
   dialog.addEventListener('cancel', event => {
-    if (!result.hidden) {
-      event.preventDefault()
-      cancelResult()
-    }
+    if (view === 'board') return
+    event.preventDefault()
+    if (view === 'posted') showBoard(true)
+    else if (view !== 'verifying') goBack()
   })
   nicknameInput.addEventListener('input', () => nicknameInput.setCustomValidity(''))
-  result.addEventListener('submit', event => {
-    event.preventDefault()
-    const name = nicknameInput.value.trim()
-    if (!name) {
-      nicknameInput.setCustomValidity('Enter a nickname.')
-      nicknameInput.reportValidity()
-      return
-    }
-    nickname = name
-    submitted.set(selected, boards[selected].sample)
-    showRankings()
-    personal.closest('.leaderboard-personal').focus()
-  })
 
   trigger.hidden = false
   trigger.addEventListener('click', open)
+  find('.leaderboard-preview-label').textContent = platform + ' · Prototype'
+  const homeLabel = document.querySelector('.leaderboard-home-label')
+  homeLabel.textContent = platform + ' · Leaderboard prototype'
+  homeLabel.hidden = false
   find('.leaderboard-back').addEventListener('click', () => dialog.close())
-  dialog.addEventListener('close', () => trigger.focus())
-  open()
+  dialog.addEventListener('close', () => {
+    clearTimeout(timer)
+    trigger.focus()
+  })
+
+  if (ios) {
+    document.querySelector('#sound').hidden = true
+    const mini = document.querySelector('.poster.mini')
+    mini.setAttribute('aria-label', 'Double Mini, unavailable')
+    mini.setAttribute('aria-disabled', 'true')
+    mini.removeAttribute('href')
+    mini.querySelector('.go svg').style.display = 'none'
+    mini.querySelector('.preview-locked').hidden = false
+    document.querySelector('.poster.trampoline').addEventListener('click', event => {
+      event.preventDefault()
+      open()
+      show('practice')
+    }, {capture:true})
+  }
 }

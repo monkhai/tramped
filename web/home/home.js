@@ -41,7 +41,7 @@ const venues = venueBrowser(entry => {
 function updateGames() {
   const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
   trampoline.href = '/trampoline.html' + suffix
-  mini.href = doubleMiniPath() + suffix
+  if (mini.ariaDisabled !== 'true') mini.href = doubleMiniPath() + suffix
   for (const poster of posters) {
     const img = poster.querySelector('.athlete')
     const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
@@ -137,7 +137,7 @@ window.addEventListener('storage', e => {
 // Keep ordinary link behavior for keyboard, middle click and open in new tab.
 for (const poster of posters) {
   poster.addEventListener('click', e => {
-    if (e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
+    if (e.defaultPrevented || poster.ariaDisabled === 'true' || e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
     note(poster === mini ? 440 : 330)
     poster.setAttribute('aria-busy', 'true')
   })
@@ -160,6 +160,7 @@ window.addEventListener('pageshow', e => {
 updateGames()
 restore()
 document.querySelector('main').inert = false
-if (new URLSearchParams(location.search).get('preview') === 'leaderboard') {
-  leaderboardPreview(() => athlete)
+const preview = new URLSearchParams(location.search)
+if (preview.get('preview') === 'leaderboard') {
+  leaderboardPreview(() => athlete, preview)
 }

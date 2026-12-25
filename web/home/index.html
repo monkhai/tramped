@@ -52,10 +52,11 @@
       <img class="athlete" data-pose="entry" alt="" draggable="false" fetchpriority="high">
       <span class="caption">
         <img class="title" src="/assets/double-mini.svg" alt="Double Mini" draggable="false">
-        <span class="go"><svg aria-hidden="true"><use href="#play"/></svg></span>
+        <span class="go"><svg aria-hidden="true"><use href="#play"/></svg><span class="preview-locked" hidden>Locked</span></span>
       </span>
     </a>
   </main>
+  <p class="leaderboard-home-label" hidden></p>
   <dialog id="leaderboard" aria-labelledby="leaderboard-title">
     <div class="leaderboard-shell">
       <div class="leaderboard-toolbar">
@@ -63,7 +64,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
           <img class="wordmark" src="/assets/tramped.svg" alt="" draggable="false">
         </button>
-        <span class="leaderboard-preview-label">Mock data</span>
+        <span class="leaderboard-preview-label"></span>
       </div>
       <h1 id="leaderboard-title">Leaderboard</h1>
       <div class="apparatus" role="group" aria-label="Leaderboard event">
@@ -90,21 +91,32 @@
             <svg aria-hidden="true"><use href="#trophy"/></svg>
             <div><strong>Your best</strong><p id="leaderboard-personal-status" role="status"></p></div>
           </div>
-          <button class="leaderboard-action" id="leaderboard-sample" type="button">Try a sample result</button>
+          <button class="leaderboard-action" id="leaderboard-start" type="button">Start ranked run</button>
         </section>
-        <form class="leaderboard-panel leaderboard-result" hidden>
+        <form class="leaderboard-panel leaderboard-run" hidden>
           <div>
-            <h2 tabindex="-1">Sample result</h2>
-            <p class="leaderboard-result-event"></p>
+            <p class="leaderboard-run-event"></p>
+            <h2 tabindex="-1"></h2>
           </div>
-          <p class="leaderboard-result-score"></p>
-          <div>
+          <div class="leaderboard-court" hidden>
+            <img alt="">
+            <span>Sample run</span>
+          </div>
+          <div class="leaderboard-skills" hidden>
+            <p>Skills landed <strong></strong></p>
+            <progress aria-label="Skills landed"></progress>
+          </div>
+          <p class="leaderboard-run-score" hidden></p>
+          <dl class="leaderboard-breakdown" hidden></dl>
+          <p class="leaderboard-run-detail"></p>
+          <div class="leaderboard-nickname-field" hidden>
             <label for="leaderboard-nickname">Nickname</label>
-            <input id="leaderboard-nickname" type="text" required maxlength="16" autocomplete="off" aria-describedby="leaderboard-nickname-hint">
+            <input id="leaderboard-nickname" type="text" required disabled maxlength="16" autocomplete="off" aria-describedby="leaderboard-nickname-hint">
             <p id="leaderboard-nickname-hint">1–16 characters. Appears next to your score.</p>
           </div>
-          <button class="leaderboard-action" type="submit">Add to leaderboard</button>
-          <button class="leaderboard-cancel" type="button">Back to rankings</button>
+          <div class="leaderboard-verifying" role="progressbar" aria-label="Verifying run" hidden></div>
+          <button class="leaderboard-action" type="submit"></button>
+          <button class="leaderboard-cancel" type="button"></button>
         </form>
       </div>
     </div>
