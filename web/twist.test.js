@@ -15,6 +15,7 @@ function step(f) {
   if (f.yaw === yaw) return
   assert.equal(f.preparing, false)
   assert.ok(f.twistShape === 'straight' || f.twistShape === 'puck')
+  if (f.twistPoseChange) return
   const goal = poses[f.twistShape]
   for (const k of ['hip', 'knee', 'ankle', 'lean', 'lumbar', 'middle', 'chest']) {
     assert.ok(Math.abs(f.pose[k] - goal[k]) < 1e-9,
@@ -128,7 +129,7 @@ test('a new fold waits through a straight turn and only starts if the key is sti
   }
 })
 
-test('a second tap while preparing keeps both halves in puck and release opens after yaw', () => {
+test('a second tap while preparing links both halves and releasing A opens during yaw', () => {
   const f = launch({jump: 1.4})
   f.press('KeyA')
   tap(f)
@@ -140,11 +141,11 @@ test('a second tap while preparing keeps both halves in puck and release opens a
   f.release('KeyA')
   until(f, () => !f.twisting)
   near(f.twist, 1)
-  assert.equal(f.twistShape, 'puck')
-  assert.equal(f.pose.hip, poses.puck.hip)
+  assert.equal(f.twistShape, 'straight')
+  near(f.pose.hip, 0)
   until(f, () => f.phase !== 'air')
   assert.ok(f.lastLanding.ok)
-  assert.equal(f.lastLanding.twistShape, 'puck')
+  assert.equal(f.lastLanding.twistShape, 'straight')
   near(f.pose.hip, 0)
 })
 
@@ -164,7 +165,7 @@ test('a second puck tap must leave room to open for landing even if the turn its
   near(f.pose.hip, 0)
 })
 
-test('changing to a pike during a puck turn waits through a late linked tap', () => {
+test('releasing A opens during a linked turn and pike resumes afterward', () => {
   const f = launch({jump: 1.4, twist: 1.6})
   f.press('KeyA')
   tap(f)
@@ -174,9 +175,9 @@ test('changing to a pike during a puck turn waits through a late linked tap', ()
   tap(f)
   assert.equal(f.twistQueued, 1)
   until(f, () => !f.preparing && !f.twisting)
-  assert.equal(f.twistShape, 'puck')
+  assert.equal(f.twistShape, 'straight')
   near(f.twist, 1)
-  near(f.pose.hip, poses.puck.hip)
+  near(f.pose.hip, 0)
   until(f, () => f.phase !== 'air' || f.pose.hip === poses.pike.hip)
   assert.deepEqual(f.pose, poses.pike)
 })
@@ -331,4 +332,25 @@ test('a half twist bends the puck arms and returns them down while A stays held'
   until(f, () => f.pose === puckWithStraightArms)
   assert.equal(f.twist, .5)
   assert.equal(f.puckWeight, 0)
+})
+
+test('A can switch a moving twist from puck to straight and back without a pause', () => {
+  const f = launch({jump: 1.4})
+  f.press('KeyA')
+  tap(f)
+  tap(f)
+  until(f, () => f.twist > .1)
+  for (const held of [false, true]) {
+    if (held) f.press('KeyA')
+    else f.release('KeyA')
+    const goal = held ? poses.puck : poses.straight
+    for (let i = 0; i < 13; i++) {
+      const {pose, yaw} = f
+      step(f)
+      assert.ok(f.yaw > yaw)
+      assert.ok(Math.abs(f.pose.hip - pose.hip) < 15)
+    }
+    assert.equal(f.pose.hip, goal.hip)
+    assert.equal(f.pose.knee, goal.knee)
+  }
 })

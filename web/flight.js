@@ -138,7 +138,7 @@ export class Flight {
     Object.assign(this,{phase:'ready',t:0,total:0,count:0,keys:new Set(),pose:standing,
       h:0,peak:0,incoming:0,depth:.07,v:0,freeX:0,plantX:0,vx:0,angle:0,spin:0,yaw:0,startYaw:0,
       turns:[],somersaultTwists:noSomersaults,twist:0,twistGoal:0,
-      facing:'right',lastLanding:null,twistShape:'',puckWeight:0,
+      facing:'right',lastLanding:null,twistPoseChange:null,twistShape:'',puckWeight:0,
       basePose:standing,tuckTime:0,pikeTime:0,puckTime:0,fall:null,
       support:'feet',startAngle:0,liftHeight:null,approach:null,airY:null,visualAngle:null,
       charge:0,hand:0,armed:0,spentArrows:[],rotation:0,lean:0,buffer:0,action:'takeoff',curve:null,
@@ -265,8 +265,8 @@ export class Flight {
     const chain=last&&!changingArms&&this.canLinkTwist(last)
     let turn=last
     if(!chain){
-      // Pick the destination once. A linked tap keeps the same body
-      // position, even if a different shape key is pressed during the turn.
+      // Pick the destination once. The initial pose sets the timing.
+      // Live puck changes leave that timing intact.
       const entry=this.basePose
       const shape=last?.shape??this.requestedTwistShape
       const goal=straightArms&&shape==='puck'?puckWithStraightArms:poses[shape]
@@ -306,9 +306,19 @@ export class Flight {
     }
     return remaining
   }
+  get followsPuckKeyDuringTwist(){return true}
   turnBody(){
+    const turning=this.twisting
     this.advanceYaw()
     this.poseTwistArms()
+    const change=this.twistPoseChange
+    if(change){
+      const progress=ease((this.t-change.start)/armChangeTime)
+      this.pose=blend(change.pose,this.pose,progress)
+      this.puckWeight=mix(change.wrap,this.puckWeight,progress)
+      if(progress>=1)this.twistPoseChange=null
+    }
+    if(turning&&this.followsPuckKeyDuringTwist&&this.pose.hip>75)this.puckTime+=this.stepSize
   }
   advanceYaw(){
     while(this.twisting&&this.turns[0].end<=this.t+1e-9){
@@ -420,6 +430,7 @@ export class Flight {
     this.depth=0
     this.twistShape=''
     this.puckWeight=0
+    this.twistPoseChange=null
     this.notice=''
     const drop=drops[this.support]
     this.startAngle=flatAngle(this.support,this.yaw)+(this.peak?this.reboundLean:0)
@@ -500,8 +511,13 @@ export class Flight {
   posture(dt){
     // A newly interrupted transition starts from the unmodified shape.
     // Applying last frame's twist overlay a second time would drag the arms.
-    this.pose=this.basePose
     const turn=this.turns[0]
+    if(turn&&this.followsPuckKeyDuringTwist&&turn.shape!==this.requestedTwistShape){
+      this.twistPoseChange={start:this.t,pose:this.pose,wrap:this.puckWeight}
+      turn.shape=this.requestedTwistShape
+      turn.goal=turn.straightArms&&turn.shape==='puck'?puckWithStraightArms:poses[turn.shape]
+    }
+    this.pose=this.basePose
     if(turn&&(turn.delay||turn.shape==='puck'||this.action!=='takeoff')){
       const {shape,straightArms,goal,entry,start,delay,wrap}=turn
       const progress=this.preparing?ease(1+(this.t-start)/delay):1

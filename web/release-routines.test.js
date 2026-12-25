@@ -16,7 +16,7 @@ function replay(input,seconds,rate=1,fps=60){
       assert.equal(s.pose.knee,0)
       jumps.push(s.lastLanding)
     }
-    if(s.twisting&&s.twist>0){
+    if(s.twisting&&s.twist>0&&!s.twistPoseChange){
       if(s.twistShape==='puck')assert.deepEqual(s.pose,poses.puck)
       else{
         assert.equal(s.twistShape,'straight')

@@ -20,7 +20,7 @@ function replay(fps, speed = 1) {
       if (s.t < .06) assert.ok(s.pose.shoulder > 175, 'Reach overhead on takeoff')
       jump.maxHip = Math.max(jump.maxHip, s.pose.hip)
       const change = Math.abs(s.yaw - jump.yaw)
-      if (change > 0) {
+      if (change > 0 && !s.twistPoseChange) {
         if (s.twistShape === 'puck') {
           assert.deepEqual(s.pose, poses.puck, 'Keep puck locked while turning')
         } else {
@@ -73,7 +73,7 @@ test('each Up tap adds a half turn and both twisting somersaults open for landin
   const flips = [0, 0, 0, 0, 0, 0, 1, -1, 1, 0, 0]
   assert.deepEqual(jumps.map(j => j.taps), [0, 1, 0, 2, 1, 1, 0, 1, 1, 1, 1])
   assert.deepEqual(jumps.map(j => j.landing.twistShape),
-    ['', 'straight', '', 'straight', 'puck', 'straight', '', 'puck', 'puck', 'puck', 'straight'])
+    ['', 'straight', '', 'straight', 'straight', 'straight', '', 'puck', 'puck', 'straight', 'straight'])
   for (const [i, jump] of jumps.entries()) {
     assert.ok(jump.end > jump.start)
     assert.ok(Math.abs(jump.hip) < .01 && Math.abs(jump.knee) < .01, 'Legs extended at touchdown')

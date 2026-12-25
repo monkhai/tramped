@@ -58,9 +58,10 @@ test('both sides of the former timing gaps complete the requested turn and land'
       const turn = tap(f)
       assert.equal(turn?.shape, shape)
       if (at === 108) assert.ok(turn.delay > 0 && turn.delay <= tick)
-      f.release(key)
+      if(shape!=='puck')f.release(key)
       while (f.phase === 'air') {
         const before = f.yaw
+        if(shape==='puck'&&!f.turns.length)f.release(key)
         f.step()
         if (f.yaw === before) continue
         assert.ok(f.t >= turn.start || f.phase === 'bed')

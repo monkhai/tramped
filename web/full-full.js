@@ -22,7 +22,6 @@ export function fullFull(s) {
   s.release('Space')
   const frame = Math.round(s.t * 120)
   hold(s, 'ArrowUp', taps.some(t => frame >= t && frame < t + 8))
-  // Releasing during the second twist opens the athlete at the end
-  // of the turn, without entering a tight tuck on the way down.
-  hold(s, 'KeyA', s.twist < 1.65)
+  // Hold puck through both full twists, then release for landing.
+  hold(s, 'KeyA', s.twist < 2)
 }

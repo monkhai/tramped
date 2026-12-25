@@ -286,6 +286,7 @@ export class SpringFlight extends TimedFlight {
     this.pushWork=0
     this.spin=this.rotation=0
     this.puckWeight=0
+    this.twistPoseChange=null
     this.curve=null
     this.plantX=this.x
     this.starting=false
