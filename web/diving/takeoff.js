@@ -53,7 +53,7 @@ export const perfect = .055
 // Count from the start of the dip on a platform, or two-foot touchdown
 // on a springboard. The timing meter also uses this clock on replay.
 export function contactTime(g) {
-  if (g.phase === 'ready') return g.start.spring ? -walkTime-hurdleTime : 0
+  if (g.phase === 'ready' || g.phase === 'lean') return g.start.spring ? -walkTime-hurdleTime : 0
   if (g.phase === 'walk') return g.t-walkTime-hurdleTime
   if (g.phase === 'hurdle') return g.t-hurdleTime
   if (g.phase === 'load' || g.phase === 'push') return g.t
@@ -64,6 +64,9 @@ export function liftOffset(g) {
 }
 export function canLift(g) {
   return !g.lift && approaching(g)
+}
+export function canTimePress(g) {
+  return g.phase === 'lean' || canLift(g)
 }
 export function approaching(g) {
   return g.phase === 'push' || g.phase === 'walk' || g.phase === 'hurdle' || g.phase === 'load'
@@ -82,6 +85,28 @@ export function freeBoard(t, speed) {
 // the original upward speeds and therefore the same opening timings.
 export const normalAngle = start => start.spring ? 23 : 29
 export const maxAngle = 45
+// Start from a quiet stance, then rock from one limit to the other.
+// This is the direction of the push, not the angle of the diver's spine.
+const neutral = 15, firstLean = .96
+export const leanPeriod = 2.4
+export function leanAngle(t) {
+  if (t < firstLean) return neutral+(maxAngle-neutral)*smooth(t/firstLean)
+  const degrees = maxAngle*(1+Math.cos(2*Math.PI*(t-firstLean)/leanPeriod))/2
+  // Repeated 5 ms additions can put the same 22.5° crossing a few
+  // trillionths either side of the whole-degree rounding boundary.
+  return Math.round(degrees*1e6)/1e6
+}
+
+// Carry the motion at Lock into the first part of the dip or stride.
+// Only the body follows through. The chosen launch direction stays fixed.
+export function weightShift(time, follow=0) {
+  const u = follow/.26
+  if (u >= 1) return 0
+  const degrees = leanAngle(time+follow*(1-u)**2)
+  const shift = (degrees-neutral)/(maxAngle-neutral)
+  return shift*(1.5-.5*shift)*(1-smooth(u))
+}
+
 export function launchVelocity(start, boardSpeed, power, angle, gravity) {
   const rad = Math.PI/180
   const base = start.spring ? 1.65 + boardSpeed : 3.35
@@ -120,6 +145,19 @@ export const platformPush = motion([
   [730,{hip:0,knee:2,ankle:58.5,shoulder:179,spread:-10,elbow:1}],
   [770,streamline]
 ])
+
+export function platformStance(t, shift) {
+  const p = platformPush(t)
+  // Rock over flat soles, letting the knees soften. Counter the tilt
+  // with the neck so the diver keeps looking ahead through the swing.
+  const bend = 3*shift*shift
+  p.hip -= 4*shift
+  p.knee += bend
+  p.ankle -= 4*shift+bend
+  p.lean += 14*shift
+  p.neck -= 10*shift
+  return p
+}
 
 // At touchdown the hips and knees have already folded. Extend the hips
 // first while keeping the knees soft, then straighten the legs with the

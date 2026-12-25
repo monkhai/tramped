@@ -11,17 +11,17 @@
 <main>
 <header>
   <div class="brand">TRAMPED <span>Diving</span></div>
-  <div id="tuning" role="group" aria-label="Dive settings">
+  <div id="tuning">
     <label for="pace" title="Drag or scroll to change the game speed">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0M12 15l5-7"/><circle cx="12" cy="15" r="1.4"/></svg>
       <span>Speed</span><output id="paceValue" for="pace"></output>
       <input type="range" id="pace" min="25" max="100" step="1" aria-label="Game speed">
     </label>
-    <label for="aim" title="Takeoff angle from vertical · Q for more height, E for more clearance">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M6 18V3" stroke-dasharray="2 4" opacity=".5"/><path id="vector" d="M6 20V3M2 7l4-4 4 4"/></svg>
-      <span>Takeoff</span><output id="aimValue" for="aim"></output>
-      <input type="range" id="aim" min="0" step="1" aria-label="Takeoff angle from vertical" aria-keyshortcuts="Q E">
-    </label>
+    <ol id="sequence" aria-label="Takeoff sequence">
+      <li><b>1</b>Lean</li>
+      <li><b>2</b><span id="lockValue">Lock</span></li>
+      <li><b>3</b>Lift</li>
+    </ol>
   </div>
   <nav aria-label="Game">
     <button id="watch" title="Watch example dive (V)" aria-label="Watch example dive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg><span>Example</span></button>
@@ -35,8 +35,9 @@
   <div id="loader" role="status">Loading pool…</div>
   <div id="summary" hidden><strong id="level"></strong><span id="motion"></span></div>
   <div id="timing" hidden>
-    <strong id="cue"></strong>
+    <span id="aimValue"></span><strong id="cue"></strong>
     <div class="track" aria-hidden="true"><i></i></div>
+    <div class="scale"><span>↑ Higher</span><span id="reference"></span><span>Farther ↗</span></div>
   </div>
   <div id="starts" hidden>
     <div role="group" aria-label="Springboard"><span>Springboard</span>
@@ -72,7 +73,7 @@
     <button data-key="KeyS"><kbd>S</kbd><span>Tuck</span></button>
     <button data-key="KeyD"><kbd>D</kbd><span>Pike</span></button>
     <button data-key="KeyF"><kbd>F</kbd><span>Layout</span></button>
-    <button id="dive" data-key="Space" aria-keyshortcuts="Space"><kbd>Space</kbd><span>Dive</span></button>
+    <button id="dive" data-key="Space" aria-keyshortcuts="Space"><kbd>Space</kbd><span>Lean</span></button>
     <button data-key="ArrowLeft" data-flip="1" aria-label="Charge back flip"><kbd>←</kbd><span>Back</span></button>
     <button data-key="ArrowUp" aria-label="Add a half twist"><kbd>↑</kbd><span>Twist</span></button>
     <button data-key="ArrowRight" data-flip="-1" aria-label="Charge forward flip"><kbd>→</kbd><span>Front</span></button>
@@ -83,11 +84,12 @@
   <div class="sheet">
     <div class="titlebar"><h1 id="guideTitle">Diving</h1><button id="resume">Resume</button></div>
     <div class="panel">
-      <p>Aim for a vertical, hands-first entry. Space alone gives you a jump with no rotation.</p>
+      <p>Use Space or the gold button for all three steps. Hold Back or Front to add rotation for a hands-first entry.</p>
       <dl>
-        <dt>Space</dt><dd>Start the dive. After your score, press once to get back on the board. Press again when you're ready.</dd>
-        <dt>Lift</dt><dd>Press Space again or tap Lift in green for extra height. Time it at the bottom of the knee bend on a platform or the deepest flex on a springboard.</dd>
-        <dt>Q E</dt><dd>Adjust Takeoff until your feet leave the edge. At 0° you jump straight up. Aim farther out to clear the edge. A hit ends the dive with zero points.</dd>
+        <dt>1 · Lean</dt><dd>Start rocking. Watch the gold dots sweep back and forth. Take as many swings as you need.</dd>
+        <dt>2 · Lock</dt><dd>Press again to lock the angle and begin the jump. Try the green band first. Small angles give more height, larger ones give more clearance. Hitting the edge scores zero.</dd>
+        <dt>3 · Lift</dt><dd>Press in green for extra height, at the deepest knee bend on a platform or the lowest point of the springboard.</dd>
+        <dt>Ready</dt><dd>After your score, press Space once to return to the board. The next press starts a new lean.</dd>
         <dt>Speed</dt><dd>Drag or scroll the slider to change the pace. At 100% the dive runs in real time.</dd>
         <dt>← →</dt><dd>Hold Back or Front to charge. Release to keep that power. You can charge again until your feet leave the board. Only the last charge counts.</dd>
         <dt>A S D F</dt><dd>Hold Puck, Tuck, Pike or Layout to spin faster. Let go to slow down and reach overhead.</dd>

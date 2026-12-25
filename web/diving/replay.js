@@ -1,10 +1,11 @@
 import {Dive} from './dive.js'
+import {leanPeriod, normalAngle} from './takeoff.js'
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle} = g
+    twist, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime} = g
   return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle}
+    twist, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime}
 }
 
 // Only the automatic approach can be sampled between input ticks.
@@ -12,7 +13,7 @@ export function frame(g) {
 export function renderFrame(game, s, remainder) {
   if (!remainder) return s
   const t = s.t+remainder
-  const sample = game.approachAt(s.phase,t)
+  const sample = game.approachAt(s.phase,t,s.lockTime)
   return sample ? {...s,...sample,t,total:s.total+remainder} : s
 }
 
@@ -22,17 +23,27 @@ export function renderFrame(game, s, remainder) {
 export class PracticeDive extends Dive {
   reset() {
     super.reset()
-    this.tail = null
+    this.tail = this.previousLean = null
+    this.nextCut = leanPeriod/2
   }
   step(dt) {
     if (this.phase !== 'ready' && !this.settled) {
+      // The player can rock indefinitely. Keep the current and previous
+      // half-cycle without mutating any list held by the input clock.
+      if (this.phase === 'lean' && this.t >= this.nextCut-1e-9) {
+        this.previousLean = this.tail
+        this.tail = null
+        this.nextCut += leanPeriod/2
+      }
       this.tail = {data:frame(this), previous:this.tail}
     }
     super.step(dt)
   }
   replay() {
     const frames = [frame(this)]
-    for (let node=this.tail; node; node=node.previous) frames.push(node.data)
+    for (const head of [this.tail,this.previousLean]) {
+      for (let node=head; node; node=node.previous) frames.push(node.data)
+    }
     return frames.reverse()
   }
 }
@@ -55,6 +66,11 @@ export function example(height, meter, clips) {
   game.release('Space')
   while (!game.settled) {
     if (game.charge >= charge) game.release(arrow)
+    // Show the outward lean, then lock on the first return.
+    if (game.phase === 'lean' && game.t >= leanPeriod/2 && game.takeoffAngle === normalAngle(game.start)) {
+      game.press('Space')
+      game.release('Space')
+    }
     if (game.phase === 'load' || game.phase === 'push') {
       if (!game.lift && game.t >= game.bottomTime) game.press('Space')
       if (game.t > game.bottomTime+.065) game.release('Space')

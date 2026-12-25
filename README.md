@@ -61,7 +61,7 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 
 ## Diving
 
-Choose a **1 or 3 m springboard** or a **5, 7.5 or 10 m platform**. Press Space to start. On a springboard, press Space again in the green zone for maximum height. Space alone gives you a straight jump.
+Choose a **1 or 3 m springboard** or a **5, 7.5 or 10 m platform**. Press Space to start leaning, again to lock the angle and begin the jump, then once more in green for extra height. The green band on the angle gauge marks 23° on a board and 29° on a platform. Space alone gives you a straight jump.
 
 Hold ← or → and release to set Back or Front rotation. You can change that charge right up to takeoff. Once airborne, tuck or pike to spin faster and let go to reach overhead. After scoring, Space returns you to the board. Press again when you're ready. [Watch a 3 m tuck](http://127.0.0.1:5280/diving/?height=3&watch=1) or read the [controls and replay guide](web/diving/README.md).
 

@@ -2,20 +2,25 @@
 
 From the repository root, run `npm ci`, `npm run diving` and `npm run play`. Open [the pool](http://127.0.0.1:5280/diving/) in a WebGL 2 browser. The generated `web/diving/index.html` also works offline. To play from the [game selector](../../design/home/README.md), use `npm run build:site` and `npm run preview`.
 
-On the **10 m platform**, hold → or **Front** and release near 32%. Press **Dive** or Space. At the bottom of the knee bend, press Space again while the marker is green. Stay straight for a hands-first entry. If you skip the lift, try 34% instead. Space alone gives you a feet-first jump. After the score appears, press Space once to return to the board. You can change height or charge a flip before starting again.
+Press **Space** three times, or tap the same button as its label changes.
 
-On the **3 m springboard**, press Space to take three steps and hurdle onto the tip. During the walk, hold → or **Front** and release near 37%. As both feet land and the board bends, press Space again when the white marker reaches green for maximum height. Keep the diver straight. You get one lift attempt per dive. An early or late press gives less height. If you skip the lift, try a slightly stronger charge around 43%.
+1. **Lean** starts a rocking motion. Watch the angle and gold dots sweep back and forth. Take as many swings as you need.
+2. **Lock** chooses the displayed angle and starts the platform dip or springboard walk. The angle stays fixed. You can still change your rotation.
+3. **Lift** adds height. Press in green at the bottom of the knee bend or the deepest flex of the board. You get one attempt. An early or late press gives less height. Skip it for a standard jump.
 
-For a **forward 4½**, charge Front to 100% on the 3 m board. Hold Tuck through takeoff and time Lift in green. Release Tuck about 1.9 seconds after the feet leave the board at the default 75% speed. Watch the example at half speed to see the opening.
+On the **10 m platform**, hold → or **Front** and release near 32%. Start leaning and lock at 29°. Time Lift in green and stay straight for a hands-first entry. If you skip Lift, try 34% instead. Without any rotation you jump feet first. After the score appears, press Space once to return to the board. The next press starts a fresh lean.
+
+On the **3 m springboard**, lean and lock at 23°. The diver takes three steps and hurdles onto the tip. During the walk, hold → or **Front** and release near 37%. Time Lift as the board bends and keep the diver straight. If you skip Lift, try a slightly stronger charge around 43%.
+
+For a **forward 4½**, charge Front to 100% on the 3 m board. Lock at 23°, hold Tuck through takeoff and time Lift in green. Release Tuck about 1.9 seconds after the feet leave the board at the default 75% speed. Watch the example at half speed to see the opening.
 
 ## Controls
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Start on a platform | Space | Dive |
-| Begin a springboard approach | Space | Start |
+| Start rocking | Space | Lean |
+| Choose the angle and start the jump | Space at the desired angle | Lock |
 | Add height on any start | Space when the marker reaches green | Lift |
-| Aim closer to vertical or farther out | Q or E, or scroll Takeoff | Drag Takeoff |
 | Adjust game speed | Scroll or drag Speed | Drag Speed |
 | Return to the board after a score | Space | Ready |
 | Charge rotation | Hold ← for back or → for front | Hold Back or Front |
@@ -28,11 +33,11 @@ For a **forward 4½**, charge Front to 100% on the 3 m board. Hold Tuck through 
 
 **Before takeoff**, release the arrow to keep the power shown. Start another hold in either direction to replace it. You can do this before or after Space, during the hurdle and even on the rebound after Lift. If you hold through takeoff, the diver uses the charge you have built at that instant.
 
-**Takeoff** measures the angle from vertical. At 0° you jump straight up. Higher angles trade height for clearance. The default is 29° on a platform and 23° on a springboard. Adjusting the angle shows the direction of travel in gold dots. You can change it until toe-off. A retry keeps your angle. Selecting a different height restores its default.
+**Takeoff angle** is measured from vertical. At 0° you jump straight up. As the diver leans forward the angle increases to 45°, trading height for clearance. The green band centres on 29° for a platform and 23° for a springboard. Every degree in the band gives a different trajectory. The second press keeps the whole degree shown on the gauge, on either swing.
 
 **In flight**, the arrows can no longer add or reverse a flip. Tuck to spin faster or open by releasing the shape. Hold Puck to stay folded through a twist. Tap Twist repeatedly to link halves without unwinding the arms in between. Give the arms time to reach overhead before the water.
 
-**Edge hits** end the controlled part of a dive and score zero. To try one, select the 10 m platform, set Takeoff to 14°, charge Back to 100% and press Space once. Stay straight and skip Lift. Watch the feet clip the edge in the side camera.
+**Edge hits** end the controlled part of a dive and score zero. To try one, select the 10 m platform and charge Back to 100%. Start leaning, let the angle swing back down to 14° and lock. Stay straight and skip Lift. Watch the feet clip the edge in the side camera.
 
 **Replay** shows elapsed simulation time and which buttons were held. Press Space to pause or play, use ← and → to move one simulation tick, or drag the timeline. The replay button cycles through normal, half and quarter speed relative to the Speed slider. Escape exits the replay.
 
@@ -50,12 +55,13 @@ Each example uses ordinary controls, including the same opening and twist delays
 
 ## How it works
 
-- The [approach](hurdle.js) solves the stance and swing legs separately, then launches the high-knee hurdle from one foot. The two-foot landing speed loads a [damped spring](takeoff.js). The green zone is centred on the first instant the board stops moving down. A rigid platform uses peak knee flexion at 405 ms into the push. The game uses the original press timestamp and reports the extra height at the selected angle. At the default angles a perfect lift adds 0.35 m on a platform and 0.76 m on a springboard.
+- The [lean](takeoff.js) moves the hips, spine and shoulders over planted feet. The first forward swing takes 0.96 simulation seconds. After that each full cycle takes 2.4 seconds. Once the player locks the angle, the motion blends into the first 260 ms of the dip or stride. Both Lock and Lift use the original press timestamp.
+- The [approach](hurdle.js) solves the stance and swing legs separately, then launches the high-knee hurdle from one foot. The two-foot landing speed loads a [damped spring](takeoff.js). The green zone is centred on the first instant the board stops moving down. A rigid platform uses peak knee flexion at 405 ms into the push. At the reference angles a perfect lift adds 0.35 m on a platform and 0.76 m on a springboard.
 - The [diving rig](athlete.js) uses the selected athlete and team print with competition briefs or a sleeveless racing suit. The [twist](twist.js) raises one hand above the head and folds the other arm across the chest. The rendered athlete and the water-contact test use the same arm targets.
-- [Flight](dive.js) uses Tramped’s 200 Hz input and pose controller. The last arrow charge sets a single signed impulse at toe-off. Start and Lift supply no rotation. The centre of mass follows a ballistic path while the current pose changes the rotation rate. Twisting the same shape around its long axis gives no extra somersault impulse.
+- [Flight](dive.js) uses Tramped’s 200 Hz input and pose controller. The last arrow charge sets a single signed impulse at toe-off. Lean, Lock and Lift supply no rotation. The centre of mass follows a ballistic path while the current pose changes the rotation rate. Twisting the same shape around its long axis gives no extra somersault impulse.
 - The [edge check](edge.js) samples the moving limbs and torso against the top, sides and underside of the apparatus. First contact transfers the pose and velocity to the [articulated fall solver](../fall.js) in the flip plane. A fall can end on the deck or continue to the pool.
 - [Entry](entry.js) locates first water contact on the moving rig within the last tick. A clean entry requires hands first, arms extended, an open body, a completed twist and no more than 20° from vertical. The practice score measures entry alignment out of 10. Difficulty and competition judging are outside this score.
-- [Replay](replay.js) preserves the frames of one attempt, including the effect of delayed inputs. Both live play and slow motion sample the approach between ticks without advancing the input clock. The [camera](camera.js), board and [splash](water.js) can all be drawn directly from a frame when scrubbing backwards.
+- [Replay](replay.js) keeps up to one cycle of leaning before Lock and the entire dive that follows, including the effect of delayed inputs. Both live play and slow motion sample the approach between ticks without advancing the input clock. The [camera](camera.js), board and [splash](water.js) can all be drawn directly from a frame when scrubbing backwards.
 
 Run `node --test web/diving/*.test.js` or add `--import ./engine/enable.mjs` before `--test` to exercise WebAssembly. The full site check covers both keyboard and phone navigation into and out of the pool.
 

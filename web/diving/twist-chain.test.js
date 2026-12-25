@@ -4,13 +4,13 @@ import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {poses} from '../flight.js'
 import {Dive} from './dive.js'
+import {lock} from './test-input.js'
 
 const clips = session(poses, await savedClips()).clips
 
 function launch() {
   const dive = new Dive({height:10, speed:1}, undefined, clips)
-  dive.press('Space')
-  dive.release('Space')
+  lock(dive)
   while (dive.phase !== 'air' && dive.total < 3) dive.step()
   assert.equal(dive.phase, 'air')
   return dive

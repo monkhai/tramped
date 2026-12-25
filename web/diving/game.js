@@ -12,7 +12,7 @@ import {PracticeDive, example, frame, renderFrame} from './replay.js'
 import {divingScene} from './scene.js'
 import {views} from './camera.js'
 import {walkTime, hurdleTime} from './hurdle.js'
-import {approaching, canLift, liftOffset, perfect, maxAngle, normalAngle} from './takeoff.js'
+import {approaching, canLift, canTimePress, liftOffset, perfect, maxAngle, leanAngle, normalAngle} from './takeoff.js'
 
 const $ = id => document.getElementById(id)
 const canvas = document.querySelector('canvas')
@@ -23,7 +23,7 @@ const clips = session(poses,__CLIPS__).clips
 const meter = divingMeter()
 const physical = new Set()
 const pointers = pads(input,['KeyA',...shapes])
-const clock = inputClock(dt => game.advance(Math.min(.5,dt)), () => game, canLift)
+const clock = inputClock(dt => game.advance(Math.min(.5,dt)), () => game, canTimePress)
 let game = new PracticeDive({height:params.get('height'),speed:readSpeed()},meter,clips)
 let render, review, previous, camera = 0, dirty = true
 
@@ -34,8 +34,8 @@ const turns = n => n % 1 === .5 ? (Math.floor(n) || '')+'½' : format(n)
 const touch = matchMedia('(pointer: coarse)')
 const action = $('dive').querySelector('span')
 const timing = $('timing')
-const pace = $('pace'), aim = $('aim')
-aim.max = maxAngle
+const pace = $('pace')
+const steps = [...$('sequence').children]
 
 function readSpeed() {
   try {
@@ -44,62 +44,66 @@ function readSpeed() {
   } catch { /* File previews can block storage. */ }
   return playSpeed
 }
-function slider(control,change) {
-  control.oninput = e => change(control.valueAsNumber,e.timeStamp)
-  // Return the arrows to the flip controls after dragging with a pointer.
-  control.onpointerup = () => control.blur()
-  control.parentElement.addEventListener('wheel',e => {
-    if (control.disabled || e.ctrlKey || e.metaKey) return
-    const delta = Math.abs(e.deltaX)>Math.abs(e.deltaY) ? e.deltaX : -e.deltaY
-    if (!delta) return
-    e.preventDefault()
-    control.stepUp(Math.sign(delta)*(Math.abs(delta)>=80 && control===pace ? 5 : 1))
-    change(control.valueAsNumber,e.timeStamp)
-  },{passive:false})
-}
-function readout(control,value,unit,label) {
-  // A last drag event may arrive on the first airborne frame. Restore
-  // the committed angle even if the thumb has already moved visually.
-  if (control.valueAsNumber === value && control.getAttribute('aria-valuetext') === label) return
-  control.value = value
-  control.setAttribute('aria-valuetext',label)
-  control.style.setProperty('--value',100*(value-control.min)/(control.max-control.min)+'%')
-  $(control.id+'Value').value = value+unit
-  if (control === aim) $('vector').setAttribute('transform','rotate('+value+' 6 20)')
-}
-function showAngle(degrees) {
-  readout(aim,degrees,'°',degrees+' degrees from vertical')
-}
 function setSpeed(percent) {
   game.settings.speed = percent/100
-  readout(pace,percent,'%',percent+' percent')
+  pace.value = percent
+  pace.setAttribute('aria-valuetext',percent+' percent')
+  pace.style.setProperty('--value',100*(percent-pace.min)/(pace.max-pace.min)+'%')
+  $('paceValue').value = percent+'%'
 }
 setSpeed(Math.round(100*game.settings.speed))
-slider(pace,(percent,time) => {
+function changeSpeed(e) {
   // Account for all elapsed time at the old rate before changing it.
-  if (!review) clock.at(time,true)
-  setSpeed(percent)
+  if (!review) clock.at(e.timeStamp,true)
+  setSpeed(pace.valueAsNumber)
   try { localStorage.setItem('tramped.diving.speed',String(game.settings.speed)) } catch {}
   dirty = true
-})
-function aimAt(degrees,time) {
-  if (review) return
-  clock.at(time,true)
-  game.aim(degrees)
-  showAngle(game.takeoffAngle)
-  dirty = true
 }
-slider(aim,aimAt)
+pace.oninput = changeSpeed
+// Return the arrows to the flip controls after dragging with a pointer.
+pace.onpointerup = () => pace.blur()
+pace.parentElement.addEventListener('wheel',e => {
+  if (e.ctrlKey || e.metaKey) return
+  const delta = Math.abs(e.deltaX)>Math.abs(e.deltaY) ? e.deltaX : -e.deltaY
+  if (!delta) return
+  e.preventDefault()
+  pace.stepUp(Math.sign(delta)*(Math.abs(delta)>=80 ? 5 : 1))
+  changeSpeed(e)
+},{passive:false})
 
 function liftResult(s) {
   const label = !s.lift ? 'Standard lift' : s.lift.power === 1 ? 'Perfect lift' :
     s.lift.offset < 0 ? 'Early' : 'Late'
   return s.gain ? label+' · +'+s.gain.toFixed(2)+' m' : label
 }
+function showSequence(s) {
+  const next = s.phase === 'ready' ? 0 : s.phase === 'lean' ? 1 : canLift(s) ? 2 : -1
+  const done = next >= 0 ? next : s.lift ? 3 : 2
+  for (const [i,step] of steps.entries()) {
+    step.classList.toggle('done',i < done)
+    step.setAttribute('aria-current',i === next ? 'step' : 'false')
+  }
+  $('lockValue').textContent = s.lockTime == null ? 'Lock' : angle(s.takeoffAngle)
+}
 function showTiming(s) {
+  const leaning = s.phase === 'lean'
   const flying = s.phase === 'air'
-  timing.hidden = !(approaching(s) || flying && s.t < .56)
+  timing.hidden = !(leaning || approaching(s) || flying && s.t < .56)
+  timing.classList.toggle('leaning',leaning)
   if (timing.hidden) return
+  if (leaning) {
+    const target = normalAngle(s.start)
+    const pos = degrees => 100*degrees/maxAngle+'%'
+    // All seven whole-degree choices in the band remain distinct.
+    timing.style.setProperty('--early',pos(target-3.5))
+    timing.style.setProperty('--late',pos(target+3.5))
+    timing.style.setProperty('--marker',pos(leanAngle(s.t)))
+    timing.classList.toggle('perfect',Math.abs(s.takeoffAngle-target) <= 3)
+    $('reference').textContent = angle(target)
+    $('aimValue').textContent = angle(s.takeoffAngle)
+    $('cue').textContent = review ? 'Takeoff angle' : touch.matches ? 'Tap Lock to jump' : 'Space to lock'
+    return
+  }
   // Enlarge the last part of the scale without changing the timing window.
   // Freeze at the actual press, including when seeking through a replay.
   const peak = (s.start.spring ? walkTime+hurdleTime : 0)+s.bottomTime
@@ -152,21 +156,20 @@ function display(s) {
     if (view === 'result') entryInfo(s)
   }
   canvas.dataset.phase = s.phase
-  aim.disabled = !!review || !(ready || approaching(s))
-  showAngle(s.takeoffAngle)
   if (ready) for (const button of starts) {
     button.setAttribute('aria-pressed', String(+button.dataset.height === s.start.height))
   }
   $('level').textContent = s.start.height+' m '+(s.start.spring ? 'springboard' : 'platform')
   const charge = s.armed || s.hand*s.charge
   const phase = {ready:touch.matches ? 'Hold Back or Front to rotate' : 'Hold ← or → to rotate',
-    push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
+    lean:'Leaning', push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
   const spin = angle(s.angle*180/Math.PI)+(s.twist ? ' · '+format(s.twist)+' twist' : '')
   $('summary').classList.toggle('strike',!!s.strike)
   $('motion').textContent = s.strike ? s.strike.message : s.impact ? s.impact.message+' · '+angle(s.impact.roll) :
     charge ? (charge > 0 ? 'Back' : 'Front')+' · '+Math.round(100*Math.abs(charge))+'%' :
     phase[s.phase] ?? spin
   $('summary').hidden = view === 'result'
+  showSequence(s)
   showTiming(s)
   if (review) {
     $('source').textContent = review.demo ? 'Example' : 'Your dive'
@@ -178,15 +181,14 @@ function display(s) {
     $('play').setAttribute('aria-label',review.play ? 'Pause replay' : 'Play replay')
     return
   }
-  const lift = canLift(s)
-  action.textContent = result ? 'Ready' : ready && s.start.spring ? 'Start' : lift ? 'Lift' : 'Dive'
-  $('dive').classList.toggle('perfect',lift && Math.abs(liftOffset(s)) <= perfect)
+  action.textContent = result ? 'Ready' : ready ? 'Lean' : s.phase === 'lean' ? 'Lock' : 'Lift'
+  $('dive').classList.toggle('perfect',canTimePress(s) && timing.classList.contains('perfect'))
   for (const button of buttons) {
     const {key, flip} = button.dataset
     const held = s.keys.has(key)
     button.classList.toggle('held',held)
     button.setAttribute('aria-pressed',String(held))
-    if (key === 'Space') button.disabled = !(ready || result || lift)
+    if (key === 'Space') button.disabled = !(ready || result || canTimePress(s))
     else if (key === 'ArrowUp') button.disabled = s.phase !== 'air'
     else button.disabled = !!s.impact || !!s.strike || !!flip && s.phase === 'air'
     if (flip) {
@@ -208,8 +210,7 @@ function clear() {
 function reset(height=game.start.height) {
   clear()
   review = null
-  const takeoffAngle = height === game.start.height ? game.takeoffAngle : undefined
-  game = new PracticeDive({height,speed:game.settings.speed,takeoffAngle},meter,clips)
+  game = new PracticeDive({height,speed:game.settings.speed},meter,clips)
 }
 function launch(time) {
   if (!render || review || $('guide').open) return
@@ -343,13 +344,9 @@ addEventListener('keydown',e => {
     return
   }
   if (key === 'Space' && e.target.tagName === 'BUTTON') return
-  if (e.target === aim || e.target === pace) {
+  if (e.target === pace) {
     if (key.startsWith('Arrow')) return
     if (key === 'Space') e.target.blur()
-  }
-  if (!review && !game.count && (key === 'KeyQ' || key === 'KeyE')) {
-    e.preventDefault()
-    return aimAt(game.takeoffAngle+(key === 'KeyQ' ? -1 : 1),e.timeStamp)
   }
   if (!commands.includes(key) && !['KeyR','KeyC','KeyH','KeyV','KeyP','Escape'].includes(key)) return
   e.preventDefault()
@@ -400,9 +397,10 @@ function loop(now) {
     s = frame(game)
     remainder = game.buffer
   }
-  const guide = !review && !game.count && game.phase !== 'walk' && game.takeoffAngle !== normalAngle(game.start)
-  render(renderFrame(game,s,remainder),views[camera],guide ? game.projection() : null)
-  display(s)
+  const guide = s.phase === 'lean' || approaching(s) && s.phase !== 'walk'
+  const visual = renderFrame(game,s,remainder)
+  render(visual,views[camera],guide ? game.projection(visual) : null)
+  display(s.phase === 'lean' ? visual : s)
   dirty = false
 }
 divingScene(canvas,readAthlete(),readLeotard(location.search)).then(draw => {

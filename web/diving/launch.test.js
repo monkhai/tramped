@@ -4,28 +4,145 @@ import {poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {inputClock} from '../input-clock.js'
-import {freeBoard, startAt, canLift, dipTime, pushTime, maxAngle} from './takeoff.js'
+import {freeBoard, startAt, canLift, canTimePress, dipTime, pushTime, maxAngle, leanPeriod} from './takeoff.js'
 import {divingMeter} from './twist.js'
-import {PracticeDive} from './replay.js'
+import {PracticeDive, frame, renderFrame} from './replay.js'
 import {edgeContact} from './edge.js'
 import {contactPoint} from './entry.js'
+import {lock} from './test-input.js'
 
 const meter = divingMeter()
 const clips = session(poses,await savedClips()).clips
 const close = (a,b) => assert.ok(Math.abs(a-b)<1e-8, a+' ≈ '+b)
-function begin(height,takeoffAngle,arrow,speed=1) {
-  const g = new PracticeDive({height,takeoffAngle,speed},meter,clips)
+function begin(height,degrees,arrow,speed=1) {
+  const g = new PracticeDive({height,speed},meter,clips)
   if (arrow) g.press(arrow)
-  g.press('Space')
-  g.release('Space')
+  lock(g,degrees)
   return g
 }
+
+test('the first Space starts an indefinite, planted lean with no automatic lock or lift', () => {
+  for (const height of [1,10]) {
+    const g = new PracticeDive({height,speed:1},meter,clips)
+    const feet = () => meter.sole(g.pose,0,0,(rig,c) => rig.sides.flatMap(side =>
+      ['ankle','toe'].flatMap(part => {
+        const p = side[part].matrixWorld.elements
+        return [g.x+p[12]-c.x,g.airY+p[13]-c.y]
+      })),g.stride)
+    const planted = feet(), initial = g.x
+    g.advance(1)
+    assert.equal(g.phase,'ready')
+    assert.equal(g.takeoffAngle,null)
+    g.press('Space')
+    let low = initial, high = initial
+    const degrees = new Set()
+    for (let i=0; i<1000; i++) {
+      g.step()
+      if (i%100 === 0) g.press('Space')
+      assert.equal(g.phase,'lean')
+      assert.ok(g.onBoard && !canLift(g))
+      degrees.add(g.takeoffAngle)
+      low = Math.min(low,g.x)
+      high = Math.max(high,g.x)
+      feet().forEach((value,j) => close(value,planted[j]))
+    }
+    assert.deepEqual([...degrees].sort((a,b) => a-b),Array.from({length:46},(_,i) => i))
+    assert.ok(low < initial-.05 && high > initial+.10)
+    assert.equal(g.count,0)
+    assert.equal(g.lockTime,null)
+    assert.equal(g.lift,null)
+    const frames = g.replay()
+    assert.ok(frames.length <= leanPeriod/g.stepSize+1)
+    for (let i=1;i<frames.length;i++) close(frames[i].total-frames[i-1].total,g.stepSize)
+    g.release('Space')
+    const angle = g.takeoffAngle
+    g.press('Space')
+    assert.equal(g.takeoffAngle,angle)
+    assert.ok(canLift(g))
+    g.advance(.1)
+    g.reset()
+    assert.equal(g.phase,'ready')
+    assert.equal(g.lockTime,null)
+    assert.equal(g.takeoffAngle,null)
+    assert.equal(g.replay().length,1)
+    close(g.x,initial)
+  }
+})
+
+test('the 22.5° crossing rounds to the same lock in both directions on each pass', () => {
+  const g = new PracticeDive({height:3,speed:1},meter,clips)
+  g.press('Space')
+  g.release('Space')
+  g.advance(1.56)
+  for (let i=0;i<6;i++) {
+    assert.equal(g.takeoffAngle,23)
+    g.advance(leanPeriod/2)
+  }
+})
+
+test('locking on either swing keeps the same feet, pose and trajectory on replay', () => {
+  for (const height of [3,7.5]) {
+    const play = wait => {
+      const g = new PracticeDive({height,speed:1},meter,clips)
+      g.press('Space')
+      g.release('Space')
+      g.advance(wait)
+      const before = frame(g)
+      g.press('Space')
+      g.release('Space')
+      const locked = frame(g)
+      assert.equal(locked.takeoffAngle,before.takeoffAngle)
+      assert.equal(locked.t,0)
+      assert.equal(g.lift,null)
+      const next = renderFrame(g,locked,.001)
+      assert.ok(Math.abs(next.x-before.x)<.001)
+      assert.ok(Math.abs(next.pose.lean-before.pose.lean)<.1)
+      const other = new PracticeDive({height},meter,clips)
+      assert.deepEqual(renderFrame(other,locked,.001),next)
+      while (!g.count && g.total < wait+3) g.step()
+      assert.equal(g.phase,'air')
+      assert.equal(g.takeoffAngle,before.takeoffAngle)
+      return g
+    }
+    const returning = play(1.47), outward = play(2.85)
+    assert.equal(returning.pose.lean,outward.pose.lean)
+    assert.equal(returning.takeoffAngle,outward.takeoffAngle)
+    close(returning.v,outward.v)
+    close(returning.vx,outward.vx)
+    close(returning.spin,0)
+  }
+})
+
+test('a delayed Lock uses its tap timestamp and leaves a separate Lift at the knee dip', () => {
+  const run = delayed => {
+    const g = new PracticeDive({height:10,speed:1},meter,clips)
+    const clock = inputClock(dt => g.advance(dt),() => g,canTimePress)
+    g.press('Space')
+    g.release('Space')
+    clock.at(0)
+    clock.at(400)
+    if (delayed) clock.at(640)
+    assert.ok(clock.tap(g,'Space',460))
+    assert.equal(g.takeoffAngle,29)
+    close(g.lockTime,.46)
+    assert.equal(g.lift,null)
+    clock.at(800)
+    if (delayed) clock.at(995)
+    assert.ok(clock.tap(g,'Space',865))
+    assert.equal(g.lift.power,1)
+    clock.at(1200)
+    assert.equal(g.takeoffAngle,29)
+    assert.equal(g.phase,'air')
+    assert.ok(!clock.tap(g,'Space',1210))
+    return g.replay()
+  }
+  assert.deepEqual(run(true),run(false))
+})
 
 test('75% play and a mid-dive speed change preserve the same input ticks and path', () => {
   const normal = new PracticeDive({height:5},meter,clips)
   assert.equal(normal.timeScale,.75)
-  normal.press('Space')
-  normal.release('Space')
+  lock(normal)
   normal.advance(.54)
   close(normal.t,dipTime)
   normal.press('Space')
@@ -63,7 +180,7 @@ test('angle trades height for clearance without adding speed, flip or twist', ()
     const launch = angle => {
       const g = begin(height,angle,'ArrowRight')
       let preview
-      while (!g.count && g.total<3) {
+      while (!g.count && g.total-g.lockTime<3) {
         if (canLift(g) && ['load','push'].includes(g.phase) && g.t>=g.bottomTime) {
           g.press('Space')
           preview = g.projection()
@@ -83,7 +200,6 @@ test('angle trades height for clearance without adding speed, flip or twist', ()
     assert.equal(high.spin,far.spin)
     assert.equal(far.twist,0)
     const x = far.x, vx = far.vx
-    far.aim(0)
     far.advance(.2)
     assert.equal(far.takeoffAngle,maxAngle)
     close(far.x,x+.2*vx)
@@ -91,18 +207,22 @@ test('angle trades height for clearance without adding speed, flip or twist', ()
   }
 })
 
-test('aim and rotation can both change on the last tick of the platform push', () => {
-  const g = begin(10,60,'ArrowRight')
-  assert.equal(g.takeoffAngle,maxAngle)
-  g.advance(pushTime-.005)
-  g.aim(13)
+test('Lock fixes the angle but the player can replace a charge until the last push tick', () => {
+  const g = begin(10,13,'ArrowLeft')
+  g.release('ArrowLeft')
+  close(g.armed,1)
+  g.advance(dipTime)
+  g.press('Space')
+  g.release('Space')
+  assert.equal(g.lift.power,1)
+  g.press('ArrowRight')
+  g.advance(pushTime-dipTime-.005)
   g.release('ArrowRight')
   g.step()
   assert.equal(g.phase,'air')
   close(Math.atan2(g.vx,g.v)*180/Math.PI,13)
   assert.ok(g.spin<0)
   assert.equal(g.replay().at(-2).takeoffAngle,13)
-  g.aim(30)
   assert.equal(g.takeoffAngle,13)
 })
 
@@ -124,7 +244,7 @@ test('the lip has a top, a face, an underside and finite width', () => {
 test('actual hand and foot hits interrupt play, fall into water and replay identically', () => {
   for (const [height,angle,part] of [[10,14,'toe'],[3,6,'hand']]) {
     const g = begin(height,angle,'ArrowLeft')
-    while (!g.strike && g.total<5) g.step()
+    while (!g.strike && g.total-g.lockTime<5) g.step()
     assert.equal(g.phase,'fall')
     assert.equal(g.strike.part,part)
     assert.ok(Math.abs(g.strike.gap)<.0002)

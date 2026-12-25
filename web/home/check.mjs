@@ -436,10 +436,11 @@ async function exercise(mobile) {
     assert.match(await page.getAttribute('canvas', 'aria-label'), /^Female diver/)
     await status('#level', '10 m platform')
     await status('#paceValue','75%')
-    await status('#aimValue','29°')
+    await status('#lockValue','Lock')
+    assert.equal(await page.locator('#tuning input').count(),1)
     assert.deepEqual(await page.locator('[data-height]').allTextContents(), ['1 m','3 m','5 m','7.5 m','10 m'])
     assert.deepEqual(await page.locator('.pads span').allTextContents(),
-      ['Puck','Tuck','Pike','Layout','Dive','Back','Twist','Front'])
+      ['Puck','Tuck','Pike','Layout','Lean','Back','Twist','Front'])
     await checkGameControls()
     if (mobile) {
       await snap(page, 'landscape-diving')
@@ -454,33 +455,47 @@ async function exercise(mobile) {
     // Try a low-clearance back flip. Confirm the platform offers a lift,
     // a clip ends the attempt and the same fall can be scrubbed in replay.
     await page.locator('#pace').fill('80')
+    await page.locator('#pace').blur()
     await status('#paceValue','80%')
-    await page.locator('#aim').fill('14')
-    await page.locator('#aim').blur()
-    await status('#aimValue','14°')
+    const primary = () => mobile ? tap('#dive') : page.keyboard.press('Space')
     const releaseBack = await holdPad('ArrowLeft')
     await status('#motion','Back · 100%')
     await releaseBack()
+    await primary()
+    await page.waitForSelector('canvas[data-phase=lean]')
+    await status('#dive span','Lock')
+    await status('#reference','29°')
+    await snap(page,label+'-diving-lean')
+    // Let the athlete rock back toward vertical. A broad window here
+    // keeps the collision check independent of the display frame rate.
+    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) <= 6)
     // All three must be present on the same frame. A platform push can
     // finish between sequential browser queries on a software renderer.
     await Promise.all([
       page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'push' &&
         document.querySelector('#dive span').textContent === 'Lift' &&
         document.querySelector('#timing').offsetWidth>0),
-      mobile ? tap('#dive') : page.keyboard.press('Space')
+      primary()
     ])
     await page.waitForSelector('body[data-view=result]')
+    const locked = await page.textContent('#lockValue')
+    assert.ok(parseInt(locked) <= 20, locked)
     await status('#verdict','Platform hit')
     await status('#score','0 / 10')
     await tap('#replay')
     await page.waitForSelector('body[data-view=replay]')
-    await page.locator('#seek').fill('350')
+    await page.locator('#seek').fill('0')
+    await page.waitForSelector('canvas[data-phase=lean]')
+    await status('#lockValue','Lock')
+    // Scrub to half a second before impact, whether the diver fell
+    // into the water or settled entirely on the platform.
+    await page.locator('#seek').fill(String(Number(await page.getAttribute('#seek','max'))-320))
     await page.waitForSelector('canvas[data-phase=fall]')
-    assert.ok(await page.isDisabled('#aim'))
+    await status('#lockValue',locked)
     await snap(page,label+'-diving-fall')
     await tap('#reset')
     await page.waitForSelector('body[data-view=ready]')
-    await status('#aimValue','14°')
+    await status('#lockValue','Lock')
     await status('#paceValue','80%')
     await page.locator('#pace').fill('75')
     await tap('[data-height="5"]')
@@ -496,12 +511,15 @@ async function exercise(mobile) {
     await tap('#exit')
     await tap('[data-height="3"]')
     await status('#level', '3 m springboard')
-    await status('#dive span','Start')
+    await status('#dive span','Lean')
     assert.equal(new URL(page.url()).searchParams.get('height'), '3')
     await tap('#camera')
     assert.match(await page.getAttribute('#camera', 'aria-label'), /Side/)
-    if (mobile) await tap('#dive')
-    else await page.keyboard.press('Space')
+    await primary()
+    await page.waitForSelector('canvas[data-phase=lean]')
+    await status('#reference','23°')
+    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) >= 28)
+    await primary()
     await page.waitForSelector('canvas[data-phase=walk]')
     await status('#dive span','Lift')
     await status('#cue',mobile ? 'Tap Lift in green' : 'Press Space in green')
@@ -522,8 +540,7 @@ async function exercise(mobile) {
     await tap('#exit')
     await page.waitForSelector('body[data-view=result]')
     await status('#dive span', 'Ready')
-    if (mobile) await tap('#dive')
-    else await page.keyboard.press('Space')
+    await primary()
     await page.waitForSelector('body[data-view=ready]')
     await page.waitForTimeout(900)
     assert.equal(await page.getAttribute('canvas','data-phase'), 'ready')
@@ -532,10 +549,12 @@ async function exercise(mobile) {
     const back = await holdPad('ArrowLeft')
     await status('#motion','Back · 100%')
     await back()
-    if (mobile) await tap('#dive')
-    else await page.keyboard.press('Space')
+    await primary()
     await page.waitForSelector('body[data-view=live]')
-    // Start leaves both directions available. A fresh hold replaces
+    await status('#dive span','Lock')
+    await primary()
+    await page.waitForSelector('canvas[data-phase=walk]')
+    // Lock leaves both directions available. A fresh hold replaces
     // the earlier release until the feet have left the board.
     assert.ok(await page.isEnabled(pad('ArrowRight')))
     const front = await holdPad('ArrowRight')
@@ -551,7 +570,7 @@ async function exercise(mobile) {
     await tap('#watch')
     await page.waitForSelector('body[data-view=replay]')
     await page.locator('#seek').evaluate(slider => {
-      slider.value = Math.floor(slider.max / 2)
+      slider.value = Math.floor(slider.max * .62)
       slider.dispatchEvent(new Event('input'))
     })
     await status('#cue','Perfect lift · +0.76 m')

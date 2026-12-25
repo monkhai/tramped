@@ -4,6 +4,7 @@ import {paint} from '../dmt/materials.js'
 import {lighting} from '../visuals/athlete.js'
 import {divingAthlete} from './athlete.js'
 import {focus} from './camera.js'
+import {start as walkStart} from './hurdle.js'
 import {hall, tower} from './pool.js'
 import {poolWater} from './water.js'
 
@@ -30,9 +31,10 @@ function aimGuide(scene) {
     dots.visible = !!launch
     if (!launch) return
     const {v,vx,gravity} = launch
-    const x = g.phase === 'ready' && g.start.spring ? g.x+.22 : .04
+    const x = g.phase === 'lean' && g.start.spring ? walkStart+.27 : .04
     const apex = v/gravity
-    const count = Math.min(points.count,Math.ceil(Math.hypot(vx,v/2)*apex/.14))
+    // Keep each point on the same part of the arc while it sweeps.
+    const count = g.start.spring ? points.count : 7
     const spread = Math.min(1,2*vx/v)
     for (let i=0; i<count; i++) {
       const u = (i+1)/count

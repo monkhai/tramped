@@ -6,14 +6,14 @@ import {poses} from '../flight.js'
 import {walkTime, hurdleTime} from './hurdle.js'
 import {divingMeter} from './twist.js'
 import {PracticeDive} from './replay.js'
+import {lock} from './test-input.js'
 
 const meter = divingMeter()
 const clips = session(poses, await savedClips()).clips
 
 function launch(arrow) {
   const g = new PracticeDive({height:3, speed:1}, meter, clips)
-  g.press('Space')
-  g.release('Space')
+  lock(g)
   if (arrow) g.press(arrow)
   g.advance(walkTime+hurdleTime+g.bottomTime)
   if (arrow) {
@@ -23,7 +23,7 @@ function launch(arrow) {
   g.press('Space')
   g.release('Space')
   assert.equal(g.lift?.power, 1)
-  while (g.phase !== 'air' && g.total < 3) g.step()
+  while (g.phase !== 'air' && g.total-g.lockTime < 3) g.step()
   assert.equal(g.phase, 'air')
   return g
 }

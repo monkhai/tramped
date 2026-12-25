@@ -1,13 +1,12 @@
 .brand span{font-size:15px;font-weight:600;letter-spacing:0;font-style:normal}
 main{grid-template-columns:minmax(0,1fr)}
 nav{margin-left:0}
-#tuning{flex:0 1 430px;min-width:0;display:flex;gap:28px;margin-inline:auto}
+#tuning{container-type:inline-size;flex:0 1 462px;min-width:0;display:flex;gap:24px;margin-inline:auto;align-items:center}
 #tuning label{
   --accent:var(--mint);display:grid;align-items:center;grid-template-columns:auto 1fr auto;
   grid-template-rows:20px 24px;column-gap:6px;min-width:0;flex:1;cursor:pointer;
   color:#d8e9f8;font-size:13px;font-weight:650
 }
-#tuning label[for=aim]{--accent:var(--sun)}
 #tuning svg{width:17px;height:17px;color:var(--accent)}
 #tuning output{color:var(--accent);font-size:14px;font-weight:750}
 #tuning input{
@@ -26,8 +25,22 @@ nav{margin-left:0}
   width:16px;height:16px;border:0;background:var(--accent);border-radius:50%;box-shadow:0 0 0 2px #102039
 }
 #tuning input:focus-visible{outline:2px solid var(--paper);border-radius:6px}
-#tuning label:has(:disabled){cursor:default}
-#tuning input:disabled{cursor:default;opacity:.45}
+#sequence{display:flex;align-items:center;padding:0;margin:0;list-style:none;font-size:13px;font-weight:700}
+#sequence li{display:flex;align-items:center;gap:5px;color:var(--fog)}
+#sequence li+li:before{content:"";width:14px;height:1px;margin:0 3px 0 8px;background:#4b6682}
+#sequence b{
+  display:grid;place-items:center;width:21px;height:21px;font-size:12px;
+  background:#28425e;border-radius:50%
+}
+#sequence [aria-current=step]{color:var(--sun)}
+#sequence [aria-current=step] b{color:var(--ink);background:var(--sun)}
+#sequence .done{color:var(--mint)}
+#sequence .done b{background:#204d56;font-size:0;position:relative}
+#sequence .done b:before{
+  content:"";position:absolute;width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;
+  transform:translateY(-1px) rotate(-45deg)
+}
+#lockValue{min-width:31px}
 #watch{width:auto;padding:0 15px;color:var(--sun)}
 #watch svg{width:16px}
 body[data-view=load] .pads{visibility:hidden}
@@ -66,6 +79,14 @@ body[data-view=load] .pads{visibility:hidden}
 }
 #timing.perfect strong,#result #liftResult{color:var(--mint)}
 #timing.perfect i{background:var(--sun)}
+#timing:not(.leaning) :is(#aimValue,.scale){display:none}
+#timing.leaning{padding-bottom:10px}
+#aimValue{color:var(--sun);margin-right:9px;font-weight:750;font-size:19px;vertical-align:-1px}
+.scale{
+  position:relative;display:flex;justify-content:space-between;line-height:1.15;
+  color:#c4dced;font-size:12px;font-weight:600;margin-top:9px
+}
+#reference{position:absolute;left:calc((var(--early) + var(--late))/2);transform:translateX(-50%);color:var(--mint)}
 .pads #dive.perfect:not(:disabled){background:var(--mint);border-color:var(--mint)}
 #result{bottom:18px;padding:16px 22px;border-radius:20px;width:350px;text-align:center}
 #result h2{font-size:23px;margin:5px 0 4px;letter-spacing:-.02em}
@@ -87,10 +108,13 @@ body[data-view=load] .pads{visibility:hidden}
 #guide dl{display:grid;grid-template-columns:max-content 1fr;gap:12px}
 #guide dd{margin:0}
 #guide dt{color:var(--sun);font-weight:700}
-@media(max-width:920px){
-  #tuning{gap:20px;flex-basis:350px}
+@media(max-width:960px){
+  #tuning{gap:20px;flex-basis:390px}
   #watch{width:44px;padding:0}
   #watch span,.brand span{display:none}
+  #sequence{font-size:12px}
+  #sequence li+li:before{width:8px;margin:0 1px 0 6px}
+  #lockValue{min-width:28px}
 }
 @media(max-width:670px){
   #tuning{gap:14px}
@@ -111,15 +135,25 @@ body[data-view=load] .pads{visibility:hidden}
 @media(max-width:620px) and (orientation:portrait), (max-width:449px){
   header{flex-wrap:wrap;padding-bottom:3px}
   nav{margin-left:auto}
-  #tuning{order:1;flex-basis:100%;gap:24px;margin:0 6px}
+  #tuning{order:1;flex-basis:100%;gap:20px;margin:0 6px}
 }
 @media(min-width:450px) and (max-width:610px) and (orientation:landscape){
   header .games-link.diving{width:44px;justify-content:center}
   header .games-link.diving picture{display:none}
   .brand{font-size:0}
   .brand span{display:block;font-size:13px}
-  #tuning svg{display:none}
+}
+@container (max-width:320px){
+  #sequence b{display:none}
+}
+@container (max-width:240px){
   #tuning label{grid-template-columns:1fr auto}
+  #tuning svg{display:none}
+}
+@container (max-width:210px){
+  #tuning label span{display:none}
+  #tuning svg{display:block}
+  #sequence li+li:before{width:5px;margin:0 0 0 5px}
 }
 @media(max-width:405px){
   .pads{gap:3px}
@@ -133,13 +167,22 @@ body[data-view=load] .pads{visibility:hidden}
 }
 @media(max-width:360px){
   .brand{font-size:19px}
+  #tuning{gap:12px;margin-inline:0}
+  #sequence li+li:before{width:5px;margin:0 0 0 5px}
 }
 @media(max-height:550px) and (orientation:portrait){
   #starts{bottom:4px;padding-block:4px}
-  #timing{bottom:6px;padding-block:6px 12px;font-size:13px}
+  #timing,#timing.leaning{bottom:5px;padding-block:5px 11px;font-size:13px}
+  #aimValue{font-size:15px}
+  #timing .track{margin-top:6px;height:7px}
+  #timing i{height:16px}
+  .scale{display:none}
 }
 @media(max-width:580px) and (orientation:landscape){
   .pads button:not([data-key^=Arrow]) kbd{display:none}
+}
+@media(max-width:470px) and (orientation:landscape){
+  .pads button[data-key^=Arrow] kbd{display:none}
 }
 @media(max-height:540px) and (orientation:landscape){
   #timing{
@@ -148,6 +191,9 @@ body[data-view=load] .pads{visibility:hidden}
   }
   #timing .track{margin-top:6px;height:7px}
   #timing i{height:16px}
+  #aimValue{font-size:16px;margin-right:6px}
+  .scale{font-size:11px;margin-top:7px}
+  #timing.leaning{padding-bottom:7px}
   #starts{
     left:auto;right:max(10px,env(safe-area-inset-right));bottom:auto;top:50%;transform:translateY(-50%);
     padding:8px;gap:6px;flex-direction:column;border-radius:18px

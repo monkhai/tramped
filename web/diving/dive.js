@@ -3,7 +3,7 @@ import {blendTime, releaseTick} from '../release-flight.js'
 import {smooth} from '../dmt/course.js'
 import {boardMotion, bottomTime, releaseTime, canLift, flex, freeBoard, liftAt, liftOffset,
   startAt, ready, platformPush, pushTime, dipTime, boardPose, streamline,
-  launchVelocity, normalAngle, maxAngle} from './takeoff.js'
+  launchVelocity, normalAngle, leanAngle, weightShift, platformStance} from './takeoff.js'
 import {walk, walkTime, gather, hurdle, hurdleTime, releaseSpeed} from './hurdle.js'
 import {meetWater, judge} from './entry.js'
 import {meetEdge, tumble} from './edge.js'
@@ -16,20 +16,23 @@ const lip = -.05
 // Use Tramped's clock, authored shape transitions, twist queue and signed
 // arrow charge. Only support, launch, free flight and entry differ here.
 export class Dive extends TimedFlight {
-  constructor({height, speed=playSpeed, takeoffAngle}={}, meter=divingMeter(), clips) {
-    super({start:startAt(height), speed, takeoffAngle, flip:1, twist:1}, meter, clips)
+  constructor({height, speed=playSpeed}={}, meter=divingMeter(), clips) {
+    super({start:startAt(height), speed, flip:1, twist:1}, meter, clips)
     this.openMoment = meter(streamline, 0)
   }
   get start() { return this.settings.start }
   get ended() { return !!this.impact }
   get settled() { return this.ended && this.t >= 1.1 }
-  get onBoard() { return ['ready','walk','push','load'].includes(this.phase) }
+  get onBoard() { return ['ready','lean','walk','push','load'].includes(this.phase) }
+  get takeoffAngle() {
+    return this.phase === 'ready' ? null : Math.round(leanAngle(this.lockTime ?? this.t))
+  }
   reset() {
     super.reset()
     this.boardSpeed = this.depth = this.reach = 0
     this.stride = this.impact = this.strike = this.lift = null
     this.gain = 0
-    this.aim(this.settings.takeoffAngle ?? normalAngle(this.start))
+    this.lockTime = null
     if (!this.start.spring) {
       this.bottomTime = dipTime
       this.loadTime = pushTime
@@ -48,16 +51,12 @@ export class Dive extends TimedFlight {
     this.drive = {...from,vx,vy}
     this.position(this.approachAt('walk',0))
   }
-  aim(degrees) {
-    if (this.count) return
-    this.takeoffAngle = Number.isFinite(degrees) ?
-      Math.max(0,Math.min(maxAngle,degrees)) : normalAngle(this.start)
-  }
   // Until a lift is timed the guide shows the unassisted push.
-  projection() {
+  projection(s=this) {
     const speed = this.start.spring ? -boardMotion(this.releaseTime,this.gravity,this.incoming).speed : 0
+    const angle = s.phase === 'lean' ? leanAngle(s.t) : s.takeoffAngle
     return {gravity:this.gravity,
-      ...launchVelocity(this.start,speed,this.lift?.power ?? 0,this.takeoffAngle,this.gravity)}
+      ...launchVelocity(this.start,speed,s.lift?.power ?? 0,angle,this.gravity)}
   }
   position({pose,stride=null,x,airY,depth}) {
     this.pose = this.basePose = pose
@@ -78,13 +77,18 @@ export class Dive extends TimedFlight {
     const direction = key === 'ArrowLeft' || key === 'ArrowRight'
     if (direction && this.phase === 'air') return
     if (key === 'Space' && this.phase !== 'ready') {
-      if (!canLift(this) || this.keys.has(key)) return
-      this.lift = liftAt(liftOffset(this))
+      if (this.keys.has(key)) return
+      if (this.phase === 'lean') {
+        this.lockTime = this.t
+        this.phase = this.start.spring ? 'walk' : 'push'
+        this.t = 0
+      } else if (canLift(this)) this.lift = liftAt(liftOffset(this))
+      else return
     }
     super.press(key, amount)
   }
   contact() {
-    this.phase = this.start.spring ? 'walk' : 'push'
+    this.phase = 'lean'
     this.t = 0
   }
   // A fresh hold replaces the previous release. This also covers
@@ -122,12 +126,17 @@ export class Dive extends TimedFlight {
     this.rotation = this.spin
     this.peak = this.airY
   }
-  // This motion depends only on the apparatus and time. A display frame
-  // between ticks can sample it without spending inputs or advancing time.
-  approachAt(phase,t) {
-    if (phase === 'push') return this.plant(platformPush(t))
+  // The lean and approach can be sampled between ticks without spending
+  // inputs. Replays supply their own lock time, even during an example.
+  approachAt(phase,t,lockTime=this.lockTime) {
+    const shift = phase === 'lean' ? weightShift(t) : lockTime == null ? 0 : weightShift(lockTime,t)
+    if (phase === 'lean') {
+      phase = this.start.spring ? 'walk' : 'push'
+      t = 0
+    }
+    if (phase === 'push') return this.plant(platformStance(t,shift))
     if (phase === 'walk') {
-      const {pose,stride,x,foot,depth} = walk(t,this.inertia)
+      const {pose,stride,x,foot,depth} = walk(t,this.inertia,shift)
       return this.inertia.sole(pose,0,0,(_,center,sole) => ({
         pose,stride,depth,x:x+center.x,airY:this.start.height-depth*flex(foot)+sole.height
       }),stride)
@@ -150,6 +159,7 @@ export class Dive extends TimedFlight {
     const {phase,t} = this
     const position = this.approachAt(phase,t)
     this.position(position)
+    if (phase === 'lean') return
     if (phase === 'push') {
       if (t >= pushTime-1e-9) this.launch()
     } else if (phase === 'walk') {
