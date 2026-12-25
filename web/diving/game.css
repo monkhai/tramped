@@ -1,5 +1,33 @@
 .brand span{font-size:15px;font-weight:600;letter-spacing:0;font-style:normal}
 main{grid-template-columns:minmax(0,1fr)}
+nav{margin-left:0}
+#tuning{flex:0 1 430px;min-width:0;display:flex;gap:28px;margin-inline:auto}
+#tuning label{
+  --accent:var(--mint);display:grid;align-items:center;grid-template-columns:auto 1fr auto;
+  grid-template-rows:20px 24px;column-gap:6px;min-width:0;flex:1;cursor:pointer;
+  color:#d8e9f8;font-size:13px;font-weight:650
+}
+#tuning label[for=aim]{--accent:var(--sun)}
+#tuning svg{width:17px;height:17px;color:var(--accent)}
+#tuning output{color:var(--accent);font-size:14px;font-weight:750}
+#tuning input{
+  --track:linear-gradient(to right,var(--accent) var(--value),#455f7d var(--value));
+  grid-column:1/-1;appearance:none;-webkit-appearance:none;
+  margin:0;width:100%;min-width:0;height:24px;touch-action:none;cursor:ew-resize;
+  background:none;accent-color:var(--accent)
+}
+#tuning input::-webkit-slider-runnable-track{height:5px;border-radius:4px;background:var(--track)}
+#tuning input::-moz-range-track{height:5px;border-radius:4px;background:var(--track)}
+#tuning input::-webkit-slider-thumb{
+  appearance:none;-webkit-appearance:none;width:16px;height:16px;margin-top:-5.5px;
+  background:var(--accent);border-radius:50%;box-shadow:0 0 0 2px #102039
+}
+#tuning input::-moz-range-thumb{
+  width:16px;height:16px;border:0;background:var(--accent);border-radius:50%;box-shadow:0 0 0 2px #102039
+}
+#tuning input:focus-visible{outline:2px solid var(--paper);border-radius:6px}
+#tuning label:has(:disabled){cursor:default}
+#tuning input:disabled{cursor:default;opacity:.45}
 #watch{width:auto;padding:0 15px;color:var(--sun)}
 #watch svg{width:16px}
 body[data-view=load] .pads{visibility:hidden}
@@ -23,6 +51,7 @@ body[data-view=load] .pads{visibility:hidden}
   font-size:14px;line-height:1.2;pointer-events:none
 }
 #motion{color:#c4dced}
+#summary.strike #motion,#result.strike #score{color:#ffae91}
 #timing{
   bottom:18px;width:340px;padding:10px 20px 16px;border-radius:18px;
   text-align:center;font-size:15px;pointer-events:none
@@ -58,9 +87,15 @@ body[data-view=load] .pads{visibility:hidden}
 #guide dl{display:grid;grid-template-columns:max-content 1fr;gap:12px}
 #guide dd{margin:0}
 #guide dt{color:var(--sun);font-weight:700}
-@media(max-width:670px){
+@media(max-width:920px){
+  #tuning{gap:20px;flex-basis:350px}
   #watch{width:44px;padding:0}
   #watch span,.brand span{display:none}
+}
+@media(max-width:670px){
+  #tuning{gap:14px}
+  #tuning label{font-size:12px;column-gap:4px}
+  #tuning output{font-size:13px}
   #starts{bottom:10px;padding:10px 8px 8px;gap:7px}
   #starts>div{gap:4px}
   #starts>div+div{padding-left:7px}
@@ -72,6 +107,19 @@ body[data-view=load] .pads{visibility:hidden}
   #description{font-size:12px}
   .row{gap:4px}
   #transport button{padding:4px}
+}
+@media(max-width:620px) and (orientation:portrait), (max-width:449px){
+  header{flex-wrap:wrap;padding-bottom:3px}
+  nav{margin-left:auto}
+  #tuning{order:1;flex-basis:100%;gap:24px;margin:0 6px}
+}
+@media(min-width:450px) and (max-width:610px) and (orientation:landscape){
+  header .games-link.diving{width:44px;justify-content:center}
+  header .games-link.diving picture{display:none}
+  .brand{font-size:0}
+  .brand span{display:block;font-size:13px}
+  #tuning svg{display:none}
+  #tuning label{grid-template-columns:1fr auto}
 }
 @media(max-width:405px){
   .pads{gap:3px}

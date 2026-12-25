@@ -9,9 +9,10 @@ export const views = ['Follow','Side','Wide']
 export function focus(camera, g, view) {
   const {height, spring} = g.start
   const wide = view === 'Wide', side = view === 'Side'
-  const flight = g.phase === 'air' ? smooth(g.t/.48) : Number(g.phase === 'water')
-  const chase = g.phase === 'air' ? smooth(g.t/.24) : flight
-  const span = wide ? Math.max(height+6.6, 8/camera.aspect) :
+  const airborne = g.phase === 'air' || g.phase === 'fall'
+  const flight = airborne ? smooth(g.t/.48) : Number(!!g.impact)
+  const chase = airborne ? smooth(g.t/.24) : flight
+  const span = wide ? Math.max(height+7, 8/camera.aspect) :
     Math.max(side ? 4.9 : 4.6+flight*.45, 3.9/camera.aspect)
   // Leave room above the hands at the top of the hurdle and keep
   // the toes clear of the timing bar at maximum board deflection.
@@ -26,8 +27,12 @@ export function focus(camera, g, view) {
   const high = smooth((center-1.4)/7)
   const approach = smooth(1+t/(walkTime+hurdleTime))
   const board = spring ? -2.25+2.41*approach : .46
-  const x = wide ? 1.3-2.45*(1-approach) : board*(1-flight) + g.x*flight
-  const y = wide ? (height+3.7)*.5 : center - flight*.4*high
+  // Keep Wide stationary while there's room. Ease into a pan over the
+  // last metre of clearance on narrow screens and very flat launches.
+  const travel = Math.max(0,g.x+.5-.435*span*camera.aspect)
+  const pan = travel < 1 ? travel*travel/2 : travel-.5
+  const x = wide ? 1.3-2.45*(1-approach)+pan : board*(1-flight) + g.x*flight
+  const y = wide ? (height+(spring ? 4.5 : 3.7))*.5 : center - flight*.4*high
   const yaw = side || wide ? 0 : .29-.18*flight
   const pitch = side ? .075 : wide ? .14 : .26+.41*high
   const distance = (wide ? 1.94 : 1.52)*span

@@ -14,6 +14,10 @@ export function startAt(height) {
   return starts.find(start => start.height === Number(height)) ?? starts.at(-1)
 }
 
+// The front lip sits at x=0, with the whole surface behind it.
+export const springboard = {length:4.8, width:.58, thickness:.072}
+export const platform = {length:7.1, width:2.25, thickness:.36}
+
 // The two-foot landing loads the tip. While the diver is on it, solve
 // d'' + 2γd' + ω²d = g from the downward speed on return. Positive d is
 // down. After separation the lighter board rings freely about zero.
@@ -46,13 +50,13 @@ export function releaseTime(gravity,incoming) {
   return t
 }
 export const perfect = .055
-// Use the two-foot touchdown as the shared time origin for the lift
-// meter and camera, even when jumping straight to a replay frame.
+// Count from the start of the dip on a platform, or two-foot touchdown
+// on a springboard. The timing meter also uses this clock on replay.
 export function contactTime(g) {
-  if (g.phase === 'ready') return -walkTime-hurdleTime
+  if (g.phase === 'ready') return g.start.spring ? -walkTime-hurdleTime : 0
   if (g.phase === 'walk') return g.t-walkTime-hurdleTime
   if (g.phase === 'hurdle') return g.t-hurdleTime
-  if (g.phase === 'load') return g.t
+  if (g.phase === 'load' || g.phase === 'push') return g.t
   return g.loadTime+g.t
 }
 export function liftOffset(g) {
@@ -62,7 +66,7 @@ export function canLift(g) {
   return !g.lift && approaching(g)
 }
 export function approaching(g) {
-  return g.phase === 'walk' || g.phase === 'hurdle' || g.phase === 'load'
+  return g.phase === 'push' || g.phase === 'walk' || g.phase === 'hurdle' || g.phase === 'load'
 }
 export function liftAt(offset) {
   const power = 1-smooth((Math.abs(offset)-perfect)/(offset<0 ? .21 : .115))
@@ -71,6 +75,21 @@ export function liftAt(offset) {
 
 export function freeBoard(t, speed) {
   return -speed / 30 * Math.exp(-5*t) * Math.sin(30*t)
+}
+
+// Degrees away from vertical. Rotate the available launch velocity as a
+// single vector so aiming farther costs height. The normal settings keep
+// the original upward speeds and therefore the same opening timings.
+export const normalAngle = start => start.spring ? 23 : 29
+export const maxAngle = 45
+export function launchVelocity(start, boardSpeed, power, angle, gravity) {
+  const rad = Math.PI/180
+  const base = start.spring ? 1.65 + boardSpeed : 3.35
+  const boost = (start.spring ? 1.32 : .90)*power
+  const scale = Math.cos(angle*rad)/Math.cos(normalAngle(start)*rad)
+  const v = (base+boost)*scale
+  const vx = v*Math.tan(angle*rad)
+  return {vx, v, gain:(v*v-(base*scale)**2)/(2*gravity)}
 }
 
 // Cantilever displacement, normalized to 1 at the tip and clamped flat
@@ -83,6 +102,7 @@ export function flex(x) {
 export const streamline = {...poses.takeoff,spread:-11}
 export const ready = {...standing,shoulder:177,spread:-7,elbow:1,lean:4,neck:12}
 export const pushTime = .70
+export const dipTime = .405
 // The standing set uses a gymnast's 220° arm drive and 77° knee dip.
 // Reverse the arms before the bottom of the squat, then finish the
 // ankle extension through toe-off. See the movement references.
@@ -91,7 +111,7 @@ export const platformPush = motion([
   [115,{hip:5,knee:8,ankle:-3,lean:5,neck:4,shoulder:142,spread:32,elbow:3}],
   [225,{hip:19,knee:31,ankle:-12,lean:12,neck:-6,shoulder:49,spread:50,elbow:5}],
   [340,{hip:39,knee:64,ankle:-25,lean:23,neck:-16,shoulder:-47,spread:15,elbow:6}],
-  [405,{hip:46,knee:77,ankle:-31,lean:28,neck:-20,shoulder:-38,spread:10,elbow:10}],
+  [dipTime*1000,{hip:46,knee:77,ankle:-31,lean:28,neck:-20,shoulder:-38,spread:10,elbow:10}],
   [505,{hip:39,knee:65,ankle:-26,lean:20,neck:-16,shoulder:39,spread:10,elbow:12}],
   [605,{hip:26.5,knee:47.5,ankle:-21,lean:11,neck:-9,shoulder:132,spread:3,elbow:6}],
   [660,{hip:15.5,knee:28.5,ankle:-11,lean:6,neck:-4,shoulder:158,spread:-3,elbow:4}],

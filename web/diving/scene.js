@@ -1,10 +1,49 @@
 import * as T from 'three'
 import {measure} from '../anatomy.js'
+import {paint} from '../dmt/materials.js'
 import {lighting} from '../visuals/athlete.js'
 import {divingAthlete} from './athlete.js'
 import {focus} from './camera.js'
 import {hall, tower} from './pool.js'
 import {poolWater} from './water.js'
+
+// Trace the launch vector from the feet, clear of the diver's face.
+// On a narrow screen the springboard tip is off camera until the hurdle.
+function aimGuide(scene) {
+  const map = paint(32,32,c => {
+    c.beginPath()
+    c.arc(16,16,13,0,2*Math.PI)
+    c.fillStyle = '#ffc552'
+    c.strokeStyle = '#102039'
+    c.lineWidth = 5
+    c.fill()
+    c.stroke()
+  })
+  const points = new T.BufferAttribute(new Float32Array(16*3),3)
+  const path = new T.BufferGeometry().setAttribute('position',points)
+  const dots = new T.Points(path,new T.PointsMaterial({map,sizeAttenuation:false,
+    transparent:true,depthWrite:false,depthTest:false,fog:false}))
+  dots.renderOrder = 10
+  dots.frustumCulled = false
+  scene.add(dots)
+  return (g,launch,size) => {
+    dots.visible = !!launch
+    if (!launch) return
+    const {v,vx,gravity} = launch
+    const x = g.phase === 'ready' && g.start.spring ? g.x+.22 : .04
+    const apex = v/gravity
+    const count = Math.min(points.count,Math.ceil(Math.hypot(vx,v/2)*apex/.14))
+    const spread = Math.min(1,2*vx/v)
+    for (let i=0; i<count; i++) {
+      const u = (i+1)/count
+      const t = apex*((1-spread)*(1-Math.sqrt(1-u))+spread*u*1.25)
+      points.setXYZ(i,x+vx*t,g.start.height+t*(v-gravity*t/2),0)
+    }
+    points.needsUpdate = true
+    path.setDrawRange(0,count)
+    dots.material.size = Math.max(5,Math.min(9,size/65))
+  }
+}
 
 export async function divingScene(canvas, athlete, leotard) {
   const renderer = new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'})
@@ -15,13 +54,14 @@ export async function divingScene(canvas, athlete, leotard) {
   const rig = divingAthlete(athlete,leotard)
   hall(scene)
   const water = poolWater(scene)
+  const aim = aimGuide(scene)
   const platforms = new Map()
   let active, width, height, lastPose, lastWrap
   const person = new T.Group()
   person.add(rig.root)
   scene.add(person)
   canvas.setAttribute('aria-label',(rig.female ? 'Female' : 'Male')+' diver at the pool')
-  return (g, view) => {
+  return (g, view, launch) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
       width = canvas.clientWidth
@@ -53,6 +93,7 @@ export async function divingScene(canvas, athlete, leotard) {
     }
     person.rotation.set(0,g.yaw,g.angle,'ZYX')
     person.position.set(g.x,g.airY,0)
+    aim(g,launch,Math.min(width,height))
     water(g)
     light(person.position)
     const distance = focus(camera,g,view)

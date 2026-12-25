@@ -140,7 +140,7 @@ export class Fall{
     this.gravity=game.gravity
     this.bedX=terrain?terrain.hit:clamp(game.x,-half+.22,half-.22)
     this.t=this.buffer=this.quiet=0
-    this.wingImpact=null
+    this.relaxedAt=terrain?.rigidContact?0:null
     this.settled=false
     const q=this.q=vector(),v=this.v=vector()
     q[hips]=sign*a-p.lean*rad
@@ -198,6 +198,13 @@ export class Fall{
         const x=c.x,dist=Math.abs(x),hit=this.sign*this.bedX
         if(this.terrain){
           const worldX=this.sign*x,ground=this.terrain
+          // An overhang has a front and an underside. A height field
+          // alone would teleport a limb below the lip onto the top.
+          if(ground.rigidContact){
+            const face=ground.rigidContact(worldX,c.y,radius,this.t)
+            if(face)rigidContact(c,this.sign*face.nx,face.ny,face.gap,contacts)
+            continue
+          }
           const amount=ground.profile(worldX)
           const gap=c.y-radius-ground.height(worldX)-q[bed]*amount
           if(gap>.1)continue
@@ -228,14 +235,14 @@ export class Fall{
     mass[bed][bed]=.17+dt*(damping+dt*stiffness)
     force[bed]=-stiffness*q[bed]-(damping+dt*stiffness)*v[bed]
     const stops=[]
-    const onWing=this.wingImpact!==null
-    // Once the pad takes the impact, release the protective reach and let
+    const relaxed=this.relaxedAt!==null
+    // Once a rigid surface takes the impact, release the reach and let
     // the limbs yield to their momentum and contact forces.
-    const reach=onWing?0:this.reach*clamp(1-this.t/.55,0,1)
+    const reach=relaxed?0:this.reach*clamp(1-this.t/.55,0,1)
     for(const [i,min,max,rest,k,d] of hinges){
       const parent=links[i-hips][0],a=q[i]-q[parent]
       const brace=i===arm?1.5*reach:i===forearm?.55*reach:0
-      const stiffness=onWing&&i>=thigh?k*.35:k
+      const stiffness=relaxed&&i>=thigh?k*.35:k
       const b=d+(stiffness+brace)*dt+brace*.09
       const torque=stiffness*(rad*rest-a)+brace*(rad*(i===arm?155:85)-a)-b*(v[i]-v[parent])
       force[i]+=torque;force[parent]-=torque
@@ -272,11 +279,11 @@ export class Fall{
       row.impulse=normal?clamp(desired,-limit,limit):Math.max(0,desired)
       add(v,delta,row.impulse-impulse)
     }
-    if(!onWing&&this.safetyPlatforms&&constraints.some(row=>row.wing&&row.impulse>0))this.wingImpact=this.t
+    if(!relaxed&&this.safetyPlatforms&&constraints.some(row=>row.wing&&row.impulse>0))this.relaxedAt=this.t
     this.t+=dt
     // Dissipate the last small oscillations and put a resting body to
     // sleep. No time or energy is passed back into the scored jump.
-    const drag=Math.exp(-dt*(.12+Math.max(0,this.t-1.1)*3))
+    const drag=this.terrain?.rigidContact&&!contacts.length?1:Math.exp(-dt*(.12+Math.max(0,this.t-1.1)*3))
     for(let i=0;i<N;i++){
       v[i]=clamp(v[i]*drag,-32,32)
       q[i]+=dt*v[i]
@@ -297,10 +304,10 @@ export class Fall{
     const pose=this.pose={}
     for(const key in p)pose[key]=p[key]*(1-loose)
     pose.spread+=loose*10
-    if(this.wingImpact!==null){
+    if(this.relaxedAt!==null){
       // The contacts solve in the flip plane. Let the shoulders and hips
-      // relax sideways as the articulated body settles on the cushion.
-      const u=clamp((this.t-this.wingImpact)/.16,0,1)
+      // relax sideways as the articulated body settles.
+      const u=clamp((this.t-this.relaxedAt)/.16,0,1)
       pose.ragdoll=u*u*(3-2*u)
       pose.spread+=22*pose.ragdoll
       pose.hipSide=(pose.hipSide??0)+13*pose.ragdoll

@@ -435,6 +435,8 @@ async function exercise(mobile) {
     await page.waitForSelector('body[data-view=ready]')
     assert.match(await page.getAttribute('canvas', 'aria-label'), /^Female diver/)
     await status('#level', '10 m platform')
+    await status('#paceValue','75%')
+    await status('#aimValue','29°')
     assert.deepEqual(await page.locator('[data-height]').allTextContents(), ['1 m','3 m','5 m','7.5 m','10 m'])
     assert.deepEqual(await page.locator('.pads span').allTextContents(),
       ['Puck','Tuck','Pike','Layout','Dive','Back','Twist','Front'])
@@ -445,9 +447,42 @@ async function exercise(mobile) {
         await page.setViewportSize({width,height})
         await checkGameControls()
         await checkControls(page.locator('#starts'),width,height)
+        await checkControls(page.locator('#tuning'),width,height)
       }
     }
     await snap(page, label + '-diving')
+    // Try a low-clearance back flip. Confirm the platform offers a lift,
+    // a clip ends the attempt and the same fall can be scrubbed in replay.
+    await page.locator('#pace').fill('80')
+    await status('#paceValue','80%')
+    await page.locator('#aim').fill('14')
+    await page.locator('#aim').blur()
+    await status('#aimValue','14°')
+    const releaseBack = await holdPad('ArrowLeft')
+    await status('#motion','Back · 100%')
+    await releaseBack()
+    // All three must be present on the same frame. A platform push can
+    // finish between sequential browser queries on a software renderer.
+    await Promise.all([
+      page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'push' &&
+        document.querySelector('#dive span').textContent === 'Lift' &&
+        document.querySelector('#timing').offsetWidth>0),
+      mobile ? tap('#dive') : page.keyboard.press('Space')
+    ])
+    await page.waitForSelector('body[data-view=result]')
+    await status('#verdict','Platform hit')
+    await status('#score','0 / 10')
+    await tap('#replay')
+    await page.waitForSelector('body[data-view=replay]')
+    await page.locator('#seek').fill('350')
+    await page.waitForSelector('canvas[data-phase=fall]')
+    assert.ok(await page.isDisabled('#aim'))
+    await snap(page,label+'-diving-fall')
+    await tap('#reset')
+    await page.waitForSelector('body[data-view=ready]')
+    await status('#aimValue','14°')
+    await status('#paceValue','80%')
+    await page.locator('#pace').fill('75')
     await tap('[data-height="5"]')
     await status('#level', '5 m platform')
     await tap('#watch')

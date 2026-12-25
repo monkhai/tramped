@@ -193,13 +193,13 @@ test('the hurdle loads a flexible tip, rebounds and rings down after toe-off', (
   close(freeBoard(1,g.boardSpeed), 0, .001)
 })
 
-test('the indicated window gives maximum height once per approach on both springboards', () => {
-  for (const height of [1,3]) {
+test('the indicated window gives maximum height once on every board and platform', () => {
+  for (const {height,spring} of starts) {
     function timed(offset) {
       const g = ready(height)
       g.press('Space')
       g.release('Space')
-      g.advance(walkTime+hurdleTime+g.bottomTime+offset)
+      g.advance((spring ? walkTime+hurdleTime : 0)+g.bottomTime+offset)
       assert.ok(canLift(g))
       close(liftOffset(g),offset,releaseTick)
       g.press('Space')
@@ -219,7 +219,7 @@ test('the indicated window gives maximum height once per approach on both spring
     finish(normal)
     const best = timed(0)
     assert.equal(best.lift.power,1)
-    close(best.gain,.76,.005)
+    close(best.gain,spring ? .76 : .35,.005)
     close(best.peak-normal.peak,best.gain,.0001)
     for (const sign of [-1,1]) {
       close(timed(sign*(perfect-.006)).peak,best.peak)
@@ -230,11 +230,11 @@ test('the indicated window gives maximum height once per approach on both spring
   }
 })
 
-test('holding Space, pressing in flight or starting a platform dive cannot supply an extra lift', () => {
+test('holding Space through the green window or pressing in flight cannot supply a lift', () => {
   for (const {height} of starts) {
     const g = ready(height)
     g.press('Space')
-    if (g.start.spring) g.advance(walkTime+hurdleTime+g.bottomTime)
+    g.advance((g.start.spring ? walkTime+hurdleTime : 0)+g.bottomTime)
     g.press('Space')
     g.release('Space')
     while (g.phase !== 'air') g.step()
@@ -527,7 +527,7 @@ test('examples use the shared poses and input queue to complete real entries', (
     const frames = example(height,meter,clips)
     const hit = frames.at(-1).impact
     assert.equal(frames[0].phase, height < 5 ? 'walk' : 'push')
-    if (height < 5) assert.ok(frames.some(f => f.keys.has('Space') && f.lift?.power === 1))
+    assert.ok(frames.some(f => f.keys.has('Space') && f.lift?.power === 1))
     assert.ok(frames.some(frame => frame.keys.has(keys[shape])))
     assert.equal(hit.direction, height === 5 ? 'Back' : 'Forward')
     assert.equal(hit.shape, shape)
@@ -564,8 +564,23 @@ test('rewinding a delayed twist produces the same frames without duplicate histo
 test('all three cameras frame the athlete from the first push to contact in portrait and landscape', () => {
   const camera = new PerspectiveCamera(32,1,.1,115)
   const point = new Vector3()
-  for (const {height} of starts) {
-    for (const s of example(height,meter,clips)) {
+  const attempts = starts.map(({height}) => example(height,meter,clips))
+  // A high vertical leap needs headroom. A flatter launch can carry the
+  // toes beyond the fixed wide shot on a phone.
+  for (const angle of [0,35,45]) {
+    const g = ready(3)
+    g.aim(angle)
+    if (angle) g.press('ArrowLeft')
+    g.press('Space')
+    g.release('Space')
+    g.advance(walkTime+hurdleTime+g.bottomTime)
+    g.press('Space')
+    g.advance(6)
+    attempts.push(g.replay())
+  }
+  for (const frames of attempts) {
+    const {height} = frames[0].start
+    for (const s of frames) {
       meter.sole(s.pose,s.yaw,s.angle,(rig,center) => {
         const joints = [rig.joints.head, rig.joints.hip, ...rig.sides.flatMap(
           side => [side.hand,side.elbow,side.knee,side.toe])]

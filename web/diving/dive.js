@@ -2,31 +2,39 @@ import {TimedFlight} from '../timed-flight.js'
 import {blendTime, releaseTick} from '../release-flight.js'
 import {smooth} from '../dmt/course.js'
 import {boardMotion, bottomTime, releaseTime, canLift, flex, freeBoard, liftAt, liftOffset,
-  startAt, ready, platformPush, pushTime, boardPose, streamline} from './takeoff.js'
+  startAt, ready, platformPush, pushTime, dipTime, boardPose, streamline,
+  launchVelocity, normalAngle, maxAngle} from './takeoff.js'
 import {walk, walkTime, gather, hurdle, hurdleTime, releaseSpeed} from './hurdle.js'
 import {meetWater, judge} from './entry.js'
+import {meetEdge, tumble} from './edge.js'
 import {divingMeter} from './twist.js'
 
 export {streamline}
+export const playSpeed = .75
 const lip = -.05
 
 // Use Tramped's clock, authored shape transitions, twist queue and signed
 // arrow charge. Only support, launch, free flight and entry differ here.
 export class Dive extends TimedFlight {
-  constructor({height, speed=.68}={}, meter=divingMeter(), clips) {
-    super({start:startAt(height), speed, flip:1, twist:1}, meter, clips)
+  constructor({height, speed=playSpeed, takeoffAngle}={}, meter=divingMeter(), clips) {
+    super({start:startAt(height), speed, takeoffAngle, flip:1, twist:1}, meter, clips)
     this.openMoment = meter(streamline, 0)
   }
   get start() { return this.settings.start }
-  get ended() { return this.phase === 'water' }
+  get ended() { return !!this.impact }
   get settled() { return this.ended && this.t >= 1.1 }
   get onBoard() { return ['ready','walk','push','load'].includes(this.phase) }
   reset() {
     super.reset()
     this.boardSpeed = this.depth = this.reach = 0
-    this.stride = this.impact = this.lift = null
+    this.stride = this.impact = this.strike = this.lift = null
     this.gain = 0
-    if (!this.start.spring) return this.position(this.plant(ready))
+    this.aim(this.settings.takeoffAngle ?? normalAngle(this.start))
+    if (!this.start.spring) {
+      this.bottomTime = dipTime
+      this.loadTime = pushTime
+      return this.position(this.plant(ready))
+    }
     // Determine the two endpoints from the rig. Gravity and the horizontal
     // gap then set the hurdle velocity and the speed that loads the board.
     const end = this.plant(gather)
@@ -39,6 +47,17 @@ export class Dive extends TimedFlight {
     this.loadTime = Math.round(this.releaseTime/releaseTick)*releaseTick
     this.drive = {...from,vx,vy}
     this.position(this.approachAt('walk',0))
+  }
+  aim(degrees) {
+    if (this.count) return
+    this.takeoffAngle = Number.isFinite(degrees) ?
+      Math.max(0,Math.min(maxAngle,degrees)) : normalAngle(this.start)
+  }
+  // Until a lift is timed the guide shows the unassisted push.
+  projection() {
+    const speed = this.start.spring ? -boardMotion(this.releaseTime,this.gravity,this.incoming).speed : 0
+    return {gravity:this.gravity,
+      ...launchVelocity(this.start,speed,this.lift?.power ?? 0,this.takeoffAngle,this.gravity)}
   }
   position({pose,stride=null,x,airY,depth}) {
     this.pose = this.basePose = pose
@@ -55,7 +74,7 @@ export class Dive extends TimedFlight {
   }
   press(key, amount) {
     if (key === 'KeyR') return this.reset()
-    if (this.ended || key === 'ArrowUp' && !this.canStartTwist) return
+    if (this.ended || this.strike || key === 'ArrowUp' && !this.canStartTwist) return
     const direction = key === 'ArrowLeft' || key === 'ArrowRight'
     if (direction && this.phase === 'air') return
     if (key === 'Space' && this.phase !== 'ready') {
@@ -81,9 +100,8 @@ export class Dive extends TimedFlight {
   // Sample the final direction exactly once, when the feet leave the
   // surface. The start and timed lift supply no angular impulse.
   launch() {
-    const base = this.start.spring ? 1.65 + this.boardSpeed : 3.35
-    this.v = base + 1.32*(this.lift?.power ?? 0)
-    this.gain = (this.v**2-base**2)/(2*this.gravity)
+    Object.assign(this,launchVelocity(this.start,this.boardSpeed,this.lift?.power ?? 0,
+      this.takeoffAngle,this.gravity))
     if (this.hand) this.armed = this.hand*this.charge
     this.queuedFlip = !!this.armed
     this.launchRotation()
@@ -100,7 +118,6 @@ export class Dive extends TimedFlight {
     this.basePose = streamline
     this.count++
     this.t = 0
-    this.vx = this.start.spring ? 2.15 : 1.85
     this.duration = (this.v + Math.sqrt(this.v**2 + 2*this.gravity*this.airY)) / this.gravity
     this.rotation = this.spin
     this.peak = this.airY
@@ -236,7 +253,6 @@ export class Dive extends TimedFlight {
   }
   air(dt) {
     const {pose,yaw,twist,puckWeight} = this
-    this.depth = freeBoard(this.t, this.boardSpeed)
     this.x += this.vx*dt
     this.airY += (this.v - this.gravity*dt/2)*dt
     this.v -= this.gravity*dt
@@ -245,11 +261,48 @@ export class Dive extends TimedFlight {
     this.turnBody()
     this.rotation = this.rotationStep(dt)
     this.advanceRotation(dt, twist)
+    const before = {pose,yaw,twist,puckWeight}
+    const strike = meetEdge(this,before,dt)
+    if (strike) {
+      this.strike = strike
+      this.depth = freeBoard(this.t,this.boardSpeed)
+      this.fall = tumble(this)
+      this.phase = 'fall'
+      this.pose = this.fall.pose
+      this.turns = []
+      this.clearKeys()
+      return
+    }
+    this.checkWater(before,dt)
+  }
+  falling(dt) {
+    const {fall,pose,yaw,twist,puckWeight,angle,x,airY,v} = this
+    fall.advance(dt)
+    this.x = fall.x
+    this.airY = fall.y
+    this.vx = fall.body.vx*fall.sign
+    this.v = fall.body.vy
+    this.rotation = (fall.angle-angle)/dt
+    this.angle = fall.angle
+    this.yaw = fall.yaw
+    this.pose = fall.pose
+    this.puckWeight *= 1-this.pose.ragdoll
+    this.checkWater({pose,yaw,twist,puckWeight,x,airY,v},dt)
+    // A vertical jump can leave the body lying entirely on the deck.
+    if (!this.ended && fall.settled) this.finish()
+  }
+  checkWater(before,dt) {
     if (this.v > 0 || this.airY > 1.35) return
-    const hit = meetWater(this,{pose,yaw,twist,puckWeight},dt)
-    if (!hit) return
-    this.impact = this.lastLanding = judge(this, hit)
-    this.phase = 'water'
+    const hit = meetWater(this,before,dt)
+    if (hit) this.finish(hit)
+  }
+  finish(hit) {
+    this.impact = this.lastLanding = this.strike ? {
+      ok:false, score:0, message:this.strike.message, part:this.strike.part,
+      hint:'Try a '+normalAngle(this.start)+'° takeoff angle for more clearance.',
+      time:this.t, speed:hit ? -this.v : 0, x:this.x+(hit?.dx ?? 0), splash:hit ? 1 : 0
+    } : judge(this,hit)
+    this.phase = hit ? 'water' : 'rest'
     this.t = 0
     this.turns = []
     this.clearKeys()
@@ -272,8 +325,11 @@ export class Dive extends TimedFlight {
     if (this.hand) this.advanceCharge(dt)
     if (this.phase === 'ready') return
     this.t += dt
+    if (this.phase === 'air' || this.phase === 'fall') this.depth = freeBoard(this.t,this.boardSpeed)
     if (this.phase === 'air') this.air(dt)
-    else if (this.ended) this.submerge(dt)
+    else if (this.phase === 'fall') this.falling(dt)
+    else if (this.phase === 'water') this.submerge(dt)
+    else if (this.ended) return
     else this.prepare()
   }
 }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {batch, geometry, paint, satin, shadowMap, decal, V} from '../dmt/materials.js'
-import {flex} from './takeoff.js'
+import {flex, platform, springboard as boardSize} from './takeoff.js'
 
 const ink = 0x133c64, blue = 0x1463be, teal = 0x03a3bb, cream = 0xf7f6ee
 const solid = color => new T.MeshBasicMaterial({color})
@@ -173,7 +173,8 @@ function plaque(height) {
 
 // The entire board bends, including the thin underside and the end cap.
 function springboard(root) {
-  const board = new T.BoxGeometry(4.8,.072,.58,48).translate(-2.4,-.036,0)
+  const {length,thickness,width} = boardSize
+  const board = new T.BoxGeometry(length,thickness,width,48).translate(-length/2,-thickness/2,0)
   const surface = geometry(root,board,satin(0x5dc8bd))
   const points = board.attributes.position
   const rest = points.array.slice()
@@ -197,7 +198,7 @@ export function tower(scene, start) {
   const white = satin(cream), trim = satin(blue), dark = satin(ink), steel = satin(0xb3c8cd,{metalness:.26})
   const offset = spring ? -2.56 : 0
   const top = height - (spring ? .32 : 0)
-  const width = spring ? 1.64 : 2.25
+  const width = spring ? 1.64 : platform.width
   // Taper the front of the cantilever and keep the support clear of the water.
   const pillar = top-.31
   box(-4.65,pillar/2,0,1.31,pillar,1.46,white,.06)
@@ -205,8 +206,9 @@ export function tower(scene, start) {
   box(-4.65,pillar/2,.78,.10,pillar,.04,dark)
   if (spring && top>2) box(-3.66,top-1.03,0,2.1,.46,1.34,white,.06,.79)
   if (!spring) box(-3.28,top-1.46,0,3.26,.46,1.34,white,.06,.79)
-  box(-3.55+offset/2,top-.2,0,7.1+offset,.32,width,white,.04)
-  box(-3.55+offset/2,top-.04,0,7.1+offset,.08,width+.015,trim,.014)
+  const deckX = (offset-platform.length)/2
+  box(deckX,top-.2,0,platform.length+offset,platform.thickness-.04,width,white,.04)
+  box(deckX,top-.04,0,platform.length+offset,.08,width+.015,trim,.014)
   box(-3.54+offset/2,top-.39,0,6.7+offset,.07,width-.26,dark,.022)
   add(new T.PlaneGeometry(1.12,.28).translate(offset-.588,top-.204,width/2+.002),plaque(height))
   for (const s of [-1,1]) {

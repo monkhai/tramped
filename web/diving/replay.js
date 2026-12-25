@@ -2,9 +2,9 @@ import {Dive} from './dive.js'
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain} = g
+    twist, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle} = g
   return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain}
+    twist, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle}
 }
 
 // Only the automatic approach can be sampled between input ticks.
@@ -42,9 +42,9 @@ export class PracticeDive extends Dive {
 const routines = {
   1:   {shape:'KeyD', open:370, charge:.8},
   3:   {shape:'KeyS', open:1435},
-  5:   {shape:'KeyA', open:660, taps:[235], back:true},
-  7.5: {shape:'KeyD', open:1270, taps:[75,190]},
-  10:  {shape:'KeyS', open:1340, taps:[425,540,655,770]}
+  5:   {shape:'KeyA', open:520, taps:[235], back:true},
+  7.5: {shape:'KeyD', open:1205, taps:[75,190]},
+  10:  {shape:'KeyS', open:1290, taps:[425,540,655,770]}
 }
 export function example(height, meter, clips) {
   const game = new PracticeDive({height}, meter, clips)
@@ -55,7 +55,7 @@ export function example(height, meter, clips) {
   game.release('Space')
   while (!game.settled) {
     if (game.charge >= charge) game.release(arrow)
-    if (game.phase === 'load') {
+    if (game.phase === 'load' || game.phase === 'push') {
       if (!game.lift && game.t >= game.bottomTime) game.press('Space')
       if (game.t > game.bottomTime+.065) game.release('Space')
     }

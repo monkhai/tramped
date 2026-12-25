@@ -88,7 +88,8 @@ export function poolWater(scene) {
   scene.add(drops)
   const drop = new T.Object3D()
   return g => {
-    const {impact, t} = g
+    const {t} = g
+    const impact = g.phase === 'water' ? g.impact : null
     uniforms.time.value = g.total
     uniforms.impact.value = impact?.x ?? 0
     uniforms.age.value = impact ? t : 0

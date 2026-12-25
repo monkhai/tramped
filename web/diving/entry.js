@@ -18,32 +18,42 @@ export function contactPoint(rig, center, sole) {
   return hit
 }
 
-// At 10 m the hands travel about 7 cm in a single tick. Bisect just the
-// crossing tick, tracing the centre of mass along its parabola and sampling
-// the moving limbs again. The contact part can change as the diver opens.
-export function meetWater(g, before, dt) {
-  let hit = g.inertia.sole(g.pose, g.yaw, g.angle, contactPoint)
-  if (g.airY > hit.height) return
-  // Work backwards from the submerged end of the step. Keep the last
-  // known wet pose so the replay and the judge see the same first touch.
-  let wet = 0, dry = dt, touch
+// A hand or foot can move several centimetres in one tick. Bisect just
+// the crossing tick and sample the moving limbs again. The contact part
+// can change as the diver opens or clips the edge.
+export function firstContact(g, before, dt, probe) {
+  let hit = probe(g)
+  if (!hit) return
+  let inside = 0, outside = dt, touch
   for (let i=0; i<10; i++) {
-    const back = (wet+dry)/2, u = back/dt
-    const airY = g.airY - (g.v + g.gravity*back/2)*back
+    const back = (inside+outside)/2, u = back/dt
+    // The articulated solver runs at 240 Hz and can take two substeps
+    // per 200 Hz input tick. Interpolate its actual endpoints after a hit.
+    const airY = g.fall ? g.airY+(before.airY-g.airY)*u : g.airY-(g.v+g.gravity*back/2)*back
+    const x = g.fall ? g.x+(before.x-g.x)*u : g.x-g.vx*back
+    const v = g.fall ? g.v+(before.v-g.v)*u : g.v+g.gravity*back
     const angle = g.angle - g.rotation*back
     const pose = blend(g.pose,{wrap:0,...before.pose},u)
     const yaw = g.yaw + (before.yaw-g.yaw)*u
-    const probe = g.inertia.sole(pose,yaw,angle,contactPoint)
-    if (airY > probe.height) dry = back
+    const sample = {pose, yaw, angle, airY, t:g.t-back, x, v,
+      twist:g.twist + (before.twist-g.twist)*u, puckWeight:g.puckWeight + (before.puckWeight-g.puckWeight)*u}
+    const contact = probe(sample)
+    if (!contact) outside = back
     else {
-      wet = back
-      hit = probe
-      touch = {pose, yaw, angle, airY, t:g.t-back, x:g.x-g.vx*back, v:g.v+g.gravity*back,
-        twist:g.twist + (before.twist-g.twist)*u, puckWeight:g.puckWeight + (before.puckWeight-g.puckWeight)*u}
+      inside = back
+      hit = contact
+      touch = sample
     }
   }
   if (touch) Object.assign(g, touch)
   return hit
+}
+
+export function meetWater(g, before, dt) {
+  return firstContact(g,before,dt,s => {
+    const hit = g.inertia.sole(s.pose,s.yaw,s.angle,contactPoint)
+    if (s.airY <= hit.height) return hit
+  })
 }
 
 const degrees = 180 / Math.PI
