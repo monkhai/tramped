@@ -69,6 +69,10 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
 .stage-status>.skill-tally{
   grid-column:3;grid-row:1;justify-self:end;width:min(292px,100%)
 }
+#pausedSkillTally{
+  max-height:min(42dvh,350px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+#pausedSkillTally:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 .skill-tally li{
   display:grid;grid-template-columns:minmax(2ch,max-content) minmax(0,1fr) max-content;
   align-items:baseline;gap:10px;padding:7px 0

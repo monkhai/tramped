@@ -410,8 +410,12 @@ async function exercise(mobile) {
     assert.ok(await page.isVisible('#timer'))
     await tap('#pause')
     assert.match(await page.textContent('#sessionScore'), /^Difficulty 0\.1 · Best 0\.1$/)
+    assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally,
+      'The pause history survives a recenter')
     await tap('#new')
     await page.waitForSelector('#skillTally', {state:'hidden'})
+    await tap('#pause')
+    assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')

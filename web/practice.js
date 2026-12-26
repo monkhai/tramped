@@ -126,7 +126,9 @@ function openMenu(){
   $('resume').textContent=run.board.ended?'Close':'Resume'
   tab('play')
   menu.showModal()
-  showSkills($('pausedSkillTally'),run.board.recentSkills)
+  const history=$('pausedSkillTally')
+  showSkills(history,run.board.skillHistory)
+  history.scrollTop=history.scrollHeight
 }
 function closeMenu(){
   if(menu.open)menu.close()
