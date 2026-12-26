@@ -5,9 +5,9 @@
 .arena-controls button:focus-visible{outline-offset:-2px}
 .arena-controls button[aria-haspopup]{padding:0 8px 0 5px;text-align:left}
 .arena-controls button>svg{width:16px;height:16px}
-.arena-controls button[aria-haspopup]>svg{color:#b4c8df;width:14px}
+.arena-controls .arena-label{flex:none;width:134px}
 .arena-controls strong,.arena-controls small{display:block;white-space:nowrap}
-.arena-controls strong{font-size:14px;line-height:1.15;font-weight:680}
+.arena-controls strong{font-size:14px;line-height:1.15;font-weight:680;overflow:hidden;text-overflow:ellipsis}
 .arena-controls small{font-size:9px;font-weight:720;text-transform:uppercase;letter-spacing:.095em;line-height:1.4;color:#bad1e8}
 .arena-controls [role=status]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .arena-mark,.arena-option i{display:grid;place-items:center;position:relative;flex:none;color:#ffc552}
@@ -98,7 +98,7 @@
 }
 @media(max-width:850px){
   .arena-controls .arena-label{display:none}
-  .arena-controls button[aria-haspopup]{padding:0 6px 0 3px;gap:2px}
+  .arena-controls button[aria-haspopup]{padding:0 3px;gap:2px}
 }
 @media(max-width:650px){
   #arenas{--inset:14px}
@@ -112,8 +112,7 @@
   .arena-sports a{font-size:13px;gap:5px}
 }
 @media(max-width:580px){
-  .arena-controls button[aria-haspopup]>svg{display:none}
-  .arena-controls button[aria-haspopup]{height:35px;min-height:35px;padding:0 3px}
+  .arena-controls button[aria-haspopup]{height:35px;min-height:35px}
   #arenas .arena-top{gap:9px;padding:12px var(--inset) 8px}
   #arenas h2{font-size:21px}
   #arenas .arena-top :is(.arena-book,.arena-back){padding:0 8px;gap:4px;font-size:13px}

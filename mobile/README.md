@@ -24,7 +24,7 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 ## Controls
 
-Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. After a miss, tap Restart.
+Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. Rapid taps spin faster and draw the arms in. After a miss, tap Restart.
 
 ## Championship arenas
 
