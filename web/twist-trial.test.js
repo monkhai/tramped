@@ -330,11 +330,11 @@ test('brake time changes the slowdown after opening and leaves the twist clock a
   const current=run()
   assert.deepEqual(current,run(150))
   assert.deepEqual([250,300,325,350,375,400].map(ms=>Math.round(flipRate(current[ms/5]))),
-    [585,203,57,36,20,14])
+    [585,198,50,29,13,7])
   for(const duration of [0,5,75,150,400]){
     const trace=run(duration)
     assert.deepEqual(trace.slice(0,250/5),current.slice(0,250/5))
-    const target=flipRate(trace[95/5])*.025
+    const target=flipRate(trace[95/5])*.0125
     for(let ms=250;ms<=1900;ms+=5){
       const i=ms/5,rate=flipRate(trace[i])
       assert.equal(trace[i][2],current[i][2])
@@ -358,8 +358,8 @@ test('zero brake time applies carry once at full opening, including a zero targe
 test('flip carry changes the end speed without changing the wrap or its twist timing',()=>{
   const run=flipCarry=>fly({Game:CoastTrial,jump:5,open:150,taps:[100,525,950,1375,1800],flipCarry}).trace
   const original=run()
-  assert.deepEqual(run(2.5),original)
-  for(const percent of [0,.5,2.5,5,12,24,25]){
+  assert.deepEqual(run(1.25),original)
+  for(const percent of [0,.25,.5,1.25,2.5,5,12,24,25]){
     const trace=run(percent)
     assert.deepEqual(trace.slice(0,250/5+1),original.slice(0,250/5+1))
     const target=flipRate(trace[95/5])*percent/100
@@ -390,7 +390,7 @@ test('even the lightest charged layout keeps turning through repeated wraps',()=
     const direction=Math.sign(trace[95/5][1])
     for(let i=650/5;i<=1900/5;i++)assert.ok((trace[i][0]-trace[i-1][0])*direction>0)
     const degrees=(trace[1700/5][0]-trace[700/5][0])*direction*180/Math.PI
-    assert.ok(Math.abs(degrees-6.6)<.1)
+    assert.ok(Math.abs(degrees-3.3)<.1)
   }
 })
 
@@ -412,7 +412,7 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
     for(let i=805/5;i<=1825/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<12)
     // A late opening is still easing on the way down to the bed.
     assert.deepEqual([1825,1850,1875,1900,1925,1950].map(ms=>Math.round(flipRate(trace[ms/5]))),
-      [435,419,376,316,246,175])
+      [435,418,375,314,243,171])
     // Releasing F one tick later across the return to layout shifts the
     // same brake curve by one tick. Once settled, the extra angle is one
     // tick of layout speed minus one tick of the final carry speed.
@@ -424,7 +424,7 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
       assert.ok(Math.abs(extra-expected)<.001)
       assert.ok(Math.abs(flipRate(a[end])-flipRate(b[end]))<.01)
       for(const frames of [a,b]){
-        assert.ok(Math.abs(flipRate(frames[end])/flipRate(frames[1005/5])-.025)<.001)
+        assert.ok(Math.abs(flipRate(frames[end])/flipRate(frames[1005/5])-.0125)<.001)
       }
     }
   }

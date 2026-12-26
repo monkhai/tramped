@@ -91,11 +91,11 @@ For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms afte
 
 Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
 
-**Flip carry** sets the final flip speed after you release **F** during or after a straight twist. Its range is 0–25% in half-point steps. The default 2.5% takes a 552°/s layout down to about 14°/s.
+**Flip carry** sets the final flip speed after you release **F** during or after a straight twist. Its range is 0–25% in quarter-point steps. The default 1.25% takes a 552°/s layout down to about 7°/s.
 
 **Brake time** sets how long it takes to reach that speed after the 100 ms opening. Drag from 0 to 400 ms in 5 ms steps. The default is 150 ms. At 0 ms the speed drops immediately once open. At 0% carry the flip still turns during braking and stops if there is enough time before touchdown.
 
-Both settings apply on the next opening and stay in the URL across retries. Compare [150 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=2.5&brakeMs=150) with [400 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=2.5&brakeMs=400) at the same carry. A layout without a twist still drops to 20% after its opening. [Compare the earlier trial](http://127.0.0.1:5280/?lab=twist&curve=takeoff) with the same inputs.
+Both settings apply on the next opening and stay in the URL across retries. Compare [150 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=1.25&brakeMs=150) with [400 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=1.25&brakeMs=400) at the same carry. A layout without a twist still drops to 20% after its opening. [Compare the earlier trial](http://127.0.0.1:5280/?lab=twist&curve=takeoff) with the same inputs.
 
 Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Both open to a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
 

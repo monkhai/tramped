@@ -33,7 +33,7 @@ function returnKeysToGame(root){
 // Both values are sampled at the next opening, even if edited in flight.
 export function openingControls(params,change){
   const ranges={
-    flipCarry:{label:'Flip carry',min:0,max:25,step:.5,value:defaultFlipCarry,unit:'%',
+    flipCarry:{label:'Flip carry',min:0,max:25,step:.25,value:defaultFlipCarry,unit:'%',
       help:'Flip speed left after braking. At 0% the flip stops when braking finishes.'},
     brakeMs:{label:'Brake time',min:0,max:400,step:5,value:defaultBrakeMs,unit:' ms',
       help:'Time to reach the selected carry after opening. At 0 ms the speed drops immediately.'}

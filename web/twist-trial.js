@@ -187,7 +187,7 @@ export class TakeoffTrial extends TwistTrial {
 
 // A straight twist and its exit share a single open-body speed. Changing
 // the timing of the last tap must not repeatedly brake the same opening.
-export const defaultFlipCarry=2.5,defaultBrakeMs=150
+export const defaultFlipCarry=1.25,defaultBrakeMs=150
 const shapeFraction=.8
 
 // Most of the slowdown happens in the first half. The tail keeps the
