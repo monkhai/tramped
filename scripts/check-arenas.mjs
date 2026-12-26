@@ -91,10 +91,14 @@ try{
   await page.keyboard.press('Escape')
   await verify(gym)
   assert.equal(await page.locator('#menu').isVisible(),false)
+  const controls=page.getByRole('group',{name:'Arenas',exact:true})
+  const {width}=await controls.boundingBox()
+  assert.equal(await toggle.locator(':scope > svg').count(),0)
   const next=page.getByRole('button',{name:'Next arena'})
   for(const entry of [...championships,gym]){
     await next.click()
     await verify(entry)
+    assert.equal((await controls.boundingBox()).width,width,'Selector resized in '+entry.id)
   }
   await page.getByRole('button',{name:'Previous arena'}).click()
   await verify(arenas.at(-1))
