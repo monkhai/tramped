@@ -89,6 +89,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   person.add(rig.root)
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
+  let warm=!!document.querySelector('.games-link')
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
   return (g,mode=0)=>{
     // On iPhone the controls can sit below the picture or over its corners.
@@ -157,6 +158,15 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
     view(camera,g,mode,focusX,y,arenas?.competing)
+    // The ready camera faces an empty bed. Draw the rig in view once
+    // before the first frame is presented so the GPU uploads its textures
+    // and compiles its skinning shaders before a timed run can start.
+    if(warm&&g.phase==='ready'){
+      warm=false
+      person.position.x=bedAim.x
+      renderer.render(scene,camera)
+      person.position.x=anchor
+    }
     renderer.render(scene,camera)
   }
 }

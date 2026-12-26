@@ -6,6 +6,7 @@ import {blendTime} from '../release-flight.js'
 import {armReach,feetPose,flatPose} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
+import {OutBounce} from './out-bounce.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
 
@@ -75,7 +76,8 @@ function geometry(game){
       low=Math.min(low,airY-lerp(flatReach('open',angle),reach,u))
     }else low=lerp(low,airY-reach,seatWeight)
   }
-  return {x,h,airY,hullY:low,angle,yaw,puckWeight,seatWeight,pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
+  return {x,h,airY,hullY:low,angle,yaw,puckWeight,seatWeight,pose:game.outBounce?.pose??pose,
+    surface,phase,t:game.t,v:game.v,spin:game.spin,planted:!!game.outBounce?.bottom}
 }
 
 // Releasing a pike can produce either seat or feet contact during the
@@ -105,11 +107,15 @@ export class PlayableSpring extends SpringFlight {
   }
   reset(){
     super.reset()
+    this.outBounce=null
     this.previousFrame=null
     this.openingToSeat=false
     this.dropTarget=this.lastDrop=this.dropView=0
   }
-  step(dt){
+  startOutBounce(){
+    this.outBounce=new OutBounce(this)
+  }
+  step(dt=this.stepSize){
     if(this.phase!=='ready'&&!this.fall){
       const frame=geometry(this)
       frame.surface={...frame.surface,heights:frame.surface.heights.slice()}
@@ -117,8 +123,12 @@ export class PlayableSpring extends SpringFlight {
     }
     const wasPike=this.nextShape==='pike'
     this.lastDrop=this.dropView
-    super.step(dt)
-    advanceView(this,dt??this.stepSize)
+    if(this.outBounce?.bottom)this.outBounce.settle(this,dt)
+    else{
+      super.step(dt)
+      this.outBounce?.guide(this)
+    }
+    advanceView(this,dt)
     const opening=this.nextShape==='open'||this.nextShape==='straight'
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)

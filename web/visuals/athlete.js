@@ -8,17 +8,29 @@ import fiber from './fiber.png'
 import femaleFiber from './female-fiber.png'
 import {lightWidth,near,far} from './window-shadow.js'
 
+// Standalone builds include Uint8Arrays. Only the hosted site loads the
+// selected athlete's lighting data from a shared content-hashed URL.
+async function lightData(source){
+  if(typeof source!=='string')return source
+  const response=await fetch(source)
+  if(!response.ok)throw Error('Could not load gymnast lighting')
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 // Both the game and the turntable render the same meshes. The simulation
 // uses the unmodified measuring rig, even while this surface is flexing.
 export async function performanceAthlete(athlete){
-  const rig=displayRig(athlete)
+  const female=athlete==='female'
   const loader=new T.TextureLoader()
-  const maps=await Promise.all([texture,rig.female?femaleFiber:fiber].map(url=>loader.loadAsync(url)))
+  const art=Promise.all([lightData(female?femaleShading:shading),
+    loader.loadAsync(texture),loader.loadAsync(female?femaleFiber:fiber)])
+  const rig=displayRig(athlete)
+  const [data,...maps]=await art
   for(const map of maps){
     map.flipY=false
     map.anisotropy=4
   }
-  shadeAthlete(rig,rig.female?femaleShading:shading,...maps)
+  shadeAthlete(rig,data,...maps)
   return rig
 }
 

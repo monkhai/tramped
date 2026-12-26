@@ -146,12 +146,12 @@ body:has(#preferences[open]) .mini::after{background:linear-gradient(115deg,#183
   background:transparent;color:var(--chalk);border:0;padding:0;overscroll-behavior:contain
 }
 #preferences::backdrop{background:transparent}
-form{
+#preferences form{
   display:grid;grid-template-rows:56dvh 1fr;align-items:center;min-height:100%;
   font-size:clamp(17px,min(5.3vw,2.7dvh),25px)
 }
-h1{align-self:end;margin:0 0 8dvh var(--left);width:min(54vw,30dvh,360px)}
-h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
+#settings-title{align-self:end;margin:0 0 8dvh var(--left);width:min(54vw,30dvh,360px)}
+#settings-title img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
 .done{
   position:absolute;top:var(--top);left:var(--left);height:var(--tool);
   display:flex;align-items:center;gap:6px;border-radius:9px
@@ -232,11 +232,11 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
   .arena-caption .venue{font-size:clamp(12px,4cqw,17px)}
 }
 @media(orientation:landscape){
-  form{
+  #preferences form{
     grid-template:1fr / 56vw minmax(0,1fr);padding-right:max(4.5vw,env(safe-area-inset-right) + 8px);
     font-size:clamp(15px,min(2.5vw,4.7dvh),24px)
   }
-  h1{width:min(33vw,66dvh,350px);margin-bottom:max(12dvh,calc(var(--bottom) + 6px))}
+  #settings-title{width:min(33vw,66dvh,350px);margin-bottom:max(12dvh,calc(var(--bottom) + 6px))}
   .preferences-panel{
     margin:var(--top) 0 max(6dvh,var(--bottom));justify-self:center;width:100%;max-width:540px
   }
@@ -295,10 +295,10 @@ h1 img{width:100%;filter:drop-shadow(0 3px 8px #351b3638)}
     top:calc(var(--poster-height) * .506);height:auto;
     clip-path:polygon(0 calc(var(--poster-height) * .494 * .119),100% 0,100% 100%,0 100%)
   }
-  form{grid-template-rows:calc(var(--poster-height) * .56) 1fr}
+  #preferences form{grid-template-rows:calc(var(--poster-height) * .56) 1fr}
 }
 @media(orientation:portrait) and (max-height:630px){
-  h1{margin-bottom:5.4dvh;width:23dvh}
+  #settings-title{margin-bottom:5.4dvh;width:23dvh}
   #choose-arena{height:82px}
 }
 @media(orientation:landscape) and (max-height:360px){

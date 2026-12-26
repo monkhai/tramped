@@ -18,13 +18,15 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:exporting})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
   scene.background=new T.Color(0xf3e8d9)
+  // Let texture loading overlap construction of the court and apparatus.
+  const gymnast=performanceAthlete(athlete)
   const trampoline=createTrampoline()
   const gym=arenas?arenas.mount(createGym,(_,entry)=>{
     setPadColor(trampoline.pads,entry?.pad)
   }):createGym()
   const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const aim=lighting(scene,renderer,exporting)
-  const person=new T.Group(),rig=await performanceAthlete(athlete)
+  const person=new T.Group(),rig=await gymnast
   canvas.setAttribute?.('aria-label',(rig.female?'Female':'Male')+' gymnast on the trampoline')
   arenas?.dress?.(rig)
   const supportSocks=soleSupport(rig,trampoline.bed)

@@ -7,6 +7,9 @@
     "ios": {
       "bundleIdentifier": "com.monkhai.tramped.metal",
       "appleTeamId": "GLLM38Y5T6",
+      "entitlements": {
+        "com.apple.developer.devicecheck.appattest-environment": "production"
+      },
       "supportsTablet": false,
       "infoPlist": {
         "UIStatusBarHidden": true,

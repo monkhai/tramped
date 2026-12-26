@@ -10,6 +10,8 @@
   <script>
     // The original site served Free Play at /. Keep old Trampoline links opening the game.
     const params = new URLSearchParams(location.search)
+    // Return from the gym onto the board's navy background on first paint.
+    if (['trampoline','dmt'].includes(params.get('board'))) document.documentElement.dataset.boardEntry = ''
     if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
       location.replace('/trampoline.html' + location.search + location.hash)
     }
@@ -21,10 +23,14 @@
     <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.9c0-1.25 1.38-2.02 2.43-1.37l11.18 7.1a1.61 1.61 0 0 1 0 2.74l-11.18 7.1A1.6 1.6 0 0 1 7 19.1z" stroke="none" fill="currentColor"/></symbol>
     <symbol id="speaker" viewBox="0 0 24 24"><path d="M3.3 9H6l5.4-4.7v15.4L6 15H3.3Z" fill="currentColor" stroke-width="1.2"/><path d="M15 8a5.7 5.7 0 010 8m3.2-11.2a10 10 0 010 14.4"/></symbol>
     <symbol id="muted" viewBox="0 0 24 24"><path d="M3.3 9H6l5.4-4.7v15.4L6 15H3.3Z" fill="currentColor" stroke-width="1.2"/><path d="m15.5 9.5 5 5m0-5-5 5"/></symbol>
+    <symbol id="trophy" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-4 0h8"/></symbol>
     <symbol id="gear" viewBox="0 0 24 24"><path d="M10 2.35a1 1 0 0 1 1-.8h2a1 1 0 0 1 1 .8l.35 1.66 1.86.79 1.46-.94a1.1 1.1 0 0 1 1.31.15l1.32 1.32c.38.38.44.9.15 1.32l-.94 1.46.77 1.87 1.7.37c.46.1.8.5.8 1v1.95c0 .48-.34.91-.8 1l-1.7.38-.77 1.82.94 1.48c.27.4.24.94-.15 1.32l-1.32 1.31c-.36.37-.92.42-1.31.16l-1.46-.94-1.86.78-.35 1.67a1 1 0 0 1-1 .8h-2a1 1 0 0 1-1-.8l-.35-1.67-1.86-.78-1.46.94a1.1 1.1 0 0 1-1.31-.16L3.7 18.3a1.1 1.1 0 0 1-.15-1.32l.94-1.48-.77-1.85-1.7-.35a1 1 0 0 1-.8-1v-1.95c0-.5.34-.9.8-1l1.7-.37.77-1.87-.94-1.46a1.1 1.1 0 0 1 .15-1.32L5.02 4a1.1 1.1 0 0 1 1.31-.15l1.46.94 1.86-.79Z" transform="translate(1.2 1) scale(.9)"/><circle cx="12" cy="12" r="3.14"/></symbol>
   </svg>
   <header>
     <img class="wordmark" src="/assets/tramped.svg" alt="Tramped" draggable="false">
+    <button id="open-leaderboard" type="button" aria-label="Leaderboard" aria-haspopup="dialog" aria-controls="leaderboard" title="Leaderboard" hidden>
+      <svg aria-hidden="true"><use href="#trophy"/></svg>
+    </button>
     <button id="sound" type="button" aria-label="Menu sounds" aria-pressed="true" title="Menu sounds">
       <svg aria-hidden="true"><use class="sound-icon" href="#speaker"/></svg>
     </button>
@@ -52,6 +58,37 @@
       </span>
     </a>
   </main>
+  <dialog id="leaderboard" aria-labelledby="leaderboard-title">
+    <div class="leaderboard-shell">
+      <div class="leaderboard-toolbar">
+        <button class="leaderboard-back" type="button" aria-label="Back to games" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+          <img class="wordmark" src="/assets/tramped.svg" alt="" draggable="false">
+        </button>
+        <span class="leaderboard-platform">Web</span>
+      </div>
+      <h1 id="leaderboard-title">Leaderboard</h1>
+      <div class="apparatus" role="group" aria-label="Leaderboard event">
+        <button type="button" data-board="trampoline" aria-pressed="true">Trampoline</button>
+        <button type="button" data-board="dmt" aria-pressed="false">Double Mini</button>
+      </div>
+      <div class="leaderboard-content">
+        <div class="leaderboard-event" aria-hidden="true">
+          <span class="dots"></span>
+          <img class="leaderboard-lines" alt="">
+          <img class="leaderboard-athlete" alt="">
+        </div>
+        <section class="leaderboard-panel" aria-label="Rankings">
+          <table>
+            <caption></caption>
+            <thead><tr><th scope="col">Rank</th><th scope="col">Nickname</th><th scope="col">Score</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <button class="leaderboard-action" id="leaderboard-start" type="button" disabled>Start routine</button>
+        </section>
+      </div>
+    </div>
+  </dialog>
   <dialog id="preferences" aria-labelledby="settings-title">
     <form method="dialog">
       <h1 id="settings-title"><img src="/assets/settings.svg" alt="Settings" draggable="false"></h1>

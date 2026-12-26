@@ -181,6 +181,7 @@ export function localClearance(level,extent,support){
 }
 
 export function springPlacement(state,joints,heightAt,sit,{height:support,extent}){
+  if(state.planted)return {height:support,plant:0}
   // A knee or a hand can land half a metre from the centre. Compute the
   // gap to the same support that sets the height. Mixing in the motion of
   // a different patch adds a second, unrelated impulse.

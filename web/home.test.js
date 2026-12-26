@@ -87,4 +87,20 @@ test('the site server exposes only the release pages and their assets', async t 
   assert.equal((await request('/assets/orbit.svg')).headers.get('content-type'), 'image/svg+xml')
   assert.equal((await request('/arenas/gym-trampoline-landscape.webp')).headers.get('content-type'), 'image/webp')
   assert.equal((await request('/arenas/gym-trampoline-female.webp')).headers.get('content-type'), 'image/webp')
+  assert.equal((await request('/game/assets.js')).status,404)
+  const shared = new Set()
+  for (const path of Object.keys(games)) {
+    const page = await (await request('/'+path,'GET')).text()
+    assert.ok(page.length<125000,'hosted pages must not include the offline renderer or both athlete kits')
+    assert.match(page,/<script type="module" src="\/game\/(trampoline|dmt)-[A-Z0-9]{8}\.js">/)
+    const urls = new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.(?:png|bin|js)/g))
+    assert.ok(urls.size>=7)
+    for (const url of urls) {
+      const response = await request(url)
+      assert.equal(response.status,200,url)
+      assert.match(response.headers.get('Cache-Control'),/immutable/)
+      if (url.startsWith('/game/shared-')) shared.add(url)
+    }
+  }
+  assert.equal(shared.size,1,'both sports must share the renderer')
 })
