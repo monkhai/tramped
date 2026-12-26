@@ -79,6 +79,14 @@ In **Timing**, **Last twist** shows the start of rotation after takeoff, prepara
 
 Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studies/rotation/straight.mjs). The charge table samples the same low point on bounce two, then reads flip speed 95 ms after toe-off. The quad pike ½ out comparison uses bounce 25, nine layout-to-pike timings (95–135 ms) and 25 half-out timings (1,800–1,920 ms). It counts feet-first quads with a complete half twist within that timing range.
 
+### Straight twists
+
+[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial keeps the same controls and HUD.
+
+Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
+
+Straight twists gradually take longer beyond 1½ turns in a flight. Separating the twists gives the arms another chance to wrap but keeps the same accumulated turn count. This curve is a game experiment. Puck twists and Double Mini keep their usual timing.
+
 ### Rotation lab
 
 [Compare two movements](http://127.0.0.1:5280/rotation.html) after `npm run build:site` and `npm run preview`. To use it offline, run `npm run rotation` and open `dist/rotation.html`. This separate study leaves the playable games, their HUD and saved runs unchanged.
