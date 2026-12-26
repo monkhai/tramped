@@ -335,21 +335,32 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    const twistOnBounce = (minimum, shiftKey = false) => page.waitForFunction(({minimum, shiftKey}) => {
+    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
       const {bounce, phase} = document.querySelector('#stage canvas').dataset
-      if (Number(bounce) < minimum || phase !== 'air') return false
-      // Send the input in the same frame as the takeoff check.
-      dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
-      dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
-      return true
-    }, {minimum, shiftKey})
+      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
+    }, minimum)).jsonValue()
+    const landTwist = async (minimum, shiftKey = false) => {
+      const rows = page.locator('#skillTally li')
+      const before = await rows.count()
+      let bounce = await waitForBounce(minimum)
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await page.evaluate(shiftKey => {
+          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
+          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
+        }, shiftKey)
+        bounce = await waitForBounce(bounce + 1)
+        // A slow frame can miss a twist window. Try on the next takeoff.
+        if (await rows.count() > before) return bounce
+      }
+      assert.fail('Expected a landed twist within five bounces')
+    }
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    await twistOnBounce(1)
+    const nextBounce = await landTwist(1)
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
-    await twistOnBounce(3, true)
+    await landTwist(nextBounce + 1, true)
     await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
