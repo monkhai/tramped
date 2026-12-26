@@ -6,6 +6,26 @@ import {Box3,Frustum,Matrix4,Quaternion,Sphere} from 'three'
 // on the export resolution or a particular viewport size.
 export const lightWidth=2.90,near=.25,far=11
 
+// Tile-based GPUs can discard depth instead of writing it out to memory.
+// Three stores this shadow in the colour texture, which must survive even
+// on a frame that reuses the map. Only discard the temporary depth test.
+export function transientDepth(scene,renderer,shadow){
+  const gl=renderer.getContext()
+  const screen=[gl.DEPTH],light=[gl.DEPTH_ATTACHMENT]
+  const setTarget=renderer.setRenderTarget
+  // The last opportunity is just before Three unbinds the shadow target.
+  renderer.setRenderTarget=function(next,face,level){
+    const map=shadow.map
+    if(map?.depthBuffer&&!map.depthTexture&&next!==map&&this.getRenderTarget()===map)
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER,light)
+    return setTarget.call(this,next,face,level)
+  }
+  scene.onAfterRender=()=>{
+    if(renderer.autoClear&&renderer.autoClearDepth&&renderer.getRenderTarget()===null)
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER,screen)
+  }
+}
+
 // The gym and grandstands have baked lighting. When the entire apparatus
 // is below the picture, only the gymnast can receive the moving shadow.
 // Check the current sheet, spring instances and all camera angles, including

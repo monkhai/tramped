@@ -197,6 +197,10 @@ async function exercise(origin,dmt,baseline){
       assert.notEqual((await tick(50,true)).phase,'miss')
     }
     assert.deepEqual(errors,[])
+    assert.equal(await page.evaluate(()=>{
+      const gl=document.querySelector('#stage canvas').getContext('webgl2')
+      return gl.getError()
+    }),0,'WebGL error after gameplay')
     console.log(baseline?'before':'after',route,pixels.length+' images',frames+' active frames',
       Math.round(triangles/frames)+' triangles/frame',Math.round(bytes/frames)+' buffer bytes/frame')
     return pixels

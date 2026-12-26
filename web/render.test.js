@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BoxGeometry,DirectionalLight,Group,Mesh,PerspectiveCamera,Vector3} from 'three'
 import {samePose} from './visuals/positions.js'
-import {flightShadow} from './visuals/window-shadow.js'
+import {flightShadow,transientDepth} from './visuals/window-shadow.js'
+import {contactLight} from './visuals/contact-light.js'
+import {createBed} from '../studies/trampoline/bed.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {frameLoop} from './frames.js'
 
 test('one frame per display tick, no callbacks at rest, and wake on a new input',t=>{
@@ -37,6 +40,69 @@ test('a copied pose reuses its mesh only while all channels agree',()=>{
   assert.ok(!samePose(pose,{...pose,seatTouch:0}))
   assert.ok(!samePose(pose,{shoulder:178,hip:0}))
   assert.ok(!samePose(pose,undefined))
+})
+
+test('the colour and depth shaders use the same one-float bed updates as the contact grid',()=>{
+  const trampoline=createBed(TRAMPOLINE)
+  const {bed,deform,setSurface}=trampoline
+  const {geometry,material}=bed,solver=geometry.attributes.position
+  const rest=solver.array.slice(),joint=new Group()
+  const update=contactLight(trampoline,{joints:{hip:joint,chest:joint,neck:joint,head:joint},sides:[]})
+  const {position,bedHeight}=geometry.attributes
+  assert.equal(position.array,solver.array)
+  assert.equal(bedHeight.array.byteLength,solver.array.byteLength/3)
+  for(const pass of [material,bed.customDepthMaterial]){
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:''}
+    pass.onBeforeCompile(shader)
+    assert.ok(shader.vertexShader.includes('transformed.y=bedHeight;'))
+  }
+  const surface={columns:10,rows:6,heights:new Float64Array(60).fill(-.2)}
+  const point=new Vector3()
+  for(const move of [()=>deform(.5,.2,0),()=>setSurface(surface),()=>deform(0,0,0)]){
+    move()
+    const version=bedHeight.version
+    update()
+    update()
+    assert.equal(bedHeight.version,version+1)
+    assert.equal(position.version,0)
+    for(let i=0;i<position.count;i++){
+      assert.equal(position.getX(i),rest[3*i])
+      assert.equal(position.getZ(i),rest[3*i+2])
+      assert.equal(bedHeight.getX(i),position.getY(i))
+      point.fromBufferAttribute(position,i)
+      assert.ok(geometry.boundingBox.containsPoint(point))
+      assert.ok(geometry.boundingSphere.distanceToPoint(point)<1e-7)
+    }
+  }
+})
+
+test('discard only disposable depth while the right framebuffer is still bound',()=>{
+  const scene={},shadow={map:null},calls=[]
+  let target=null
+  const gl={DEPTH:1,DEPTH_ATTACHMENT:2,FRAMEBUFFER:3,
+    invalidateFramebuffer(buffer,slots){calls.push([target,buffer,...slots])}}
+  const renderer={getContext:()=>gl,autoClear:true,autoClearDepth:true,
+    getRenderTarget:()=>target,setRenderTarget(next,face,level){
+      assert.equal(this,renderer)
+      target=next
+      return [face,level]
+    }}
+  transientDepth(scene,renderer,shadow)
+  const map=shadow.map={depthBuffer:true}
+  renderer.setRenderTarget(map)
+  renderer.setRenderTarget(map)
+  scene.onAfterRender()
+  assert.deepEqual(calls,[])
+  assert.deepEqual(renderer.setRenderTarget(null,1,2),[1,2])
+  scene.onAfterRender()
+  assert.deepEqual(calls,[[map,3,2],[null,3,1]])
+  map.depthTexture={}
+  renderer.setRenderTarget(map)
+  renderer.setRenderTarget({depthBuffer:true})
+  renderer.setRenderTarget(null)
+  renderer.autoClearDepth=false
+  scene.onAfterRender()
+  assert.equal(calls.length,2)
 })
 
 test('reuse only the isolated, co-moving shadow and redraw on rotation, contact or pose change',()=>{

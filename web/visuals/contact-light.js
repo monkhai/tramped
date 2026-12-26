@@ -1,10 +1,50 @@
-import {Vector4} from 'three'
+import {BufferAttribute,DynamicDrawUsage,MeshDepthMaterial,RGBADepthPacking,Sphere,Vector4} from 'three'
+
+// The solver moves the bed vertically. The contact solver and bounds still
+// need its live XYZ array, but WebGL only needs a fresh Y per vertex.
+function heightStream(bed){
+  const geometry=bed.geometry,points=geometry.attributes.position
+  const heights=new BufferAttribute(new Float32Array(points.count),1).setUsage(DynamicDrawUsage)
+  geometry.setAttribute('position',new BufferAttribute(points.array,3))
+  geometry.setAttribute('bedHeight',heights)
+  geometry.computeBoundingBox()
+  const box=geometry.boundingBox,sphere=new Sphere()
+  const depth=bed.customDepthMaterial=new MeshDepthMaterial({depthPacking:RGBADepthPacking})
+  depth.onBeforeCompile=lift
+  bed.material.addEventListener('dispose',()=>depth.dispose())
+  let version=-1
+  return ()=>{
+    if(version===points.version)return
+    version=points.version
+    // Collect the live bounds here so the camera and shadow passes don't
+    // have to scan the same grid again. X and Z keep the rest footprint.
+    let low=Infinity,high=-Infinity
+    for(let i=0;i<points.count;i++){
+      const y=points.array[3*i+1]
+      heights.array[i]=y
+      low=Math.min(low,y)
+      high=Math.max(high,y)
+    }
+    box.min.y=low
+    box.max.y=high
+    geometry.boundingBox=box
+    geometry.boundingSphere=box.getBoundingSphere(sphere)
+    heights.needsUpdate=true
+  }
+}
+
+// Use the same height in the colour and directional shadow passes.
+function lift(shader){
+  shader.vertexShader='attribute float bedHeight;\n'+shader.vertexShader.replace(
+    '#include <begin_vertex>','#include <begin_vertex>\ntransformed.y=bedHeight;')
+}
 
 // Soft shadow of the athlete on moving webbing. Each endpoint stores its
 // bed-space position, gap to the local grid and approximate body radius.
 // Evaluate at bed vertices, so a full-screen close-up costs the same as a
 // small landing. Only the existing bed mesh receives the extra shading.
 export function contactLight({bed,heightAt},rig){
+  const updateHeight=heightStream(bed)
   // The key light's small shadow camera travels with the athlete.
   // Its cropped shadow would double this one and cut off mid-flight.
   bed.receiveShadow=false
@@ -17,7 +57,7 @@ export function contactLight({bed,heightAt},rig){
   const endpoints=links.flatMap(([a,b,r,t])=>[[a,r],[b,t]])
   const joints=endpoints.map(()=>new Vector4())
   const mat=bed.material,compile=mat.onBeforeCompile
-  mat.customProgramCacheKey=()=> 'tramped-cloth-shadow'
+  mat.customProgramCacheKey=()=> 'tramped-cloth-shadow-height'
   mat.onBeforeCompile=(shader,renderer)=>{
     compile.call(mat,shader,renderer)
     shader.uniforms.limbs={value:joints}
@@ -46,6 +86,7 @@ export function contactLight({bed,heightAt},rig){
       }
       bodyLight=(1.-soft)*(1.-nearContact);
     `)
+    lift(shader)
     shader.fragmentShader='varying float bodyLight;\n'+shader.fragmentShader
       .replace('#include <opaque_fragment>',`
         // Light transmitted between the open tapes loses contrast at
@@ -58,6 +99,7 @@ export function contactLight({bed,heightAt},rig){
       `)
   }
   return ()=>{
+    updateHeight()
     for(let i=0;i<joints.length;i++){
       const [node,r]=endpoints[i],m=node.matrixWorld.elements
       const x=m[12],z=m[14],gap=Math.max(0,m[13]-heightAt(x,z)-r)
