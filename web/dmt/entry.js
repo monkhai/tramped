@@ -2,7 +2,7 @@
 // backwards in a replay or drawing the same tick twice needs no pose history.
 import {standing,poses} from '../flight.js'
 import {releaseTick} from '../release-flight.js'
-import {clamp,smooth,trackHeight,incline,mountHeight} from './course.js'
+import {clamp,smooth,trackHeight,incline,mountHeight,floor,canPlantMount} from './course.js'
 import {blend,hurdleSpeed,launchHeight,plantPose,hurdlePose} from './approach.js'
 import {soleCenter} from './landing.js'
 
@@ -16,21 +16,33 @@ const gather={...standing,lean:-3,lumbar:3,middle:2,chest:2,neck:-4,
 // descending arc onto the incline to phase the swing. Only the actual
 // collision can start the block, stop forward motion or change the score.
 function entryTime(g,foot,atTime){
-  if(!g.t)return {u:0,correction:0}
+  if(!g.t||g.v>=hurdleSpeed)return {u:0,correction:0}
   const gravity=(hurdleSpeed-g.v)/g.t
-  const start=launchHeight-mountHeight-foot.height-(g.releaseX+foot.dx)*slope
-  const v=hurdleSpeed-.5*gravity*releaseTick-g.vx*slope
-  const until=(v+Math.sqrt(Math.max(0,v*v+2*gravity*start)))/gravity
-  if(!g.worlds)return {u:clamp(g.t/Math.max(releaseTick,until)),correction:0}
-  // Collision snaps the descending feet to the incline on the first
-  // intersecting tick. Absorb that fractional tick over the gather.
-  let t=Math.ceil(until/releaseTick)*releaseTick
-  const target=t<.59?atTime(t):foot
-  const floor=mountHeight+(g.releaseX+target.dx)*slope+target.height
-  const clearance=t=>launchHeight+t*(v-.5*gravity*t)-floor
-  if(clearance(t)>0)t+=releaseTick
+  if(!g.worlds){
+    const start=launchHeight-mountHeight-foot.height-(g.releaseX+foot.dx)*slope
+    const v=hurdleSpeed-.5*gravity*releaseTick-g.vx*slope
+    const until=(v+Math.sqrt(Math.max(0,v*v+2*gravity*start)))/gravity
+    return {u:clamp(g.t/Math.max(releaseTick,until)),correction:0}
+  }
+  // Find the first descending tick that reaches the surface. The feet
+  // can still be gathering and the incline levels off at the hinge.
+  function sample(i){
+    const t=i*releaseTick,target=t<.59?atTime(t):foot
+    const x=g.releaseX+g.vx*t+target.dx
+    const y=launchHeight+t*(hurdleSpeed-.5*gravity*(t+releaseTick))
+    return {t,x,target,gap:y-target.height-floor(x)}
+  }
+  const apex=Math.ceil(hurdleSpeed/(gravity*releaseTick))
+  let low=apex,high=2*apex
+  while(high-low>1){
+    const mid=Math.floor((low+high)/2)
+    if(sample(mid).gap>0)low=mid
+    else high=mid
+  }
+  const {t,x,target,gap}=sample(high)
   const u=clamp(g.t/t)
-  return {u,correction:(target.height-foot.height-clearance(t))*smooth((u-.75)/.25)}
+  return {u,plant:canPlantMount(x,gap),dx:target.dx-foot.dx,
+    correction:(target.height-foot.height-gap)*smooth((u-.75)/.25)}
 }
 
 // Rows are phases of the hurdle. Angles run from the vertical downwards.
@@ -90,11 +102,13 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
     rig.joints.ankle.matrixWorld.elements[12]-center.x-sole.dx)
   const travel=foot.dx+hit.ankle-reachX(gather)
   return function entry(g){
-    // Preserve missed hurdles. Fade to the ordinary reach just outside
-    // the timing band, before the free edge can interrupt the arc.
     const x=g.releaseX,w=g.window
     if(!w||x==null)return null
-    const weight=smooth((x-w.early+.24)/.24)*smooth((w.late+.22-x)/.22)
+    // The bed accepts a wider range than the green timing guide. Use
+    // the same full gather and support on both sides of a valid contact.
+    const arc=g.phase==='hurdle'?entryTime(g,foot,atTime):null
+    const planted=g.worlds&&(g.phase==='bed'||arc.plant)
+    const weight=planted?1:smooth((x-w.early+.24)/.24)*smooth((w.late+.22-x)/.22)
     const base=weight<1&&g.phase==='hurdle'&&g.t<.295?ordinaryHurdle(g):null
     if(!weight)return base
     if(g.phase==='bed'){
@@ -119,7 +133,7 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       return {pose:p,near:p,far:p,weight:1,grip:0,placement:{
         x:g.plant+ankle-reachX(p,g.angle),a,contact:true}}
     }
-    const {u,correction}=entryTime(g,foot,atTime)
+    const {u,correction,dx=0}=arc
     const follow=Math.min(g.t,.063)
     const takeoff=run(x),step=run(x+g.vx*follow*(1-.5*follow/.063))
     const ease=smooth(u/.25)
@@ -145,7 +159,7 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
     const hipHeight=mix(takeoff.hipHeight+trackHeight-launchHeight,hit.y-foot.height,u)
     return {pose,near,far,weight:1,grip:mix(base?.grip??0,takeoff.grip*(1-smooth(g.t/.12)),weight),
       hipHeight:takeoff.hipHeight,placement:{
-        x:g.x+weight*travel*smooth(u),
+        x:g.x+weight*(travel+dx)*smooth(u),
         y:g.airY+mix((base?.hipHeight??takeoff.hipHeight)+trackHeight-launchHeight,
           g.worlds?hipHeight+correction:hipHeight-.92*u*(1-u),weight),a}}
   }

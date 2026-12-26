@@ -8,7 +8,7 @@ import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
 import {MiniBed,block,transfer,contactPlane,displacement,ringTime,reboundFor} from './rebound.js'
 import {tunedBed,flatTension,flatPose,flatLevel,returnPose,prepareReturn,rollingSole} from './flat-bed.js'
-import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,mountArea,returnArea,zone,clamp,smooth} from './course.js'
+import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,canPlantMount,returnArea,zone,clamp,smooth} from './course.js'
 import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
 
 const rad=Math.PI/180
@@ -323,7 +323,7 @@ const onMiniBed=Flight=>class extends Flight{
     const hit=region(x)
     if(this.phase==='hurdle'){
       // A foot below the leading edge cannot be lifted onto the webbing.
-      if(this.v>=0||!mountArea(x)||this.clearance<-.065){
+      if(this.v>=0||!canPlantMount(x,this.clearance)){
         return this.crash(this.releaseX<this.window.early?'Hurdle too early':'Hurdle too late')
       }
     }else if(this.leg==='Dismount'){

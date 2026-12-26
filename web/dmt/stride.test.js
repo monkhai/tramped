@@ -4,8 +4,9 @@ import {createAthlete} from '../../pose/athlete.js'
 import {bodyMeter} from '../flight.js'
 import {displayRig} from '../visuals/rig.js'
 import {measure} from '../anatomy.js'
-import {Pass} from './pass.js'
+import {Pass,TrialPass} from './pass.js'
 import {frame,replay,stepFrame} from './replay.js'
+import {between} from './presentation.js'
 import {impact} from './sound.js'
 import {footProfile} from './landing-motion.js'
 import {stepIndex,strikeX,runPhase} from './approach.js'
@@ -181,6 +182,58 @@ test('both fitted soles load the incline together through compression and extens
     }
     assert.ok(loaded>=(flatBed==='worlds'?25:28))
     if(arrow)assert.ok(Math.abs(g.angle)>.24)
+  }
+})
+
+test('a jump outside the green band keeps both feet planted as the mount loads',()=>{
+  const rig=displayRig()
+  function position(f){
+    const legs=stride(f)
+    assert.ok(legs?.placement)
+    rig.applyPose(legs.pose,true,0,legs.placement.contact?null:legs)
+    const {center}=measure(rig,'center')
+    const at=entryAnchor(f,rig,center,legs.placement)
+    const x=joint=>{
+      const m=joint.matrixWorld.elements
+      return at.x+Math.cos(f.angle)*(m[12]-center.x)-Math.sin(f.angle)*(m[13]-center.y)
+    }
+    return {ankles:rig.sides.map(side=>x(side.ankle)),hip:x(rig.joints.hip)}
+  }
+  // In the recorded jump (tick 577) the pike started 115 ms before
+  // contact, with the front charge released 40 ms into compression.
+  for(const jump of [529,538,576,577,580,590,595]){
+    const g=new TrialPass({},meter)
+    let last,first,prev,bottom
+    for(let i=0;i<800&&g.phase!=='air'&&!g.ended;i++,g.step()){
+      if(i===0)g.press('Space')
+      if(i===286)g.press('ArrowRight')
+      if(i===jump)g.release('Space')
+      if(i===jump+88)g.press('KeyD')
+      if(g.phase==='bed'&&Math.round(g.t*1000)===40)g.release('ArrowRight')
+      if(g.phase==='hurdle')last=frame(g)
+      if(g.phase!=='bed')continue
+      const f=frame(g),here=position(f)
+      if(!first){
+        assert.ok(g.releaseX<g.window.early||g.releaseX>g.window.late)
+        if(jump===577)assert.equal(i,688)
+        prev=position(between(last,f,.95))
+        here.ankles.forEach((x,j)=>near(x,prev.ankles[j],.003))
+        first=here
+      }
+      for(const [j,x] of here.ankles.entries()){
+        // The ankle can travel forward as the heel lifts.
+        if(g.t<=.055)near(x,first.ankles[j],.002)
+        assert.ok(x>=prev.ankles[j]-.003&&x>=first.ankles[j]-.002)
+      }
+      assert.ok(here.hip>prev.hip)
+      prev=here
+      if(g.stage==='rebound'){
+        bottom=i
+        break
+      }
+    }
+    assert.ok(bottom,'missing rebound at '+jump)
+    if(jump===577)assert.equal(bottom,704)
   }
 })
 
