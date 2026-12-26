@@ -154,7 +154,8 @@ export class TakeoffTrial extends TwistTrial {
 
 // A straight twist and its exit share a single open-body speed. Changing
 // the timing of the last tap must not repeatedly brake the same opening.
-const openFraction=.05, shapeFraction=.8
+export const defaultFlipCarry=5
+const shapeFraction=.8
 
 // Blend the familiar 200 ms slowdown with a gentler 400 ms one.
 // The slower part keeps the rate changing smoothly past the midpoint.
@@ -169,7 +170,7 @@ export class CoastTrial extends TakeoffTrial {
     super.resetShapes()
     this.brake=null
     this.foldWrap=false
-    this.openRatio=null
+    this.wrapExit=null
   }
   turnCurve(shape){
     const {activeShape,nextShape}=this.spinBlend
@@ -180,11 +181,13 @@ export class CoastTrial extends TakeoffTrial {
     return super.turnCurve(shape)
   }
   openWrap(){
-    if(this.openRatio===1)return
-    // Fade any remaining layout boost along with the opening.
-    const keep=(this.openRatio??openFraction)/this.wrapGain
+    if(this.wrapExit==='open')return
+    // Sample the slider once per opening. A return from pike or tuck
+    // has already spent part of the wrapped speed on the way to layout.
+    const fraction=(this.settings.flipCarry??defaultFlipCarry)/100
+    const keep=(this.wrapExit==='fold'?fraction/shapeFraction:fraction)/this.wrapGain
     this.brake={start:this.t,duration:4*blendTime,keep,opening:true}
-    this.openRatio=1
+    this.wrapExit='open'
   }
   changeSpin(from,to){
     const leavingFold=this.foldWrap
@@ -192,7 +195,7 @@ export class CoastTrial extends TakeoffTrial {
     if(this.flipped&&to==='twist'&&this.turns[0]?.curve){
       // Rewrapping from an open position neither buys a kick nor
       // spends more of the flip when the arms open again.
-      if(this.openRatio===1&&(from==='open'||from==='straight'))return
+      if(this.wrapExit==='open'&&(from==='open'||from==='straight'))return
       if(from==='pike'||from==='tuck'){
         this.foldWrap=true
         this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
@@ -207,13 +210,13 @@ export class CoastTrial extends TakeoffTrial {
         return
       }
       if(to==='straight'){
-        if(this.wrapStart===null&&this.openRatio!==null)return
-        this.openRatio??=openFraction
+        if(this.wrapStart===null&&this.wrapExit!==null)return
+        this.wrapExit??='straight'
         return super.changeSpin(from,to)
       }
     }
-    if(from==='straight'&&to==='open'&&this.openRatio!==null)return this.openWrap()
-    this.openRatio=null
+    if(from==='straight'&&to==='open'&&this.wrapExit!==null)return this.openWrap()
+    this.wrapExit=null
     this.brake=null
     super.changeSpin(from,to)
   }
@@ -221,10 +224,10 @@ export class CoastTrial extends TakeoffTrial {
     super.rotationStep(dt)
     // Start the return from a folded shape as the arms unfold. Letting go
     // of F mid-transition must not restart it or skip a speed reduction.
-    if(this.foldWrap&&this.openRatio===null&&!this.turns.length&&
+    if(this.foldWrap&&this.wrapExit===null&&!this.turns.length&&
         (!this.heldShape||this.heldShape==='straight')){
       this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
-      this.openRatio=openFraction/shapeFraction
+      this.wrapExit='fold'
     }
     if(this.brake){
       // Apply just this step's fraction so drag and direction survive.

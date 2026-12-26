@@ -236,6 +236,36 @@ test('opening during a wrap slows the flip once across five separate half twists
   }
 })
 
+test('flip carry changes the end speed without changing the wrap or its twist timing',()=>{
+  const run=percent=>fly({Game:CoastTrial,jump:5,open:150,taps:[100,525,950,1375,1800],
+    act(g,ms){if(ms===0&&percent!==undefined)g.settings.flipCarry=percent}
+  }).trace
+  const original=run()
+  assert.deepEqual(run(5),original)
+  for(const percent of [0,.5,2.5,12,24,25]){
+    const trace=run(percent)
+    assert.deepEqual(trace.slice(0,250/5+1),original.slice(0,250/5+1))
+    const target=flipRate(trace[95/5])*percent/100
+    for(let i=250/5;i<=1900/5;i++){
+      assert.equal(trace[i][2],original[i][2])
+      if(i>=650/5)assert.ok(Math.abs(flipRate(trace[i])-target)<.1)
+    }
+  }
+})
+
+test('pike and tuck read carry at opening and keep it through the rest of the slowdown',()=>{
+  for(const key of ['KeyD','KeyS']){
+    const {trace}=fly({Game:CoastTrial,jump:5,taps:[600,700,800],open:1320,act(g,ms){
+      if(ms===50)g.press(key)
+      if(ms===840)g.release(key)
+      if(ms===1300)g.settings.flipCarry=12
+      if(ms===1550)g.settings.flipCarry=0
+    }})
+    assert.equal(trace[1090/5][2],1.5)
+    assert.ok(Math.abs(flipRate(trace[1850/5])/flipRate(trace[800/5])-.12)<.001)
+  }
+})
+
 test('even the lightest charged layout keeps turning through repeated wraps',()=>{
   for(const arrow of ['ArrowRight','ArrowLeft']){
     const {trace}=fly({Game:CoastTrial,jump:5,arrow,charge:1,open:150,taps:[100,525,950,1375,1800]})

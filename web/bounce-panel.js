@@ -1,5 +1,6 @@
 import {controls,defaults,flightTune,labLog,readTune,
   straightControls,straightDefaults,straightRates,exampleStraight} from './bounce-lab.js'
+import {defaultFlipCarry} from './twist-trial.js'
 
 const icon=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
 const sliders=icon('<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h7m4 0h7"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="12" cy="18" r="2"/>')
@@ -14,6 +15,48 @@ function slider(key,ranges=controls){
     <label for="lab-${key}">${label}</label><output for="lab-${key}"></output>
     <input id="lab-${key}" type="range" min="${min}" max="${max}" step="${step}" aria-description="${help}">
   </div>`
+}
+
+function returnKeysToGame(root){
+  // Tab users can adjust a slider with arrows. Pointer edits immediately
+  // return the arrow keys to the athlete, even while Space stays down.
+  root.addEventListener('keydown',e=>{
+    if(e.target.matches('input')&&e.key.startsWith('Arrow')||
+       e.target.matches('button,input[type=checkbox]')&&e.code==='Space')e.stopPropagation()
+  })
+  root.addEventListener('click',e=>{
+    if(e.detail)e.target.closest('button,input')?.blur()
+  })
+  root.addEventListener('pointerup',e=>e.target.closest('button,input')?.blur())
+}
+
+// The twist trial needs just one control, with no change to the canvas size.
+export function carrySlider(params,change){
+  const ranges={flipCarry:{label:'Flip carry',min:0,max:25,step:.5,value:defaultFlipCarry,
+    help:'Flip speed kept after opening from a twist. Applies on the next opening.'}}
+  const root=document.createElement('aside')
+  root.className='coast-control'
+  root.innerHTML=slider('flipCarry',ranges)
+  const input=root.querySelector('input'),output=root.querySelector('output')
+  input.value=readTune(params,ranges).flipCarry
+  function display(){
+    output.value=input.value+'%'
+    input.setAttribute('aria-valuetext',output.value)
+    input.style.setProperty('--fill',100*input.valueAsNumber/input.max+'%')
+  }
+  display()
+  input.oninput=()=>{
+    display()
+    change(input.valueAsNumber)
+  }
+  input.onchange=()=>{
+    const url=new URL(location.href)
+    url.searchParams.set('flipCarry',input.value)
+    try{history.replaceState(history.state,'',url)}catch{/* Local files may restrict history. */}
+  }
+  returnKeysToGame(root)
+  document.querySelector('.stage-status').prepend(root)
+  return {root,get value(){return input.valueAsNumber}}
 }
 
 function straightMarkup(){
@@ -210,16 +253,7 @@ export function bouncePanel(params,change,jump){
     fold.setAttribute('aria-expanded',String(!body.hidden))
     fold.setAttribute('aria-label',body.hidden?'Open bounce lab':'Collapse bounce lab')
   }
-  // Tab users can adjust a slider with arrows. Pointer edits immediately
-  // return the arrow keys to the athlete, even while Space stays down.
-  root.addEventListener('keydown',e=>{
-    if(e.target.matches('input')&&e.key.startsWith('Arrow')||
-       e.target.matches('button,input[type=checkbox]')&&e.code==='Space')e.stopPropagation()
-  })
-  root.addEventListener('click',e=>{
-    if(e.detail)e.target.closest('button,input')?.blur()
-  })
-  root.addEventListener('pointerup',e=>e.target.closest('button,input')?.blur())
+  returnKeysToGame(root)
   copy.onclick=async()=>{
     const href=url()
     try{

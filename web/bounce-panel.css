@@ -261,3 +261,18 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
   .lab-straight .lab-range label,.lab-straight .lab-range output,.lab-straight .lab-bar{font-size:11px}
   .lab-straight .lab-bar b{font-size:12px}
 }
+
+.coast-control{
+  grid-column:1;grid-row:1;justify-self:start;width:min(210px,100%);pointer-events:auto;
+  padding:8px 13px 2px;background:#0e1c2df5;border:1px solid #ffffff26;border-radius:16px;color:white
+}
+.coast-control .lab-range{margin:0}
+.coast-control input{height:30px;touch-action:none}
+.coast-control input:focus-visible{outline:2px solid var(--sun);outline-offset:1px}
+.coast-control input::-webkit-slider-thumb{width:16px;height:16px;margin-top:-6px}
+.coast-control input::-moz-range-thumb{width:15px;height:15px}
+@media(max-width:670px){
+  .coast-control{padding-inline:10px}
+  .coast-control:not([hidden])~#timer{grid-row:2}
+  .coast-control:not([hidden])~.skill-tally{grid-row:1/span 2}
+}

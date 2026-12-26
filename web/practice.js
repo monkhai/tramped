@@ -5,7 +5,7 @@ import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {LabFlight} from './bounce-lab.js'
 import {ChartTwistTrial,CoastTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
-import {bouncePanel} from './bounce-panel.js'
+import {bouncePanel,carrySlider} from './bounce-panel.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
@@ -49,11 +49,16 @@ let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
+const carry=Practice===CoastTrial?carrySlider(params,value=>{
+  clock.at(performance.now(),true)
+  player.game.settings.flipCarry=value
+}):null
 
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:null})){
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     createPracticeFlight(meter,clips,Practice,lab?.tune)
+  if(carry&&!example)game.settings.flipCarry=carry.value
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -74,6 +79,7 @@ function change(next){
   $('demo').title=action
   $('demo').querySelector('use').setAttribute('href',demo?'#stop-icon':'#play-icon')
   $('playback').hidden=!demo
+  if(carry)carry.root.hidden=demo
   $('mode').textContent=run.example?.label??''
   $('rate').textContent='1×'
   $('rate').setAttribute('aria-pressed','false')
