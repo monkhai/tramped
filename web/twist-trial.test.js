@@ -227,10 +227,22 @@ test('opening during a wrap slows the flip once across five separate half twists
       assert.equal(trace[i][2],old[i][2])
       assert.equal(Math.sign(trace[i][1]),Math.sign(trace[19][1]))
       assert.ok(rate<=flipRate(trace[i-1]))
-      const t=Math.min(1,(ms-250)/200)
-      const expected=1.06+(.12-1.06)*t*t*(3-2*t)
-      assert.ok(Math.abs(rate/base-expected)<.001)
+      assert.ok(rate/base>.0499)
+      if(ms>=650)assert.ok(Math.abs(rate/base-.05)<.0001)
     }
+    // Most braking is over by 200 ms, then a gentle tail leads into the coast.
+    assert.deepEqual([250,350,450,550,650,1900].map(ms=>Math.round(flipRate(trace[ms/5]))),
+      [585,335,69,41,28,28])
+  }
+})
+
+test('even the lightest charged layout keeps turning through repeated wraps',()=>{
+  for(const arrow of ['ArrowRight','ArrowLeft']){
+    const {trace}=fly({Game:CoastTrial,jump:5,arrow,charge:1,open:150,taps:[100,525,950,1375,1800]})
+    const direction=Math.sign(trace[95/5][1])
+    for(let i=650/5;i<=1900/5;i++)assert.ok((trace[i][0]-trace[i-1][0])*direction>0)
+    const degrees=(trace[1700/5][0]-trace[700/5][0])*direction*180/Math.PI
+    assert.ok(Math.abs(degrees-13.2)<.1)
   }
 })
 
@@ -245,19 +257,16 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
     assert.equal(result.twist,1.5)
     assert.deepEqual([805,1005,1500,1800].map(ms=>Math.round(flipRate(trace[ms/5]))),[679,543,435,435])
     for(let i=805/5;i<=1825/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<12)
-    // F opens 100 ms after release. The flip then eases from 80% to
-    // 12% of the twist speed over 200 ms, even if contact comes first.
-    const wrapped=flipRate(trace[1005/5])
-    for(let ms=1825;ms<=1950;ms+=5){
-      const t=(ms-1825)/200
-      const expected=.8+(.12-.8)*t*t*(3-2*t)
-      assert.ok(Math.abs(flipRate(trace[ms/5])/wrapped-expected)<.001)
-    }
+    // A late opening is still easing on the way down to the bed.
+    assert.deepEqual([1825,1850,1875,1900,1925,1950].map(ms=>Math.round(flipRate(trace[ms/5]))),
+      [435,419,378,319,252,184])
     // Letting go of F either side of the return to layout gives the same coast.
     const a=run(1390).trace,b=run(1395).trace
     assert.ok(Math.abs(a[360][0]-b[360][0])*180/Math.PI<2)
     assert.ok(Math.abs(flipRate(a[360])-flipRate(b[360]))<1)
-    assert.ok(Math.abs(flipRate(a[360])/flipRate(a[201])-.12)<.001)
+    for(const frames of [a,b]){
+      assert.ok(Math.abs(flipRate(frames[1950/5])/flipRate(frames[1005/5])-.05)<.001)
+    }
   }
 })
 

@@ -154,7 +154,16 @@ export class TakeoffTrial extends TwistTrial {
 
 // A straight twist and its exit share a single open-body speed. Changing
 // the timing of the last tap must not repeatedly brake the same opening.
-const openFraction=.12, shapeFraction=.8
+const openFraction=.05, shapeFraction=.8
+
+// Blend the familiar 200 ms slowdown with a gentler 400 ms one.
+// The slower part keeps the rate changing smoothly past the midpoint.
+function easeOpening(t){
+  const main=MathUtils.smoothstep(t,0,.5)
+  const tail=MathUtils.smoothstep(t,0,1)
+  return MathUtils.lerp(main,tail,.15)
+}
+
 export class CoastTrial extends TakeoffTrial {
   resetShapes(){
     super.resetShapes()
@@ -174,7 +183,7 @@ export class CoastTrial extends TakeoffTrial {
     if(this.openRatio===1)return
     // Fade any remaining layout boost along with the opening.
     const keep=(this.openRatio??openFraction)/this.wrapGain
-    this.brake={start:this.t,duration:2*blendTime,keep}
+    this.brake={start:this.t,duration:4*blendTime,keep,opening:true}
     this.openRatio=1
   }
   changeSpin(from,to){
@@ -219,9 +228,9 @@ export class CoastTrial extends TakeoffTrial {
     }
     if(this.brake){
       // Apply just this step's fraction so drag and direction survive.
-      const {start,duration,keep}=this.brake
+      const {start,duration,keep,opening}=this.brake
       const age=this.t-start
-      const scale=t=>MathUtils.lerp(1,keep,MathUtils.smoothstep(t,0,duration))
+      const scale=t=>MathUtils.lerp(1,keep,opening?easeOpening(t/duration):MathUtils.smoothstep(t,0,duration))
       this.spin*=scale(age)/scale(age-dt)
       if(age+1e-9>=duration)this.brake=null
     }

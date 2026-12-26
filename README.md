@@ -87,7 +87,7 @@ For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms afte
 
 Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
 
-During a straight twist, opening now eases the flip down over 200 ms to 12% of the underlying rate. A second tap after the arms open leaves that speed alone. Tuck and pike entries and returns to layout spread each 20% reduction over 100 ms. These are trial settings. [Compare the previous braking](http://127.0.0.1:5280/?lab=twist&curve=takeoff) using the same inputs.
+When you release **F** during or after a straight twist, the flip slows mostly in the first 200 ms of opening. Over the next 200 ms it settles at 5% of the underlying rate, about 28°/s from a 552°/s layout. Further taps while open keep that speed. Tuck and pike entries and returns to layout spread each 20% reduction over 100 ms. These are trial settings. [Compare the previous braking](http://127.0.0.1:5280/?lab=twist&curve=takeoff) using the same inputs.
 
 Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Holding **S** at the first tap keeps the puck pose. Releasing **S** first gives a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
 
