@@ -92,6 +92,8 @@ Run `node --test web/diving/*.test.js` or add `--import ./engine/enable.mjs` bef
 
 ## Compare entries
 
+Watch the [10 m twisting dive](http://127.0.0.1:5280/diving/?height=10&watch=example) and the [10 m splash](http://127.0.0.1:5280/diving/?height=10&watch=splash) with the same camera and takeoff timing. The splash example releases Front at 47% on 10 m and stays straight. Both replays work at any of the five heights.
+
 Select **10 m** and try these at **50%** speed. For the manual jumps, lock at **29°** and tap **Lift** at the bottom of the dip. Leave the shape keys alone except for the last attempt.
 
 | Try | Look for |

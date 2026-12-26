@@ -8,7 +8,7 @@ import {onPress} from '../dmt/action.js'
 import {readAthlete} from '../home/options.js'
 import {readLeotard} from '../arenas/wardrobe.js'
 import {playSpeed, resultTime} from './dive.js'
-import {PracticeDive, example, frame, renderFrame} from './replay.js'
+import {PracticeDive, example, frame, renderFrame, splashExample} from './replay.js'
 import {divingScene} from './scene.js'
 import {views} from './camera.js'
 import {aiming, approaching, canLift, canTimePress} from './takeoff.js'
@@ -278,7 +278,7 @@ function display(s) {
   const step = showSequence(s)
   const highlight = showTiming(s)
   if (review) {
-    $('source').textContent = review.kind === 'lesson' ? 'Forward 2½' : review.kind === 'example' ? 'Example' : 'Your dive'
+    $('source').textContent = replayTitles[review.kind]
     $('time').textContent = (s.total-review.frames[0].total).toFixed(2)+' s'
     $('inputs').textContent = replayInputs(s)
     $('seek').value = Math.floor(review.index)
@@ -393,6 +393,7 @@ function pause() {
   $('lesson').hidden = !!review || game.phase !== 'ready' && !game.ended
   $('guide').showModal()
 }
+const replayTitles = {lesson:'Forward 2½',example:'Example',splash:'Splash',replay:'Your dive'}
 function showReplay(kind) {
   const demo = kind !== 'replay'
   if (demo ? game.phase !== 'ready' && !game.ended : !game.ended) return
@@ -400,7 +401,8 @@ function showReplay(kind) {
   // The result appears while the splash is still settling. Include the
   // whole entry even when Replay is tapped on the first available frame.
   if (!demo) while (!game.settled) game.step()
-  const frames = demo ? example(game.start.height,meter,clips,kind === 'lesson') : game.replay()
+  const frames = !demo ? game.replay() : kind === 'splash' ? splashExample(game.start.height,meter,clips)
+    : example(game.start.height,meter,clips,kind === 'lesson')
   review = {kind,frames,index:0,speed:1,play:true}
   $('seek').max = frames.length-1
   previous = null
@@ -532,7 +534,8 @@ function loop(now) {
 }
 divingScene(canvas,readAthlete(),readLeotard(location.search)).then(draw => {
   render = draw
-  if (params.has('watch')) showReplay(params.get('watch') === 'first' ? 'lesson' : 'example')
+  const watch = params.get('watch')
+  if (watch != null) showReplay(watch === 'first' ? 'lesson' : watch === 'splash' ? 'splash' : 'example')
   requestAnimationFrame(loop)
 }).catch(error => {
   $('loader').textContent = 'Could not load the pool. WebGL 2 required.'

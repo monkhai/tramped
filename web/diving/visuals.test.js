@@ -7,7 +7,7 @@ import {bodyMeter, poses} from '../flight.js'
 import {releaseTick} from '../release-flight.js'
 import {fittedPose} from '../visuals/positions.js'
 import {divingMeter, fitDivingArms} from './twist.js'
-import {PracticeDive, example, frame, renderFrame} from './replay.js'
+import {PracticeDive, example, frame, renderFrame, splashExample} from './replay.js'
 import {entrySplash, splashAt} from './splash.js'
 import {poolWater} from './water.js'
 import {lock} from './test-input.js'
@@ -146,7 +146,7 @@ function jump(height,power,key) {
   const g = ready(height)
   if (power) {
     g.press('ArrowRight')
-    g.advance(.55*power)
+    while (g.charge<power) g.step()
     g.release('ArrowRight')
   }
   lock(g)
@@ -170,6 +170,21 @@ test('same score, different splash for a vertical jump and a broadside impact', 
   assert.ok(b.height > 3*a.height && c.height > 1.5*b.height)
   assert.ok(c.width+c.length > 2*b.width && b.width > a.width)
   assert.ok(c.spread>.8 && b.spread<.1)
+})
+
+test('the splash example is a playable straight miss from each board and platform', () => {
+  for (const height of [1,3,5,7.5,10]) {
+    const seq = splashExample(height,meter,clips)
+    const last = seq.at(-1)
+    assert.equal(last.phase,'water')
+    assert.equal(last.strike,null)
+    assert.equal(last.lift.power,1)
+    assert.equal(last.impact.score,0)
+    assert.equal(last.impact.shape,'Straight')
+    assert.ok(last.impact.water.spread>.95)
+    assert.ok(Math.abs(last.impact.roll-270)<10)
+    assert.ok(last.t>=1.1)
+  }
 })
 
 test('overlapping limbs throw a tall compact splash instead of a flat sheet', () => {

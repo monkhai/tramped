@@ -189,9 +189,21 @@ const routines = {
 const firstRelease = {1:550, 3:435, 5:695, 7.5:610, 10:530}
 export function example(height, meter, clips, lesson=false) {
   const game = new PracticeDive({height}, meter, clips)
-  const {shape, open, taps=[], back, charge=1} = lesson
+  return perform(game,lesson
     ? {shape:'Space', open:firstRelease[game.start.height]}
-    : routines[game.start.height]
+    : routines[game.start.height])
+}
+
+// Same approach and timed lift as the advanced example. Adjust the
+// charge for flight time to hit broadside without holding a shape.
+const splashCharge = {1:.59, 3:.53, 5:.57, 7.5:.51, 10:.47}
+export function splashExample(height, meter, clips) {
+  const game = new PracticeDive({height},meter,clips)
+  return perform(game,{charge:splashCharge[game.start.height]})
+}
+
+function perform(game,{shape,open,taps=[],back,charge=1}) {
+  const lesson = shape === 'Space'
   const arrow = back ? 'ArrowLeft' : 'ArrowRight'
   const intro = []
   game.press(arrow)
@@ -222,7 +234,7 @@ export function example(height, meter, clips, lesson=false) {
     }
     if (game.phase === 'air') {
       const ms = Math.round(game.t*1000)
-      if (!lesson && !ms) game.press(shape)
+      if (shape && !lesson && !ms) game.press(shape)
       if (taps.includes(ms)) game.press('ArrowUp')
       if (taps.includes(ms-65)) game.release('ArrowUp')
       if (ms === open) game.release(shape)
