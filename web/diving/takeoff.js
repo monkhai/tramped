@@ -144,18 +144,19 @@ export const streamline = {...poses.takeoff,spread:-11}
 export const ready = {...standing,shoulder:177,spread:-7,elbow:1,lean:4,neck:12}
 export const pushTime = .70
 export const dipTime = .405
-// The standing set uses a gymnast's 220° arm drive and 77° knee dip.
-// Reverse the arms before the bottom of the squat, then finish the
-// ankle extension through toe-off. See the movement references.
+// A standing counter-movement. The arms reverse while the hips are
+// still descending, pass the knees on the way up and reach long before
+// the heels lift. The wrists trail both changes of direction.
 export const platformPush = motion([
   [0,ready],
-  [115,{hip:5,knee:8,ankle:-3,lean:5,neck:4,shoulder:142,spread:32,elbow:3}],
-  [225,{hip:19,knee:31,ankle:-12,lean:12,neck:-6,shoulder:49,spread:50,elbow:5}],
-  [340,{hip:39,knee:64,ankle:-25,lean:23,neck:-16,shoulder:-47,spread:15,elbow:6}],
-  [dipTime*1000,{hip:46,knee:77,ankle:-31,lean:28,neck:-20,shoulder:-38,spread:10,elbow:10}],
-  [505,{hip:39,knee:65,ankle:-26,lean:20,neck:-16,shoulder:39,spread:10,elbow:12}],
-  [605,{hip:26.5,knee:47.5,ankle:-21,lean:11,neck:-9,shoulder:132,spread:3,elbow:6}],
-  [660,{hip:15.5,knee:28.5,ankle:-11,lean:6,neck:-4,shoulder:158,spread:-3,elbow:4}],
+  [115,{hip:5,knee:8,ankle:-3,lean:5,neck:4,shoulder:137,spread:15,elbow:3,wrist:5}],
+  [218,{hip:18,knee:30,ankle:-12,lean:11,lumbar:2,neck:-7,shoulder:45,spread:29,elbow:5,wrist:9}],
+  [282,{hip:30,knee:49,ankle:-19,lean:16,lumbar:4,neck:-12,shoulder:-14,spread:19,elbow:5,wrist:6}],
+  [345,{hip:41,knee:67,ankle:-26,lean:21,lumbar:5,neck:-17,shoulder:-44,spread:10,elbow:6}],
+  [dipTime*1000,{hip:46,knee:77,ankle:-31,lean:23,lumbar:5,neck:-20,shoulder:-23,spread:10,elbow:12,wrist:-8}],
+  [508,{hip:37,knee:65,ankle:-28,lean:18,lumbar:2,neck:-15,shoulder:73,spread:12,elbow:15,wrist:-10}],
+  [590,{hip:27,knee:51,ankle:-24,lean:11,neck:-9,shoulder:142,spread:3,elbow:6,wrist:-5}],
+  [650,{hip:18,knee:33,ankle:-15,lean:7,neck:-5,shoulder:161,spread:-4,elbow:4,wrist:-1}],
   [680,{hip:10,knee:19.5,ankle:-.5,lean:4,neck:-2,shoulder:166,spread:-6,elbow:3}],
   [700,{hip:4,knee:9,ankle:22,lean:2,neck:-1,shoulder:173,spread:-8,elbow:2}],
   [730,{hip:0,knee:2,ankle:58.5,shoulder:179,spread:-10,elbow:1}],
@@ -175,15 +176,30 @@ export function platformStance(t, shift) {
   return p
 }
 
-// At touchdown the hips and knees have already folded. Extend the hips
-// first while keeping the knees soft, then straighten the legs with the
-// rising board. Here the ankle channel is the heel lift above the surface.
+// The set travels through toe-off. A front takes the hands a little
+// farther back over the ears before they drive forward, a back releases
+// the shoulders the other way. End on the same fully stretched pose for
+// every charge so neither the feet nor the flight timing move.
+export function armDrive(pose, remaining, direction) {
+  const u = Math.max(0,1-remaining/.145)
+  if (u <= 0 || u >= 1) return pose
+  const sweep = 9.48*u**3*(1-u)*(.22-.78*direction)
+  pose.lean -= 2.8*sweep
+  pose.neck += 1.4*sweep
+  pose.shoulder += 6.8*sweep
+  return pose
+}
+
+// At touchdown the hips and knees have already folded. The arms sweep
+// past the hips on the downstroke and are above the shoulders at maximum
+// deflection. The knees extend on the rebound, then the heels peel away.
+// Here the ankle channel is the heel lift above the board.
 const recoil = motion([
   [0,{...gather,ankle:5}],
-  [110,{hip:35,knee:52,lean:30,neck:-22,shoulder:-28,spread:11,elbow:10}],
-  [280,{hip:29,knee:47,lean:21,neck:-17,shoulder:10,spread:14,elbow:14}],
-  [500,{hip:23,knee:43,lean:13,neck:-11,shoulder:73,spread:12,elbow:10}],
-  [740,{hip:15,knee:28,lean:8,neck:-6,shoulder:139,spread:3,elbow:5}],
+  [110,{hip:36,knee:55,lean:30,neck:-22,shoulder:-26,spread:11,elbow:10,wrist:-7}],
+  [265,{hip:28,knee:48,lean:20,neck:-16,shoulder:24,spread:15,elbow:15,wrist:-11}],
+  [490,{hip:20,knee:42,lean:12,neck:-9,shoulder:114,spread:9,elbow:10,wrist:-6}],
+  [700,{hip:14,knee:31,lean:8,neck:-6,shoulder:153,spread:1,elbow:5,wrist:-2}],
   [880,{hip:9,knee:17,ankle:6,lean:4,neck:-3,shoulder:162,spread:-4,elbow:3}],
   [1000,{hip:3,knee:6,ankle:36,lean:1,neck:-1,shoulder:175,spread:-9,elbow:1}],
   [1080,{hip:0,knee:1,ankle:61,shoulder:179,spread:-10,elbow:1}],

@@ -1,4 +1,5 @@
 import {blend} from '../dmt/approach.js'
+import {clamp, smooth} from '../dmt/course.js'
 
 // Only test the rig near the surface. The low point of a pike or a late
 // twist can be a knee, shoulder or wrist, well away from the body axis.
@@ -10,12 +11,53 @@ export function contactPoint(rig, center, sole) {
     for (const [part, radius] of points) {
       const m = joints[part].matrixWorld.elements
       const height = center.y - m[13] + radius
-      if (height > hit.height) hit = {part, height, dx:m[12] - center.x}
+      if (height > hit.height) hit = {part, height, dx:m[12]-center.x, dz:m[14]-center.z}
     }
   }
   test(rig.joints, trunk)
   for (const side of rig.sides) test(side, limbs)
   return hit
+}
+
+// Sample the wetted profile once, at the actual crossing. A vertical
+// jump and a belly flop can both score zero, but only the latter brings
+// the length of the trunk and legs down on the surface at once.
+export function displacement(g, hit) {
+  return g.inertia.sole(g.pose,g.yaw,g.angle,(rig,center) => {
+    const at = joint => joint.matrixWorld.elements
+    function across(a,b) {
+      return Math.hypot(at(a)[12]-at(b)[12],at(a)[14]-at(b)[14])
+    }
+    const {head,hip} = rig.joints
+    let length = across(head,hip)
+    let left = Math.min(at(head)[12],at(hip)[12])
+    let right = Math.max(at(head)[12],at(hip)[12])
+    let top = at(head)[13]+.105
+    for (const {thigh,knee,ankle,toe,hand} of rig.sides) {
+      length += (across(thigh,knee)+across(knee,ankle))*.5
+      left = Math.min(left,at(thigh)[12],at(knee)[12],at(ankle)[12])
+      right = Math.max(right,at(thigh)[12],at(knee)[12],at(ankle)[12])
+      top = Math.max(top,at(toe)[13],at(knee)[13],at(hand)[13])
+    }
+    // The shins can lie alongside the trunk in a tuck. They both
+    // displace water, but overlap in the footprint. Only stretch the
+    // sheet along the pool beyond the width of the body itself.
+    const spread = smooth((right-left-.20)/1.30)
+    const speed = -g.v
+    const force = clamp((speed-4)/11)
+    const rough = hit.part === 'feet' ? .52 : hit.part !== 'hand' || g.strike ? .67 :
+      .045+.90*smooth((g.impact.splash-.14)/.82)
+    const strength = Math.max(rough,smooth(length/1.5))*(.65+.35*force)
+    // Lose less speed while cutting through hands-first than when
+    // landing broadside. Integrate the same drag used by submerge to
+    // place the returning jet when the last limb clears the surface.
+    const crossing = clamp((g.airY+top-center.y)/Math.max(1,speed),.038,.4)
+    const loss = .24+.49*strength
+    const drag = loss/crossing
+    const delay = -Math.log1p(-loss)/drag
+    return {z:hit.dz ?? 0, drift:g.vx, travel:g.vx*crossing-hit.dx,
+      spread, strength, delay, drag, brake:Math.max(1.5,(1-loss)*speed/1.38)}
+  })
 }
 
 // A hand or foot can move several centimetres in one tick. Bisect just

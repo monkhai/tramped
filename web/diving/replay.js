@@ -1,25 +1,123 @@
 import {Dive,streamline} from './dive.js'
 import {contactPoint} from './entry.js'
 import {forecast, openingMeter} from './timing.js'
-import {leanPeriod, normalAngle} from './takeoff.js'
+import {leanPeriod, normalAngle, platform, springboard} from './takeoff.js'
 import {plantTime} from './hurdle.js'
+import {clamp,smooth} from '../dmt/course.js'
+import {releaseTick} from '../release-flight.js'
+
+// A fast change of hold can reverse the limbs in one input tick. Carry
+// the previous joint positions for a few milliseconds, independently of
+// screen refresh rate. Never filter the flight path, roll or twist. Finish
+// the handoff to the exact contact pose above the apparatus and water.
+function freeMotion(g) {
+  // The diver can pass within 1.5 m of the edge on a normal jump.
+  // Only yield to the contact rig within limb reach of the actual lip.
+  // Start easing sooner over water because the descent is much faster.
+  const h = g.airY-g.start.height+g.depth
+  const {thickness} = g.start.spring ? springboard : platform
+  const edge = Math.hypot(Math.max(0,g.x),Math.max(0,h,-h-thickness))
+  const room = Math.min((edge-1.2)/.30,(g.airY-1.35)/.85)
+  return smooth(room + Math.max(0,g.v)/2)
+}
+function carryPose(g) {
+  const last = g.tail?.data
+  if (g.phase !== 'air' || last?.phase !== 'air') return
+  const from = last.carried ?? last.pose
+  if (from === g.pose) return
+  const carry = .72 * freeMotion(g)
+  if (!carry) return
+  const pose = {...g.pose}
+  let moving = false
+  for (const key in pose) {
+    // The ankle is still finishing the push and the wrapped arms
+    // already follow their own acceleration and braking curve.
+    if (key === 'wrap' || key === 'ankle') continue
+    const delta = (from[key]-pose[key])*carry
+    if (Math.abs(delta) > .01) {
+      pose[key] += delta
+      moving = true
+    }
+  }
+  if (moving) return pose
+}
+
+// In puck, gather the forearms as the hands pass the thighs. Waiting
+// for a twist tap would sweep the straight arm through a much larger
+// arc. A straight-arm quarter turn releases the gather.
+function gatherArms(g) {
+  if (g.phase !== 'air') return 0
+  const quarter = g.turns[0]?.straightArms
+  const close = g.heldShape === 'puck' && !quarter
+  // Finish unfolding inside the quarter turn's arm-change interval.
+  const duration = quarter ? .10 : .12
+  return clamp((g.tail?.data.gather ?? 0)+(close ? 1 : -1)*releaseTick/duration)
+}
+
+function flightPose(s) {
+  const pose = s.carried ?? s.pose
+  // On a rip the hands separate below the surface. Keep the legs
+  // stretched until the hips are through, then fold into the pull-out.
+  if (s.phase === 'water' && s.impact.ok && s.airY < .42) {
+    const pull = smooth((.42-s.airY)/1.1)
+    const fold = smooth((s.t-s.impact.water.delay)/.22)
+    return {...pose, shoulder:pose.shoulder-105*pull, spread:pose.spread+66*pull,
+      elbow:pose.elbow+32*pull, hip:pose.hip+57*fold, knee:pose.knee+14*fold,
+      lumbar:pose.lumbar+19*fold, neck:pose.neck+9*fold}
+  }
+  const w = pose.wrap ?? 0, u = s.reach
+  if (s.phase !== 'air' || w >= 1 || (!w && !s.gather && (u === 0 || u === 1))) return pose
+  const freedom = freeMotion(s)
+  if (!freedom) return pose
+  // Bring the palms towards each other as the elbows settle beside the
+  // ribs. Roll the upper arms back out as the hands enter the wrap.
+  const ready = smooth(s.gather)*smooth((180-pose.shoulder)/160)*freedom
+  let elbow = pose.elbow + Math.max(0,124-pose.elbow)*ready
+  // Forearm first, then the elbow travels over the crown. Keep the
+  // fully wrapped pose and all contact poses exact.
+  elbow += (132-elbow)*.32*freedom*Math.sin(Math.PI*w)**2
+  // Lead the reach with the forearms. Peak at 40% of the reach and
+  // finish with zero slope as the hands meet overhead.
+  const scoop = 29*u*u*(1-u)**3*freedom*(1-w)*smooth((180-pose.shoulder)/70)
+  return {...pose, wrap:w**(1+.45*freedom-.35*ready),
+    shoulderTwist:(pose.shoulderTwist ?? 0)-26*ready*(1-smooth(w)),
+    shoulder:pose.shoulder-16*scoop, elbow:elbow+(75-elbow)*scoop}
+}
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
     twist, twistGoal, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime} = g
   return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
+    carried:carryPose(g), gather:gatherArms(g), reach:g.reach, armBias:g.armBias,
     shape:g.heldShape, liftTuck:g.liftTuck, takeoffCharge:g.takeoffCharge,
     forecast:g.forecast, opened:g.opened, lastPass:g.lastPass,
     twist, twistGoal, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime}
 }
 
-// Only the automatic approach can be sampled between input ticks.
-// At takeoff, hand control straight back to the recorded flight poses.
-export function renderFrame(game, s, remainder) {
-  if (!remainder) return s
+// The authored approach has continuous curves. In flight interpolate
+// between two actual ticks. Both angles are unwrapped, even on a 4½.
+// No prediction or render history is needed when scrubbing backwards.
+export function renderFrame(game, s, remainder, next) {
+  const pose = flightPose(s)
+  const exact = () => pose === s.pose ? s : {...s,pose}
+  if (!remainder) return exact()
   const t = s.t+remainder
-  const sample = game.approachAt(s.phase,t,s.lockTime)
-  return sample ? {...s,...sample,t,total:s.total+remainder} : s
+  const u = remainder/releaseTick
+  const mix = (a,b) => a+(b-a)*u
+  // A reversal can arrive halfway through the last arm sweep. The
+  // underlying curve is continuous, so sample the player's drive too.
+  const armBias = next ? mix(s.armBias,next.armBias) : s.armBias
+  const sample = game.approachAt(s.phase,t,s.lockTime,armBias)
+  if (sample) return {...s,...sample,t,armBias,total:s.total+remainder}
+  if (!next || s.phase === 'ready' || s.phase === 'rest') return exact()
+  const goal = flightPose(next)
+  const joints = pose === goal ? pose : {...pose,...goal}
+  if (pose !== goal) {
+    for (const key in joints) joints[key] = mix(pose[key] ?? 0,goal[key] ?? 0)
+  }
+  return {...s, t, total:s.total+remainder, pose:joints, depth:mix(s.depth,next.depth),
+    x:mix(s.x,next.x), airY:mix(s.airY,next.airY), angle:mix(s.angle,next.angle),
+    yaw:mix(s.yaw,next.yaw), puckWeight:mix(s.puckWeight,next.puckWeight)}
 }
 
 // Store exactly what happened on each 5 ms tick, including interrupted

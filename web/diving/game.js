@@ -505,7 +505,7 @@ addEventListener('resize',() => { dirty = true })
 function loop(now) {
   requestAnimationFrame(loop)
   if ($('guide').open || document.hidden) return
-  let s, remainder
+  let s, visual
   if (review) {
     if (!dirty && !review.play) return
     const elapsed = previous == null ? 0 : Math.min(.25,(now-previous)/1000)
@@ -515,17 +515,19 @@ function loop(now) {
     if (review.index === end) review.play = false
     const tick = Math.floor(review.index)
     s = review.frames[tick]
-    remainder = (review.index-tick)*releaseTick
+    visual = renderFrame(game,s,(review.index-tick)*releaseTick,review.frames[tick+1])
   } else {
     if (!dirty && (game.settled || game.phase === 'ready' && (!game.hand || game.charge === 1))) return
     clock.at(now)
     s = frame(game)
-    remainder = game.buffer
+    // Bracket live motion with the same two ticks a replay uses. Keep
+    // button feedback and the timing guide on the current input tick.
+    const last = game.tail?.data
+    visual = last && !game.settled ? renderFrame(game,last,game.buffer,s) : renderFrame(game,s,0)
   }
-  const guide = s.phase === 'lean' || approaching(s) && s.phase !== 'walk'
-  const visual = renderFrame(game,s,remainder)
+  const guide = visual.phase === 'lean' || approaching(visual) && visual.phase !== 'walk'
   render(visual,views[camera],guide ? game.projection(visual) : null)
-  display(s.phase === 'lean' ? visual : s)
+  display(s)
   dirty = false
 }
 divingScene(canvas,readAthlete(),readLeotard(location.search)).then(draw => {

@@ -94,9 +94,10 @@ export async function divingScene(canvas, athlete, leotard) {
     person.rotation.set(0,g.yaw,g.angle,'ZYX')
     person.position.set(g.x,g.airY,0)
     aim(g,launch,Math.min(width,height))
-    water(g)
     light(person.position)
     const distance = focus(camera,g,view)
+    person.updateMatrixWorld()
+    water(g,rig,camera)
     scene.fog.near = distance
     scene.fog.far = distance + 45
     renderer.render(scene,camera)

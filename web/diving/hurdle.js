@@ -26,22 +26,25 @@ export function motion(rows) {
 
 const approach = motion([
   [0,    {shoulder:3,elbow:7}],
-  [180,  {lean:4,shoulder:4,elbow:9,leanTwist:1}],
-  [470,  {lean:5,shoulder:3,elbow:9,leanTwist:-3.5}],
-  [690,  {lean:4,shoulder:5,elbow:10,leanTwist:0}],
-  [875,  {lean:6,shoulder:16,elbow:11,leanTwist:3.5}],
-  [1030, {lean:10,shoulder:1,elbow:9,leanTwist:1}],
-  [1190, {lean:18,shoulder:-38,elbow:5,spread:11}],
-  [1260, {lean:22,shoulder:-32,elbow:6,spread:11}],
-  [1350, {lean:17,shoulder:6,elbow:13,spread:10}],
+  [180,  {lean:3,lumbar:1,shoulder:4,elbow:9,leanTwist:1}],
+  [470,  {lean:5,lumbar:1,chest:-2,shoulder:3,elbow:9,leanTwist:-3.5}],
+  [690,  {lean:3,lumbar:1,chest:-1,shoulder:6,elbow:10,leanTwist:0}],
+  [875,  {lean:5,lumbar:2,chest:-2,shoulder:15,elbow:11,leanTwist:3.5}],
+  [1030, {lean:8,lumbar:3,chest:-2,shoulder:0,elbow:9,leanTwist:1}],
+  [1190, {lean:15,lumbar:5,chest:-3,shoulder:-35,elbow:5,spread:10}],
+  [1260, {lean:18,lumbar:6,chest:-3,shoulder:-32,elbow:6,spread:11}],
+  [1350, {lean:15,lumbar:4,chest:-2,shoulder:5,elbow:13,spread:10}],
   [1430, {lean:10,shoulder:62,elbow:15,spread:9}],
   [1510, {lean:4,shoulder:129,elbow:7,spread:2}],
   [1595, {lean:1,shoulder:169,elbow:2,spread:-6}],
   [1730, {shoulder:177,elbow:1,spread:-8}],
   [1880, {lean:-2,shoulder:175,elbow:1,spread:-6}],
-  [1990, {lean:1,shoulder:154,elbow:3,spread:24}],
-  [2120, {lean:10,shoulder:72,elbow:5,spread:77}],
-  [2220, {lean:25,shoulder:-24,elbow:6,spread:35}],
+  // The hands lead the descent as the free leg closes. Keep the
+  // downswing in front of the shoulders until the hands pass the hips.
+  [1980, {lean:0,shoulder:151,elbow:3,spread:9,wrist:6}],
+  [2080, {lean:6,shoulder:91,elbow:6,spread:25,wrist:10}],
+  [2150, {lean:14,shoulder:29,elbow:8,spread:31,wrist:8}],
+  [2220, {lean:25,shoulder:-22,elbow:6,spread:19,wrist:3}],
   [2300, {lean:34,shoulder:-40,elbow:7,spread:10}]
 ])
 function upper(t) {
@@ -50,8 +53,8 @@ function upper(t) {
   p.lumbarTwist = -1.4*p.leanTwist
   p.chestTwist = -p.leanTwist
   p.neckTwist = 1.4*p.leanTwist
-  p.neck = -p.lean*.72
-  p.wrist = -p.elbow*.45
+  p.neck = -(p.lean+p.lumbar+p.chest)*.72
+  p.wrist -= p.elbow*.45
   return p
 }
 
@@ -114,8 +117,9 @@ const extension = motion([
   [370, {knee:0,ankle:66}]
 ])
 const drive = motion([
-  [0,   {hip:-10,knee:56,ankle:-15}],
-  [95,  {hip:12,knee:89,ankle:-14}],
+  [0,   {hip:-5,knee:57,ankle:-21}],
+  [38,  {hip:-10,knee:54,ankle:-15}],
+  [103, {hip:8,knee:84,ankle:-10}],
   [165, {hip:43,knee:105,ankle:11}],
   [250, {hip:78,knee:97,ankle:44}],
   [350, {hip:94,knee:91,ankle:60}],
@@ -145,10 +149,16 @@ export function walk(time, meter) {
     t < plant ? stride(sole,left,power,(t-second-.07)/(plant-second-.07)) : contact
   const lead = leg(near,x,y,yaw,1)
   const support = leg(far,x,y,yaw,-1)
-  const sway = 17*Math.cos(Math.PI*(t-first)/(second-first))*smooth(t/.34)*(1-smooth((t-.77)/.33))
-  const arm = (limb,a) => ({...limb,shoulder:p.shoulder+a,elbow:p.elbow+Math.max(0,a*.42)})
-  const active = blend(lead,angles(drive(u)),smooth(u/.12))
-  const stridePose = {weight:1,near:arm(active,sway),far:arm(support,-sway)}
+  // The elbows trail the arm swing through each change of direction.
+  const swing = Math.PI*(t-first-.025)/(second-first)
+  const weight = smooth(t/.34)*(1-smooth((t-.77)/.33))
+  const arm = (limb,side) => ({...limb,
+    shoulder:p.shoulder+side*17*Math.cos(swing)*weight,
+    elbow:p.elbow+side*5*Math.cos(swing-.42)*weight})
+  // Free the rear foot while the ankle is still within reach. Keeping
+  // the plant target any longer briefly straightens the knee at its limit.
+  const active = blend(lead,angles(drive(u)),smooth(u/.07))
+  const stridePose = {weight:1,near:arm(active,1),far:arm(support,-1)}
   const depth = u > 0 ? depression*Math.sin(Math.PI*(u/.30)**1.35) :
     t > second ? .028*Math.sin(Math.PI*(t-second)/(plant-second))**2 :
     t > first ? .012*Math.sin(Math.PI*(t-first)/(second-first))**2 : 0

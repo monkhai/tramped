@@ -43,6 +43,18 @@ export const divingMeter = () => bodyMeter(divingArms)
 
 export function fitDivingArms(sides,pose,state) {
   if (pose.wrap) state.hold = .74*smooth(pose.wrap)
-  fitArms(sides,pose.hold ? {...pose,hold:0} : pose)
+  // A pike closes much faster than the trampoline grip. Move earlier
+  // around the shins and slow at mid-arc, keeping both endpoints and
+  // the clearance of the original wrist path.
+  const c = pose.cradle ?? 0
+  const cradle = c+c*(.5-c)*(1-c)
+  fitArms(sides,pose.hold || c ? {...pose,hold:0,cradle} : pose)
+  // Once clear of the shins, close the forearms under the calves.
+  // Stagger the palms by one hand thickness as they cross the midline.
+  if (cradle) for (const {s,elbow} of sides) {
+    const grip = cradle**3
+    elbow.rotateX(s*.17*grip)
+    if (s>0) elbow.rotateZ(.08*grip)
+  }
   divingArms(sides,pose)
 }

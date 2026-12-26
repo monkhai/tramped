@@ -2,10 +2,10 @@ import {TimedFlight} from '../timed-flight.js'
 import {blendTime, releaseTick} from '../release-flight.js'
 import {smooth} from '../dmt/course.js'
 import {boardMotion, bottomTime, releaseTime, aiming, canLift, flex, freeBoard, liftAt, liftOffset,
-  startAt, ready, platformPush, pushTime, dipTime, boardPose, streamline,
+  startAt, ready, platformPush, pushTime, dipTime, armDrive, boardPose, streamline,
   launchVelocity, normalAngle, aimAngle, weightShift, platformStance} from './takeoff.js'
 import {walk, walkTime, gather, hurdle, hurdleTime, releaseSpeed} from './hurdle.js'
-import {meetWater, judge} from './entry.js'
+import {displacement, meetWater, judge} from './entry.js'
 import {meetEdge, tumble} from './edge.js'
 import {divingMeter} from './twist.js'
 
@@ -39,7 +39,7 @@ export class Dive extends TimedFlight {
     super.reset()
     this.boardSpeed = this.depth = this.reach = 0
     this.stride = this.impact = this.strike = this.lift = null
-    this.gain = this.takeoffCharge = 0
+    this.gain = this.takeoffCharge = this.armBias = 0
     this.lockTime = this.tuckAt = null
     if (!this.start.spring) {
       this.bottomTime = dipTime
@@ -144,9 +144,12 @@ export class Dive extends TimedFlight {
   }
   // The lean and approach can be sampled between ticks without spending
   // inputs. Replays supply their own lock time, even during an example.
-  approachAt(phase,t,lockTime=this.lockTime) {
+  approachAt(phase,t,lockTime=this.lockTime,direction=this.armBias) {
     if (phase === 'lean') return this.plant(platformStance(0,weightShift(t)))
-    if (phase === 'push') return this.plant(platformStance(t,weightShift(lockTime,t)))
+    if (phase === 'push') {
+      const pose = platformStance(t,weightShift(lockTime,t))
+      return this.plant(armDrive(pose,pushTime-t,direction))
+    }
     if (phase === 'walk') {
       const {pose,stride,x,foot,depth} = walk(t,this.inertia)
       return this.inertia.sole(pose,0,0,(_,center,sole) => ({
@@ -165,10 +168,15 @@ export class Dive extends TimedFlight {
     const time = t+(this.releaseTime-this.loadTime)*smooth((u-.5)*2)
     const board = boardMotion(time, this.gravity, this.incoming)
     const depth = Math.max(0,board.depth)
-    return {...this.plant(boardPose(u,depth),depth),speed:board.speed}
+    const pose = armDrive(boardPose(u,depth),this.loadTime-t,direction)
+    return {...this.plant(pose,depth),speed:board.speed}
   }
   prepare() {
     const {phase,t} = this
+    // A late change of direction should not snap the wrists. Launch
+    // still uses the raw arrow charge on the exact separation tick.
+    const intent = this.hand ? this.hand*this.charge : this.armed
+    this.armBias += .18*(intent-this.armBias)
     const position = this.approachAt(phase,t)
     this.position(position)
     if (phase === 'lean') return
@@ -330,22 +338,28 @@ export class Dive extends TimedFlight {
       hint:'Try a '+normalAngle(this.start)+'° takeoff angle for more clearance.',
       time:this.t, speed:hit ? -this.v : 0, x:this.x+(hit?.dx ?? 0), splash:hit ? 1 : 0
     } : judge(this,hit)
+    if (hit) this.impact.water = displacement(this,hit)
     this.phase = hit ? 'water' : 'rest'
     this.t = 0
     this.turns = []
     this.clearKeys()
   }
   submerge(dt) {
-    // A wide entry meets more drag. Keep the judged pose and let the
-    // residual roll decay as the diver disappears below the surface.
-    const damping = Math.min(this.impact.speed/3, 3.8 + 2*this.impact.splash)
-    const drag = Math.exp(-damping*dt)
-    this.x += this.vx*dt
-    this.airY += this.v*dt
-    this.angle += this.rotation*dt
-    this.vx *= drag
-    this.v *= drag
-    this.rotation *= Math.exp(-24*dt)
+    const {delay,drag,brake,strength} = this.impact.water
+    // Keep the line of a clean entry until the heels have passed. The
+    // pull-out below the surface then slows the whole body. Split the
+    // tick that contains the transition so the wake stays on the diver.
+    const after = Math.min(dt,Math.max(0,this.t-delay))
+    const through = Math.exp(-drag*(dt-after)), pull = Math.exp(-brake*after)
+    const travel = (1-through)/drag+through*(1-pull)/brake
+    this.x += this.vx*travel
+    this.airY += this.v*travel
+    this.vx *= through*pull
+    this.v *= through*pull
+    const resist = 24+40*(1-strength)
+    const spin = Math.exp(-resist*dt)
+    this.angle += this.rotation*(1-spin)/resist
+    this.rotation *= spin
   }
   step(dt=releaseTick) {
     if (this.settled) return
