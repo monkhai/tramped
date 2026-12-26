@@ -41,6 +41,28 @@ export function divingArms(sides,pose) {
 }
 export const divingMeter = () => bodyMeter(divingArms)
 
+// Turn the palms from facing forward to facing the water. Split the roll
+// between upper arm and forearm. Fold the lower hand in first, so the
+// thumbs clear each other before the upper palm settles across it.
+function clasp(sides,u,overhead) {
+  const sweep = Math.sin(Math.PI*u)
+  const turn = u+.105*sweep
+  const lift = .108*u+.065*sweep
+  const c = Math.cos(lift), d = Math.sin(lift)
+  for (const {s,shoulder,elbow,wrist} of sides) {
+    // Opposite clavicle arcs stagger the wrists by a palm thickness.
+    const q = shoulder.position
+    const y = q.y*c+q.z*d
+    q.z = q.z*c-q.y*d
+    q.y = y
+    shoulder.rotation.x -= s*((.08+s*.035)*u+.028*overhead*(1-u)+.082*sweep*sweep)
+    shoulder.rotation.y += s*.89*turn
+    elbow.rotation.y += s*.89*turn
+    wrist.rotation.y -= s*.21*turn
+    wrist.rotation.x -= s*(1.36-s*.025)*(u-.19*s*sweep)
+  }
+}
+
 export function fitDivingArms(sides,pose,state) {
   if (pose.wrap) state.hold = .74*smooth(pose.wrap)
   // A pike closes much faster than the trampoline grip. Move earlier
@@ -56,5 +78,7 @@ export function fitDivingArms(sides,pose,state) {
     elbow.rotateX(s*.17*grip)
     if (s>0) elbow.rotateZ(.08*grip)
   }
+  const overhead = (pose.reach ?? 0)*smooth((-(pose.spread ?? 0)-7)/4)
+  if (overhead || pose.clasp) clasp(sides,pose.clasp ?? 0,overhead)
   divingArms(sides,pose)
 }

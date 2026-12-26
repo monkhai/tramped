@@ -84,6 +84,33 @@ test('pike palms overlap below the calves without passing through either shin', 
   })
 })
 
+test('the palms stack flat on a rip entry and separate below the surface', () => {
+  const rig = bodyMeter((sides,p) => fitDivingArms(sides,p,{}))
+  const at = joint => new Vector3().setFromMatrixPosition(joint.matrixWorld)
+  for (const seq of [spring,platform]) {
+    const entry = seq.find(s => s.phase==='water')
+    const under = renderFrame(null,seq.find(s => s.phase==='water' && s.t>=.25),0)
+    assert.ok(!seq.find(s => s.phase==='air').pose.clasp)
+    close(entry.pose.clasp,1)
+    rig.sole(fittedPose(entry.pose),entry.yaw,entry.angle,body => {
+      const [a,b] = body.sides
+      const gap = Math.abs(at(a.wrist).y-at(b.wrist).y)
+      assert.ok(gap>.03 && gap<.05)
+      for (const side of body.sides) {
+        const palm = new Vector3(0,0,-side.s).transformDirection(side.wrist.matrixWorld)
+        assert.ok(palm.y<-.97)
+        assert.ok(side.s*(at(side.hand).z-at(side.wrist).z)<-.14)
+        close(at(side.elbow).distanceTo(at(side.wrist)),.255)
+      }
+    })
+    assert.ok(!under.pose.clasp)
+    rig.sole(fittedPose(under.pose),under.yaw,under.angle,body => {
+      const [a,b] = body.sides
+      assert.ok(at(a.hand).distanceTo(at(b.hand))>.6)
+    })
+  }
+})
+
 test('a quarter twist unfolds the gathered puck arms before the turn', () => {
   const g = ready(10)
   g.press('ArrowRight')
@@ -217,7 +244,7 @@ test('seeking through entry keeps the ripple at impact and foam around the movin
   const scene = new Scene(), camera = new PerspectiveCamera()
   const update = poolWater(scene)
   const u = scene.getObjectByName('Pool surface').material.uniforms
-  const model = bodyMeter()
+  const model = bodyMeter((sides,p) => fitDivingArms(sides,p,{}))
   camera.position.set(4,3,8)
   function seek(raw) {
     const s = renderFrame(null,raw,0)
@@ -229,11 +256,18 @@ test('seeking through entry keeps the ripple at impact and foam around the movin
       return u.waterline.value.clone()
     })
   }
+  const first = spring.find(s => s.phase==='water')
+  const touch = spring.find(s => s.phase==='water' && s.t>=.015)
+  assert.equal(seek(first).length(),0)
+  assert.equal(u.strength.value,0)
+  assert.ok(seek(touch).z>0 && u.strength.value>0)
   const crossing = spring.find(s => s.phase==='water' && s.t>=.13)
   const rim = seek(crossing)
   close(u.origin.value.x,crossing.impact.x)
   assert.ok(rim.z>0 && rim.w>0 && Math.abs(rim.x-u.origin.value.x)>.12)
   assert.equal(seek(spring.at(-1)).length(),0)
+  assert.equal(seek(first).length(),0)
+  assert.equal(u.strength.value,0)
   assert.deepEqual(seek(crossing),rim)
   seek(spring[0])
   assert.equal(u.strength.value,0)

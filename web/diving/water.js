@@ -73,12 +73,13 @@ function projectDiver(bones,waterline,rig,camera) {
   limb(head,neck,.105)
   limb(neck,hip,.13)
   for (const side of rig.sides) {
-    const {thigh,knee,ankle,toe,shoulder,elbow,hand} = side
+    const {thigh,knee,ankle,toe,shoulder,elbow,wrist,hand} = side
     limb(thigh,knee,.082)
     limb(knee,ankle,.05)
     limb(ankle,toe,.038)
     limb(shoulder,elbow,.055)
-    limb(elbow,hand,.039)
+    limb(elbow,wrist,.039)
+    limb(wrist,hand,.037)
   }
   if (waterline) {
     if (right>left) waterline.set((right+left)/2,(front+back)/2,(right-left)/2,(front-back)/2)
@@ -91,7 +92,7 @@ const water = `
   uniform float time, age, strength, bubbles, throat;
   uniform vec4 footprint, diver, waterline;
   uniform vec2 origin;
-  uniform vec4 limb[12];
+  uniform vec4 limb[14];
   uniform sampler2D detail;
 
   float distanceTo(vec2 p, vec4 segment) {
@@ -120,12 +121,13 @@ const water = `
       if (q.x<0. && abs(q.y-diver.z)<diver.w) result *= .17;
       if (distance(q,diver.xy)<1.6) {
         float d = min(distanceTo(q,limb[0])-.106,distanceTo(q,limb[1])-.13);
-        for (int i=2;i<12;i+=5) {
+        for (int i=2;i<14;i+=6) {
           d = min(d,distanceTo(q,limb[i])-.082);
           d = min(d,distanceTo(q,limb[i+1])-.05);
           d = min(d,distanceTo(q,limb[i+2])-.038);
           d = min(d,distanceTo(q,limb[i+3])-.055);
           d = min(d,distanceTo(q,limb[i+4])-.039);
+          d = min(d,distanceTo(q,limb[i+5])-.037);
         }
         vec3 skin = mix(vec3(.034,.052,.08),vec3(.58,.30,.18),
           smoothstep(.1,.21,distance(q,limb[1].zw)));
@@ -210,7 +212,7 @@ const water = `
 export function poolWater(scene) {
   const detail = waterDetail()
   const splash = entrySplash(scene,detail)
-  const bones = Array.from({length:12},() => new T.Vector4())
+  const bones = Array.from({length:14},() => new T.Vector4())
   const uniforms = {time:{value:0}, age:{value:0}, strength:{value:0}, bubbles:{value:0}, throat:{value:0},
     footprint:{value:new T.Vector4()}, diver:{value:new T.Vector4()},
     origin:{value:new T.Vector2()}, waterline:{value:new T.Vector4()},
@@ -233,7 +235,11 @@ export function poolWater(scene) {
   scene.add(surface)
   return (g,rig,camera) => {
     const hit = g.phase === 'water' ? g.impact : null
-    const wave = splash(hit,g.t)
+    projectDiver(bones,hit && uniforms.waterline.value,rig,camera)
+    // Flat palms touch a little later than the scoring rig's extended
+    // fingertips. Start the spray at the visible surface crossing.
+    const above = hit && g.pose.clasp && g.airY>0 && !uniforms.waterline.value.z
+    const wave = splash(above ? null : hit,g.t)
     uniforms.time.value = g.total
     uniforms.age.value = hit ? g.t : 0
     uniforms.strength.value = wave?.strength ?? 0
@@ -244,6 +250,5 @@ export function poolWater(scene) {
       uniforms.throat.value = wave.throat
     }
     uniforms.diver.value.set(g.x,g.airY,g.start.height-g.depth,g.start.spring ? .08 : .31)
-    projectDiver(bones,hit && uniforms.waterline.value,rig,camera)
   }
 }

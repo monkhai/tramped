@@ -84,11 +84,24 @@ function flightPose(s) {
     shoulder:pose.shoulder-16*scoop, elbow:elbow+(75-elbow)*scoop}
 }
 
+// An overhead set at takeoff stays open. Roll the hands together only
+// on a descending reach, then release the clasp below the surface.
+function entryGrip(g) {
+  if (!g.reach || g.strike || (g.phase !== 'air' && g.phase !== 'water')) return 0
+  const down = smooth(((g.impact?.speed ?? -g.v)-2)/2)
+  const intoWater = smooth((3.9-g.airY)/1.85)*smooth((g.airY+.24)/1.1)
+  const aligned = smooth((-Math.cos(g.angle)-.24)/.56)
+  return down*intoWater*aligned*smooth((g.reach-.20)/.74)
+}
+
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
     twist, twistGoal, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime} = g
-  return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    carried:carryPose(g), gather:gatherArms(g), reach:g.reach, armBias:g.armBias,
+  const clasp = entryGrip(g)
+  const carried = carryPose(g)
+  if (clasp && carried) carried.clasp = clasp
+  return {phase, start, pose:clasp ? {...pose,clasp} : pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
+    carried, gather:gatherArms(g), reach:g.reach, armBias:g.armBias,
     shape:g.heldShape, liftTuck:g.liftTuck, takeoffCharge:g.takeoffCharge,
     forecast:g.forecast, opened:g.opened, lastPass:g.lastPass,
     twist, twistGoal, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime}
