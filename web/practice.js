@@ -250,8 +250,6 @@ addEventListener('keydown',e=>{
     saveKeys(assign(map,capturing,e.code),msg)
     return
   }
-  if(e.target===tally&&tally.scrollHeight>tally.clientHeight&&
-    ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.code))return
   const action=lookup(map,e.code)
   if(!action)return
   e.preventDefault()
@@ -289,8 +287,7 @@ function showSkills(list,skills){
     return row
   })
   list.replaceChildren(...rows)
-  list.closest('.skill-tally').hidden=rows.length===0
-  list.scrollTop=list.scrollHeight
+  list.hidden=rows.length===0
 }
 function display(stats){
   const {game:s,board}=run

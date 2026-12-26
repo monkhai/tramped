@@ -335,25 +335,27 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    const waitForBounce = minimum => page.waitForFunction(count => {
+    const twistOnBounce = (minimum, shiftKey = false) => page.waitForFunction(({minimum, shiftKey}) => {
       const {bounce, phase} = document.querySelector('#stage canvas').dataset
-      return Number(bounce) >= count && phase === 'air'
-    }, minimum)
+      if (Number(bounce) < minimum || phase !== 'air') return false
+      // Send the input in the same frame as the takeoff check.
+      dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
+      dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
+      return true
+    }, {minimum, shiftKey})
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    await waitForBounce(1)
-    await page.keyboard.press('ArrowUp')
+    await twistOnBounce(1)
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
-    await waitForBounce(3)
-    assert.equal(await page.isVisible('#skillTally'), true, 'The tally survives the next plain bounce')
-    assert.equal(await page.textContent('#skillTally li:first-child .skill-name'), 'Half twist')
-    await page.keyboard.press('Shift+ArrowUp')
+    await twistOnBounce(3, true)
     await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
     assert.equal(await color(pad('Space')), idleColor)
+    assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(),
+      ['Half twist', 'Quarter twist'], 'The tally survives the plain bounce between skills')
     assert.deepEqual(await page.locator('#skillTally .skill-number').allTextContents(), ['1', '2'])
     assert.deepEqual(await page.locator('#skillTally .skill-difficulty').allTextContents(), ['0.1', '0.0'])
     const tallyFits = async other => {

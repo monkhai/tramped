@@ -85,7 +85,7 @@ test('the skill tally keeps the ten most recent scores until the turn restarts',
   s.land(landing(14,{ok:false}))
   assert.equal(s.recentSkills,recent)
   s.land(landing(15,{twist:.25}))
-  assert.equal(s.recentSkills.length,10)
+  assert.deepEqual(s.recentSkills.map(item=>item.number),[4,5,6,7,8,9,10,11,12,13])
   assert.deepEqual(s.recentSkills.at(-1),{label:'Quarter twist',difficulty:0,number:13})
   s.recenter()
   assert.deepEqual(s.recentSkills,[])
