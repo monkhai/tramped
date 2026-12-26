@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,MeshBasicMaterial,Raycaster,Scene,Vector3} from 'three'
+import {Box3,Frustum,Matrix4,MeshBasicMaterial,Raycaster,Scene,Vector3} from 'three'
 import {doubleMini} from './apparatus.js'
 import {along,bedLength,bedWidth,corner,end} from './course.js'
 
@@ -54,6 +54,27 @@ test('the 292 cm sheet preserves the 285 cm scoring span along the incline',()=>
   near(p.getY(n-1),.70)
   for(let i=1;i<n;i++)near(uv.getX(i)*2.92-.035,along(p.getX(i)))
   near((uv.getX(n-1)-uv.getX(1))*2.92,2.85)
+})
+
+test('the runway view skips the moving sheet and hardware, with fresh bounds on contact and recovery',()=>{
+  const {root,update,bed}=model()
+  const moving=root.children.filter(m=>m.isInstancedMesh||m.geometry===bed)
+  assert.equal(moving.length,4)
+  const view=x=>new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(x-3,x+3,3,-3,-5,5))
+  const approach=view(-16),landing=view(1)
+  const surface={columns:10,rows:4,heights:new Float64Array(40).fill(-.2)}
+  for(const state of [{phase:'bed',surface,plant:.5},{phase:'ready'}]){
+    const previous=moving.map(m=>{
+      assert.ok(m.frustumCulled)
+      assert.ok(!approach.intersectsObject(m))
+      return (m.isInstancedMesh?m:m.geometry).boundingSphere
+    })
+    update(state)
+    for(const [i,m] of moving.entries()){
+      assert.ok(landing.intersectsObject(m))
+      assert.notEqual((m.isInstancedMesh?m:m.geometry).boundingSphere,previous[i])
+    }
+  }
 })
 
 test('98 springs, four reinforced corners and three end cable passes follow the bed and recover',()=>{

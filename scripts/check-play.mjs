@@ -142,7 +142,7 @@ async function exercise(origin,dmt,baseline){
       return []
     }
     if(dmt){
-      for(const sample of [713,725,808,964,1192,1378,1585]){
+      for(const sample of [1,150,350,500,620,713,725,808,964,1192,1378,1585]){
         await page.evaluate(i=>{
           const slider=document.getElementById('seek')
           slider.value=i
