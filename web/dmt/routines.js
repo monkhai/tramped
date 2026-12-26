@@ -34,15 +34,19 @@ const version5={
     single:{shape:'KeyA',entry:2,open:1295,chargeAt:1585}
   }
 }
-const trial={
+const version6={
   first:{shape:'KeyD',out:1410,open:1455},
   rudy:{shape:'KeyF',fold:10,foldKey:'KeyS',out:1095,open:1445},
   exits:version5.exits
 }
+const trial={
+  ...version6,
+  first:{shape:'KeyF',fold:100,foldKey:'KeyD',out:1350,open:1500}
+}
+const archived={3:previous,4:previous,5:version5,6:version6}
 export function worldsExample(g){
   const dismount=g.nextLeg==='Dismount'
-  const profile=g.settings.rotationVersion===5?version5:trial
-  const {first,rudy,exits}=g.usesFlightLoad?profile:g.trial?previous:worlds
+  const {first,rudy,exits}=g.trial?(archived[g.settings.rotationVersion]??trial):worlds
   const exit=exits[g.settings.routine]??exits.quad
   const mount=rudy&&g.settings.routine==='rudy'?rudy:first
   const skill=dismount?exit:mount
@@ -62,10 +66,12 @@ export function worldsExample(g){
     if(skill.entry===2&&t===75)g.press('ArrowUp')
     if(skill.entry===2&&t===130)g.release('ArrowUp')
     if(skill.fold){
-      // Keep F held through the fold, three half turns and the return
-      // to layout. Only the last release opens for the second bed.
+      // Keep F down through the fold and all the twist taps. Release
+      // the fold during the last tap, then release F to open.
       if(t===skill.fold)g.press(skill.foldKey)
-      if(t===skill.out+240)g.release(skill.foldKey)
+      if(t===skill.out+(skill===rudy?240:45))g.release(skill.foldKey)
+    }
+    if(skill===rudy){
       if(t===skill.out+100||t===skill.out+200)g.press('ArrowUp')
       if(t===skill.out+155||t===skill.out+255)g.release('ArrowUp')
     }

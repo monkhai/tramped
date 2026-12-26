@@ -31,7 +31,7 @@ function launch(leg='Mount',shape='KeyF',release=true,settings={}){
 test('the optional flight keeps the Worlds run, chest setup, bed timing and unshaped launch',()=>{
   const original=livePass(worlds,meter,clips),trial=livePass(trialSettings,meter,clips)
   assert.equal(original.settings.rotationVersion,2)
-  assert.equal(trial.settings.rotationVersion,6)
+  assert.equal(trial.settings.rotationVersion,7)
   assert.equal(original.timeScale,1)
   assert.equal(trial.timeScale,springDefaults.speed)
   for(let i=0;i<900&&trial.phase!=='air';i++){
@@ -52,7 +52,8 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
 })
 
 test('live Trial and replay use the Trampoline clock while older saves keep real time',()=>{
-  for(const settings of [trialSettings,{...trialSettings,rotationVersion:5},{...trialSettings,rotationVersion:4},{...trialSettings,rotationVersion:3,speed:1}]){
+  for(const rotationVersion of [3,4,5,6,trialSettings.rotationVersion]){
+    const settings={...trialSettings,rotationVersion,...(rotationVersion===3?{speed:1}:{})}
     const g=livePass(settings,meter,clips)
     assert.ok(g.trial)
     const pace=settings.speed??springDefaults.speed
@@ -82,7 +83,7 @@ test('finishing a held shape before releasing the arrow keeps the gradual loss o
 })
 
 test('an early mount pike closes through the flip without snapping the legs backwards',()=>{
-  for(const rotationVersion of [4,5,6])for(const fold of [0,5,45,90,95,100,105,110,175]){
+  for(const rotationVersion of [4,5,6,trialSettings.rotationVersion])for(const fold of [0,5,45,90,95,100,105,110,175]){
     const g=launch('Mount',fold?'KeyF':'KeyD',true,{rotationVersion})
     let lastSpeed=speed(g),furthest=-Infinity
     until(g,g=>ms(g)>=fold+320,g=>{
@@ -104,7 +105,13 @@ test('an early mount pike closes through the flip without snapping the legs back
     if(rotationVersion===4){
       assert.ok(speed(g)>774&&speed(g)<854)
       if(fold>=100)assert.ok(speed(g)>850)
-    }else assert.ok(speed(g)>700&&speed(g)<710)
+    }else if(rotationVersion<=6)assert.ok(speed(g)>700&&speed(g)<710)
+    else{
+      const closing=speed(g)
+      until(g,g=>ms(g)>=fold+600)
+      assert.ok(closing>700&&closing<speed(g))
+      assert.ok(speed(g)>730&&speed(g)<740)
+    }
   }
 })
 
@@ -247,11 +254,32 @@ test('the incline fits nine half twists in a double layout while the flat bed ha
   assert.ok(times[0]<times[1])
 })
 
+test('a held pike leaves room for a late half-out even after a straight set',()=>{
+  const halfOut=(lead,out,rotationVersion=trialSettings.rotationVersion)=>
+    attempt('Mount',lead?'KeyF':'KeyD',{
+      rotationVersion,fold:lead?'KeyD':undefined,change:lead||undefined,
+      taps:[out],open:out+(lead?150:45),
+      observe(g,t){
+        if(lead&&t===out+45)g.release('KeyD')
+      }
+    })
+  for(const lead of [100,150])assert.ok(!halfOut(lead,1350,6).ok)
+  for(const [lead,early,late] of [[0,1260,1370],[100,1290,1390],[150,1320,1390]]){
+    for(let out=early;out<=late;out+=10){
+      const step=halfOut(lead,out)
+      assert.ok(step.ok&&Math.round(step.flip)===3,lead+' ms lead, tap at '+out)
+      assert.equal(step.shape,'pike')
+      assert.equal(step.twist,.5)
+      assert.ok(step.halves[0].at>=2)
+    }
+  }
+})
+
 test('fast mount folds spend more drive in a wrap, including a last-second double full out',()=>{
   for(const [hurdle,out] of [[564,1005],[575,1000]]){
     const taps=[out,out+100,out+200,out+300]
     const run=rotationVersion=>attempt('Mount','KeyS',{hurdle,taps,open:out+300,rotationVersion})
-    const old=run(5),now=run(6)
+    const old=run(5),now=run(trialSettings.rotationVersion)
     assert.ok(old.ok&&old.twist>=1.95&&Math.round(old.flip)===3)
     assert.ok(!now.ok&&now.flip*360<1057)
     assert.ok(now.twist>1.95)
@@ -410,9 +438,14 @@ test('all trial examples land by input alone, including Rudy out with F under S'
       assert.equal(g.steps[1].shape,'tuck')
       assert.ok(g.steps[0].halves.every(h=>h.at>=2))
     }
-    if(routine!=='puck'&&routine!=='rudy')continue
+    if(routine==='quad'){
+      assert.deepEqual(g.steps.map(s=>[s.skill,s.shape]),[
+        ['Triff half out','pike'],['Quad back','tuck']
+      ])
+    }
+    if(!['puck','rudy','quad'].includes(routine))continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,6)
+    assert.equal(header.settings.rotationVersion,7)
     assert.equal(header.settings.speed,springDefaults.speed)
     const inputs=rows.filter(r=>r.type==='input')
     if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))

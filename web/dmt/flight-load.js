@@ -25,7 +25,11 @@ export function flightLoad(g){
   // The flat bed pays the full flip cost in the turn clock. On the
   // incline part of that cost is paid in the tilt during a fast flip.
   const tiltShare=g.settings.rotationVersion>=6?1-stroke.pace:0
-  return {...stroke,unit,free,capacity:unit*peak.tuck,tiltShare}
+  // The early incline set still turns at its original rate. Once the
+  // hips have closed, the same straight-legged pike can be held as
+  // tightly as on the flat bed. Spotters keep their own entry timing.
+  const heldPike=g.leg==='Mount'&&g.settings.rotationVersion>=7?flat.pike:stroke.pike
+  return {...stroke,unit,free,capacity:unit*peak.tuck,tiltShare,heldPike}
 }
 
 // Use the joints in the current pose, independently of which keys are
@@ -42,7 +46,8 @@ function leverage(g,load){
   // vice versa. A fleeting change spends only part of the leg drive.
   const bent=smooth((g.tuckTime+g.puckTime)/shapeTime('tuck'))
   const piked=smooth(g.pikeTime/shapeTime('pike'))
-  const pike=blendRate(rates.pike,load.free.pike,bent,rates.inertiaBlend)*load.pike
+  const scale=load.pike+(load.heldPike-load.pike)*piked
+  const pike=blendRate(rates.pike,load.free.pike,bent,rates.inertiaBlend)*scale
   const tuck=blendRate(rates.tuck,load.free.tuck,piked,rates.inertiaBlend)
   return load.layout+(pike-load.layout)*fold+(tuck-pike)*bend
 }
