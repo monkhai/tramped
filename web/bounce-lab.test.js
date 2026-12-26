@@ -389,6 +389,18 @@ test('the straight trial scales only the layout bonus below the chosen arrow cha
   }
 })
 
+test('a half-charge layout can land a single with the same opening that overrotates in Free Play',()=>{
+  const keys=[...layout(50),[507+760/5,'KeyF',0]]
+  const original=play(create(null),keys,930)
+  const trial=play(create(straight),keys,930)
+  assert.equal(original.lastLanding.reason,'Rotation unfinished')
+  near(original.lastLanding.flip*360,404,1)
+  const single=footfall(trial,2)
+  assert.equal(single.to,'feet')
+  assert.equal(single.twist,0)
+  near(single.flip*360,359,1)
+})
+
 test('the straight speed slider leaves the bed, direct pike, tuck and twist alone',()=>{
   const lower=flightTune({fullAt:0,straightSpeed:97},'straight')
   for(const key of ['KeyD','KeyS','ArrowUp','KeyF']){

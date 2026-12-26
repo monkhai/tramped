@@ -59,6 +59,8 @@ const charges=[1,25,50,60,100].map(charge=>{
   const run=approach(2,charge)
   return {charge,arrow:run(null,{layout:false}).at95ms,original:run(null).at95ms,trial:run(100).at95ms}
 })
+const half=approach(2,50),singleInput={open:760}
+const single={jump:2,charge:50,openMs:singleInput.open,original:half(null,singleInput),trial:half(100,singleInput)}
 const two=approach(2,100,'ArrowLeft'),five=approach(5,95,'ArrowLeft')
 const early=approach(5,100),high=approach(10,100),quad=approach(25,100)
 const triple=[100,97].map(speed=>({speed,fifth:early(speed,{open:1900}),tenth:high(speed,{open:1985})}))
@@ -76,4 +78,4 @@ const halfOut=[100,99].map(speed=>{
   }
   return {speed,landed,attempts}
 })
-console.log(JSON.stringify({charges,triple,sixTwists,switchToPike,halfOut},null,2))
+console.log(JSON.stringify({charges,single,triple,sixTwists,switchToPike,halfOut},null,2))
