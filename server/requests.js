@@ -53,23 +53,42 @@ export function originFor(req) {
 const cookieName = req => !process.env.VERCEL && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)
   ? 'tramped_local' : '__Host-tramped'
 
-export function guestCookie(req,value) {
-  const name = cookieName(req)
-  return name+'='+value+'; Path=/; HttpOnly; SameSite=Strict'+(name.startsWith('__Host-') ? '; Secure' : '')
+function cookie(req,value,suffix='',remember=false) {
+  const name = cookieName(req)+suffix
+  // Cover leap years. Postgres enforces the exact twelve-month cutoff.
+  return name+'='+value+'; Path=/; HttpOnly; SameSite=Strict'+(name.startsWith('__Host-') ? '; Secure' : '')+
+    (remember ? '; Max-Age=31622400' : '')
+}
+
+function readCookie(req,suffix='') {
+  const name = cookieName(req) + suffix + '='
+  const token = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(name))?.slice(name.length)
+  return token && /^[\w-]{43}$/.test(token) ? token : null
 }
 
 export function tokenHash(req) {
-  const name = cookieName(req) + '='
-  const token = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(name))?.slice(name.length)
-  return token && /^[\w-]{43}$/.test(token) ? hash(token) : null
+  const secret = readCookie(req)
+  return secret ? hash(secret) : null
 }
 
-// A browser-session cookie only. The short server lifetime is refreshed
-// at the start of play so a run cannot outlive its own session.
+export const browserSecret = req => readCookie(req,'-player')
+export const rememberPlayer = req => cookie(req,browserSecret(req),'-player',true)
+
+// Mint both secrets on the first handshake, independently. The player
+// cookie remains temporary until a verified post actually claims a name.
+export function startCookies(req,start) {
+  const headers = []
+  if (start.cookie) headers.push(cookie(req,start.cookie))
+  if (start.playerCookie) headers.push(cookie(req,start.playerCookie,'-player',start.remember))
+  return headers
+}
+
 export async function getSession(db, req) {
   const token = tokenHash(req)
-  if (!token) return null
-  const {rows} = await db.query('SELECT id FROM sessions WHERE token_hash=$1 AND expires_at>now() AND installation_id IS NULL',[token])
+  const browser = browserSecret(req)
+  if (!token || !browser) return null
+  const {rows} = await db.query(`SELECT id FROM sessions WHERE token_hash=$1 AND expires_at>now()
+    AND installation_id IS NULL AND browser_hash=$2`,[token,hash(browser)])
   return rows[0] ?? null
 }
 

@@ -16,9 +16,10 @@ export function scorecard({play,leave,standings,home}) {
       <dl></dl>
       <p class="card-detail"></p>
       <label hidden>Public nickname
-        <input name="nickname" required minlength="2" maxlength="16" placeholder="Your nickname"
+        <input name="nickname" required minlength="2" maxlength="16" placeholder="Your nickname" aria-describedby="name-note"
           autocapitalize="none" autocomplete="off" spellcheck="false" disabled>
       </label>
+      <p id="name-note" hidden>We’ll hold your name for 12 months after your last ranked game. Keep this browser’s cookies to use it again.</p>
       <p role="alert"></p>
       <button class="card-main" type="submit"></button>
       <button class="card-other" type="button"></button>
@@ -69,7 +70,7 @@ export function scorecard({play,leave,standings,home}) {
       breakdown.append(part)
     }
     error.textContent = ''
-    input.disabled = find('label').hidden = !options.nickname
+    input.disabled = find('label').hidden = find('#name-note').hidden = !options.nickname
     primary.hidden = !options.main
     primary.textContent = options.main?.[0] || ''
     action = options.main?.[1]
@@ -88,9 +89,10 @@ export function scorecard({play,leave,standings,home}) {
 
   async function publish() {
     if (working) return
-    const nickname = input.value.trim()
+    const nickname = run.nickname || input.value.trim()
     if (!nickname) { error.textContent = 'Choose a nickname.'; return }
     const card = run
+    const postLabel = primary.textContent
     const post = () => request('publish',{id:card.id,ticket:card.ticket,nickname})
     working = true
     input.readOnly = true
@@ -106,8 +108,9 @@ export function scorecard({play,leave,standings,home}) {
       if (run===card) show({event:card.event,...receipt})
     } catch (e) {
       if (run===card) {
-        primary.textContent = 'Post score'
+        primary.textContent = postLabel
         error.textContent = e.message
+        if (!input.disabled && e.status===409) input.select()
       }
     } finally {
       working = false
@@ -126,7 +129,7 @@ export function scorecard({play,leave,standings,home}) {
       const repeats = run.repeats ? run.repeats+(run.repeats===1?' repeat':' repeats')+' earned no extra difficulty. ' : ''
       render(run.event==='dmt'?'Pass complete':'Routine complete',
         repeats+'Post now or leave this score behind.',{
-          nickname:true, main:['Post score',publish], other:again
+          nickname:!run.nickname, main:[run.nickname ? 'Post as '+run.nickname : 'Post score',publish], other:again
         })
       return
     }
@@ -143,6 +146,7 @@ export function scorecard({play,leave,standings,home}) {
     })
   }
   form.onsubmit = e => { e.preventDefault(); if (!working) action() }
+  input.oninput = () => { error.textContent = '' }
   secondary.onclick = () => { if (!working) alternate() }
   cancel.onclick = () => { if (!working) close(leave) }
   find('.card-home').onclick = () => { if (!working) home() }

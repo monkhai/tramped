@@ -8,7 +8,9 @@ Open **Settings → Gymnast** to choose **Male** (the original default) or **Fem
 
 ## Leaderboards
 
-Open the trophy on Home to browse Web standings, or start in the gym. Choose **Start routine** on Trampoline and link ten skills, or **Start pass** on Double Mini and land a mount and a dismount. After the server verifies your landing, enter a public nickname and choose **Post score**. You can also just keep playing. Closing the card discards the chance to post it. Practice stays available offline.
+Open the trophy on Home to browse Web standings, or start in the gym. Choose **Start routine** on Trampoline and link ten skills, or **Start pass** on Double Mini and land a mount and a dismount. After your first verified finish, enter a public nickname and choose **Post score**. You can also just keep playing. Closing the card discards the chance to post it. Practice stays available offline.
+
+The first post reserves your name across both games. On the same browser, future scorecards offer **Post as** with your name. Each board shows one personal best. A new ranked attempt renews the reservation for 12 months. Clearing cookies or changing browsers loses access to your name. There is no login or recovery screen.
 
 See [leaderboard setup, scoring and moderation](server/README.md) for local Postgres, Neon, deployment and tests. The iPhone app has a separate board with native posting gated on device validation.
 

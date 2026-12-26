@@ -10,6 +10,7 @@ struct PersonalScore: Decodable {
     let parts: [String: Int]?
     let reason: String?
     let ticket: String?
+    let nickname: String?
     let rank: Int?
     let retry: Bool?
     let retryMs: Int?
@@ -23,6 +24,7 @@ struct PersonalScore: Decodable {
         points = nil
         parts = nil
         ticket = nil
+        nickname = nil
         rank = nil
         retry = nil
         retryMs = nil
@@ -37,6 +39,7 @@ struct PersonalScore: Decodable {
         reason = score.reason
         id = nil
         ticket = nil
+        nickname = nil
         rank = nil
         retry = nil
         retryMs = nil

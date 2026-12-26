@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto'
 import {WebSocketServer} from 'ws'
 import {build,LiveRun} from './simulation.js'
-import {tokenHash,appTokenHash,checkId,checkEvent,guestCookie,originFor,requireValue,address,hash,fields,RequestError} from './requests.js'
+import {tokenHash,appTokenHash,checkId,checkEvent,browserSecret,startCookies,originFor,requireValue,address,hash,fields,RequestError} from './requests.js'
 import {abandon,claim,finish,restart,scheduleExpiry,startWeb} from './standings.js'
 
 export function attachLive(server,db) {
@@ -11,7 +11,7 @@ export function attachLive(server,db) {
   // Keep the credential HttpOnly, including when two upgrades race.
   const cookies = new WeakMap()
   sockets.on('headers',(headers,req) => {
-    if (cookies.has(req)) headers.push('Set-Cookie: '+cookies.get(req))
+    for (const cookie of cookies.get(req) || []) headers.push('Set-Cookie: '+cookie)
   })
   server.on('upgrade',async (req,socket,head) => {
     const opened = performance.now()
@@ -32,14 +32,14 @@ export function attachLive(server,db) {
         requireValue(!req.headers.authorization)
         const event = checkEvent(url.searchParams.get('event'))
         direct = true
-        const start = await startWeb(db,event,token,source,build)
+        const start = await startWeb(db,event,token,source,build,{browser:browserSecret(req)})
         id = start.id
         owner = start.owner
         token = start.token
-        if (start.cookie) cookies.set(req,guestCookie(req,start.cookie))
+        cookies.set(req,startCookies(req,start))
       } else {
-        // Native App Attest and older pages carry a reserved run ID.
-        requireValue(token)
+        // Only App Attest can reserve an attempt in advance.
+        requireValue(native && token)
         id = checkId(url.searchParams.get('run'))
         owner = await claim(db,id,token,build,platform,null,source)
       }
@@ -93,7 +93,7 @@ function waitForRetry(ws,db,connection) {
     clear()
     ws.off('close',clear)
     if (ws.readyState!==ws.OPEN) return
-    const {platform,token,source,owner} = connection
+    const {platform,source,owner} = connection
     try {
       requireValue(!binary && (native || data.length<=128))
       const next = JSON.parse(data.toString())
@@ -108,10 +108,10 @@ function waitForRetry(ws,db,connection) {
         if (ws.readyState!==ws.OPEN) return
         id = (await restart(db,connection,build,device)).id
       } else {
-        // Older pages and installed apps still send a fresh HTTP grant.
+        requireValue(native)
         id = checkId(next.retry)
-        if (native) requireValue(typeof next.token==='string' && /^[\w-]{43}$/.test(next.token))
-        const credential = native ? hash(next.token) : token
+        requireValue(typeof next.token==='string' && /^[\w-]{43}$/.test(next.token))
+        const credential = hash(next.token)
         connection.owner = await claim(db,id,credential,build,platform,owner,source)
         connection.token = credential
       }
@@ -161,10 +161,10 @@ function connect(ws,db,id,connection) {
     if (!result) return
     stop()
     try {
-      const ticket = await finish(db,id,result,run.recording())
+      const card = await finish(db,id,result,run.recording())
       if (ws.readyState!==ws.OPEN) return
       const next = waitForRetry(ws,db,connection)
-      ws.send(JSON.stringify({...result,ticket,...next}))
+      ws.send(JSON.stringify({...result,...card,...next}))
       if (!next.retry) ws.close(1000)
     } catch (error) {
       console.error('Save attempt',error.code || error.name)

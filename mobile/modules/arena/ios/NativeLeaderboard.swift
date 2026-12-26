@@ -209,13 +209,18 @@ struct NativeLeaderboard: View {
         if verified {
             Text("Post now or leave this score behind.")
                 .font(.subheadline).foregroundStyle(chalk.opacity(0.82))
-            TextField("Public nickname", text: $name)
-                .textInputAutocapitalization(.never).autocorrectionDisabled().padding(14)
-                .background(panel, in: RoundedRectangle(cornerRadius: 14))
-                .submitLabel(.done)
-            let nickname = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if score.nickname == nil {
+                TextField("Public nickname", text: $name)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().padding(14)
+                    .background(panel, in: RoundedRectangle(cornerRadius: 14))
+                    .submitLabel(.done)
+                Text("We’ll hold your name for 12 months after your last ranked game. Reinstalling the app removes access.")
+                    .font(.footnote).foregroundStyle(chalk.opacity(0.8)).multilineTextAlignment(.center)
+            }
+            let nickname = score.nickname ?? name.trimmingCharacters(in: .whitespacesAndNewlines)
             let canPost = (2...16).contains(nickname.count)
-            action(ranking.busy ? "Posting…" : "Post score") {
+            let post = score.nickname.map { "Post as " + $0 } ?? "Post score"
+            action(ranking.busy ? "Posting…" : post) {
                 Task { await ranking.publish(as: nickname) }
             }.disabled(!canPost).opacity(canPost ? 1 : 0.5)
         } else if published {

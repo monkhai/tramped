@@ -28,7 +28,9 @@ Use the left thumb for shapes and the right thumb for flips and twists. Hold a d
 
 ## Leaderboard
 
-Tap the trophy on Home to open the iOS standings. A ranked Trampoline routine starts in the gym and requires ten consecutive skills. The server checks the live inputs and calculates the result. Enter a public nickname and tap **Post score** on the final card. Leaving the card ends the chance to post it. App Attest silently checks the installation for ranked play. Browsing requires no device check or account. The iOS and Web rankings are separate.
+Tap the trophy on Home to open the iOS standings. A ranked Trampoline routine starts in the gym and requires ten consecutive skills. The server checks the live inputs and calculates the result. Choose a public nickname on your first post. Later scorecards offer **Post as** with that name. Leaving the card ends the chance to post it.
+
+App Attest silently checks the installation for ranked play. Browsing requires no device check or account. Web and iOS have separate rankings and share one pool of nicknames. Each name stays with the installation or browser that claimed it for 12 months after the last ranked start or post. Reinstalling the app loses access to the old name.
 
 The [service guide](../server/README.md) covers the board switch and signed-device checks. Simulators and devices with posting paused can run a ten-skill practice routine locally. Practice scores have no run ID and cannot be published. For the local UI test, run the site preview on port 5292 and set `TRAMPED_LOCAL_BOARD=1` for the test runner. The simulator build recognizes the `--local-leaderboard` launch argument. It still requires App Attest for posting.
 
