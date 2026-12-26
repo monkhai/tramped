@@ -56,8 +56,11 @@ test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>
   }
 })
 
-test('tap spacing controls spin speed independently of the arm pose and twist count',()=>{
-  for(const [gap,taps,fast,wrap] of [[55,2,true,false],[150,2,true,false],[250,2,false,true],[280,4,false,true],[0,1,false,false]]){
+test('quick linked taps pull in the arms while a spaced double stays straight',()=>{
+  for(const [gap,taps,fast,wrap] of [
+    [55,2,true,true],[150,2,true,true],[185,2,true,false],
+    [250,2,false,false],[280,4,false,false],[0,1,false,false]
+  ]){
     const g=setup('air',taps===4?3:1)
     const interval=Math.round(gap*g.timeScale/(1000*g.stepSize))
     advance(g,25)
@@ -104,16 +107,16 @@ test('another tap with the same target keeps the hands moving through the pull',
   const g=setup()
   advance(g,25)
   tap(g)
-  g.advance(.18)
+  g.advance(.15)
   tap(g)
-  advance(g,25)
+  advance(g,14)
   const before=g.pose.elbow
   advance(g,1)
   const atTap=g.pose.elbow
   tap(g)
   advance(g,1)
   const after=g.pose.elbow
-  assert.ok(atTap-before>2)
+  assert.ok(atTap-before>5)
   assert.ok(Math.abs((after-atTap)-(atTap-before))<1)
 })
 
@@ -136,13 +139,13 @@ test('the wrists stay down or travel all the way to the shoulder without jumping
           if(key==='KeyF')assert.ok(Math.abs(elbow.z)<.21)
           if(key==='KeyA'&&wrist.y<-.26)assert.ok(Math.abs(wrist.z)>.19,'wrist inside thigh')
           if(previous[i]){
-            const limit=gap<175?.025:.065
+            const limit=gap<175?.065:.025
             assert.ok(wrist.distanceTo(previous[i])<limit,'wrist jumped in one tick')
           }
           previous[i]=wrist
         }
       }
-      assert.ok(gap<175?peak<-.36:peak>.09,`${key} at ${gap} ms reached ${peak}`)
+      assert.ok(gap<175?peak>.09:peak<-.36,`${key} at ${gap} ms reached ${peak}`)
       assert.equal(g.twist,1)
     }
   }
@@ -152,7 +155,7 @@ test('linked quarters reach the full pose and ease back to straight before finis
   const g=setup()
   advance(g,25)
   tap(g,'ArrowUp',.25)
-  g.advance(.18)
+  g.advance(.15)
   tap(g,'ArrowUp',.25)
   let peak=0
   while(g.turns.length){
@@ -170,18 +173,18 @@ test('crossing the cutoff during a pull eases back from the current pose',()=>{
   const g=setup()
   advance(g,25)
   tap(g)
-  g.advance(.18)
+  g.advance(.15)
   tap(g)
-  g.advance(.1)
+  g.advance(.18)
   const before=g.armFold
-  assert.ok(before>.4&&before<.6)
+  assert.ok(before>.9&&before<1)
   tap(g)
   assert.equal(g.armFold,before)
   assert.equal(g.turns[0].armReach.to,0)
   while(g.turns.length){
     const previous=g.armFold
     advance(g,1)
-    assert.ok(g.armFold<=previous&&previous-g.armFold<.03)
+    assert.ok(g.armFold<=previous&&previous-g.armFold<.05)
   }
   assert.equal(g.armFold,0)
   assert.equal(g.twist,1.5)

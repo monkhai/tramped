@@ -240,7 +240,7 @@ test('the 175 ms arm cutoff holds between ticks and after a late keydown',()=>{
     assert.equal(game.twistGoal,1)
     return game.turns[0].armReach.to
   }
-  for(const [gap,expected] of [[174.9,0],[175,1],[175.1,1]]){
+  for(const [gap,expected] of [[174.9,1],[175,0],[175.1,0]]){
     for(const start of [200,202,206]){
       for(const late of [false,true])assert.equal(reach(start,gap,late),expected)
     }

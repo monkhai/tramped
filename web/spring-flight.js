@@ -200,11 +200,12 @@ export class SpringFlight extends TimedFlight {
     const ramp=Math.min(twistRamp,(target-origin)/(rate+fromRate/2))
     const rampDistance=ramp*(rate+fromRate/2)
     const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
-    // Only the destination switches at the cutoff. Continue the reach
-    // on repeated taps, or ease from the current pose when it changes.
-    const fold=chain&&gap+1e-9>=twistArmGap?1:0
+    // Only linked taps under 175 ms pull in. Allow for clock roundoff
+    // so a tap right at the cutoff still keeps the arms straight.
+    const fold=gap+1e-9<twistArmGap?1:0
     // Leave enough time to get all the way in and back out on short quarters.
     const armTime=Math.min(twistArmTime,(end-segmentStart)/2)
+    // Continue an ongoing reach unless the target changes or release began.
     const armReach=chain&&last.end-this.t>=last.armTime&&last.armReach.to===fold?
       last.armReach:{start:segmentStart,from:this.armFold,to:fold,duration:armTime}
     const turn={start,end,shape,goal,delay,straightArms:true,
