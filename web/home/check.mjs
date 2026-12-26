@@ -351,32 +351,36 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
+    const waitForBounce = async (minimum, twist) => (await page.waitForFunction(({minimum, twist}) => {
       const {bounce, phase} = document.querySelector('#stage canvas').dataset
-      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
-    }, minimum)).jsonValue()
-    const landTwist = async (minimum, shiftKey = false) => {
+      if (phase !== 'air' || Number(bounce) < minimum) return false
+      // Send the input in the frame we observed. A round trip to the
+      // driver can carry us into the next bounce and double the twist.
+      if (twist) {
+        const key = {code:'ArrowUp', shiftKey:twist === 'quarter'}
+        dispatchEvent(new KeyboardEvent('keydown', key))
+        dispatchEvent(new KeyboardEvent('keyup', key))
+      }
+      return Number(bounce)
+    }, {minimum, twist})).jsonValue()
+    const landTwist = async (minimum, twist) => {
       const rows = page.locator('#skillTally li')
       const before = await rows.count()
-      let bounce = await waitForBounce(minimum)
       for (let attempt = 0; attempt < 5; attempt++) {
-        await page.evaluate(shiftKey => {
-          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
-          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
-        }, shiftKey)
-        bounce = await waitForBounce(bounce + 1)
+        const sent = await waitForBounce(minimum, twist)
+        minimum = await waitForBounce(sent + 1)
         // A slow frame can miss a twist window. Try on the next takeoff.
-        if (await rows.count() > before) return bounce
+        if (await rows.count() > before) return minimum
       }
       assert.fail('Expected a landed twist within five bounces')
     }
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    const nextBounce = await landTwist(1)
+    const nextBounce = await landTwist(1, 'half')
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
-    await landTwist(nextBounce + 1, true)
+    await landTwist(nextBounce + 1, 'quarter')
     await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
