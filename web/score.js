@@ -1,7 +1,8 @@
 import {skillLabel} from './skills.js'
+import {elementDifficulty,judgedHalfTwists} from './difficulty.js'
 
-// Free Play scoring is specific to Tramped. Flight decides whether a landing
-// succeeded and reports actual turns and shape, regardless of key presses.
+// Flight decides whether a landing succeeded and reports the turns and shape.
+export const formatDifficulty=tenths=>(tenths/10).toFixed(1)
 const capitalise=s=>s[0].toUpperCase()+s.slice(1)
 const twistNames={1:'quarter twist',2:'half twist',3:'¾ twist',4:'full twist',6:'1½ twists',8:'double twist'}
 function twistName(quarters){
@@ -20,21 +21,20 @@ function dropName(from,to,quarters,direction,twistQuarters){
   const count=(Math.floor(quarters/4)||'')+['','¼','½','¾'][quarters%4]
   return count+' '+direction+' to '+to
 }
-function trick(landing){
+export function scoreElement(landing){
   const {ok,flip,twist,direction,shape,from='feet',to='feet'}=landing
-  if(!ok)return {label:'Missed landing',points:0}
+  if(!ok)return {label:'Missed landing',difficulty:0}
   const drop=from!=='feet'||to!=='feet'
   const quarters=drop?Math.round(flip*4):4*Math.round(flip)
   const flips=Math.floor(quarters/4),twistQuarters=Math.round(twist*4)
-  const folded=shape==='tuck'||shape==='pike'
+  const folded=shape==='tuck'||shape==='pike'||shape==='straddle'
   const namedShape=folded||shape==='puck'
-  // The plain quarter-turn recovery is free. A full somersault is
-  // still required for the extra somersault + twist bonus.
-  if(drop&&to==='feet'&&quarters===1&&!twistQuarters&&!folded)return {label:'Return to feet',points:0}
-  const points=25*(quarters+twistQuarters)+(folded?25:0)+(flips&&twistQuarters?50:0)
-  if(!points&&!drop)return {label:'Plain bounce',points:0}
+  const shapedJumpOrSeatDrop=twist===0&&from==='feet'&&(to==='seat'||to==='feet'&&folded)
+  const difficulty=elementDifficulty(quarters,judgedHalfTwists(twist),shape==='pike'||shape==='straight',
+    direction==='back',shapedJumpOrSeatDrop)
+  if(!drop&&!quarters&&!twistQuarters&&!difficulty)return {label:'Plain bounce',difficulty}
   const skill=skillLabel(landing)
-  if(skill)return {label:skill,points}
+  if(skill)return {label:skill,difficulty}
   const parts=[]
   if(drop){
     const name=dropName(from,to,quarters,direction,twistQuarters)
@@ -44,7 +44,7 @@ function trick(landing){
     parts.push(count+direction+' '+(namedShape?shape:'layout'))
   }else if(namedShape)parts.push(twistQuarters?shape:shape+' jump')
   if(twistQuarters)parts.push(twistName(twistQuarters))
-  return {label:capitalise(parts.join(' + ')),points}
+  return {label:capitalise(parts.join(' + ')),difficulty}
 }
 
 function localScores(){
@@ -69,13 +69,14 @@ export class Score {
     if(![0,1,3,5].includes(minutes))throw new RangeError('Expected 0, 1, 3 or 5 minutes')
     this.minutes=minutes
     this.demo=demo
-    this.key='tramped.free-play.best.v1.'+minutes
+    this.key='tramped.free-play.difficulty.v1.'+minutes
     this.best=this.readBest()
     this.score=0
     this.remaining=minutes?60*minutes:Infinity
     this.recenter()
   }
   recenter(){
+    this.recentSkills=[]
     this.chain=0
     this.last=null
     this.jump=0
@@ -91,12 +92,12 @@ export class Score {
   land(event){
     if(!event||this.ended||event.jump<=this.jump)return null
     this.jump=event.jump
-    const {label,points}=trick(event)
-    // A scoring trick directly after another earns one 10-point link.
-    const award=points&&this.chain?points+10:points
-    this.chain=points?this.chain+1:0
-    this.last={label,points:award}
-    this.score+=award
+    this.last=scoreElement(event)
+    const {difficulty}=this.last
+    const skill=difficulty>0||event.ok&&Math.round(event.twist*4)>0
+    this.chain=skill?this.chain+1:0
+    if(skill)this.recentSkills=[{...this.last,chain:this.chain},...this.recentSkills].slice(0,10)
+    this.score+=difficulty
     if(!this.demo&&this.score>this.best){
       this.best=this.readBest()
       if(this.score>this.best){

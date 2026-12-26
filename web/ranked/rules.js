@@ -1,10 +1,15 @@
 import {releaseTick} from '../release-flight.js'
 import {springDefaults,maxStats} from '../spring-flight.js'
+import {scoreElement} from '../score.js'
 
 export const rulesVersion = 1
 export const tickMs = releaseTick * 1000 / springDefaults.speed
 export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
-  unload:true,recover:true,progressive:true,auto:false,focus:false,allowPuck:false})
+  unload:true,recover:true,progressive:true,auto:false,focus:false})
+
+// The A key is an optional Free Play pose. Double Mini still produces
+// puck when a player twists out of tuck, using the normal S and ↑ controls.
+export const rankedControls = Object.freeze(['Space','ArrowLeft','ArrowRight','ArrowUp','KeyS','KeyD','KeyF'])
 
 // Tramped points in hundredths. Only a completed turn counts. A twisting
 // transition through puck is never a separate trampoline position or bonus.
@@ -13,15 +18,17 @@ function element(landing, dmt) {
   const quarters = Math.round(flip * 4)
   const halves = Math.floor(twist * 2 + 1e-6)
   const flips = Math.floor(quarters / 4)
-  const shape = landing.shape === 'puck' && !dmt ? 'tuck' : landing.shape
-  const shapeJump = !dmt && (shape === 'tuck' || shape === 'pike')
-  if (!quarters && !halves && !shapeJump && from === to) return null
+  const {shape} = landing
+  if (!dmt) {
+    const {label,difficulty} = scoreElement(landing)
+    if (shape==='puck' || (!difficulty && !Math.round(twist*4))) return null
+    return {label,difficulty:difficulty*10,
+      identity:[from,to,quarters ? direction : '',quarters,Math.round(twist*4),shape].join('/')}
+  }
+  if (!quarters && !halves) return null
   const position = flips && (shape === 'pike' || shape === 'straight') ? flips * 10 : 0
   const difficulty = 10 * (quarters + halves + flips) + position
-  return {
-    identity:[from,to,quarters ? direction : '',quarters,halves,shape].join('/'),
-    difficulty:dmt ? difficulty * Math.max(1,flips) : difficulty
-  }
+  return {difficulty:difficulty * Math.max(1,flips)}
 }
 
 function centerPoints(metres) {
@@ -86,7 +93,7 @@ export class Attempt {
     }
     const difficulty = this.seen.has(skill.identity) ? 0 : skill.difficulty
     this.seen.add(skill.identity)
-    this.landings.push({jump:this.last, center:centerPoints(x), ticks, difficulty})
+    this.landings.push({jump:this.last, label:skill.label, center:centerPoints(x), ticks, difficulty})
     if (this.count !== 10) return
     if (landing.to !== 'feet') return this.end('Finish the tenth skill on your feet')
     const sum = key => this.landings.reduce((total,item) => total+item[key],0)

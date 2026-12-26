@@ -4,7 +4,7 @@ The hosted game predicts motion for display. A Node function advances a second c
 
 ## Run locally
 
-Use a recent Node release (22.13 or newer), npm, and PostgreSQL 16 or newer. Keep the owner connection out of the app. For a disposable local database owned by your OS user, run the following from the repository root.
+Use Node 24 or newer, npm, and PostgreSQL 16 or newer. Keep the owner connection out of the app. For a disposable local database owned by your OS user, run the following from the repository root.
 
 ```sh
 npm ci
@@ -44,6 +44,8 @@ These are Tramped game points. A score excludes execution judging. Store points 
 
 [The shared rules](../web/ranked/rules.js) define the center bands along the modeled axis and the difficulty calculation. Both endpoints use the same board version and the same engine commit for the life of a run. Create new board IDs and bump `rulesVersion` when changing competitive physics or scoring.
 
+Trampoline uses the same difficulty function as Free Play. Its dedicated puck key is available only in Free Play. Double Mini retains its twisting tuck position. A fresh ranked attempt resets to the same starting conditions for every player. Changing accounts in another tab ends any open attempt.
+
 ## Admission and publishing
 
 | Step | Boundary |
@@ -69,7 +71,9 @@ Use Vercel Node functions with Fluid compute and a WebSocket-capable runtime. `v
 
 Run `npm run leaderboard:migrate` with the admin URL and API role for each database. Migrations are ordered and transactional. Both Web boards start enabled. Native posting starts disabled. To test native posting, enable only `ios-trampoline-1` in an isolated test database and exercise a signed build on an App Attest-capable phone. Verify the production App Attest environment, team and bundle, rejection of reused challenges, and the private result → publish → rank path before enabling the production board. Simulators can browse and exercise failure handling. Reinstallation creates a new native identity. The native Double Mini game remains locked.
 
-The review queue holds identical controls across accounts, exceptional totals (42.00 Trampoline, 14.00 Double Mini), and a new record on a board with at least five players. The operator should check the private recording on the recorded engine build before deciding. Approval makes the score public. Revocation restores the player's next eligible best or removes the entry. No admin endpoint is exposed.
+The review queue holds identical controls across accounts, exceptional totals (42.00 Trampoline, 14.00 Double Mini), and a new record on a board with at least five players. Longer control sequences are also compared with up to 32 recent matching recordings from other players. Near-identical timing is a reason to review a run. The same skills or same score alone are fine.
+
+The operator should check the private recording on the recorded engine build before deciding. Approval makes the score public. Revocation restores the player's next eligible best or removes the entry. No admin endpoint is exposed.
 
 ```sh
 npm run leaderboard:review -- list

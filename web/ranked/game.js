@@ -6,7 +6,7 @@ import {readOptions} from '../home/options.js'
 
 // Keep the existing camera, renderer, key bindings and touch controls. Only
 // the hosted game can switch from the practice clock to a live attempt.
-export function rankedGame(event,{start,leave}) {
+export function rankedGame(event,{start,leave,progress:onProgress}) {
   if (!document.querySelector('.games-link')) return
   const mini = event === 'dmt'
   const slot = document.createElement('div')
@@ -24,8 +24,7 @@ export function rankedGame(event,{start,leave}) {
   if (reduce) document.body.classList.add('reduce')
   const target = mini ? 2 : 10
   for (let i=0;i<target;i++) marks.append(document.createElement('i'))
-  const parent = mini ? document.querySelector('#court') || document.body : document.querySelector('.scoreboard')
-  parent.append(slot)
+  document.querySelector('.stage-status').append(slot)
   slot.dataset.event = event
   const title = mini ? 'Pass' : 'Routine'
   trigger.textContent = startLabel(event)
@@ -57,6 +56,7 @@ export function rankedGame(event,{start,leave}) {
   }
   function progress(attempt) {
     const count = attempt.count
+    onProgress?.(attempt)
     label.textContent = title+' · '+count+'/'+target
     for (const [i,mark] of [...marks.children].entries()) mark.classList.toggle('earned',i<count)
   }
@@ -161,6 +161,7 @@ export function rankedGame(event,{start,leave}) {
     begin()
   }
   return {
+    get pending() { return !!current },
     get active() { return !!current?.attempt },
     get open() { return card.open },
     abort

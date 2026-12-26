@@ -1,6 +1,6 @@
 import {Pass} from '../../web/dmt/pass.js'
 import {activate} from '../../web/dmt/action.js'
-import {pads} from './pads.mjs'
+import {pads} from '../../web/dmt/pads.js'
 
 // One thumb taps Run, Jump and Lift and holds a pike. The other charges a
 // flip and taps a half twist. All events use the same pad and primary action

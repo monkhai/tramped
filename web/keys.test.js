@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {actions,assign,bindable,label,lookup,restoreBindings,standard} from './keys.js'
 
-test('Free Play starts with the documented seven action keys plus reset and camera',()=>{
-  const expected=['Space','KeyS','KeyD','KeyF','ArrowLeft','ArrowRight','ArrowUp','KeyR','KeyC']
+test('Free Play starts with the documented eight action keys plus reset and camera',()=>{
+  const expected=['Space','KeyA','KeyS','KeyD','KeyF','ArrowLeft','ArrowRight','ArrowUp','KeyR','KeyC']
   assert.deepEqual(Object.keys(actions),expected)
   for(const key of expected)assert.equal(lookup(standard,key),key)
   assert.equal(label('ArrowUp'),'↑')
@@ -24,4 +24,10 @@ test('reserved keys, invalid saved maps and duplicate assignments cannot break p
   for(const invalid of [null,{}, {...standard,Space:'SpaceB'}, {...standard,KeyF:'KeyC'}])
     assert.deepEqual(restoreBindings(invalid),standard)
   assert.throws(()=>assign(standard,'Space','Escape'))
+})
+
+test('adding puck preserves legacy bindings, even when A is already taken',()=>{
+  const {KeyA,...legacy}=standard
+  legacy.KeyS=KeyA
+  assert.deepEqual(restoreBindings(legacy),{...legacy,KeyA:'KeyB'})
 })

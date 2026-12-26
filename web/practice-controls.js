@@ -1,5 +1,3 @@
-import {label,standard} from './keys.js'
-
 // A retry can keep Jump held. Keep the original source IDs as well, so
 // lifting the last finger or key still releases Jump after the reset.
 export function clearControls(physical, pointers, keepJump = false) {
@@ -11,42 +9,6 @@ export function clearControls(physical, pointers, keepJump = false) {
     }
   }
   return jumpHeld
-}
-
-const shapeAction={straight:'KeyF',tuck:'KeyS',pike:'KeyD'}
-
-function releaseFeedback({phase,hand,armed,charge,v,spin,openNow,heldShape,activeShape,layoutCarry},map){
-  const neutral={title:'Flip charge',hint:''}
-  if(phase==='miss')return neutral
-  const title=hand?charge>=1?'Full power':'Charge '+Math.min(99,Math.round(charge*100))+'%':
-    armed?'Flip queued':neutral.title
-  const shape=shapeAction[heldShape]
-  if(openNow&&shape)return {title,hint:'Release '+label(map[shape])+' to open',urgent:true}
-  if(!hand)return {title,hint:armed?'Flip starts at takeoff':''}
-  if(phase==='bed'||(phase==='air'&&v>0&&!spin)){
-    if(charge>=1&&heldShape==='straight'){
-      const direction=label(map[hand>0?'ArrowLeft':'ArrowRight'])
-      const reduced=phase==='air'&&activeShape==='straight'&&layoutCarry<1
-      return {title,hint:'Release '+direction+(reduced?' · reduced spin':' · keep '+label(map.KeyF)+' held'),urgent:true}
-    }
-    if(charge>=1)return {title,hint:'Release now',urgent:true}
-    return {title,hint:phase==='bed'?'Release to flip at takeoff':'Release to flip before the peak'}
-  }
-  return {title,hint:phase==='air'?'Keep charging until the bed':''}
-}
-
-export function chargeFeedback(game,map=standard) {
-  if(game.releaseTiming)return releaseFeedback(game,map)
-  const {phase,hand,armed,charge,keys}=game
-  if (armed) return {title:'Flip locked', hint:''}
-  if (phase !== 'miss' && !hand && (keys.has('ArrowLeft') || keys.has('ArrowRight')))
-    return {title:'Release arrow', hint:'Release and press again for another flip'}
-  if (!hand || phase === 'miss') return {title:'Flip charge', hint:''}
-  if (phase === 'bed' && charge >= 1) return {title:'Full power', hint:'Hold through takeoff or release now'}
-  const percent = charge >= 1 ? 100 : Math.min(99,Math.round(charge*100))
-  const title = 'Charge '+percent+'%'
-  if (phase === 'bed') return {title, hint:charge ? 'Hold through takeoff or release for less power' : 'Hold through takeoff'}
-  return {title, hint:phase === 'air' ? 'Hold through takeoff or release on the bed' : ''}
 }
 
 export function missFeedback(landing, fallback) {

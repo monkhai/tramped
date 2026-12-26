@@ -998,7 +998,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         homeButton.frame=CGRect(x:safeAreaInsets.left+16,y:headerTop,width:44,height:44)
         arenaButton.frame=CGRect(x:safeAreaInsets.left+68,y:headerTop,
                                  width:min(194,max(80,usableWidth-width-60)),height:44)
-        routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:156,height:44)
+        routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:174,height:44)
         home.frame=bounds
         zoomPanel.frame=CGRect(x:bounds.width-safeAreaInsets.right-width-16,y:max(14,safeAreaInsets.top+8),width:width,height:44)
         zoomButton.frame=CGRect(x:width-96,y:0,width:96,height:44)
@@ -1121,10 +1121,10 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         style.cornerStyle = .capsule
         style.image=UIImage(systemName:text == nil ? "trophy.fill":"xmark.circle")
         style.imagePadding=6
-        style.attributedTitle=AttributedString(text ?? "Start routine",
+        style.attributedTitle=AttributedString(text ?? ranking.startLabel,
             attributes:AttributeContainer([.font:UIFont.systemFont(ofSize:14,weight:.bold)]))
         routineButton.configuration=style
-        routineButton.accessibilityLabel=text == nil ? "Start routine":"End routine"
+        routineButton.accessibilityLabel=text == nil ? ranking.startLabel:"End routine"
         routineButton.accessibilityValue=text
         arenaButton.isEnabled=text == nil
     }
@@ -1146,6 +1146,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         picker?.dismiss(animated:true) { [weak self] in
             guard let self else{return}
             self.picker=nil
+            self.routineTitle(nil)
             if self.showingHome {
                 if start { self.pendingRoutine=true; self.play() }
             } else {

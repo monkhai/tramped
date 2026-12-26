@@ -78,7 +78,23 @@ async function signIn(db,session,player,token) {
     expires_at=now()+interval '30 days',challenge=NULL,challenge_until=NULL
     WHERE id=$1 AND player_id IS NULL AND expires_at>now()`,[session,token,player.id])
   requireValue(rowCount,'Session expired',401)
+  // Another tab can still have a guest attempt open. Only completed
+  // results transfer to the account when the session's identity changes.
+  await endOpenAttempts(db,session)
   await db.query(`UPDATE runs SET player_id=$2 WHERE session_id=$1 AND player_id IS NULL
     AND state='verified' AND expires_at>now()`,[session,player.id])
   return {nickname:player.nickname}
+}
+
+function endOpenAttempts(db,session) {
+  return db.query(`UPDATE runs SET state='incomplete',reason='Session changed',finished_at=now()
+    WHERE session_id=$1 AND state IN ('ready','live')`,[session])
+}
+
+export async function signOut(pool,session) {
+  return transaction(pool,async db => {
+    const deleted = await db.query('DELETE FROM sessions WHERE id=$1 AND player_id IS NOT DISTINCT FROM $2',
+      [session.id,session.player_id])
+    if (deleted.rowCount) await endOpenAttempts(db,session.id)
+  })
 }

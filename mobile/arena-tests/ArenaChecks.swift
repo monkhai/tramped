@@ -134,7 +134,8 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["LEADERBOARD"].waitForExistence(timeout: 5))
         if app.launchArguments.contains("--local-leaderboard") {
-            XCTAssertTrue(app.staticTexts["iOS posting is paused. Free play is available."].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["iOS posting is paused. Practice scores stay on this device."].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.buttons["Practice routine"].exists)
         }
         capture("iOS trampoline standings")
         close.tap()
@@ -142,13 +143,21 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(trophy.waitForExistence(timeout: 5))
         XCTAssertFalse(trophy.frame.intersects(gear.frame))
         app.buttons["Play Trampoline"].tap()
-        let start = app.buttons["Start routine"]
+        let start = app.buttons["Practice routine"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         XCTAssertTrue(start.isHittable)
         XCTAssertFalse(start.frame.intersects(app.buttons["chooseArena"].frame))
-        capture("Start routine in the gym")
+        capture("Practice routine in the gym")
         start.tap()
-        XCTAssertTrue(app.buttons["Free play"].waitForExistence(timeout: 6))
+        let end = app.buttons["End routine"]
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        end.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        // Eight straight jumps with no skill must close even a practice attempt.
+        XCTAssertTrue(app.buttons["Free play"].waitForExistence(timeout: 38))
+        XCTAssertTrue(app.buttons["Try again"].exists)
         XCTAssertFalse(app.buttons["Post score"].exists)
         app.buttons["Free play"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))

@@ -84,7 +84,7 @@ test('live verifier refuses scores, arbitrary state, resets, invalid edges, skip
   for (const frame of [{score:9999},[],[1,'Space',1],[0,'KeyS',1],[0,'Space',true],[0,'Space',1,5]])
     assert.throws(()=>fresh().receive(frame,0))
   for (const [frame,time] of [
-    [[1,'Space',1],10],[[1,'KeyR',1],10],[[1,'ArrowUp',0],10],[[1,'KeyS',1,1],10],
+    [[1,'Space',1],10],[[1,'KeyR',1],10],[[1,'KeyA',1],10],[[1,'ArrowUp',0],10],[[1,'KeyS',1,1],10],
     [[1,'Space',0,'reset'],10],[[1.5],10],[[1000],0],[[2],1200],[[200],1366],[[Infinity],0],[[1,{},1],5]
   ]) {
     const run = fresh()

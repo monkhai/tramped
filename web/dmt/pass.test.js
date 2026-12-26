@@ -410,9 +410,13 @@ test('Free Play and DMT share the release impulse, pose clock, twist and in-flig
   const dv=reference.v-d.v
   for(let i=1;i<=177;i++){
     for(const g of [reference,d]){
+      if(i===32){
+        g.release('KeyS')
+        g.press('KeyF')
+      }
       if(i===32||i===44)g.press('ArrowUp')
       if(i===38||i===48)g.release('ArrowUp')
-      if(i===88)g.release('KeyS')
+      if(i===88)g.release('KeyF')
       if(i===103)g.press('KeyD')
       if(i===145)g.release('KeyD')
       g.step()

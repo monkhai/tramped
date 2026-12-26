@@ -4,7 +4,7 @@ import {releaseDefaults} from './release-flight.js'
 // Only the shape and release time change between the two takeoffs.
 const flips={
   4:{key:'KeyF',release:65},
-  6:{key:'KeyS',release:85}
+  6:{key:'KeyA',release:85}
 }
 function input(game){
   if(game.phase==='ready'&&!game.count)game.press('Space')
@@ -35,9 +35,9 @@ export const timedTwists={
   hint(game){
     if(game.phase!=='air')return ''
     if(game.count===3)return 'Straight → twist speeds up the flip'
-    if(game.count===5)return 'Tuck → twist slows the flip'
+    if(game.count===5)return 'Puck → twist slows the flip'
     if(!game.spin||game.activeShape==='open')return ''
-    const entry=game.count===4?'Straight':'Tuck'
+    const entry=game.count===4?'Straight':'Puck'
     const shape=game.activeShape==='twist'?entry+' → twist':entry
     return shape+' · '+Math.round(Math.abs(game.rotation)*180/Math.PI)+'°/s flip'
   }

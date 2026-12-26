@@ -26,6 +26,12 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. After a miss, tap Restart.
 
+## Leaderboard
+
+Tap the trophy on Home to open the iOS standings. A ranked Trampoline routine starts in the gym and requires ten consecutive skills. The server runs the same simulation and keeps a completed score private until you choose to post it. An App Attest key identifies the installation. The first post sets a public nickname. Reinstalling creates a new identity. The iOS and Web rankings are separate.
+
+The [service guide](../server/README.md) covers the board switch and signed-device checks. Simulators and devices with posting paused can run a ten-skill practice routine locally. Practice scores have no run ID and cannot be published. For the local UI test, run the site preview on port 5292 and set `TRAMPED_LOCAL_BOARD=1` for the test runner. The simulator build recognizes the `--local-leaderboard` launch argument. It still requires App Attest for posting.
+
 ## Championship arenas
 
 Open **Settings → Gymnast** to choose **Male** or **Female**. Both posters and the venue previews follow the choice saved on this iPhone. You can return home during a run, change the gymnast and tap **Play Trampoline** to resume in the same arena.

@@ -11,6 +11,10 @@ function stepLabel(step){
   return [flips>1?flips+'×':'',direction,shape,twist].filter(Boolean).join(' ')
 }
 
+export function completedSkills(steps){
+  return steps.filter(step=>step.leg!=='Entry').map(stepLabel)
+}
+
 export function passSkills(steps){
-  return steps.filter(step=>step.leg!=='Entry').map(stepLabel).join('  /  ')
+  return completedSkills(steps).join('  /  ')
 }

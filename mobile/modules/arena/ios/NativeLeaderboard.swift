@@ -75,7 +75,7 @@ struct NativeLeaderboard: View {
                     }.font(.caption.weight(.bold)).foregroundStyle(chalk.opacity(0.76)).padding(14)
                     if board.entries.isEmpty {
                         Divider()
-                        Text("No scores yet. Land ten consecutive skills to be first.")
+                        Text(board.enabled ? "No scores yet. Land ten consecutive skills to be first." : "No scores yet.")
                             .multilineTextAlignment(.center).padding(.horizontal,24).padding(.vertical,36)
                     }
                     ForEach(board.entries, id: \.rank) { row in
@@ -102,11 +102,11 @@ struct NativeLeaderboard: View {
                         Task { await ranking.openRecent() }
                     }
                 }
-                if board.enabled { action("Start routine", perform: play) }
-                else {
-                    Text("iOS posting is paused. Free play is available.")
+                if ranking.practiceOnly {
+                    Text(board.enabled ? "This device can practice offline." : "iOS posting is paused. Practice scores stay on this device.")
                         .font(.subheadline).foregroundStyle(chalk.opacity(0.8))
                 }
+                action(ranking.startLabel, perform: play)
             }
         }
     }
@@ -115,7 +115,8 @@ struct NativeLeaderboard: View {
         let verified = score.state == "verified"
         let published = score.state == "published"
         let review = score.state == "review"
-        title(verified ? "Routine complete" : published ? "Score posted" : review ? "Under review" : "Routine incomplete")
+        let practice = score.state == "practice"
+        title(practice ? "Practice score" : verified ? "Routine complete" : published ? "Score posted" : review ? "Under review" : "Routine incomplete")
         if let value = score.points, let parts = score.parts {
             Text(points(value)).font(.system(size: 64, weight: .black)).monospacedDigit().foregroundStyle(gold)
             HStack(spacing: 0) {
@@ -138,12 +139,15 @@ struct NativeLeaderboard: View {
             action("Post score") {
                 Task { await ranking.publish(as: ranking.nickname ?? name) }
             }.disabled(!canPost).opacity(canPost ? 1 : 0.5)
+        } else if practice {
+            Text("Practice scores stay on this device and can’t be posted.")
         } else if review {
             Text("Your result stays private while it’s checked.")
         } else if !published {
             Text(score.reason ?? "This attempt can’t be posted.")
         }
-        action("View leaderboard", primary: !verified) { Task { await ranking.browse() } }
+        if !verified && !published && !review { action("Try again", perform: play) }
+        action("View leaderboard", primary: published || review) { Task { await ranking.browse() } }
         action("Free play", primary: false, perform: close)
     }
 

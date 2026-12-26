@@ -72,9 +72,9 @@ export function sequence(skip=false,plain=false){
     }
     const l=f.lastLanding
     assert.ok(l.ok,l.reason)
-    const points=board.land(l).points
+    const {difficulty}=board.land(l)
     rows.push({...row,turned:360*l.twist,nextContactPowered:f.powered,
-      contactMs:ms(f.duration),points,linked:board.chain,score:board.score})
+      contactMs:ms(f.duration),difficulty,linked:board.chain,score:board.score})
     until(f,s=>s.phase==='air')
   }
   return rows

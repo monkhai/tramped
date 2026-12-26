@@ -25,7 +25,7 @@ test('the Fast trial demo reproduces the video at normal and half playback speed
     assert.equal(jump,6)
     assert.equal(twist,1)
     near(flip*360,360.62,.01)
-    assert.equal(board.score,250)
+    assert.equal(board.score,7)
   }
 })
 
@@ -134,9 +134,9 @@ test('actual yaw adds flip in either direction and only during the turn',()=>{
 test('same body and turn have the same rate, even when D stays held through a twist',()=>{
   for(const direction of ['ArrowLeft','ArrowRight']){
     const play=shape=>jump(FastFlight,{shape,direction,open:1000})
-    const layout=play('KeyF'),pike=play('KeyD'),tuck=play('KeyS')
+    const layout=play('KeyF'),pike=play('KeyD'),puck=play('KeyA')
     for(let i=56;i<146;i++){
-      const a=layout.rows[i],b=pike.rows[i],c=tuck.rows[i]
+      const a=layout.rows[i],b=pike.rows[i],c=puck.rows[i]
       assert.equal(b.shape,'straight')
       assert.equal(c.shape,'puck')
       near(a.spin,b.spin)
@@ -209,7 +209,7 @@ for(const [example,turns] of [[doublePikeDemo,2],[triplePikeDemo,3]]){
       assert.equal(twist,0)
       assert.equal(to,'feet')
       assert.equal(board.last.label,turns===2?'Double back pike':'Triple back pike')
-      assert.equal(board.score,100*turns+25)
+      assert.equal(board.score,turns===2?13:21)
     }
   })
 }

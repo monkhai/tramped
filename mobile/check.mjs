@@ -205,9 +205,13 @@ console.log('Both gymnasts match the web skin, torso, leg and foot inputs byte f
 const {LiveRun}=await import('../server/simulation.js')
 const verifier=new LiveRun('trampoline')
 const counts=[]
+let practiceResult
 ctx.arenaRanked=(frame,count)=>{
-  if(frame)verifier.receive(JSON.parse(frame),ms)
-  else counts.push(count)
+  if(count===-1)verifier.receive(JSON.parse(frame),ms)
+  else {
+    counts.push(count)
+    if(count===11)practiceResult=JSON.parse(frame)
+  }
 }
 ctx.rankedRun(true,ms)
 let last=0
@@ -220,6 +224,7 @@ for(let i=0;i<600&&!verifier.attempt.result;i++){
 }
 assert.deepEqual(counts,[1,2,3,4,5,6,7,8,9,10,11])
 assert.equal(verifier.attempt.result.points,2951)
+assert.deepEqual(practiceResult,verifier.attempt.result)
 ctx.rankedRun(false,ms)
 const previous=counts.length
 frame(3,-3)

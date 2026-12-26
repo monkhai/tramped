@@ -1,7 +1,7 @@
 // The simulation and touch pads always receive these action IDs. A binding
 // associates the physical key (KeyboardEvent.code) with one of those IDs.
 export const actions=Object.freeze({
-  Space:'Jump',KeyS:'Tuck',KeyD:'Pike',KeyF:'Layout',
+  Space:'Jump',KeyA:'Puck',KeyS:'Tuck',KeyD:'Pike',KeyF:'Layout',
   ArrowLeft:'Flip left',ArrowRight:'Flip right',ArrowUp:'Twist',
   KeyR:'Recenter',KeyC:'Camera'
 })
@@ -11,6 +11,12 @@ export const label=code=>arrow[code]||code.replace(/^(Key|Digit)/,'')
 export const standard=Object.freeze(Object.fromEntries(ids.map(k=>[k,k])))
 export const bindable=code=>typeof code==='string'&&/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space)$/.test(code)
 export function restoreBindings(map){
+  if(map&&!Object.hasOwn(map,'KeyA')){
+    const used=Object.values(map)
+    const puck=Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',letter=>'Key'+letter)
+      .find(code=>!used.includes(code))
+    map={...map,KeyA:puck}
+  }
   if(!map||!ids.every(k=>bindable(map[k]))||new Set(ids.map(k=>map[k])).size!==ids.length)
     return {...standard}
   return Object.fromEntries(ids.map(k=>[k,map[k]]))

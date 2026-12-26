@@ -16,17 +16,17 @@ npm run play
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
 3. Tap **Lift** or press **Space** once before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
 
-**Watch pass** shows a tucked triple half-out from the incline and a piked double half-out off the flat bed. The example uses ordinary inputs. The [iPhone review build](../../mobile/dmt/README.md) uses the same simulation with two-thumb controls and a shorter first lesson.
+The play button shows a tucked triple half-out from the incline and a piked double half-out off the flat bed. The example uses ordinary inputs. Both browser layouts share the Trampoline control row. The [iPhone review build](../../mobile/dmt/README.md) uses the same simulation with two-thumb controls and a shorter first lesson.
 
 ## Half-outs from the incline
 
-The left gauge shows the hurdle window. The right gauge shows how much flip charge you have and which way it will turn. You can charge during the run. Keep holding the arrow through the hurdle until the flip gauge turns green.
+The runway bar shows the hurdle window. The flip button fills as you charge that direction. You can start charging during the run and hold the button through the hurdle until your feet touch the incline.
 
 1. In **Mount**, release a fully charged **→** on the incline. For a piked double, hold **D**. For a tucked triple, hold **S**. You can hold the shape before releasing the arrow.
-2. Tap **↑** when the green **2× pike** or **3× tuck** prompt appears. For a triple, keep holding through the earlier double prompt. Release the shape while the half twist is in progress to stay open.
+2. Tap **↑** for a half twist in the final somersault. Release the shape while the half twist is in progress to stay open. Use the example replay to study the timing.
 3. Tap **Lift** or press **Space** before the flat bed. Charge another arrow on the way down if you want to flip off the end.
 
-The prompt uses your current angular speed and remaining flight time. It gives you about 170 ms to react. You can ignore it and choose your own opening.
+The top-right tally lists skills completed in the current pass and clears when you restart.
 
 | Key | Action |
 | --- | --- |

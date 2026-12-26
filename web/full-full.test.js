@@ -36,7 +36,7 @@ test('full in, full out turns once per back somersault in puck and lands fully o
   assert.equal(landing.direction, 'back')
   assert.equal(landing.twistShape, 'puck')
   assert.equal(landing.twist, 2)
-  assert.deepEqual(new Score({storage:null}).land(landing), {label:'Full full puck',points:450})
+  assert.deepEqual(new Score({storage:null}).land(landing), {label:'Full full puck',difficulty:15})
   assert.ok(Math.abs(landing.flip - 2) * 360 < 1)
   assert.deepEqual(s.pose, poses.straight)
   assert.equal(s.keys.size, 0)

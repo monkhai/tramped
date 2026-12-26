@@ -2,12 +2,12 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {createKernel} from '../engine/wasm.js'
 import {useEngine} from '../engine/runtime.js'
-import {bodyMeter, poses, commands} from '../web/flight.js'
+import {bodyMeter, poses} from '../web/flight.js'
 import {SpringFlight} from '../web/spring-flight.js'
 import {Pass} from '../web/dmt/pass.js'
 import {session} from '../transition/session.js'
 import {savedClips} from '../transition/saved-clips.mjs'
-import {Attempt, trampolineSettings, tickMs, rulesVersion} from '../web/ranked/rules.js'
+import {Attempt, trampolineSettings, tickMs, rulesVersion, rankedControls} from '../web/ranked/rules.js'
 
 const wasm = readFileSync(new URL('../engine/tramped.wasm',import.meta.url))
 useEngine(createKernel(wasm))
@@ -44,7 +44,7 @@ export class LiveRun {
     const beat = frame.length === 1
     if (!Number.isSafeInteger(tick) || tick < a.tick || tick > a.limit + 150) invalid()
     if (!beat && ((frame.length !== 3 && !(frame.length === 4 && key === 'ArrowUp' && down === 1 && quarter === 1)) ||
-        !commands.includes(key) || (down !== 0 && down !== 1) || this.inputs.length >= 512)) invalid()
+        !rankedControls.includes(key) || (down !== 0 && down !== 1) || this.inputs.length >= 512)) invalid()
     if (this.start === null) {
       if (tick !== 0 || key !== 'Space' || down !== 1) invalid()
       this.start = now

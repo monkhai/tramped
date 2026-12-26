@@ -8,6 +8,7 @@ import {testDatabase} from './test-db.js'
 import {begin,claim,finish,standings,publish,status,moderate,expire} from './standings.js'
 import {hash,rate} from './requests.js'
 import {migrate} from './migrate.mjs'
+import {signOut} from './accounts.js'
 
 const postgres = (name,fn) => test(name,{skip:!process.env.LEADERBOARD_TEST_URL && 'Provide LEADERBOARD_TEST_URL for Postgres tests'},async t => {
   const {db,close} = await testDatabase()
@@ -87,6 +88,36 @@ postgres('only one active stream, one owner and one engine can claim an expiring
   await assert.rejects(rate(db,'check','viewer',1),{status:429})
 })
 
+postgres('tied scores prefer the earlier finish, then player ID, including the cut at ten', async db => {
+  const players = []
+  for (let i=0;i<12;i++) {
+    const player = await account(db,'Tied'+i)
+    const id = await fixture(db,player,3000)
+    await db.query("UPDATE runs SET finished_at=$2 WHERE id=$1",[id,new Date(i<9 ? i+1 : 20)])
+    await publish(db,id,player)
+    players.push(player)
+  }
+  const ordered = [...players.slice(0,9),...players.slice(9).sort((a,b)=>a.player_id.localeCompare(b.player_id))]
+  const board = await standings(db,'trampoline',ordered[10])
+  assert.deepEqual(board.entries.map(row=>row.nickname),ordered.slice(0,10).map(p=>p.nickname))
+  assert.deepEqual(board.entries.map(row=>row.rank),[1,2,3,4,5,6,7,8,9,10])
+  assert.equal(board.best.rank,11)
+  assert.equal((await standings(db,'trampoline',ordered[9])).best.rank,10)
+})
+
+postgres('signing out closes ongoing attempts and rejects stale identities',async db => {
+  const owner = await account(db,'Orbit')
+  const guest = {...owner,player_id:null}
+  await assert.rejects(begin(db,'trampoline',guest,'v1'),{status:401})
+  const {id} = await begin(db,'trampoline',owner,'v1')
+  await claim(db,id,owner.token,'v1')
+  await signOut(db,owner)
+  await assert.rejects(finish(db,id,{state:'verified',points:2400,parts:{}},{inputs:[]}),{status:409})
+  assert.deepEqual((await db.query('SELECT state,reason FROM runs WHERE id=$1',[id])).rows,
+    [{state:'incomplete',reason:'Session changed'}])
+  await assert.rejects(begin(db,'trampoline',owner,'v1'),{status:401})
+})
+
 postgres('matching controls across players and exceptional scores stay private for operator review',async db => {
   const a = await account(db,'JumpA')
   const b = await account(db,'JumpB')
@@ -104,6 +135,25 @@ postgres('matching controls across players and exceptional scores stay private f
   await assert.rejects(begin(db,'dmt',b,'v1'),{status:503})
   assert.equal((await standings(db,'dmt',a)).enabled,false)
   assert.equal((await standings(db,'dmt',a)).best.points,1600)
+})
+
+postgres('nearly identical action timing across accounts is reviewed, playing the same skills is allowed',async db => {
+  const [a,b,c] = await Promise.all(['EchoA','EchoB','EchoC'].map(name=>account(db,name)))
+  // Only the private replay supplied by the simulation participates.
+  const trace = (adjust,hold) => [[0,'Space',1],...Array.from({length:10},(_,i)=>{
+    const tick=170+475*i+adjust(i)
+    return [[tick,'ArrowUp',1],[tick+hold,'ArrowUp',0]]
+  }).flat()]
+  const save = async (player,inputs) => publish(db,await fixture(db,player,2951,inputs),player)
+  assert.equal((await save(a,trace(()=>0,12))).state,'published')
+  const similar = await save(b,trace(i=>i%3-1,20))
+  assert.equal(similar.state,'review')
+  assert.equal((await save(c,trace(i=>i*4,9))).state,'published')
+  assert.equal((await standings(db,'trampoline',b)).best,undefined)
+  assert.equal((await standings(db,'trampoline',b)).recent.state,'review')
+  assert.ok(!Object.hasOwn(similar,'review_reason'))
+  await moderate(db,similar.id,'approve')
+  assert.equal((await standings(db,'trampoline',b)).best.rank,2)
 })
 
 postgres('real API refuses cross-origin, malformed, fabricated and wrong-session requests',async (db,t) => {

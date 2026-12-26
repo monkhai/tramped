@@ -59,12 +59,12 @@ async function completePass() {
   await page.waitForTimeout(3800)
   await run
   await page.keyboard.press('Space')
-  await page.getByText('Mount',{exact:true}).waitFor({timeout:3500})
+  await button('Lift').waitFor({timeout:3500})
   await page.waitForTimeout(425)
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Space')
-  await page.getByText('Dismount',{exact:true}).waitFor({timeout:4500})
-  await page.waitForTimeout(425)
+  await page.locator('#skillTally li').first().waitFor({timeout:4500})
+  await page.waitForTimeout(740)
   await page.keyboard.press('ArrowUp')
   await wait('Pass complete')
   await snap('pass-result')
@@ -76,6 +76,48 @@ async function completePass() {
   await snap('pass-board')
 }
 
+async function touchControls() {
+  const touch = await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true})
+  touch.on('pageerror',error=>errors.push(error.message))
+  const tap = name => touch.getByRole('button',{name,exact:true}).tap()
+  const snapshot = name => output && touch.screenshot({path:output+'/touch-'+name+'.png'})
+  try {
+    await touch.goto(origin+'/trampoline.html')
+    await tap('Start routine')
+    await touch.locator('body[data-ranked=trampoline]').waitFor()
+    assert.ok(await touch.locator('[data-key="KeyA"]').isHidden())
+    await touch.locator('[data-key="Space"]').tap()
+    await touch.waitForTimeout(500)
+    await snapshot('routine')
+    await tap('End attempt')
+    await touch.getByRole('heading',{name:'Routine incomplete'}).waitFor()
+    assert.equal(await touch.getByRole('button',{name:'Post score'}).count(),0)
+    await tap('Free play')
+    await touch.locator('[data-key="KeyA"]').waitFor()
+
+    await touch.goto(origin+'/dmt/')
+    await tap('Start pass')
+    await touch.locator('body[data-ranked=dmt]').waitFor()
+    await tap('Run')
+    await touch.locator('#primary[aria-label=Jump]').waitFor()
+    const session = await touch.context().newCDPSession(touch)
+    const pad = touch.locator('[data-key="ArrowLeft"]')
+    const box = await pad.boundingBox()
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',
+      touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]})
+    await touch.locator('[data-key="ArrowLeft"][aria-pressed=true]').waitFor({timeout:3000})
+    await snapshot('pass')
+    await session.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]})
+    await touch.getByText('Touch interrupted. Start a new pass.').waitFor({timeout:4000})
+    assert.equal(await touch.getByRole('button',{name:'Post score'}).count(),0)
+    await tap('Free play')
+    await touch.locator('body:not([data-ranked]) #primary[aria-label=Run]').waitFor()
+  } catch (error) {
+    await snapshot('failure')
+    throw error
+  } finally { await touch.close() }
+}
+
 try {
   await page.goto(origin)
   await button('Leaderboard').click()
@@ -83,6 +125,8 @@ try {
   await page.waitForTimeout(360)
   await snap('empty')
   await routine()
+  assert.equal(await page.locator('#skillTally li').count(),10)
+  assert.match(await page.locator('#skillTally li').first().textContent(),/Half twist\+0\.0/)
   await button('Post score').click()
   await button('Back to score').click()
   await button('Free play').click()
@@ -139,7 +183,10 @@ try {
   assert.deepEqual(runs.map(r => r.state),['published','incomplete','published'])
   assert.deepEqual(runs[0].parts,{center:1000,flight:1941,difficulty:10})
   assert.equal(runs[2].parts.difficulty,20)
-  console.log('Both live games, private results, passkeys, lost publish response, sign-out/in and DMT retry passed.')
+  await touchControls()
+  assert.deepEqual(errors,[])
+  assert.equal((await db.query("SELECT 1 FROM runs WHERE state='incomplete'")).rowCount,3)
+  console.log('Both live games, private results, passkeys, lost publish response, sign-out/in, DMT retry and touch cancellation passed.')
 } catch (error) {
   await snap('failure')
   console.error((await page.locator('body').innerText()).slice(-480))

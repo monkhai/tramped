@@ -21,8 +21,8 @@ function tap(g,key='ArrowUp',amount){
   g.release(key)
 }
 
-test('quarter twists keep straight arms from layout, pike and tuck, including after a half twist',()=>{
-  for(const [key,shape] of [['KeyF','straight'],['KeyD','straight'],['KeyS','puck']]){
+test('quarter twists keep straight arms from layout, pike and puck, including after a half twist',()=>{
+  for(const [key,shape] of [['KeyF','straight'],['KeyD','straight'],['KeyA','puck']]){
     for(const halfTicks of [0,45,48]){
       const g=setup()
       g.press(key)
@@ -109,7 +109,7 @@ test('releasing a shape while returning from a twist opens without refolding',()
 })
 
 test('reversing an unfinished fold takes time, both on entry and between half twists',()=>{
-  for(const [key,shape,goal] of [['KeyD','pike','straight'],['KeyS','tuck','puck']]){
+  for(const [key,shape,goal] of [['KeyD','pike','straight'],['KeyS','tuck','straight']]){
     for(const retap of [false,true]){
       const g=setup()
       g.press(key)

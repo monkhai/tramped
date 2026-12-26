@@ -29,7 +29,7 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise(mobile,keyboard=false,athlete='male'){
+async function exercise(mobile,keyboard=false,athlete='male',web=!mobile){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
@@ -37,11 +37,11 @@ async function exercise(mobile,keyboard=false,athlete='male'){
     const protocol=await page.context().newCDPSession(page)
     page.on('pageerror',e=>errors.push(e.message))
     await page.addInitScript(clock)
-    const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
+    const url=new URL(web?'../../web/dmt/index.html':'build/DoubleMini.html',import.meta.url)
     if(athlete==='female')url.searchParams.set('athlete',athlete)
     await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
-    const primary=mobile?'[data-key=Space]':'#action'
+    const primary=web?'#primary':'[data-key=Space]'
     const tick=at=>page.evaluate(at=>window.renderTick(at),at)
     const centre=async(selector,id=0)=>{
       const box=await page.locator(selector).boundingBox()
@@ -51,9 +51,9 @@ async function exercise(mobile,keyboard=false,athlete='male'){
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
       const prefix=athlete==='female'?'female-':''
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+prefix+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+prefix+(web?(mobile?'web-phone':'desktop'):'ios')+'-'+n+'.png'})
     }
-    const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
+    const actionName=()=>page.locator(web?'#action':primary).innerText().then(x=>x.trim())
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
     await tick(0)
     assert.ok((await page.locator('canvas').first().getAttribute('aria-label')).toLowerCase().startsWith(athlete+' gymnast'))
@@ -78,6 +78,14 @@ async function exercise(mobile,keyboard=false,athlete='male'){
     await tick(566)
     if(mobile){
       await touch(await centre('[data-key=ArrowRight]',1))
+      if(web){
+        await tick(605)
+        const charge=key=>page.locator('[data-key='+key+']').evaluate(el=>parseFloat(el.style.getPropertyValue('--charge')))
+        const partial=await charge('ArrowRight')
+        assert.ok(partial>0&&partial<100)
+        assert.equal(await charge('ArrowLeft'),0)
+        await snap('partial-charge')
+      }
       await tick(684)
       await snap('charge')
       await tick(690)
@@ -104,14 +112,27 @@ async function exercise(mobile,keyboard=false,athlete='male'){
     const result=await page.locator('#result').innerText()
     assert.match(result,/Zone A/i)
     assert.match(result,/Stuck it/i)
-    if(mobile)assert.match(result,/2× front pike ½ out/i)
-    console.log(athlete,mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    if(mobile)assert.match(web?await page.locator('#skillTally').innerText():result,/Half out pike/i)
+    if(web){
+      assert.ok(await page.locator('#skillTally li').count())
+      await page.locator('#review').evaluate(button=>button.click())
+      await tick(1651)
+      assert.ok(await page.locator('#transport').isVisible())
+      await page.locator('#closeReplay').evaluate(button=>button.click())
+      await tick(1652)
+      await page.locator('#retry').evaluate(button=>button.click())
+      await tick(1653)
+      assert.equal(await actionName(),'Run')
+      assert.equal(await page.locator('#skillTally li').count(),0)
+    }
+    console.log(athlete,!web?'iOS offline':mobile?'Web touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
 try{
   await exercise(true)
   await exercise(true,false,'female')
+  await exercise(true,false,'female',true)
   await exercise(false)
   await exercise(false,true)
 }finally{await browser.close()}

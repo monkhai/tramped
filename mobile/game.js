@@ -63,7 +63,9 @@ globalThis.rankedRun=(active,now)=>{
     clock=controlClock(ranked,{
       send:frame=>globalThis.arenaRanked(JSON.stringify(frame),-1),
       progress:a=>globalThis.arenaRanked('',a.count),
-      checking:()=>globalThis.arenaRanked('',11),
+      // Only the offline practice card can display this prediction. A
+      // connected routine always waits for the server's own result.
+      checking:()=>globalThis.arenaRanked(JSON.stringify(ranked.attempt.result),11),
       abort:()=>{ranked.done=true;globalThis.arenaRanked('',-2)}
     })
   }

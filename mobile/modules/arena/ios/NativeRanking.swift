@@ -21,6 +21,16 @@ struct PersonalScore: Decodable {
         nickname = nil
         token = nil
     }
+
+    init(practice score: PersonalScore) {
+        state = score.state == "verified" ? "practice" : "incomplete"
+        points = score.points
+        parts = score.parts
+        reason = score.reason
+        id = nil
+        nickname = nil
+        token = nil
+    }
 }
 
 struct AppBoard: Decodable {
@@ -40,6 +50,10 @@ private struct RankingFailure: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
+}
+
+private struct BoardUnavailable: LocalizedError {
+    var errorDescription: String? { "iOS posting is paused. Practice is available." }
 }
 
 @MainActor
@@ -65,7 +79,9 @@ final class NativeRanking: ObservableObject {
     private var attempt: Task<Void, Never>?
     private var playing = false
     private var checking = false
-    var active: Bool { attempt != nil }
+    var active: Bool { attempt != nil || playing }
+    var practiceOnly: Bool { !device.isSupported || board?.enabled == false }
+    var startLabel: String { practiceOnly ? "Practice routine" : "Start routine" }
     func showBoard() {
         result = nil
         message = nil
@@ -94,6 +110,9 @@ final class NativeRanking: ObservableObject {
         let (data, response) = try await network.data(for: req)
         let decoder = JSONDecoder()
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            if (response as? HTTPURLResponse)?.statusCode == 503 && body?["intent"] == "begin" {
+                throw BoardUnavailable()
+            }
             let error = try? decoder.decode(Failure.self, from: data)
             throw RankingFailure(error?.error ?? "Standings are unavailable. Try again later.")
         }
@@ -194,8 +213,18 @@ final class NativeRanking: ObservableObject {
         message = nil
         runID = nil
         checking = false
+        if practiceOnly {
+            practice()
+            return
+        }
         attempt = Task { [weak self] in await self?.connect() }
         progress?("Connecting…")
+    }
+
+    private func practice() {
+        playing = true
+        progress?("Practice · 0/10")
+        clock?(true)
     }
 
     private func connect() async {
@@ -235,6 +264,12 @@ final class NativeRanking: ObservableObject {
             }
         } catch {
             guard !Task.isCancelled else { return }
+            // An unavailable start can still be played locally. Never
+            // switch a started live attempt to a local verdict.
+            if runID == nil && (error is BoardUnavailable || (error as? URLError)?.code == .notConnectedToInternet) {
+                practice()
+                return
+            }
             if checking, let id = runID {
                 for _ in 0..<3 {
                     try? await Task.sleep(nanoseconds: 600_000_000)
@@ -253,7 +288,21 @@ final class NativeRanking: ObservableObject {
     }
 
     func frame(_ text: String, count: Int) {
-        guard playing, let socket else { return }
+        guard playing, !checking else { return }
+        guard let socket else {
+            if (0...10).contains(count) {
+                progress?("Practice · \(count)/10")
+            } else if count == 11, let score = try? JSONDecoder().decode(PersonalScore.self, from: Data(text.utf8)) {
+                checking = true
+                attempt = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 380_000_000)
+                    if !Task.isCancelled { self?.conclude(PersonalScore(practice: score)) }
+                }
+            } else if count != -1 {
+                conclude(PersonalScore(unavailable: "The practice routine was interrupted."))
+            }
+            return
+        }
         switch count {
         case -1:
             socket.send(.string(text)) { [weak socket] error in

@@ -1,4 +1,4 @@
-import {challenge, authenticate} from './accounts.js'
+import {challenge, authenticate, signOut} from './accounts.js'
 import {standings,status,begin,publish,expire} from './standings.js'
 import {fields,checkEvent,checkId,originFor,requireValue,rate,address,readRequest,jsonHandler,
   getSession,newToken,hash} from './requests.js'
@@ -44,7 +44,7 @@ async function handle(db,req,res) {
     }
     case 'signout':
       fields(request,['action'])
-      await db.query('DELETE FROM sessions WHERE id=$1',[session.id])
+      await signOut(db,session)
       newToken(req,res,'')
       return {}
   }
