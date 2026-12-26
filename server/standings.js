@@ -5,7 +5,7 @@ import {saltoName} from '../web/skills.js'
 import {scoreElement} from '../web/score.js'
 import {stepLabel} from '../web/dmt/skills.js'
 import {transaction} from './db.js'
-import {hash,nicknameFor,requireValue,RequestError} from './requests.js'
+import {hash,nicknameFor,requireValue} from './requests.js'
 
 export const boardId = (event,platform='web') => platform + '-' + event + '-' + rulesVersion
 export const writes = () => process.env.LEADERBOARD_PAUSED !== '1'
@@ -296,26 +296,27 @@ async function confirmation(db,run) {
 const nameKey = nickname => nickname.toUpperCase().normalize('NFKC')
 
 async function reserveName(db,run,nickname) {
-  const key = nameKey(nickname)
-  // Take over an expired reservation even when cleanup has not run yet.
-  // The unique indexes arbitrate simultaneous claims across different boards.
-  await db.query(`DELETE FROM nickname_claims WHERE expires_at<=now()
-    AND (name_key=$1 OR entrant_id=$2)`,[key,run.entrant_id])
-  try {
-    const {rows:[claim]} = await db.query(`INSERT INTO nickname_claims
-        (entrant_id,nickname,name_key,browser_hash,expires_at)
-      VALUES ($1,$2,$3,$4,now()+interval '12 months')
-      ON CONFLICT (entrant_id) DO UPDATE SET expires_at=excluded.expires_at
-        WHERE nickname_claims.name_key=excluded.name_key
-          AND nickname_claims.browser_hash IS NOT DISTINCT FROM excluded.browser_hash
-      RETURNING nickname`,[run.entrant_id,nickname,key,run.browser_hash])
-    requireValue(claim,'Use the nickname you already claimed.',409)
-    return claim.nickname
-  } catch (error) {
-    if (error.code==='23505' && error.constraint==='nickname_unique')
-      throw new RequestError(409,'That nickname is taken. Choose another.')
-    throw error
-  }
+  // Clear expired slots before the insert. Different boards can race for a
+  // name, so the unique indexes decide the winner without raising an error.
+  const {rows:[claim]} = await db.query(`WITH expired AS (
+      DELETE FROM nickname_claims WHERE expires_at<=now()
+        AND (name_key=$3 OR entrant_id=$1) RETURNING entrant_id
+    ), renewed AS (
+      UPDATE nickname_claims SET expires_at=now()+interval '12 months'
+      WHERE entrant_id=$1 AND name_key=$3 AND expires_at>now()
+        AND browser_hash IS NOT DISTINCT FROM $4 RETURNING nickname
+    ), created AS (
+      INSERT INTO nickname_claims(entrant_id,nickname,name_key,browser_hash,expires_at)
+      SELECT $1,$2,$3,$4,now()+interval '12 months' FROM (SELECT count(*) FROM expired) cleared
+      WHERE NOT EXISTS(SELECT FROM renewed)
+      ON CONFLICT DO NOTHING RETURNING nickname
+    )
+    SELECT coalesce((SELECT nickname FROM renewed),(SELECT nickname FROM created)) AS nickname,
+      EXISTS(SELECT FROM nickname_claims WHERE entrant_id=$1 AND expires_at>now()) AS has_name`,
+    [run.entrant_id,nickname,nameKey(nickname),run.browser_hash])
+  requireValue(claim.nickname,claim.has_name ? 'Use the nickname you already claimed.'
+    : 'That nickname is taken. Choose another.',409)
+  return claim.nickname
 }
 
 export async function publish(pool,id,session,ticket,name) {

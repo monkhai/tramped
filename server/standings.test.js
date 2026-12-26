@@ -142,6 +142,32 @@ postgres('a browser keeps its name and best across sessions, games and network c
   assert.deepEqual(await board(db,'dmt'),[{rank:1,nickname:'SkyPilot',points:1130}])
 })
 
+postgres('taking or renewing a name and declining a collision each use one statement without SQL errors',async db=>{
+  let writes = 0
+  const failures = []
+  const observed = {async connect() {
+    const client = await db.connect()
+    return {
+      release:()=>client.release(),
+      async query(sql,args) {
+        if (/(?:INSERT INTO|UPDATE|DELETE FROM) nickname_claims\b/i.test(sql)) writes++
+        try { return await client.query(sql,args) }
+        catch (error) { failures.push(error.code); throw error }
+      }
+    }
+  }}
+  const [owner,other] = await Promise.all([guest(db),guest(db)])
+  await post(observed,owner,await fixture(db,owner,3000))
+  assert.equal(writes,1)
+  await post(observed,owner,await fixture(db,owner,3100),'skybound')
+  assert.equal(writes,2)
+  const card = await fixture(db,other,3200)
+  await assert.rejects(post(observed,other,card,'SKYBOUND'),{status:409,message:/taken/})
+  assert.deepEqual(failures,[])
+  assert.equal(writes,3)
+  assert.equal((await post(db,other,card,'Gull')).rank,1)
+})
+
 postgres('two boards racing for the same name give only one guest the reservation',async db=>{
   const guests = await Promise.all([guest(db),guest(db)])
   const cards = await Promise.all([fixture(db,guests[0],3210),fixture(db,guests[1],1060,undefined,'dmt')])
