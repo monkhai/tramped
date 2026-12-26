@@ -1,4 +1,4 @@
-import {walkTime, hurdleTime, gather, motion} from './hurdle.js'
+import {plantTime, walkTime, hurdleTime, gather, motion} from './hurdle.js'
 import {smooth} from '../dmt/course.js'
 import {poses,standing} from '../flight.js'
 
@@ -62,11 +62,14 @@ export function contactTime(g) {
 export function liftOffset(g) {
   return contactTime(g)-g.bottomTime
 }
+export function aiming(g) {
+  return g.phase === 'lean' || g.phase === 'walk' && g.lockTime == null
+}
 export function canLift(g) {
-  return !g.lift && approaching(g)
+  return !g.lift && approaching(g) && !aiming(g)
 }
 export function canTimePress(g) {
-  return g.phase === 'lean' || canLift(g)
+  return aiming(g) || canLift(g)
 }
 export function approaching(g) {
   return g.phase === 'push' || g.phase === 'walk' || g.phase === 'hurdle' || g.phase === 'load'
@@ -83,8 +86,21 @@ export function freeBoard(t, speed) {
 // Degrees away from vertical. Rotate the available launch velocity as a
 // single vector so aiming farther costs height. The normal settings keep
 // the original upward speeds and therefore the same opening timings.
-export const normalAngle = start => start.spring ? 23 : 29
+const boardAngle = 23
+export const normalAngle = start => start.spring ? boardAngle : 29
 export const maxAngle = 45
+
+// One continuous approach. Arrive at the target as the third foot lands,
+// then use the remaining knee drive to reach the far end of the range.
+// The sweep has the same speed on both sides of the plant.
+export function aimAngle(start,t) {
+  if (!start.spring) return leanAngle(t)
+  if (t <= plantTime) return boardAngle*(t/plantTime)**2
+  const u = Math.min(1,(t-plantTime)/(walkTime-plantTime))
+  const slope = 2*boardAngle*(walkTime-plantTime)/plantTime
+  return boardAngle + (maxAngle-boardAngle)*smooth(u) + slope*u*(1-u)*(1-2*u)
+}
+
 // Start from a quiet stance, then rock from one limit to the other.
 // This is the direction of the push, not the angle of the diver's spine.
 const neutral = 15, firstLean = .96
@@ -97,7 +113,7 @@ export function leanAngle(t) {
   return Math.round(degrees*1e6)/1e6
 }
 
-// Carry the motion at Lock into the first part of the dip or stride.
+// Carry the motion at Lock into the first part of the platform dip.
 // Only the body follows through. The chosen launch direction stays fixed.
 export function weightShift(time, follow=0) {
   const u = follow/.26

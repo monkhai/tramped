@@ -1,9 +1,9 @@
 import {TimedFlight} from '../timed-flight.js'
 import {blendTime, releaseTick} from '../release-flight.js'
 import {smooth} from '../dmt/course.js'
-import {boardMotion, bottomTime, releaseTime, canLift, flex, freeBoard, liftAt, liftOffset,
+import {boardMotion, bottomTime, releaseTime, aiming, canLift, flex, freeBoard, liftAt, liftOffset,
   startAt, ready, platformPush, pushTime, dipTime, boardPose, streamline,
-  launchVelocity, normalAngle, leanAngle, weightShift, platformStance} from './takeoff.js'
+  launchVelocity, normalAngle, aimAngle, weightShift, platformStance} from './takeoff.js'
 import {walk, walkTime, gather, hurdle, hurdleTime, releaseSpeed} from './hurdle.js'
 import {meetWater, judge} from './entry.js'
 import {meetEdge, tumble} from './edge.js'
@@ -33,7 +33,7 @@ export class Dive extends TimedFlight {
   }
   get heldShape() { return this.liftTuck ? 'tuck' : super.heldShape }
   get takeoffAngle() {
-    return this.phase === 'ready' ? null : Math.round(leanAngle(this.lockTime ?? this.t))
+    return this.phase === 'ready' ? null : Math.round(aimAngle(this.start,this.lockTime ?? this.t))
   }
   reset() {
     super.reset()
@@ -62,7 +62,7 @@ export class Dive extends TimedFlight {
   // Until a lift is timed the guide shows the unassisted push.
   projection(s=this) {
     const speed = this.start.spring ? -boardMotion(this.releaseTime,this.gravity,this.incoming).speed : 0
-    const angle = s.phase === 'lean' ? leanAngle(s.t) : s.takeoffAngle
+    const angle = aiming(s) ? aimAngle(s.start,s.t) : s.takeoffAngle
     return {gravity:this.gravity,
       ...launchVelocity(this.start,speed,s.lift?.power ?? 0,angle,this.gravity)}
   }
@@ -86,10 +86,13 @@ export class Dive extends TimedFlight {
     if (direction && this.phase === 'air') return
     if (key === 'Space' && this.phase !== 'ready') {
       if (this.keys.has(key)) return
-      if (this.phase === 'lean') {
+      if (aiming(this)) {
         this.lockTime = this.t
-        this.phase = this.start.spring ? 'walk' : 'push'
-        this.t = 0
+        // A plant selects the direction without restarting the stride.
+        if (this.phase === 'lean') {
+          this.phase = 'push'
+          this.t = 0
+        }
       } else if (canLift(this)) {
         this.lift = liftAt(liftOffset(this))
         this.tuckAt = this.total+.12
@@ -100,7 +103,7 @@ export class Dive extends TimedFlight {
     if (super.heldShape) this.tuckAt = null
   }
   contact() {
-    this.phase = 'lean'
+    this.phase = this.start.spring ? 'walk' : 'lean'
     this.t = 0
   }
   // A fresh hold replaces the previous release. This also covers
@@ -142,14 +145,10 @@ export class Dive extends TimedFlight {
   // The lean and approach can be sampled between ticks without spending
   // inputs. Replays supply their own lock time, even during an example.
   approachAt(phase,t,lockTime=this.lockTime) {
-    const shift = phase === 'lean' ? weightShift(t) : lockTime == null ? 0 : weightShift(lockTime,t)
-    if (phase === 'lean') {
-      phase = this.start.spring ? 'walk' : 'push'
-      t = 0
-    }
-    if (phase === 'push') return this.plant(platformStance(t,shift))
+    if (phase === 'lean') return this.plant(platformStance(0,weightShift(t)))
+    if (phase === 'push') return this.plant(platformStance(t,weightShift(lockTime,t)))
     if (phase === 'walk') {
-      const {pose,stride,x,foot,depth} = walk(t,this.inertia,shift)
+      const {pose,stride,x,foot,depth} = walk(t,this.inertia)
       return this.inertia.sole(pose,0,0,(_,center,sole) => ({
         pose,stride,depth,x:x+center.x,airY:this.start.height-depth*flex(foot)+sole.height
       }),stride)
@@ -177,6 +176,9 @@ export class Dive extends TimedFlight {
       if (t >= pushTime-1e-9) this.launch()
     } else if (phase === 'walk') {
       if (t < walkTime-1e-9) return
+      // Missing the plant carries the full forward sweep into the hurdle.
+      // Lift is still a separate input when the diver returns to the tip.
+      this.lockTime ??= walkTime
       this.phase = 'hurdle'
       this.v = this.drive.vy
       this.t = this.depth = 0

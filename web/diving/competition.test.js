@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {poses} from '../flight.js'
-import {walkTime, hurdleTime} from './hurdle.js'
+import {liftOffset} from './takeoff.js'
 import {divingMeter} from './twist.js'
 import {PracticeDive} from './replay.js'
 import {lock} from './test-input.js'
@@ -15,7 +15,7 @@ function launch(arrow) {
   const g = new PracticeDive({height:3, speed:1}, meter, clips)
   lock(g)
   if (arrow) g.press(arrow)
-  g.advance(walkTime+hurdleTime+g.bottomTime)
+  g.advance(-liftOffset(g))
   if (arrow) {
     assert.equal(g.charge, 1)
     g.release(arrow)

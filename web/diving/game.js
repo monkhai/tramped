@@ -11,8 +11,9 @@ import {playSpeed, resultTime} from './dive.js'
 import {PracticeDive, example, frame, renderFrame} from './replay.js'
 import {divingScene} from './scene.js'
 import {views} from './camera.js'
-import {approaching, canLift, canTimePress} from './takeoff.js'
-import {aimMeter, liftMeter, openingMeter, onTarget} from './timing.js'
+import {aiming, approaching, canLift, canTimePress} from './takeoff.js'
+import {walkTime} from './hurdle.js'
+import {aimMeter, liftMeter, openingMeter, onTarget, showingPlant} from './timing.js'
 
 const $ = id => document.getElementById(id)
 const canvas = document.querySelector('canvas')
@@ -85,13 +86,17 @@ function liftResult(s) {
   return s.gain ? label+' · +'+s.gain.toFixed(2)+' m' : label
 }
 function showSequence(s) {
-  const next = s.phase === 'ready' ? 0 : s.phase === 'lean' ? 1 : canLift(s) ? 2 : -1
+  const next = s.phase === 'ready' ? 0 : aiming(s) ? 1 : canLift(s) ? 2 : -1
   const done = next >= 0 ? next : s.lift ? 3 : 2
   for (const [i,step] of steps.entries()) {
     step.classList.toggle('done',i < done)
     step.setAttribute('aria-current',i === next ? 'step' : 'false')
   }
-  $('lockValue').textContent = s.lockTime == null ? 'Lock' : angle(s.takeoffAngle)
+  const first = s.start.spring ? 'Walk' : 'Lean'
+  const second = s.start.spring ? 'Plant' : 'Lock'
+  $('startLabel').textContent = first
+  $('lockValue').textContent = s.lockTime == null ? second : angle(s.takeoffAngle)
+  return next === 0 ? first : next === 1 ? second : 'Lift'
 }
 function showMeter(mark,{keys=[], cue, value, left, centre, right, released=false}) {
   const percent = n => 100*n+'%'
@@ -101,6 +106,7 @@ function showMeter(mark,{keys=[], cue, value, left, centre, right, released=fals
   timing.style.setProperty('--marker',percent(mark.position))
   timing.classList.toggle('incoming',!!keys.length && !mark.inside && mark.incoming)
   timing.classList.toggle('reverse',!mark.forward)
+  timing.classList.toggle('rising',!!mark.rising)
   timing.classList.toggle('perfect',mark.inside)
   timing.classList.toggle('released',released)
   $('cueKey').hidden = !keys.length || !!review || touch.matches
@@ -129,6 +135,9 @@ function showOpening(s,mark,released) {
 }
 function nextTry(s) {
   const {impact,opened} = s
+  if (s.start.spring && !impact.ok && s.lockTime === walkTime) {
+    return impact.roll ? 'Tap Plant on step 3, then Lift on the bounce.' : 'Charge Front and tap Plant on step 3.'
+  }
   if (!windows.checked || s.strike || !impact.roll) return impact.hint
   const pass = opened && openingMeter(opened,true)
   if (impact.ok) {
@@ -143,8 +152,8 @@ function nextTry(s) {
   if (s.lastPass) return 'Release on the last green pass for '+goal(s.lastPass)+'.'
   if (impact.twist) return impact.hint
   if (!opened && impact.shape === 'Straight' && s.takeoffCharge === 1) {
-    return onTarget(s) ?
-      'Hold Lift to tuck, then let go at 2½.' : 'Lock in green, then hold Lift to tuck.'
+    if (onTarget(s)) return 'Hold Lift to tuck, then let go at 2½.'
+    return s.start.spring ? 'Plant on step 3, then hold Lift to tuck.' : 'Lock in green, then hold Lift to tuck.'
   }
   if (impact.shape === 'Tuck' && s.takeoffCharge < 1 && onTarget(s)) {
     return 'For 2½, charge to 100% and hold Lift.'
@@ -156,10 +165,17 @@ function showTiming(s) {
   const locked = angle(s.takeoffAngle)
   const playback = review && review.kind !== 'lesson'
   const speed = game.timeScale * (review?.speed ?? 1)
-  if (s.phase === 'lean') {
+  if (aiming(s) || showingPlant(s)) {
     const mark = aimMeter(s,speed)
     const near = s.takeoffAngle < mark.target && !mark.inside
-    return showMeter(mark,{keys:['Space'],cue:playback ? 'Takeoff angle' : 'Lock at centre',value:locked,
+    const set = s.lockTime != null
+    let cue = playback ? 'Takeoff angle' : 'Lock at centre'
+    if (s.start.spring) {
+      if (!set) cue = mark.inside ? 'Plant now!' : near ? 'Plant on step 3' : 'Going long'
+      else if (s.lockTime === walkTime) cue = 'Missed plant'
+      else cue = mark.inside ? 'Good plant' : near ? 'Early plant' : 'Late plant'
+    }
+    return showMeter(mark,{keys:set ? [] : ['Space'],cue,value:locked,
       left:near ? 'Near edge' : '↑ Higher',centre:angle(mark.target),right:'Farther ↗'})
   }
   if (flying && windows.checked) {
@@ -173,10 +189,12 @@ function showTiming(s) {
     const done = s.lift || flying
     const charged = !s.shape && (s.armed || s.charge)
     const hold = charged && !playback && !done
-    const keep = s.keys.has('Space') && (s.liftTuck || charged)
+    const keep = s.lift && s.keys.has('Space') && (s.liftTuck || charged)
     const cue = done ? liftResult(s) : playback ? 'Lift timing' : mark.inside ? 'Lift now!' :
-      hold ? 'Hold for tuck' : 'Tap for lift'
-    const centre = keep ? 'Keep holding' : !done ? 'Press here' : s.start.spring ? 'Bounce' : 'Knee bend'
+      mark.rising ? 'Lift on bounce' : hold ? 'Hold for tuck' : 'Tap for lift'
+    let centre = mark.rising ? 'Wait' : 'Press here'
+    if (done) centre = s.start.spring ? 'Bounce' : 'Knee bend'
+    if (keep) centre = 'Keep holding'
     return showMeter(mark,{keys:done ? [] : ['Space'],cue,value:locked,left:'Late',centre,right:'Early'})
   }
   timing.hidden = true
@@ -219,11 +237,14 @@ function replayInputs(s) {
   if (review.kind === 'lesson') {
     if (s.phase === 'ready') return s.hand ? 'Hold Front' : 'Release Front'
     if (s.phase === 'lean' && s.t < .27) return 'Tap Lean'
-    if ((s.phase === 'push' || s.phase === 'walk') && s.t < .27) return 'Tap Lock'
+    if (s.phase === 'walk' && s.t < .27) return 'Tap Walk'
+    if (showingPlant(s)) return 'Tap Plant'
+    if (s.phase === 'push' && s.t < .27) return 'Tap Lock'
     if (s.keys.has('Space')) return 'Hold Lift'
     if (s.phase === 'air' && s.opened && s.t-s.opened.at < .32) return 'Release Lift'
   }
-  return [...s.keys].map(key => key === 'Space' && s.liftTuck ? 'Hold Lift' : labels[key]).filter(Boolean).join(' · ')
+  const space = s.liftTuck ? 'Hold Lift' : s.start.spring && !s.lift ? 'Plant' : 'Lift'
+  return [...s.keys].map(key => key === 'Space' ? space : labels[key]).filter(Boolean).join(' · ')
 }
 function display(s) {
   const ready = s.phase === 'ready'
@@ -240,6 +261,7 @@ function display(s) {
     if (view === 'result') entryInfo(s)
   }
   canvas.dataset.phase = s.phase
+  document.body.classList.toggle('spring',s.start.spring)
   if (ready) for (const button of starts) {
     button.setAttribute('aria-pressed', String(+button.dataset.height === s.start.height))
   }
@@ -253,7 +275,7 @@ function display(s) {
     charge ? (charge > 0 ? 'Back' : 'Front')+' · '+Math.round(100*Math.abs(charge))+'%' :
     phase[s.phase] ?? spin
   $('summary').hidden = view === 'result'
-  showSequence(s)
+  const step = showSequence(s)
   const highlight = showTiming(s)
   if (review) {
     $('source').textContent = review.kind === 'lesson' ? 'Forward 2½' : review.kind === 'example' ? 'Example' : 'Your dive'
@@ -265,8 +287,7 @@ function display(s) {
     $('play').setAttribute('aria-label',review.play ? 'Pause replay' : 'Play replay')
     return
   }
-  action.textContent = result ? 'Ready' : ready ? 'Lean' : s.phase === 'lean' ? 'Lock' :
-    s.liftTuck ? tuckLabel(s,highlight) : 'Lift'
+  action.textContent = result ? 'Ready' : s.liftTuck ? tuckLabel(s,highlight) : step
   for (const button of buttons) {
     const {key, flip} = button.dataset
     const held = s.keys.has(key)

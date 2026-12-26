@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {batch, geometry, paint, satin, shadowMap, decal, V} from '../dmt/materials.js'
 import {flex, platform, springboard as boardSize} from './takeoff.js'
+import {footfalls} from './hurdle.js'
 
 const ink = 0x133c64, blue = 0x1463be, teal = 0x03a3bb, cream = 0xf7f6ee
 const solid = color => new T.MeshBasicMaterial({color})
@@ -177,8 +178,25 @@ function plaque(height) {
 function springboard(root) {
   const {length,thickness,width} = boardSize
   const board = new T.BoxGeometry(length,thickness,width,48).translate(-length/2,-thickness/2,0)
-  const surface = geometry(root,board,satin(0x5dc8bd))
+  // Paint the beats onto the flexible mesh so the stripes stay under
+  // each planted foot in every camera, including a side-on replay.
+  const map = paint(1024,8,(c,w,h) => {
+    c.fillStyle = '#5dc8bd'
+    c.fillRect(0,0,w,h)
+    function band(x,width,color) {
+      c.fillStyle = color
+      c.fillRect(w*(1+(x-width/2)/length),0,width*w/length,h)
+    }
+    const [first,second,plant] = footfalls
+    band(first,.045,'#e3fff7')
+    band(second,.045,'#e3fff7')
+    band(plant,.32,'#103d54')
+    band(plant,.26,'#83f3d4')
+    band(plant,.045,'#ffffff')
+  })
+  const surface = geometry(root,board,satin(0xffffff,{map}))
   const points = board.attributes.position
+  for (let i=0; i<points.count; i++) board.attributes.uv.setX(i,1+points.getX(i)/length)
   const rest = points.array.slice()
   const weights = Array.from({length:points.count}, (_,i) => flex(points.getX(i)))
   surface.frustumCulled = false

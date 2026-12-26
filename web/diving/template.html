@@ -18,7 +18,7 @@
       <input type="range" id="pace" min="25" max="100" step="1" aria-label="Game speed">
     </label>
     <ol id="sequence" aria-label="Takeoff sequence">
-      <li><b>1</b>Lean</li>
+      <li><b>1</b><span id="startLabel">Lean</span></li>
       <li><b>2</b><span id="lockValue">Lock</span></li>
       <li><b>3</b>Lift</li>
     </ol>
@@ -92,11 +92,13 @@
       <button id="lesson">Watch a forward 2½</button>
       <label class="assist"><input type="checkbox" id="windows" checked> Show when to open in flight</label>
       <dl>
-        <dt>1 · Lean</dt><dd>Start rocking. Watch the gold dots sweep back and forth. Take as many swings as you need.</dd>
-        <dt>2 · Lock</dt><dd>Press again to lock the angle and begin the jump. Try the green band first. Small angles give more height, larger ones give more clearance. Hitting the edge scores zero.</dd>
+        <dt class="platform">1 · Lean</dt><dd class="platform">Start rocking. Watch the gold dots sweep back and forth. Take as many swings as you need.</dd>
+        <dt class="platform">2 · Lock</dt><dd class="platform">Press again to lock the angle and begin the dip. Small angles give more height, larger ones give more clearance. Hitting the edge scores zero.</dd>
+        <dt class="board">1 · Walk</dt><dd class="board">Use three even beats for Walk, Plant and Lift. Start walking and watch for two white stripes, then a green one.</dd>
+        <dt class="board">2 · Plant</dt><dd class="board">Tap as the third step lands on green for 23°. Earlier sends you higher and closer to the edge. Later sends you farther out. Skip the tap and you go long at 45°.</dd>
         <dt>3 · Lift</dt><dd>Press at the bottom of the dip or bounce. Tap to stay straight or hold through takeoff to tuck.</dd>
         <dt>Open</dt><dd>Let go as the marker crosses the centre. For another flip, hold through to the next pass. The guide waits for a steady shape and disappears during twists.</dd>
-        <dt>Ready</dt><dd>After your score, press Space once to return to the board. The next press starts a new lean.</dd>
+        <dt>Ready</dt><dd>After your score, press Space once to return to the board. Press again when you’re ready to start.</dd>
         <dt>Speed</dt><dd>Drag or scroll the slider to change the pace. At 100% the dive runs in real time.</dd>
         <dt>← →</dt><dd>Hold Back or Front to charge. Release to keep that power. You can charge again until your feet leave the board. Only the last charge counts.</dd>
         <dt>A S D F</dt><dd>Hold Puck, Tuck, Pike or Layout to spin faster. These controls take over from Lift. Let go to slow down and reach overhead.</dd>

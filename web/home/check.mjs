@@ -556,27 +556,38 @@ async function exercise(mobile) {
     await tap('#exit')
     await tap('[data-height="3"]')
     await status('#level', '3 m springboard')
-    await status('#dive span','Lean')
+    await status('#dive span','Walk')
+    await status('#startLabel','Walk')
+    await status('#lockValue','Plant')
     assert.equal(new URL(page.url()).searchParams.get('height'), '3')
     await tap('#camera')
     assert.match(await page.getAttribute('#camera', 'aria-label'), /Side/)
-    await primary()
-    await page.waitForSelector('canvas[data-phase=lean]')
-    await status('#reference','23°')
-    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) >= 28)
-    await primary()
-    await page.waitForSelector('canvas[data-phase=walk]')
+    // Walk immediately. Skipping Plant carries the sweep to its far end
+    // without stopping the approach or spending the lift.
+    await Promise.all([
+      page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'walk' &&
+        document.querySelector('#dive span').textContent === 'Plant' &&
+        document.querySelector('#reference').textContent === '23°'),
+      primary()
+    ])
     await status('#dive span','Lift')
-    await status('#cue','Tap for lift')
+    await status('#lockValue','45°')
     await page.waitForSelector('body[data-view=result]')
     await status('#verdict', 'Feet first')
     await status('#skill', 'Jump · Straight')
-    assert.match(await page.textContent('#hint'),/Back or Front before takeoff/)
+    assert.match(await page.textContent('#hint'),/Plant on step 3/)
     await status('#liftResult', 'Standard lift')
     // Watching a clean attempt from the same board preserves the miss.
     await tap('#learn')
     await status('#source','Forward 2½')
     await status('#level','3 m springboard')
+    await seekExample(.15)
+    await status('#inputs','Tap Walk')
+    await seekExample(.33)
+    await status('#inputs','Tap Plant')
+    await status('#cue','Good plant')
+    await status('#lockValue','23°')
+    await snap(page,label+'-diving-plant')
     await seekExample(1)
     await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
     await tap('#exit')
@@ -600,9 +611,10 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('canvas','data-phase'), 'ready')
     assert.match(await page.getAttribute('#camera','aria-label'), /Side/)
     await status('#level', '3 m springboard')
+    await status('#dive span','Walk')
     // Leave time for separate charge, release and hold inputs even when
     // rendering all three actions in software on a busy runner.
-    await page.locator('#pace').fill('45')
+    await page.locator('#pace').fill('30')
     await page.locator('#pace').blur()
     const frontButton = mobile && await page.locator(pad('ArrowRight')).boundingBox()
     const back = await holdPad('ArrowLeft')
@@ -610,16 +622,14 @@ async function exercise(mobile) {
     await back()
     await primary()
     await page.waitForSelector('body[data-view=live]')
-    await status('#dive span','Lock')
-    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) >= 25)
-    // Lock leaves both directions available. A fresh hold replaces
-    // the earlier release until the feet have left the board. Observe
-    // both on the first walk frame, before doing any more layout reads.
-    await Promise.all([
-      page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'walk' &&
-        document.querySelectorAll('[data-flip]:enabled').length === 2),
-      primary()
-    ])
+    await status('#dive span','Plant')
+    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) >= 20)
+    await primary()
+    // The remaining steps and hurdle continue on the same clock. Plant
+    // leaves both directions available until the feet leave the board.
+    await page.waitForFunction(() => document.querySelector('#dive span').textContent === 'Lift' &&
+      document.querySelectorAll('[data-flip]:enabled').length === 2)
+    assert.ok(parseInt(await page.textContent('#lockValue')) < 45)
     const front = await holdPad('ArrowRight',frontButton)
     await status('#motion','Front · 100%')
     await front()
@@ -641,7 +651,7 @@ async function exercise(mobile) {
     await page.locator('#pace').fill('75')
     await tap('#watch')
     await page.waitForSelector('body[data-view=replay]')
-    await seekExample(.62)
+    await seekExample(.51)
     await status('#cue','Perfect lift · +0.76 m')
     await page.waitForSelector('#timing.perfect')
     if (mobile) {
@@ -654,7 +664,7 @@ async function exercise(mobile) {
     }
     // The example holds through 2½ and 3½. The same projected opening
     // can be inspected or hidden without moving the replay cursor.
-    await seekExample(.70)
+    await seekExample(.62)
     await status('#cue','Opening')
     await status('#aimValue','3½ flips')
     await status('#rightMark','Next 4½')
@@ -665,7 +675,7 @@ async function exercise(mobile) {
       await tap('#resume')
       await page.waitForSelector('#timing',{state:visible?'visible':'hidden'})
     }
-    await seekExample(.82)
+    await seekExample(.77)
     await status('#cue','On time')
     await status('#aimValue','4½ flips')
     await tap('#exit')

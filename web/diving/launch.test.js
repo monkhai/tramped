@@ -4,7 +4,8 @@ import {poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {inputClock} from '../input-clock.js'
-import {freeBoard, startAt, canLift, canTimePress, dipTime, pushTime, maxAngle, leanPeriod} from './takeoff.js'
+import {freeBoard, startAt, canLift, canTimePress, dipTime, pushTime, maxAngle, leanPeriod, liftOffset} from './takeoff.js'
+import {plantTime,walkTime} from './hurdle.js'
 import {divingMeter} from './twist.js'
 import {PracticeDive, frame, renderFrame} from './replay.js'
 import {edgeContact} from './edge.js'
@@ -21,8 +22,76 @@ function begin(height,degrees,arrow,speed=1) {
   return g
 }
 
-test('the first Space starts an indefinite, planted lean with no automatic lock or lift', () => {
-  for (const height of [1,10]) {
+test('Walk moves immediately, Plant never restarts the stride and the angle only sweeps once', () => {
+  for (const height of [1,3]) {
+    const g = new PracticeDive({height,speed:1},meter,clips)
+    const x = g.x
+    g.press('Space')
+    g.release('Space')
+    assert.equal(g.phase,'walk')
+    g.advance(.15)
+    assert.ok(g.x>x)
+    const angles = new Set()
+    while (g.phase === 'walk') {
+      assert.ok(!canLift(g) && canTimePress(g))
+      angles.add(g.takeoffAngle)
+      g.step()
+    }
+    assert.deepEqual([...angles],Array.from({length:46},(_,i)=>i))
+    assert.equal(g.phase,'hurdle')
+    assert.equal(g.lockTime,walkTime)
+    assert.equal(g.takeoffAngle,maxAngle)
+    assert.ok(canLift(g))
+    g.advance(-liftOffset(g))
+    g.press('Space')
+    assert.equal(g.lift.power,1)
+    g.advance(4)
+    assert.equal(g.impact.roll,0)
+    assert.equal(g.impact.message,'Feet first')
+    assert.ok(!g.replay().some(f => f.phase === 'lean'))
+
+    for (const degrees of [0,14,23,34,45]) {
+      const dive = begin(height,degrees)
+      const t = dive.lockTime
+      close(dive.t,t)
+      assert.equal(dive.takeoffAngle,degrees)
+      const before = dive.approachAt('walk',t,null)
+      assert.deepEqual(dive.stride,before.stride)
+      close(dive.x,before.x)
+      dive.advance(walkTime-t)
+      assert.equal(dive.phase,'hurdle')
+      assert.equal(dive.takeoffAngle,degrees)
+      assert.equal(dive.lift,null)
+      close(dive.total,walkTime)
+    }
+  }
+})
+
+test('a late plant event can cross into the hurdle without consuming the lift', () => {
+  function play(t,delay) {
+    const g = new PracticeDive({height:3,speed:1},meter,clips)
+    const clock = inputClock(dt=>g.advance(dt),()=>g,canTimePress)
+    g.press('Space')
+    g.release('Space')
+    for (let i=0;i<t+delay;i+=10) clock.at(i)
+    clock.hold(g,'Space',true,t)
+    clock.hold(g,'Space',false,t+75)
+    clock.at(1800)
+    assert.equal(g.phase,'hurdle')
+    assert.equal(g.lift,null)
+    close(g.lockTime,t/1000)
+    clock.at(2160)
+    clock.hold(g,'Space',true,2520)
+    assert.equal(g.lift.power,1)
+    return g.replay()
+  }
+  for (const t of [plantTime*1000,1340,1545]) {
+    assert.deepEqual(play(t,245),play(t,0))
+  }
+})
+
+test('platforms keep the indefinite, planted lean with no automatic lock or lift', () => {
+  for (const height of [5,10]) {
     const g = new PracticeDive({height,speed:1},meter,clips)
     const feet = () => meter.sole(g.pose,0,0,(rig,c) => rig.sides.flatMap(side =>
       ['ankle','toe'].flatMap(part => {
@@ -69,8 +138,8 @@ test('the first Space starts an indefinite, planted lean with no automatic lock 
   }
 })
 
-test('the 22.5° crossing rounds to the same lock in both directions on each pass', () => {
-  const g = new PracticeDive({height:3,speed:1},meter,clips)
+test('the 22.5° crossing rounds to the same platform angle in both directions on each pass', () => {
+  const g = new PracticeDive({height:5,speed:1},meter,clips)
   g.press('Space')
   g.release('Space')
   g.advance(1.56)
@@ -81,7 +150,7 @@ test('the 22.5° crossing rounds to the same lock in both directions on each pas
 })
 
 test('locking on either swing keeps the same feet, pose and trajectory on replay', () => {
-  for (const height of [3,7.5]) {
+  for (const height of [5,7.5]) {
     const play = wait => {
       const g = new PracticeDive({height,speed:1},meter,clips)
       g.press('Space')

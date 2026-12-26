@@ -61,7 +61,8 @@ test('two springboards and three platforms with the high platform as the default
 test('three alternating steps lead into a one-foot hurdle and a two-foot landing', () => {
   const g = ready(3)
   assert.ok(g.x < -2.8)
-  lock(g)
+  g.press('Space')
+  g.release('Space')
   const toes = () => meter.sole(g.pose,0,0,(rig,center) => rig.sides.map(side => {
     const p = side.toe.matrixWorld.elements
     return {x:g.x+p[12]-center.x,y:g.airY+p[13]-center.y-3}
@@ -74,6 +75,8 @@ test('three alternating steps lead into a one-foot hurdle and a two-foot landing
     assert.ok(feet[1-support].y > feet[support].y+.025)
   }
   assert.ok(g.stride.far.knee >= 45 && g.stride.far.knee <= 50)
+  g.press('Space')
+  g.release('Space')
   g.advance(walkTime-g.t)
   assert.equal(g.phase,'hurdle')
   const start = g.airY, speed = g.v
@@ -197,7 +200,7 @@ test('the indicated window gives maximum height once on every board and platform
     function timed(offset) {
       const g = ready(height)
       lock(g)
-      g.advance((spring ? walkTime+hurdleTime : 0)+g.bottomTime+offset)
+      g.advance(-liftOffset(g)+offset)
       assert.ok(canLift(g))
       close(liftOffset(g),offset,releaseTick)
       g.press('Space')
@@ -232,7 +235,7 @@ test('holding Space through the green window or pressing in flight cannot supply
   for (const {height} of starts) {
     const g = ready(height)
     lock(g,undefined,true)
-    g.advance((g.start.spring ? walkTime+hurdleTime : 0)+g.bottomTime)
+    g.advance(-liftOffset(g))
     g.press('Space')
     g.release('Space')
     while (g.phase !== 'air') g.step()
@@ -250,7 +253,7 @@ test('a lift delivered after toe-off uses the original tap timestamp, including 
     const clock = inputClock(dt => g.advance(dt),() => g,canLift)
     lock(g)
     clock.at(0)
-    const tap = Math.round(1000*(walkTime+hurdleTime+g.bottomTime))
+    const tap = Math.round(-1000*liftOffset(g))
     for (let t=20;t<tap;t+=20) clock.at(t)
     if (late) {
       clock.at(tap+120)
@@ -312,7 +315,7 @@ test('Back and Front stay editable after Lock and Lift until the last grounded t
     g.release('ArrowLeft')
     close(g.armed,1)
     lock(g)
-    const duration = g.start.spring ? walkTime+hurdleTime+g.loadTime : pushTime
+    const duration = g.start.spring ? walkTime-g.t+hurdleTime+g.loadTime : pushTime
     g.advance(duration-.26)
     g.press('ArrowRight')
     assert.equal(g.hand,-1)
@@ -349,7 +352,7 @@ test('the last direction can start on the rebound, stay held and end after toe-o
   const g = ready(3)
   lock(g)
   g.press('ArrowLeft')
-  g.advance(walkTime+hurdleTime+g.loadTime-.205)
+  g.advance(walkTime-g.t+hurdleTime+g.loadTime-.205)
   g.press('Space')
   g.release('Space')
   assert.equal(g.lift.power,1)
@@ -520,8 +523,8 @@ test('examples use the shared poses and input queue to complete real entries', (
     [7.5,2.5,'Pike',1],[10,2.5,'Tuck',2]]) {
     const frames = example(height,meter,clips)
     const hit = frames.at(-1).impact
-    assert.equal(frames[0].phase,'lean')
-    const locked = frames.find(f => f.phase !== 'lean')
+    assert.equal(frames[0].phase,height < 5 ? 'walk' : 'lean')
+    const locked = frames.find(f => f.lockTime != null)
     assert.equal(locked.phase, height < 5 ? 'walk' : 'push')
     assert.equal(locked.takeoffAngle, height < 5 ? 23 : 29)
     assert.ok(frames.some(f => f.keys.has('Space') && f.lift?.power === 1))
@@ -586,7 +589,7 @@ test('all three cameras frame the athlete from the first push to contact in port
     const g = ready(3)
     if (angle) g.press('ArrowLeft')
     lock(g,angle)
-    g.advance(walkTime+hurdleTime+g.bottomTime)
+    g.advance(-liftOffset(g))
     g.press('Space')
     g.advance(6)
     attempts.push(g.replay())

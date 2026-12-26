@@ -40,7 +40,8 @@ nav{margin-left:0}
   content:"";position:absolute;width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;
   transform:translateY(-1px) rotate(-45deg)
 }
-#lockValue{min-width:31px}
+#lockValue{min-width:32px}
+body.spring #guide .platform,body:not(.spring) #guide .board{display:none}
 #watch{width:auto;padding:0 15px;color:var(--sun)}
 #watch svg{width:16px}
 body[data-view=load] .pads{visibility:hidden}
@@ -99,6 +100,10 @@ body[data-view=load] .pads{visibility:hidden}
 #timing.perfect{border-color:var(--mint)}
 #timing.perfect :is(strong,#aimValue),#result #liftResult{color:var(--mint)}
 #timing.perfect i{background:var(--paper)}
+/* An early plant can leave the marker to the left of centre. The
+   upward pass is preparation. Only light the target on the return. */
+#timing.rising .track{--early:50%;--late:50%}
+#timing.rising .track:before{opacity:.35}
 .scale{
   position:relative;display:flex;justify-content:space-between;line-height:1.15;
   color:#c4dced;font-size:12px;font-weight:600;margin-top:9px

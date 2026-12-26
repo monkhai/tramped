@@ -61,7 +61,12 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 
 ## Diving
 
-Choose a **1 or 3 m springboard** or a **5, 7.5 or 10 m platform**. To try a [forward 2½](http://127.0.0.1:5280/diving/?height=10&watch=first), hold → or Front to 100% and let go. Press Space to lean. Press again at the centre of the green band to lock the angle. As the marker returns to the centre, press and hold to lift and tuck. Release at the centre on the 2½ pass. On a phone, use the gold button for all three presses.
+To try a [forward 2½](http://127.0.0.1:5280/diving/?height=3&watch=first), hold → or Front to 100% and let go. Use Space or the gold button for the rest of the dive.
+
+- On a **1 or 3 m springboard**, tap to walk. Tap again as the third step lands on the green stripe to set your angle. Keep the same beat and hold the next press as the board bends.
+- On a **5, 7.5 or 10 m platform**, tap to lean. Tap again at the centre of the green band to lock your angle. Press and hold at the bottom of the dip.
+
+Keep holding through takeoff to tuck. Release at the centre on the 2½ pass to open for entry.
 
 You can change Back or Front rotation until your feet leave the board. Without a charge, Space alone gives a straight jump. Tap Lift for the usual manual shapes, or take over a held tuck with A, S, D or F. After scoring, Space returns you to the board. Press again when you're ready. [Watch a 3 m tuck](http://127.0.0.1:5280/diving/?height=3&watch=1) or read the [controls and replay guide](web/diving/README.md).
 

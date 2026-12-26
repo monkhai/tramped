@@ -5,9 +5,9 @@ import {inputClock} from '../input-clock.js'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {PracticeDive,example,frame} from './replay.js'
-import {canTimePress,leanPeriod,normalAngle,perfect,starts} from './takeoff.js'
+import {aiming,canTimePress,leanPeriod,liftOffset,normalAngle,perfect,starts} from './takeoff.js'
 import {aimMeter,liftMeter,openingMeter} from './timing.js'
-import {walkTime,hurdleTime} from './hurdle.js'
+import {plantTime,hurdleTime} from './hurdle.js'
 import {divingMeter} from './twist.js'
 import {lock} from './test-input.js'
 
@@ -18,7 +18,7 @@ function atLift(height=10, key='ArrowRight') {
   const dive = new PracticeDive({height, speed:1},meter,clips)
   if (key) dive.press(key)
   lock(dive)
-  dive.advance(dive.bottomTime + (dive.start.spring ? walkTime+hurdleTime : 0))
+  dive.advance(-liftOffset(dive))
   return dive
 }
 
@@ -34,16 +34,18 @@ function takeoff() {
 function inBand(mark) {
   assert.ok(mark.position >= -1e-9 && mark.position <= 1+1e-9)
   assert.ok(mark.left < .5 && .5 < mark.right)
-  return mark.left <= mark.position && mark.position <= mark.right
+  // The target is unlit on the way up from the plant to the apex.
+  return !mark.rising && mark.left <= mark.position && mark.position <= mark.right
 }
 
-test('the same centre line marks the preferred angle on either swing and the bottom of the dip', () => {
+test('one centre line marks the plant or platform angle and the bottom of the dip', () => {
   for (const start of starts) {
     const g = new PracticeDive(start,meter,clips)
     g.press('Space')
     g.release('Space')
     const target = normalAngle(start)
-    for (let i=0;i<2*leanPeriod/g.stepSize;i++) {
+    const duration = start.spring ? plantTime : 2*leanPeriod
+    for (let i=0;i<duration/g.stepSize;i++) {
       const mark = aimMeter(g)
       assert.equal(mark.inside,Math.abs(g.takeoffAngle-target)<=3)
       // The lower endpoint rounds in and the upper one rounds out.
@@ -52,13 +54,14 @@ test('the same centre line marks the preferred angle on either swing and the bot
     }
     g.press('Space')
     g.release('Space')
-    let previous = 1, samples = 0
+    let previous = liftMeter(g), samples = 0
     while (!g.count && g.total<10) {
       const mark = liftMeter(g)
-      assert.ok(mark.position <= previous+1e-9)
+      const movement = mark.position-previous.position
+      assert.ok(previous.forward ? movement >= -1e-9 : movement <= 1e-9)
       assert.equal(inBand(mark),mark.inside)
       if (mark.inside) samples++
-      previous = mark.position
+      previous = mark
       g.step()
     }
     assert.equal(g.phase,'air')
@@ -66,10 +69,51 @@ test('the same centre line marks the preferred angle on either swing and the bot
   }
 })
 
+test('the walk, third footfall and deepest bounce are evenly spaced beats on both springboards', () => {
+  for (const height of [1,3]) {
+    const g = new PracticeDive({height,speed:1},meter,clips)
+    g.press('Space')
+    g.release('Space')
+    let previous = 0, green = 0
+    while (g.t < plantTime-1e-9) {
+      const mark = aimMeter(g)
+      assert.ok(mark.position >= previous)
+      assert.equal(inBand(mark),mark.inside)
+      if (mark.inside) green++
+      previous = mark.position
+      g.step()
+    }
+    assert.ok(green >= 12)
+    assert.ok(Math.abs(aimMeter(g).position-.5)<1e-9)
+    g.press('Space')
+    g.release('Space')
+    assert.ok(Math.abs(liftMeter(g).position-.5)<1e-9)
+    assert.ok(Math.abs(liftOffset(g)+plantTime)<g.stepSize)
+    g.advance(plantTime)
+    assert.ok(liftMeter(g).inside)
+    g.press('Space')
+    assert.equal(g.lift.power,1)
+  }
+})
+
+test('the rising pass after an early plant never signals Lift', () => {
+  const g = new PracticeDive({height:3,speed:1},meter,clips)
+  lock(g,12)
+  let passed = false
+  while (g.phase === 'walk' || g.phase === 'hurdle' && g.t < hurdleTime/2) {
+    const mark = liftMeter(g)
+    if (mark.left < mark.position && mark.position < mark.right) passed = true
+    assert.ok(mark.rising && !mark.inside && !mark.incoming)
+    g.step()
+  }
+  assert.ok(passed)
+  assert.ok(Math.abs(liftMeter(g).position-1)<1e-9)
+})
+
 test('amber precedes both swings, lift and opening at practice speed without moving green', () => {
   for (const height of [3,10]) {
     const frames = example(height,meter,clips,true)
-    const lean = example(height,meter,clips).filter(s => s.phase === 'lean')
+    const aim = example(height,meter,clips).filter(aiming)
     const dip = frames.filter(s => s.phase === 'push' || s.phase === 'load')
     const hold = frames.filter(s => s.forecast)
     for (const speed of [1,.75,.5,.25,.25*.25]) {
@@ -88,7 +132,7 @@ test('amber precedes both swings, lift and opening at practice speed without mov
         }
         assert.equal(count,passes)
       }
-      check(lean,aimMeter,2)
+      check(aim,aimMeter,height===3 ? 1 : 2)
       check(dip,liftMeter,1)
       check(hold,(s,rate) => openingMeter(s.forecast,false,rate),1)
     }
@@ -130,10 +174,11 @@ test('the introductory replay holds Lift to a real 2½ on all five starts', () =
     assert.equal(last.lift.power,1)
     assert.equal(frames[0].phase,'ready')
     assert.ok(frames[0].keys.has('ArrowRight'))
-    const lean = frames.find(s => s.phase === 'lean')
-    assert.equal(lean.armed,-1)
-    assert.equal(lean.keys.size,0)
-    assert.ok(last.lockTime < leanPeriod/2)
+    const approach = frames.find(aiming)
+    assert.equal(approach.armed,-1)
+    assert.equal(approach.keys.size,0)
+    if (last.start.spring) assert.ok(Math.abs(last.lockTime-plantTime)<1e-9)
+    else assert.ok(last.lockTime < leanPeriod/2)
     assert.ok(frames.some(s => s.liftTuck && s.keys.has('Space')))
     assert.ok(frames.every(s => [...s.keys].every(k => k==='Space' || k==='ArrowRight')))
     const marker = openingMeter(last.opened,true)

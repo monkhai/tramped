@@ -1,5 +1,6 @@
 import {walkTime, hurdleTime} from './hurdle.js'
-import {dipTime, leanAngle, liftOffset, maxAngle, normalAngle, perfect} from './takeoff.js'
+import {aimAngle, dipTime, liftOffset, maxAngle, normalAngle, perfect} from './takeoff.js'
+import {smooth} from '../dmt/course.js'
 
 // Anticipate the centre in wall time. In slow practice a green band
 // can last longer than the lead, so warn before its leading edge too.
@@ -15,34 +16,46 @@ export function onTarget(s) {
 
 // Keep the target in one place. Give each end of the angle scale its
 // full travel while keeping the needle speed continuous through centre.
+function position(angle,target) {
+  const delta = angle-target
+  const end = delta < 0 ? target : maxAngle-target
+  return .5 + delta/maxAngle + Math.sign(delta)*(.5-end/maxAngle)*(delta/end)**2
+}
 export function aimMeter(s, speed=1) {
   const target = normalAngle(s.start)
-  function at(angle) {
-    const delta = angle-target
-    const end = delta < 0 ? target : maxAngle-target
-    return .5 + delta/maxAngle + Math.sign(delta)*(.5-end/maxAngle)*(delta/end)**2
-  }
-  const angle = leanAngle(s.t)
+  const at = dt => aimAngle(s.start,(s.lockTime ?? s.t)+dt)
+  const angle = at(0)
   const half = aimRange+.5
-  const crossing = (target-angle)*(target-leanAngle(s.t+lead*speed)) <= 0
-  const near = Math.abs(target-leanAngle(s.t+warning*speed)) <= half
-  return {position:at(angle), left:at(target-half), right:at(target+half),
-    inside:onTarget(s), target, forward:leanAngle(s.t+.005) >= angle, incoming:crossing || near}
+  const crossing = (target-angle)*(target-at(lead*speed)) <= 0
+  const near = Math.abs(target-at(warning*speed)) <= half
+  return {position:position(angle,target), left:position(target-half,target), right:position(target+half,target),
+    inside:onTarget(s), target, forward:at(.005) >= angle, incoming:crossing || near}
 }
 
-// The return stroke follows the walk to the top of the hurdle, then
-// accelerates down with the athlete. On a platform it follows the dip.
+// Hold the plant result for a beat, then carry the marker from the
+// chosen angle to the top of the hurdle. The return follows the diver.
+const feedback = .2
+export function showingPlant(s) {
+  return s.start.spring && !s.lift && s.lockTime != null &&
+    (s.phase === 'walk' && s.t < s.lockTime+feedback ||
+     s.phase === 'hurdle' && walkTime+s.t < s.lockTime+feedback)
+}
 export function liftMeter(s, speed=1) {
+  const descent = hurdleTime/2+s.bottomTime
   function at(offset) {
     if (!s.start.spring || offset >= 0) return .5-offset/(2*dipTime)
-    const descent = hurdleTime/2+s.bottomTime
     const u = 1+offset/descent
-    if (u < 0) return .9-.1*(offset+descent)/(walkTime+hurdleTime/2)
-    return .9-.4*u*u
+    if (u < 0) {
+      const rise = walkTime+hurdleTime/2-s.lockTime-feedback
+      const plant = position(aimAngle(s.start,s.lockTime),normalAngle(s.start))
+      return 1+(plant-1)*smooth(-(offset+descent)/rise)
+    }
+    return 1-.5*u*u
   }
   const offset = s.lift?.offset ?? (s.phase === 'air' ? s.loadTime-s.bottomTime : liftOffset(s))
+  const rising = s.start.spring && offset < -descent
   return {position:at(offset), left:at(perfect), right:at(-perfect), inside:Math.abs(offset)<=perfect,
-    forward:false, incoming:incoming(-offset,perfect,speed)}
+    forward:rising, rising, incoming:incoming(-offset,perfect,speed)}
 }
 
 // Equivalent time at the extra folded rate while the opening clip plays,

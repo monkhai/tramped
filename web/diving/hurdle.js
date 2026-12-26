@@ -7,10 +7,12 @@ import {clamp, smooth} from '../dmt/course.js'
 // The two walking steps lead into a longer, faster plant. See the
 // approach measurements and joint traces in the Diving guide.
 const first = .47, second = .88, plant = 1.26
+export {plant as plantTime}
 export const walkTime = plant + .30
 export const hurdleTime = .74
-export const start = -3.035
-const left = -2.435, right = -1.765, power = -.91
+const start = -3.035
+export const footfalls = [-2.435,-1.765,-.91]
+const [left,right,power] = footfalls
 const rad = Math.PI/180, thigh = .445, shin = .43
 const mix = (a,b,t) => a+(b-a)*t
 
@@ -125,21 +127,16 @@ const drive = motion([
 const angles = ({hip,knee,ankle}) => ({hip,knee,ankle})
 const depression = .26
 export const releaseSpeed = depression*Math.PI*1.35/.30
-export function walk(time, meter, shift=0) {
+export function walk(time, meter) {
   const sole = footProfile(meter)
   const t = clamp(time,0,walkTime), p = upper(t)
-  // Move the pelvis before solving the legs. Both soles stay planted
-  // through the lean, then the same solve lifts the first swing foot.
-  p.lean += 14*shift
-  p.neck -= 10*shift
-  p.shoulder += 5*shift
-  const x = track(travel,t)+.07*shift, yaw = p.leanTwist*rad
+  const x = track(travel,t), yaw = p.leanTwist*rad
   const u = t-plant
   const front = extension(u)
   const contact = foot(sole,power,-front.ankle)
   const reach = thigh**2+shin**2+2*thigh*shin*Math.cos(front.knee*rad)
   const low = contact.y + Math.sqrt(Math.max(0,reach-(contact.x-x)**2))
-  const y = mix(track(height,t),low,smooth(1+u/.06))-.006*shift*shift
+  const y = mix(track(height,t),low,smooth(1+u/.06))
   const near = t < first+.065 ? foot(sole,start,-46*smooth((t-.25)/.285)) :
     t < second ? stride(sole,start,right,(t-first-.065)/(second-first-.065)) :
     planted(sole,right,clamp((t-second)/(plant+.045-second)))

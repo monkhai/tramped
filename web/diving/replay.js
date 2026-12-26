@@ -2,6 +2,7 @@ import {Dive,streamline} from './dive.js'
 import {contactPoint} from './entry.js'
 import {forecast, openingMeter} from './timing.js'
 import {leanPeriod, normalAngle} from './takeoff.js'
+import {plantTime} from './hurdle.js'
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
@@ -109,9 +110,11 @@ export function example(height, meter, clips, lesson=false) {
   game.release('Space')
   while (!game.settled) {
     if (game.charge >= charge) game.release(arrow)
-    // The lesson locks on the first pass. The other routines show
-    // how to charge during the swing and lock on the return.
-    if (game.phase === 'lean' && (lesson || game.t >= leanPeriod/2) && game.takeoffAngle === normalAngle(game.start)) {
+    // Plant on the last step. On platforms show the first swing in
+    // the lesson and a return swing in the advanced examples.
+    const plant = game.phase === 'walk' && game.lockTime == null && game.t >= plantTime-1e-9
+    const lock = game.phase === 'lean' && (lesson || game.t >= leanPeriod/2) && game.takeoffAngle === normalAngle(game.start)
+    if (plant || lock) {
       game.press('Space')
       game.release('Space')
     }
