@@ -16,6 +16,14 @@ const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const twistRamp=.09
 const twistArmTime=.15
+// Most of the speed builds gradually. A steeper sigmoid in the middle
+// takes the hands from waist (200 ms) to chest (190 ms) in Free Play,
+// leaving room to keep pulling up to the shoulder at 150 ms.
+function twistBoost(gapMs){
+  const gradual=ease((310-gapMs)/240)
+  const middle=1/(1+Math.exp((gapMs-198)/4))
+  return .68*gradual+.32*middle
+}
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
 const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
@@ -187,10 +195,10 @@ export class SpringFlight extends TimedFlight {
     const fromRate=chain?this.twistRate:0
     const origin=this.twist
     const target=this.twistGoal+amount
-    // Express the tap window at normal playback speed. A first tap is
-    // relaxed, then the boost fades over gaps of 170 to 270 ms.
-    const gap=chain?(this.t-last.tap)/springDefaults.speed:Infinity
-    const burst=ease((.270-gap)/.100)
+    // Include the fraction of a tick at each input. Rounding both taps
+    // to physics steps can shift the measured gap by almost 7 ms.
+    const tap=this.t+this.buffer
+    const burst=chain?twistBoost((tap-last.tap)*1000/springDefaults.speed):0
     const {cruise}=this.twistTiming()
     const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
     // Continue from the angle and angular speed already on screen. Solve
@@ -205,7 +213,7 @@ export class SpringFlight extends TimedFlight {
       last.armReach:{start:segmentStart,from:this.armFold,to:fold}
     const turn={start,end,shape,goal,delay,straightArms:true,
       from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
-      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap:this.t,
+      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap,
       armReach}
     return {turn,chain}
   }

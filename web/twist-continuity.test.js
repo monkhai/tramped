@@ -57,7 +57,7 @@ test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>
 })
 
 test('rapid taps pull in the arms even for a single full twist',()=>{
-  for(const [gap,taps,wrap] of [[55,2,true],[170,2,true],[200,2,true],[250,2,false],[280,4,false],[0,1,false]]){
+  for(const [gap,taps,wrap] of [[55,2,true],[150,2,true],[250,2,false],[280,4,false],[0,1,false]]){
     const g=setup('air',taps===4?3:1)
     const interval=Math.round(gap*g.timeScale/(1000*g.stepSize))
     advance(g,25)
@@ -122,14 +122,22 @@ test('another rapid tap keeps the hands moving through the pull',()=>{
   assert.ok(Math.abs((after-atTap)-(atTap-before))<1)
 })
 
-test('wrists travel close to the body and ease through low and high pulls',()=>{
+test('wrists rise gradually, pass from waist to chest over 10 ms of tap spacing, then ease up to the shoulder',()=>{
   for(const key of ['KeyF','KeyA']){
-    for(const gap of [150,225,275]){
+    for(const [gap,minY,maxY] of [
+      [275,-.41,-.36], // down
+      [215,-.36,-.32],
+      [200,-.20,-.15], // waist
+      [195,-.09,-.04],
+      [190,-.03,.01], // chest
+      [170,.04,.08],
+      [150,.09,.12] // shoulder
+    ]){
       const g=setup()
       g.press(key)
       advance(g,25)
       tap(g)
-      advance(g,Math.round(gap*g.timeScale/(1000*g.stepSize)))
+      g.advance(gap/1000)
       tap(g)
       const previous=[]
       let peak=-Infinity
@@ -141,15 +149,13 @@ test('wrists travel close to the body and ease through low and high pulls',()=>{
           if(key==='KeyF')assert.ok(Math.abs(elbow.z)<.21)
           if(key==='KeyA'&&wrist.y<-.26)assert.ok(Math.abs(wrist.z)>.19,'wrist inside thigh')
           if(previous[i]){
-            const limit=gap===225?.025:.065
+            const limit=gap>=200?.025:.065
             assert.ok(wrist.distanceTo(previous[i])<limit,'wrist jumped in one tick')
           }
           previous[i]=wrist
         }
       }
-      if(gap===150)assert.ok(peak>.09)
-      if(gap===225)assert.ok(peak>-.24&&peak<-.10)
-      if(gap===275)assert.ok(peak<-.36)
+      assert.ok(peak>minY&&peak<maxY,`${key} at ${gap} ms reached ${peak}`)
       assert.equal(g.twist,1)
     }
   }

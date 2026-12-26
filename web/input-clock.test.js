@@ -223,6 +223,31 @@ test('delayed airborne keydowns each keep their original timing and rotation',()
   }
 })
 
+test('the same twist gap gives the same reach between ticks and after a late keydown',()=>{
+  function reach(start,gap,late){
+    const game=new SpringFlight({...maxStats,unload:true},()=>1)
+    game.press('Space')
+    for(let i=0;i<400&&!game.count;i++)game.step()
+    const clock=inputClock(dt=>game.advance(dt),()=>game)
+    clock.at(0)
+    clock.twist(game,start)
+    clock.release(game,'ArrowUp',start+10)
+    const second=start+gap
+    clock.at(second-12)
+    if(late)clock.at(second+30)
+    clock.twist(game,second)
+    clock.at(second+30)
+    assert.equal(game.twistGoal,1)
+    return game.turns[0].armReach.to
+  }
+  for(const gap of [190,195,200]){
+    const expected=reach(200,gap,false)
+    for(const start of [202,206]){
+      for(const late of [false,true])assert.ok(Math.abs(reach(start,gap,late)-expected)<1e-9)
+    }
+  }
+})
+
 test('a delayed Up from the bed cannot become a tap on the new flight',()=>{
   const game=new ReleaseFlight({speed:1},()=>1)
   const clock=inputClock(dt=>game.advance(dt),()=>game)
