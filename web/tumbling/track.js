@@ -3,7 +3,7 @@ import {batch,geometry,satin,paint,decal} from '../dmt/materials.js'
 import {surface,trackEnd,matEnd} from './motion.js'
 
 const accent='#ffbd49'
-function fabric(length,width,base,painter){
+export function fabric(length,width,base,painter){
   const resolution=length>20?4096:2048
   const map=paint(resolution,512,(c,w,h,random)=>{
     c.fillStyle=base
@@ -61,7 +61,7 @@ function foam(c){
 
 // One mesh per moving surface. Only change rows near the old and new
 // support point. Normals follow the gradient of the local deflection.
-function cover(scene,start,length,width,mat){
+export function cover(scene,start,length,width,mat){
   const n=Math.ceil(length*22),k=24
   const g=new T.PlaneGeometry(length,width,n,k).rotateX(-Math.PI/2)
   g.translate(start+length/2,surface,0)

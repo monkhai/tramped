@@ -118,6 +118,7 @@ async function exercise(mobile) {
     await decode(page.locator('.athlete, #choose-arena img'))
     assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
     assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
+    assert.equal(await page.getAttribute('.vault .athlete', 'src'), '/assets/vault-female.webp')
     assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/gym-trampoline-female.webp')
     await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
@@ -165,6 +166,11 @@ async function exercise(mobile) {
     await venue('Nanjing 2026')
     await painted('nanjing-2026', 'trampoline')
     await snap(page, label + '-arena')
+    await tap('[data-sport=vault]')
+    await painted('nanjing-2026', 'vault')
+    assert.equal(await page.getAttribute('[data-sport=vault]', 'aria-pressed'), 'true')
+    assert.match(await preview.locator('.arena-athlete').getAttribute('src'), /gym-dmt-female/)
+    await snap(page, label + '-vault-arena')
     await tap('.arena-use')
     const venueSearch = '?arena=nanjing-2026&athlete=female'
     const selectionMatches = search => assert.deepEqual(
@@ -226,6 +232,7 @@ async function exercise(mobile) {
     await page.waitForSelector('.mini')
     assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath + arenaSearch)
+    assert.equal(await page.getAttribute('.vault', 'href'), '/vault/' + arenaSearch)
     assert.equal(await page.getAttribute('.trampoline', 'href'), '/trampoline.html' + arenaSearch)
     assert.equal(await page.isChecked('#reduce'), true)
     await tap('#settings')
@@ -247,6 +254,9 @@ async function exercise(mobile) {
     await painted('pamplona-2025', 'dmt')
     assert.ok(await neighbour.evaluate(node => node === document.querySelector('.arena-stage > :first-child')))
     await snap(page, label + '-cross-preview')
+    await tap('[data-sport=vault]')
+    await painted('pamplona-2025', 'vault')
+    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
     await tap('.arena-back')
     assert.equal(await current.locator('strong').textContent(), 'Nanjing 2026')
     await page.waitForFunction(() => !document.querySelector('.arena-stage canvas, .arena-stage img[src]'))
@@ -280,16 +290,21 @@ async function exercise(mobile) {
     const idleColor = await color(pad('KeyS'))
     assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
     const protocol = mobile ? await page.context().newCDPSession(page) : null
+    const contacts = new Map()
+    let nextContact = 0
     const holdPad = async key => {
       if (!protocol) {
         await page.keyboard.down(key)
         return () => page.keyboard.up(key)
       }
       const box = await page.locator(pad(key)).boundingBox()
-      await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
-        x:box.x + box.width/2, y:box.y + box.height/2
-      }]})
-      return () => protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+      const point = {x:box.x + box.width/2, y:box.y + box.height/2, id:++nextContact}
+      contacts.set(key, point)
+      await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[...contacts.values()]})
+      return () => {
+        contacts.delete(key)
+        return protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[point]})
+      }
     }
     const chargeOf = key => page.locator(pad(key)).evaluate(button => parseFloat(button.style.getPropertyValue('--charge')))
     for (const [key, other] of [['ArrowLeft','ArrowRight'], ['ArrowRight','ArrowLeft']]) {
@@ -336,32 +351,36 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
+    const waitForBounce = async (minimum, twist) => (await page.waitForFunction(({minimum, twist}) => {
       const {bounce, phase} = document.querySelector('#stage canvas').dataset
-      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
-    }, minimum)).jsonValue()
-    const landTwist = async (minimum, shiftKey = false) => {
+      if (phase !== 'air' || Number(bounce) < minimum) return false
+      // Send the input in the frame we observed. A round trip to the
+      // driver can carry us into the next bounce and double the twist.
+      if (twist) {
+        const key = {code:'ArrowUp', shiftKey:twist === 'quarter'}
+        dispatchEvent(new KeyboardEvent('keydown', key))
+        dispatchEvent(new KeyboardEvent('keyup', key))
+      }
+      return Number(bounce)
+    }, {minimum, twist})).jsonValue()
+    const landTwist = async (minimum, twist) => {
       const rows = page.locator('#skillTally li')
       const before = await rows.count()
-      let bounce = await waitForBounce(minimum)
       for (let attempt = 0; attempt < 5; attempt++) {
-        await page.evaluate(shiftKey => {
-          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
-          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
-        }, shiftKey)
-        bounce = await waitForBounce(bounce + 1)
+        const sent = await waitForBounce(minimum, twist)
+        minimum = await waitForBounce(sent + 1)
         // A slow frame can miss a twist window. Try on the next takeoff.
-        if (await rows.count() > before) return bounce
+        if (await rows.count() > before) return minimum
       }
       assert.fail('Expected a landed twist within five bounces')
     }
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    const nextBounce = await landTwist(1)
+    const nextBounce = await landTwist(1, 'half')
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
-    await landTwist(nextBounce + 1, true)
+    await landTwist(nextBounce + 1, 'quarter')
     await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
@@ -453,6 +472,99 @@ async function exercise(mobile) {
     }
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
+    const vaultStart = Date.now()
+    await page.clock.install({time:new Date(vaultStart)})
+    if (mobile) {
+      await page.setViewportSize(viewport)
+      await tap('.vault')
+    } else {
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('ArrowRight')
+      assert.ok(await page.locator('.vault:focus').count())
+      await page.keyboard.press('Enter')
+    }
+    await page.waitForSelector('body[data-view=ready]')
+    assert.equal(new URL(page.url()).pathname, '/vault/')
+    selectionMatches(arenaSearch)
+    assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
+    assert.equal(await page.locator('#entry option').count(), 9)
+    await snap(page, label + '-vault')
+    await tap('#chooseArena')
+    assert.equal(await page.getAttribute('#arenas [data-sport=vault]', 'aria-current'), 'page')
+    assert.equal(new URL(await page.locator('#arenas [data-sport=dmt]').getAttribute('href')).pathname, miniPath)
+    await tap('[aria-label="Close arenas"]')
+    assert.equal(await page.isVisible('#entry'), false)
+    await tap('#examples')
+    assert.equal(await page.inputValue('#entry'), 'yurchenko')
+    assert.equal(await page.inputValue('#flight'), 'double-pike')
+    await page.selectOption('#entry', 'handspring')
+    await page.selectOption('#flight', 'double-tuck')
+    await tap('#watch')
+    await page.waitForSelector('#seek')
+    // Pause on the runway and move one physics sample at a time.
+    await page.locator('#seek').evaluate(input => {
+      input.value = 160
+      input.dispatchEvent(new Event('input'))
+    })
+    await status('#play', 'Play')
+    await tap('#next')
+    await page.waitForFunction(() => document.querySelector('#seek').value === '161')
+    await tap('#exit')
+    await status('#action', 'Run')
+    // Play an entirely different skill from the one we just watched.
+    // Freeze between frames to make the two overlapping holds repeatable
+    // on slow renderers. Only read the same timing hints the player sees.
+    await page.clock.pauseAt(new Date(vaultStart + 120000))
+    const advance = ms => page.clock.fastForward(ms)
+    const press = async key => {
+      const release = await holdPad(key)
+      await release()
+      await advance(40)
+    }
+    // A player coming from Double Mini can use the same control row
+    // and the same Run, Jump, Lift rhythm. Only the highlighted pads
+    // inform these inputs, with a small reaction delay at each cue.
+    assert.deepEqual(await page.locator('.pads [data-key]').evaluateAll(keys => keys.map(k => k.dataset.key)),
+      ['KeyA','KeyS','KeyD','KeyF','Space','ArrowLeft','ArrowUp','ArrowRight'])
+    const waitForCue = async (key, cue, lead) => {
+      for (let remaining = lead; remaining > 0; remaining -= 400) await advance(Math.min(400, remaining))
+      for (let i = 0; i < 35; i++) {
+        if (await page.isVisible(pad(key) + '.go')) {
+          assert.match(await page.innerText('#cue'), cue)
+          await advance(180)
+          return
+        }
+        await advance(40)
+      }
+      assert.fail('Missed ' + key + ' cue, last hint was ' + await page.innerText('#cue'))
+    }
+    await press('Space')
+    assert.equal(await page.innerText('#mount'), 'Handspring')
+    assert.equal(await page.innerText('#action'), 'Jump')
+    const release = await holdPad('ArrowLeft')
+    await advance(200)
+    assert.equal(await page.innerText('#mount'), 'Yurchenko')
+    await waitForCue('Space', /Jump/, 3100)
+    assert.equal(await chargeOf('ArrowLeft'), 100)
+    await press('Space')
+    assert.equal(await page.innerText('#action'), 'Lift')
+    await waitForCue('ArrowLeft', /Release/, 720)
+    await release()
+    await advance(130)
+    const open = await holdPad('KeyD')
+    await waitForCue('Space', /Lift/, 40)
+    await press('Space')
+    assert.equal(await page.getAttribute(pad('KeyD'), 'aria-pressed'), 'true')
+    await waitForCue('KeyD', /Release Pike/, 2120)
+    await snap(page, label + '-vault-pike')
+    await open()
+    for (let i = 0; i < 10 && !await page.isVisible('#result'); i++) await advance(400)
+    assert.ok(await page.isVisible('#outcome.win'))
+    assert.equal(await page.innerText('#detail'), 'Yurchenko · Double back pike')
+    await page.clock.resume()
+    await tap('.games-link')
+    await page.waitForSelector('.trampoline')
+    selectionMatches(arenaSearch)
     await tap('#settings')
     await male.check()
     await decode(current.locator('img'))
@@ -484,7 +596,7 @@ async function exercise(mobile) {
       await status('#mode', 'Seat drop')
       await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }
-    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
+    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini, live Yurchenko double pike and return OK')
   } finally {
     await page.close()
   }

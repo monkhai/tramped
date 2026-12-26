@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102039">
+<title>Vault · Tramped</title>
+<style>/* STYLE */</style>
+</head>
+<body data-view="load">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="camera-icon" viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M4 11A8.5 8.5 0 1 1 6 18M4 4v7h7"/></symbol>
+  <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z" fill="currentColor"/></symbol>
+</svg>
+<main>
+<header>
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
+  <nav aria-label="Game">
+    <button id="examples" aria-label="Watch a vault" title="Watch examples (V)" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
+    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="reset" aria-label="Reset vault" title="Reset (R)"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
+    <button id="help" aria-label="Pause and controls" title="Pause and controls (H)" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
+  </nav>
+</header>
+<section id="stage" aria-label="Vault practice">
+  <canvas aria-label="Gymnast, springboard, vaulting table and landing mat"></canvas>
+  <div class="stage-corner"><div id="loader" role="status">Setting up the runway…</div></div>
+  <div id="start" class="prompt" hidden>
+    <span>Run, then hold</span>
+    <b><kbd data-bind="ArrowLeft">←</kbd> Yurchenko</b>
+    <b><kbd data-bind="ArrowRight">→</kbd> Handspring</b>
+  </div>
+  <div id="live" class="prompt" hidden>
+    <div class="row"><strong><span id="mount"></span><span id="power"></span></strong><span id="cue"></span></div>
+    <div id="gauge" role="img" aria-label="Runway position and jump zone"><i id="band"></i><b id="marker"></b></div>
+  </div>
+  <section id="result" class="prompt" aria-label="Vault result" hidden>
+    <div role="status">
+      <div id="practice" hidden>Flight practice</div>
+      <div id="detail"></div><h2 id="outcome"></h2><p id="feedback"></p><p id="stats"></p>
+    </div>
+    <div class="row">
+      <button id="replay" title="Replay (P)">Replay</button>
+      <button id="fromBoard" title="Try the flight again from your board release (B)" hidden>From board</button>
+      <button id="retry">Try again</button>
+    </div>
+  </section>
+  <section id="review" class="prompt" aria-label="Playback" hidden>
+    <div class="row" id="caption">
+      <span id="source"></span><span id="skill"></span><b id="instruction"></b>
+      <span id="sample"></span>
+    </div>
+    <div class="row">
+      <button id="play" title="Play or pause (Space)">Pause</button>
+      <button id="prev" title="Previous frame (←)" aria-label="Previous frame">‹</button>
+      <div id="timeline">
+        <input id="seek" aria-label="Replay timeline" type="range" min="0" step="1">
+        <div id="marks" aria-hidden="true"></div>
+      </div>
+      <button id="next" title="Next frame (→)" aria-label="Next frame">›</button>
+      <select id="speed" aria-label="Playback speed" title="1× matches the controls. Real plays at competition speed.">
+        <option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option><option value=".1">⅒×</option>
+        <option value="real">Real</option>
+      </select>
+      <button id="exit">Exit</button>
+    </div>
+  </section>
+</section>
+<section class="deck" aria-label="Game controls">
+  <div class="pads">
+    <button data-key="KeyA"><kbd data-bind="KeyA">A</kbd><span>Puck</span></button>
+    <button data-key="KeyS"><kbd data-bind="KeyS">S</kbd><span>Tuck</span></button>
+    <button data-key="KeyD"><kbd data-bind="KeyD">D</kbd><span>Pike</span></button>
+    <button data-key="KeyF"><kbd data-bind="KeyF">F</kbd><span>Layout</span></button>
+    <button id="primary" data-key="Space"><kbd data-bind="Space">Space</kbd><span id="action">Run</span></button>
+    <button data-key="ArrowLeft" data-flip="1" aria-label="Back, round-off entry"><kbd data-bind="ArrowLeft">←</kbd><span>Back</span></button>
+    <button data-key="ArrowUp" title="Turn onto the table or twist in the air"><kbd data-bind="ArrowUp">↑</kbd><span id="turn">Turn</span></button>
+    <button data-key="ArrowRight" data-flip="-1" aria-label="Front, forward entry"><kbd data-bind="ArrowRight">→</kbd><span>Front</span></button>
+  </div>
+</section>
+</main>
+<dialog id="library" aria-labelledby="library-title">
+  <form method="dialog" class="sheet">
+    <div class="titlebar"><h1 id="library-title">Watch a vault</h1><button autofocus>Back</button></div>
+    <div class="panel">
+      <label>Entry<select id="entry"></select></label>
+      <label>Flight<select id="flight"></select></label>
+      <h2 id="route"></h2>
+      <p id="recipe"></p>
+      <button id="watch" type="button" class="primary"><svg aria-hidden="true"><use href="#play-icon"/></svg>Watch example</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="guide" aria-labelledby="help-title">
+  <form method="dialog" class="sheet">
+    <div class="titlebar"><h1 id="help-title">Paused</h1><button id="resume" class="primary" autofocus>Resume</button></div>
+    <div class="panel">
+      <h2>Your first vault</h2>
+      <p>Tap <b>Run</b>, then tap <b>Jump</b> on the green stripe. Both use <kbd data-bind="Space">Space</kbd>. That’s enough for a handspring.</p>
+      <dl>
+        <dt><kbd data-bind="ArrowLeft">←</kbd> <kbd data-bind="ArrowRight">→</kbd></dt>
+        <dd>Hold Back for a round-off or Front for a forward entry. Release as your feet meet the springboard to flip.</dd>
+        <dt><kbd data-bind="Space">Space</kbd></dt>
+        <dd>Tap Lift before your hands leave the table for extra height.</dd>
+        <dt><kbd data-bind="KeyA">A</kbd> <kbd data-bind="KeyS">S</kbd> <kbd data-bind="KeyD">D</kbd> <kbd data-bind="KeyF">F</kbd></dt>
+        <dd>Hold puck, tuck, pike or layout. Let go to open. A tighter shape spins faster.</dd>
+        <dt><kbd data-bind="ArrowUp">↑</kbd></dt>
+        <dd>Tap <b>Turn</b> to change the entry. After the board, each <b>Twist</b> tap adds a half twist. Hold Shift for a quarter. Hold Puck to twist bent.</dd>
+      </dl>
+      <h2>Yurchenko double pike</h2>
+      <p>Hold <b>Back</b> through Jump. Release on the board. Hold <b>Pike</b> and tap <b>Lift</b>. Let go of Pike as you finish the second flip.</p>
+      <p>After a flip, <b>From board</b> keeps your entry and charge. Tap Lift or hold a shape to try the flight again. <b>Full run</b> starts fresh.</p>
+      <div class="row"><button id="sound" type="button" aria-pressed="false">Sound</button><button id="showExamples" type="button">Examples</button></div>
+    </div>
+  </form>
+</dialog>
+<!-- /* LICENSE */ -->
+<script>/* GAME */</script>
+</body></html>

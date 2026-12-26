@@ -1,11 +1,12 @@
 # Championship arenas
 
-Trampoline and Double Mini share one [catalogue](catalog.js). Each preset is a playable interpretation of a particular competition. Event directives and supplier lists guide the apparatus choices. Photographs guide the colours, seating, room structure and presentation. Some photographs show warm-up or rehearsal conditions. The hall dimensions, crowd, flags, graphics and exact colours are artistic estimates. The games generate all textures locally and use their own artwork and Tramped labels.
+Trampoline, Double Mini and Vault share one [catalogue](catalog.js). Each preset is a playable interpretation of a particular competition. Event directives and supplier lists guide the apparatus choices. Photographs guide the colours, seating, room structure and presentation. Some photographs show warm-up or rehearsal conditions. The hall dimensions, crowd, flags, graphics and exact colours are artistic estimates. The games generate all textures locally and use their own artwork and Tramped labels.
 
 ## What changes with the arena
 
 - **Trampoline** adds a second bed, end platforms, wedge pads, a throw-in mat and segmented floor mats. The live bed keeps its springs and deflection. The finer white weave and red markings move with the mesh. See the [Ultimate trampoline](https://www.eurotramp.com/en/products/ultimate/) and [safety platforms](https://www.eurotramp.com/en/products/safety-platforms-and-safety-mats-universal/details/).
 - **Double Mini** uses the event's runway, frame pad and safety mat colours. Its woven incline, penalty bands, green jump cue and scored landing areas stay in place.
+- **[Vault](../vault/README.md)** adapts the same halls for artistic gymnastics practice. Each room has a single runway, springboard, vault table and landing mat. The backdrop identifies the practice setup. The source competitions were trampoline events.
 
 The field uses a common layout to keep the athlete in view. Only the active apparatus is simulated. Changing venue preserves the camera choice, replay position, session, physics and scoring.
 

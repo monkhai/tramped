@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 166 42">
+  <title>VAULT</title>
+  <g fill="#fff9eb" fill-rule="evenodd" transform="translate(7 1) skewX(-9)">
+    <path d="M0 0H13L17.8 28H18L23 0H36L26 40H10Z"/>
+    <path transform="translate(33 0)" d="M0 40L9 0H25L34 40H21.5L20.5 34H13L12 40ZM14 25H19.5L17 10H16.6Z"/>
+    <path transform="translate(68 0)" d="M0 0H12V24Q12 30 16 30T20 24V0H32V24Q32 41 16 41T0 24Z"/>
+    <path transform="translate(103 0)" d="M0 0H12V29H23.5V40H0Z"/>
+    <path transform="translate(125 0)" d="M0 0H30V10H21V40H9V10H0Z"/>
+  </g>
+</svg>

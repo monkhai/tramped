@@ -271,7 +271,8 @@ export function backdrop(c,w,h,entry){
   c.fillText(entry.year,70+width,97)
   c.font='bold 11.5px Arial'
   const suffix=['TH','ST','ND','RD'][entry.edition%10]??'TH'
-  c.fillText(entry.edition+suffix+'  '+entry.series.toUpperCase().replace(' CHAMPIONSHIPS',' TRAMPOLINE CHAMPIONSHIPS'),62,117,238)
+  const title=entry.edition+suffix+'  '+entry.series.toUpperCase().replace(' CHAMPIONSHIPS',' TRAMPOLINE CHAMPIONSHIPS')
+  c.fillText(entry.subtitle??title,62,117,238)
 }
 
 export function ribbon(c,w,h,entry){

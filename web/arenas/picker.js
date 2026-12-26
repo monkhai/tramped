@@ -14,7 +14,8 @@ const star=svg('<path fill="currentColor" d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3
 const check=svg('<path d="m4 12 5 5L20 6"/>')
 const sports=[
   ['trampoline','Trampoline',svg('<rect x="2" y="7" width="20" height="6" rx="2"/><path d="m5 13-1 5m15-5 1 5M8 7v6m8-6v6"/>')],
-  ['dmt','Double Mini',svg('<path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/>')]
+  ['dmt','Double Mini',svg('<path d="M2 14 12 8h10v4h-9L4 17ZM8 15v3m12-6v6M12 8v4"/>')],
+  ['vault','Vault',svg('<path d="M3 12Q2 5 11 5h10v4h-9q-5 0-6 4ZM13 9v9m4-9v9m-7 0h10M1 18l6-2"/>')]
 ]
 
 export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}={}){
@@ -158,7 +159,8 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     // Hosted pages return to the poster. Downloaded games use relative URLs.
     if(!showLinks)return
     const base=new URL(sport==='trampoline'?'./':'../',url)
-    const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
+    const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath(),vault:'/vault/'}:
+      {trampoline:'',dmt:'dmt/',vault:'vault/'}
     if(home)home.href=link(new URL('/',url))
     for(const target of links.children){
       const id=target.dataset.sport

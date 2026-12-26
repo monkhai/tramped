@@ -12,8 +12,10 @@ import {fitLeotard} from '../web/arenas/fabric.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 import {setPadColor} from '../studies/trampoline/pads.js'
 import {apparatus} from '../web/dmt/apparatus.js'
-import {materials} from '../web/dmt/materials.js'
+import {materials,shadowMap} from '../web/dmt/materials.js'
 import {Pass} from '../web/dmt/pass.js'
+import {apparatus as vaultApparatus} from '../web/vault/apparatus.js'
+import {Vault} from '../web/vault/pass.js'
 
 const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
 const scene=new T.Scene()
@@ -27,6 +29,7 @@ const original=model('male'),fitted=model('female')
 const person=new T.Group()
 scene.add(person)
 const pass=new Pass()
+const vault=new Vault()
 
 function pose(rig,mini){
   person.clear()
@@ -41,10 +44,10 @@ function pose(rig,mini){
 }
 
 async function preview(id,sport){
-  const mini=sport==='dmt'
+  const mini=sport==='dmt',table=sport==='vault',lane=mini||table
   const entry=arenaById(id)
-  const room=entry===gym?createGym({lane:mini}):championship(entry,sport)
-  if(mini&&entry===gym){
+  const room=entry===gym?createGym({lane}):championship(entry,sport)
+  if(lane&&entry===gym){
     room.position.y=1.15
     const extension=room.clone()
     extension.position.set(-bayWidth,0,0)
@@ -53,10 +56,12 @@ async function preview(id,sport){
   scene.add(room)
 
   const {rig,dress}=await original
-  pose(rig,mini)
+  pose(rig,lane)
 
   const equipment=new T.Group()
-  if(mini){
+  if(table){
+    vaultApparatus(equipment,vault.tableHeight,entry===gym?null:entry,shadowMap())(vault)
+  }else if(mini){
     apparatus(equipment,materials(entry),pass.window,entry===gym?null:entry)({phase:'air'})
   }else{
     const trampoline=createTrampoline()
@@ -68,7 +73,7 @@ async function preview(id,sport){
   scene.add(equipment)
 
   function picture(width,height,span,quality){
-    const target=new T.Vector3(mini?1.55:0,mini?2.76:1.9,0)
+    const target=new T.Vector3(table?2.15:mini?1.55:0,table?2.18:mini?2.76:1.9,0)
     const camera=new T.PerspectiveCamera(2*Math.atan(span/24)*180/Math.PI,width/height,.1,110)
     camera.position.set(2.75,2.65,11.68).add(target)
     camera.lookAt(target)
@@ -87,6 +92,9 @@ async function preview(id,sport){
   disposeRoom(room)
   scene.background=null
   person.visible=true
+  // Use the existing DMT tuck in second flight. Both layers are
+  // registered to the same point relative to the camera target.
+  if(table)return {portrait,landscape}
   dress(entry)
   const athlete=picture(512,512,3.6,.91)
   const woman=await fitted

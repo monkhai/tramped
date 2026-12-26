@@ -1,6 +1,14 @@
 import {poses} from '../flight.js'
 import {blendTime} from '../release-flight.js'
 
+// Double Mini and Vault use three shape controls. Start a turn in puck
+// from a tuck and keep that shape until the turn finishes.
+export function twistShape(g){
+  const held=g.heldShape
+  const tucked=held?held==='tuck':g.action==='puck'||(g.action==='tuck'&&!g.curve)
+  return tucked?'puck':'straight'
+}
+
 // The arrow sets one signed impulse per flight. Measure each shape about
 // the somersault axis once, with no yaw. A twist through a side view must
 // not act like another pump. The constant inertia moderates tight folds.

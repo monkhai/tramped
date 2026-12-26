@@ -117,6 +117,8 @@
   #arenas h2{font-size:21px}
   #arenas .arena-top :is(.arena-book,.arena-back){padding:0 8px;gap:4px;font-size:13px}
   .arena-sports{margin-top:7px;margin-bottom:10px}
+  .arena-sports a svg{display:none}
+  .arena-sports a{flex:auto}
 }
 @media(max-width:380px){
   #arenas{--inset:10px}

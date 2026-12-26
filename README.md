@@ -1,10 +1,10 @@
 # Tramped
 
-Trampoline and Double Mini share two gymnasts, a gym and a set of body shapes. Both browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
+Trampoline, Double Mini and Vault share two gymnasts, a gym and a set of body shapes. The browser games use Three.js. Trampoline for iPhone uses Metal and two-thumb controls.
 
-**Play from the [split poster](design/home/README.md)** on a phone or computer. Run `npm ci`, `npm run build:site` and `npm run preview` from the repository root. Open [the home screen](http://127.0.0.1:5280/) and choose Trampoline or Double Mini. The arrow beside the Tramped logo returns to the poster.
+**Play from the [split poster](design/home/README.md)** on a phone or computer. Run `npm ci`, `npm run build:site` and `npm run preview` from the repository root. Open [the home screen](http://127.0.0.1:5280/) and choose Trampoline, Double Mini or Vault. The arrow beside the Tramped logo returns to the poster.
 
-Open **Settings → Gymnast** to choose **Male** (the original default) or **Female**. The poster and arena previews update right away. The browser remembers the choice for both games. Append `?athlete=female` or `?athlete=male` to a game or viewer URL to try that model without changing the saved preference.
+Open **Settings → Gymnast** to choose **Male** (the original default) or **Female**. The poster and arena previews update right away. The browser remembers the choice across all three games. Append `?athlete=female` or `?athlete=male` to a game or viewer URL to try that model without changing the saved preference.
 
 ## Standalone games
 
@@ -12,17 +12,18 @@ Open **Settings → Gymnast** to choose **Male** (the original default) or **Fem
 | --- | --- | --- |
 | [Trampoline · Web](#play-high-bounce) | Hold Space to build height, then link a flip into the next bounce. | Open `web/index.html` |
 | [Double Mini · DMT](web/dmt/README.md) | Time the hurdle, then dismount from the flat bed. | `npm run dmt` → `web/dmt/index.html` |
+| [Vault](web/vault/README.md) | Choose your mount on the run. Release on the board, lift off the table and shape the flip in flight. | `npm run vault` → `web/vault/index.html` |
 | [Trampoline · iOS](mobile/README.md) | Change shape with the left thumb and set rotation with the right. | [Build TrampedMetal](#trampoline-for-iphone) |
 
-For the two web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/) or [Double Mini](http://127.0.0.1:5280/dmt/). Each built game also opens offline.
+For the web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/), [Double Mini](http://127.0.0.1:5280/dmt/) or [Vault](http://127.0.0.1:5280/vault/). Each built game also opens offline.
 
 ## Championship arenas
 
-On the split poster, open **Settings → Choose arena**. Swipe or use the arrows to preview 12 World Championships, eight European Championships and the training gym. Choose **Use** to take the venue into either game. You can also switch arenas from the game header. The picker pauses play and lets you change disciplines.
+On the split poster, open **Settings → Choose arena**. Swipe or use the arrows to preview 12 World Championships, eight European Championships and the training gym. Choose **Use** to take the venue into any game. You can also switch arenas from the game header. The picker pauses play and lets you change disciplines.
 
-Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue and in either game. Choose **Tramped** to return to the original kit.
+Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue across all three games. Choose **Tramped** to return to the original kit.
 
-Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and Double Mini share the same collection in this browser.
+Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline, Double Mini and Vault share the same collection in this browser.
 
 Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=birmingham-2011&leotard=sofia-2022) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that combination directly. See [arena and leotard references](web/arenas/README.md) and [download and memory measurements](web/arenas/size.md).
 
@@ -58,6 +59,10 @@ Each airborne twist tap applies to the current jump. A turn already in progress 
 
 Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) includes a guided pass.
 
+## Vault
+
+Run `npm run vault` and open `web/vault/index.html`. Use Double Mini’s **Run**, **Jump**, **Lift** rhythm on Space. For a Yurchenko, hold ← during the run, tap Jump on the stripe and release ← on the board. Hold D for pike, tap Lift at the table and release D to open for a double. **From board** lets you try another flight from that same approach. [Vault practice](web/vault/README.md) covers the nine entries, replays, controls and motion references.
+
 ## Trampoline for iPhone
 
 Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
@@ -84,7 +89,7 @@ npm test
 npm run build
 ```
 
-Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate both pages after cloning.
+Free Play starts in `web/practice.js`, Double Mini in `web/dmt/game.js` and Vault in `web/vault/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate all three pages after cloning.
 
 The games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
 

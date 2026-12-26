@@ -1,6 +1,6 @@
 import {SpringFlight,maxStats,highBounceLaunch} from '../spring-flight.js'
-import {spinRates} from './rotation.js'
-import {footProfile,brace,landingFor,settleLanding} from './landing-motion.js'
+import {spinRates,twistShape} from './rotation.js'
+import {firstContact,footProfile,brace,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick,blendTime} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
@@ -19,30 +19,6 @@ export const missTerrain=hit=>({
   profile:x=>Math.min(planar(x,hit),(bed(x)-barHeight)/.39),
   slope:x=>x>0&&x<corner?.25/corner:0
 })
-// Probe the posed skeleton over the piecewise floor. A fingertip, knee
-// or head can be on a different part of the course from the socks.
-const bodyPoints=[['hip',.116],['lumbar',.105],['middle',.117],['chest',.132],['head',.113]]
-const armLegPoints=[['elbow',.042],['wrist',.030],['hand',.055],['knee',.058]]
-function support(g){
-  return g.inertia.sole(g.pose,g.yaw,g.angle,(rig,center,sole)=>{
-    let hit={...sole,feet:true}
-    let top=floor(g.x+hit.dx)+hit.height
-    const test=(joints,points)=>{
-      for(const [name,radius] of points){
-        const m=joints[name].matrixWorld.elements
-        const dx=m[12]-center.x,height=center.y-m[13]+radius
-        const contact=floor(g.x+dx)+height
-        if(contact>top){
-          hit={dx,height,feet:false}
-          top=contact
-        }
-      }
-    }
-    test(rig.joints,bodyPoints)
-    for(const side of rig.sides)test(side,armLegPoints)
-    return hit
-  })
-}
 export class Pass extends SpringFlight{
   constructor(options={},meter=bodyMeter(),clips){
     super({...maxStats,unload:true,...options,auto:false,recover:false,progressive:false},meter,clips)
@@ -109,10 +85,7 @@ export class Pass extends SpringFlight{
     super.press(key,twist)
   }
   get followsPuckKeyDuringTwist(){return false}
-  get requestedTwistShape(){
-    const held=this.heldShape
-    return (held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve))?'puck':'straight'
-  }
+  get requestedTwistShape(){return twistShape(this)}
   get heldShape(){
     if(this.leg==='Entry'&&this.phase==='air')return undefined
     return super.heldShape
@@ -238,7 +211,7 @@ export class Pass extends SpringFlight{
   }
   intersect(){
     if(this.airY>flatHeight+1.35)return
-    const foot=support(this)
+    const foot=firstContact(this,floor)
     const x=this.x+foot.dx
     const floorY=floor(x)
     this.clearance=this.airY-foot.height-floorY
