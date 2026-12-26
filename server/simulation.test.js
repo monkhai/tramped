@@ -5,6 +5,7 @@ import {Attempt,tickMs,trampolineSettings} from '../web/ranked/rules.js'
 import {Repetitions} from '../web/ranked/repetition.js'
 import {example} from '../web/dmt/replay.js'
 import {LiveRun,simulation,inspectRecording} from './simulation.js'
+import {skillList} from './standings.js'
 
 function routine(stop = 10) {
   const run = new LiveRun('trampoline')
@@ -34,6 +35,10 @@ test('ten linked skills match the rendered physics tick for tick and only earn D
   assert.deepEqual(run.attempt.result,{state:'verified',points:2951,count:10,repeats:9,
     parts:{center:1000,flight:1941,difficulty:10}})
   assert.deepEqual(inspectRecording('trampoline',run.recording()).result,run.attempt.result)
+  const {landings} = run.recording()
+  assert.ok(landings.every(({raw,...entry})=>raw.twist===.5 && !('label' in entry) && !('skill' in raw)))
+  assert.deepEqual(skillList('trampoline',landings),
+    Array.from({length:10},(_,i)=>({label:'Half twist',difficulty:i ? 0 : 10,repeat:i>0})))
   assert.throws(()=>run.receive([run.attempt.tick+1],33000))
 })
 

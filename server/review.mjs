@@ -16,7 +16,7 @@ try {
     if (!run) throw Error('No reviewable run found')
     console.dir(run,{depth:null})
     if (run.engine_build!==build) console.warn('Check out the recorded build before comparing results.')
-    if (run.replay) console.dir(inspectRecording(run.event,run.replay),{depth:null})
+    if (run.replay?.inputs) console.dir(inspectRecording(run.event,run.replay),{depth:null})
   } else if (action==='expire') await expire(db)
   else {
     await moderate(db,checkId(id),action)

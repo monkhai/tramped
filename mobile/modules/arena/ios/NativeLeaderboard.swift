@@ -8,6 +8,7 @@ struct NativeLeaderboard: View {
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var name = ""
+    @State private var expanded: Int?
     private let ink = Color(red: 0.04, green: 0.10, blue: 0.20)
     private let panel = Color(red: 0.08, green: 0.17, blue: 0.30)
     private let gold = Color(red: 1, green: 0.72, blue: 0.30)
@@ -15,20 +16,29 @@ struct NativeLeaderboard: View {
     private func points(_ value: Int) -> String { String(format: "%.2f", Double(value) / 100) }
 
     var body: some View {
-        Group {
+        ZStack {
             if ranking.openingGym {
-                VStack(spacing: 20) {
-                    ProgressView().controlSize(.large)
-                    title(ranking.startStatus)
-                    action("Cancel", primary: false, perform: close).frame(maxWidth: 164)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        ProgressView().accessibilityHidden(true)
+                        Text(ranking.startStatus).font(.headline)
+                    }
+                    .padding(.horizontal, 24).padding(.vertical, 16)
+                    .background(ink.opacity(0.78), in: Capsule())
+                    .overlay(Capsule().stroke(chalk.opacity(0.2)))
+                    Button("Cancel", action: close).font(.subheadline.bold())
+                        .frame(minWidth: 104, minHeight: 44)
+                        .background(ink.opacity(0.65), in: Capsule())
+                }.offset(y: 28)
             } else {
                 menu
+                    .background(LinearGradient(colors: [panel,ink], startPoint: .topLeading, endPoint: .center).ignoresSafeArea())
             }
         }
-        .background(LinearGradient(colors: [panel,ink], startPoint: .topLeading, endPoint: .center).ignoresSafeArea())
+        .animation(reduce ? nil : .easeInOut(duration: 0.2), value: ranking.openingGym)
         .foregroundStyle(chalk).tint(gold)
-        .onChange(of: ranking.openingGym) { if $0 { name = "" } }
+        .onChange(of: ranking.openingGym) { if $0 { name = ""; expanded = nil } }
         .task { if !ranking.openingGym && ranking.result == nil { await ranking.browse() } }
     }
 
@@ -95,6 +105,59 @@ struct NativeLeaderboard: View {
         }
     }
 
+    @ViewBuilder private func standing(_ row: AppBoard.Entry) -> some View {
+        let open = expanded == row.rank
+        let canExpand = row.skills?.isEmpty == false
+        let line = HStack {
+            Text("\(row.rank)").frame(width: 44, alignment: .leading)
+                .foregroundStyle(row.rank == 1 ? gold : chalk)
+            Text(row.nickname).lineLimit(2)
+            if canExpand {
+                Image(systemName: "chevron.down").font(.caption.bold())
+                    .foregroundStyle(open ? gold : chalk.opacity(0.7))
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            Spacer()
+            Text(points(row.points))
+        }.font(.headline).monospacedDigit().padding(14).contentShape(Rectangle())
+        if let skills = row.skills, !skills.isEmpty {
+            Button {
+                withAnimation(reduce ? nil : .easeInOut(duration: 0.2)) {
+                    expanded = open ? nil : row.rank
+                }
+            } label: { line }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Routine by \(row.nickname), rank \(row.rank), \(points(row.points)) points")
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            if open {
+                VStack(spacing: 9) {
+                    HStack {
+                        Text("SKILL")
+                        Spacer()
+                        Text("DIFFICULTY")
+                    }.font(.caption2.bold()).foregroundStyle(chalk.opacity(0.76))
+                    ForEach(skills.indices, id: \.self) { i in
+                        let skill = skills[i]
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("\(i+1)").frame(width: 23, alignment: .leading)
+                                .foregroundStyle(chalk.opacity(0.7))
+                            Text(skill.label)
+                            if skill.repeat {
+                                Text("Repeat").font(.caption).foregroundStyle(chalk.opacity(0.7))
+                            }
+                            Spacer(minLength: 4)
+                            Text(points(skill.difficulty)).bold()
+                        }.accessibilityElement(children: .combine)
+                    }
+                }.font(.subheadline).monospacedDigit().padding(12)
+                    .background(ink, in: RoundedRectangle(cornerRadius: 12))
+                    .padding([.horizontal,.bottom], 9).transition(.opacity)
+            }
+        } else {
+            line
+        }
+    }
+
     private var standings: some View {
         Group {
             title("Leaderboard")
@@ -113,13 +176,7 @@ struct NativeLeaderboard: View {
                     }
                     ForEach(board.entries, id: \.rank) { row in
                         Divider()
-                        HStack {
-                            Text("\(row.rank)").frame(width: 44, alignment: .leading)
-                                .foregroundStyle(row.rank == 1 ? gold : chalk)
-                            Text(row.nickname).lineLimit(2)
-                            Spacer()
-                            Text(points(row.points))
-                        }.font(.headline).monospacedDigit().padding(14)
+                        standing(row)
                     }
                 }.background(panel, in: RoundedRectangle(cornerRadius: 18))
                 if ranking.practiceOnly {

@@ -4,6 +4,7 @@ import {basename} from 'node:path'
 import {build} from 'esbuild'
 import {engineBundle} from '../../engine/bundle.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
+import {arenas} from '../arenas/catalog.js'
 import {games, homeFiles, hostedGame, previews} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
@@ -59,7 +60,8 @@ const art = {
 }
 const early = await build({
   entryPoints:[fileURLToPath(source('../ranked/preload.js'))], bundle:true, target:['es2021','safari16'],
-  format:'iife', minify:true, write:false,define:{__ART__:JSON.stringify(art)}
+  format:'iife', minify:true, write:false,
+  define:{__ART__:JSON.stringify(art),__VENUES__:JSON.stringify(arenas.map(entry=>entry.id))}
 })
 for (const [route, file] of Object.entries(games)) {
   await mkdir(new URL('.', dest(route)), {recursive:true})

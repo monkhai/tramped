@@ -2,6 +2,13 @@ export const title = event => event === 'dmt' ? 'Double Mini' : 'Trampoline'
 export const startLabel = event => event === 'dmt' ? 'Start pass' : 'Start routine'
 export const score = value => (value/100).toFixed(2)
 
+export function rankedSocket(event) {
+  const url = new URL('/api/ranked',location.href)
+  url.protocol = location.protocol==='https:' ? 'wss:' : 'ws:'
+  url.searchParams.set('event',event)
+  return new WebSocket(url)
+}
+
 async function api(path,body) {
   const timeout = new AbortController()
   const timer = setTimeout(() => timeout.abort(),15000)

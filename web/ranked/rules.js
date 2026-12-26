@@ -14,19 +14,24 @@ export const rankedControls = Object.freeze(['Space','ArrowLeft','ArrowRight','A
 
 // Tramped points in hundredths. Only a completed turn counts. A twisting
 // transition through puck is never a separate trampoline position or bonus.
-function element(landing,dmt,judging,samples) {
+function element(landing,dmt,judging,samples=[]) {
   if (!dmt && landing.shape==='puck') return null
   const {shape,quarters,halves,repeat} = judging.judge(landing,samples)
+  // Keep the observation and the original credit separate. Copy the
+  // samples before the next takeoff resets the flight.
+  const {flip,twist,direction,twistShape,from,to,peak,facing} = landing
+  const raw = {flip,twist,direction,from,to,peak,facing,shape:landing.shape,twistShape,
+    somersaultTwists:[...samples]}
   const flips = Math.floor(quarters / 4)
   if (!dmt) {
     const {label,difficulty} = scoreElement({...landing,shape})
     if (!difficulty && !Math.round(landing.twist*4)) return null
-    return {label,difficulty:repeat ? 0 : difficulty*10,repeat}
+    return {label,difficulty:repeat ? 0 : difficulty*10,repeat,judgedShape:shape,raw}
   }
   if (!quarters && !halves) return null
   const position = flips && (shape === 'pike' || shape === 'straight') ? flips * 10 : 0
   const difficulty = 10 * (quarters + halves + flips) + position
-  return {difficulty:repeat ? 0 : difficulty * Math.max(1,flips),repeat}
+  return {difficulty:repeat ? 0 : difficulty * Math.max(1,flips),repeat,judgedShape:shape,raw}
 }
 
 function centerPoints(metres) {
@@ -93,7 +98,7 @@ export class Attempt {
       else if (this.last >= 8) this.end('Start a skill within eight bounces')
       return
     }
-    this.landings.push({jump:this.last,center:centerPoints(x),ticks,...skill})
+    this.landings.push({jump:this.last,x,center:centerPoints(x),ticks,...skill})
     if (this.count !== 10) return
     if (landing.to !== 'feet') return this.end('Finish the tenth skill on your feet')
     const sum = key => this.landings.reduce((total,item) => total+item[key],0)
@@ -105,11 +110,13 @@ export class Attempt {
       const skill = element(step,true,this.judging,game.somersaultTwists)
       if (!step.ok || !skill || step.leg !== (this.count ? 'Dismount' : 'Mount'))
         return this.end('Land a skill on both the mount and dismount')
-      this.landings.push({leg:step.leg,...skill})
+      this.landings.push({leg:step.leg,x:step.x,tilt:step.tilt,...skill})
     }
     if (!game.ended) return
     const {ok,zone,count,message} = game.outcome
     if (!ok || this.count !== 2) return this.end(message || 'Pass incomplete')
+    const {travel,spin} = game.outcome
+    this.landings[1].finish = {zone,steps:count,travel,spin}
     const landing = ({A:1000,B:800,C:600})[zone] - 30 * count
     this.complete({landing,difficulty:this.landings[0].difficulty+this.landings[1].difficulty})
   }

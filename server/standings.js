@@ -1,6 +1,9 @@
-import {randomBytes} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import {waitUntil} from '@vercel/functions'
 import {rulesVersion} from '../web/ranked/version.js'
+import {saltoName} from '../web/skills.js'
+import {scoreElement} from '../web/score.js'
+import {stepLabel} from '../web/dmt/skills.js'
 import {transaction} from './db.js'
 import {hash,requireValue} from './requests.js'
 
@@ -8,17 +11,32 @@ export const boardId = (event,platform='web') => platform + '-' + event + '-' + 
 export const writes = () => process.env.LEADERBOARD_PAUSED !== '1'
 const entrant = session => session.installation_id || session.id
 
+// Render only names and the points actually awarded. Never return control
+// timing, raw observations or internal IDs on the public leaderboard.
+export function skillList(event,landings) {
+  if (!Array.isArray(landings) || landings.length!==(event==='dmt'?2:10) ||
+      landings.some(item=>!item?.raw)) return undefined
+  return landings.map(({raw,judgedShape,difficulty,repeat}) => {
+    const landing = {...raw,ok:true,shape:judgedShape ?? raw.shape,skill:saltoName(raw,raw.somersaultTwists)}
+    const label = event==='dmt' ? stepLabel(landing) : scoreElement(landing).label
+    return {label,difficulty,repeat}
+  })
+}
+
 export async function standings(db, event, platform='web') {
   const id = boardId(event,platform)
   // One snapshot for both the switch and the ordered scores. Preserve
   // the board row even when nobody has posted yet.
-  const {rows} = await db.query(`SELECT b.enabled,r.nickname,t.points FROM boards b
+  const {rows} = await db.query(`SELECT b.enabled,r.nickname,t.points,r.replay->'landings' AS landings FROM boards b
     LEFT JOIN LATERAL (SELECT run_id,points,finished_at,entrant_id FROM leaderboard_bests
       WHERE board_id=b.id ORDER BY points DESC,finished_at,entrant_id LIMIT 10) t ON true
     LEFT JOIN runs r ON r.id=t.run_id WHERE b.id=$1
     ORDER BY t.points DESC,t.finished_at,t.entrant_id`,[id])
   requireValue(rows.length, 'Board unavailable',503)
-  const entries = rows.filter(r=>r.points!==null).map(({nickname,points},i)=>({nickname,points,rank:i+1}))
+  const entries = rows.filter(r=>r.points!==null).map(({nickname,points,landings},i)=>{
+    const skills = skillList(event,landings)
+    return {nickname,points,rank:i+1,...skills && {skills}}
+  })
   return {event,enabled:writes() && rows[0].enabled,entries}
 }
 
@@ -26,66 +44,125 @@ export function begin(db,event,session,build) {
   return admit(db,event,session,build)
 }
 
+// The Web upgrade is the start. Only this path can mint a guest session.
+// An unrecognized cookie never becomes a credential chosen by the client.
+export async function startWeb(db,event,token,source,build,{reserve=false}={}) {
+  const secret = randomBytes(32).toString('base64url')
+  const fresh = hash(secret)
+  const {id,session_id,created} = await admit(db,event,{id:randomUUID()},build,{token,source,fresh,live:!reserve})
+  return {id,token:created ? fresh : token,cookie:created ? secret : null,
+    owner:{event,board_id:boardId(event),session_id,entrant_id:session_id}}
+}
+
+// Only the App Attest handler supplies the installation. Create its
+// ten-minute session and reserve its first run in the same statement.
+export async function reserveApp(db,event,device,build) {
+  requireValue(device?.id && device.publicKey,'Missing installation',401)
+  const token = randomBytes(32).toString('base64url')
+  const {id} = await admit(db,event,{id:randomUUID(),installation_id:device.id},build,{fresh:hash(token),device})
+  return {id,event,token}
+}
+
 // Only called on an idle socket that already proved ownership. Do not
 // take an event, previous ID, build or credential from the retry message.
-export function restart(db,{owner,token,source,platform},build) {
+export function restart(db,{owner,token,source,platform},build,device) {
   const {event,board_id,entrant_id,session_id} = owner
   requireValue(boardId(event,platform)===board_id && token,'Attempt unavailable',409)
   const session = {id:session_id,installation_id:platform==='ios'?entrant_id:null}
   requireValue(entrant(session)===entrant_id,'Attempt unavailable',409)
-  return admit(db,event,session,build,{token,source})
+  if (platform==='ios')
+    requireValue(device?.id===entrant_id && !device.keyId && device.publicKey,'Device proof required',401)
+  return admit(db,event,session,build,{token,source,live:true,device})
 }
 
-async function admit(db,event,session,build,live) {
+// SQL fragments are fixed here. The two parameters are supplied only by
+// the App Attest verifier. Advancing the counter in Postgres prevents two
+// workers from spending the same assertion, including on a reused socket.
+function deviceCheck(device) {
+  if (!device) return {sql:'SELECT 1',args:[]}
+  if (device.keyId) return {
+    sql:`INSERT INTO app_installations(id,key_id,public_key) SELECT $5,$13,$14 FROM eligible
+      ON CONFLICT DO NOTHING RETURNING id`,
+    args:[device.keyId,device.publicKey]
+  }
+  requireValue(Number.isSafeInteger(device.signCount) && device.signCount>0,'Invalid counter',401)
+  return {
+    sql:`UPDATE app_installations SET counter=$13 WHERE id=$5 AND public_key=$14 AND counter<$13 RETURNING id`,
+    args:[device.signCount,device.publicKey]
+  }
+}
+
+async function admit(db,event,session,build,{token,source,fresh,live=false,device}={}) {
   requireValue(writes(),'Ranked play is paused',503)
-  const slot = entrant(session)
   const platform = session.installation_id ? 'ios' : 'web'
-  const limits = [['attempts',slot,12]]
-  // HTTP starts already spend the IP quotas at the request and upgrade.
-  if (live) limits.push(['write',live.source,60],['connect',live.source,45])
-  const subjects = limits.map(([action,subject])=>hash(action+'/'+subject))
+  const limits = []
+  if (source) limits.push([hash('write/'+source),60])
+  if (live) limits.push([hash('connect/'+source),45])
+  const proof = deviceCheck(device)
   // One atomic Postgres statement. The unique active_session and
   // active_entrant indexes arbitrate concurrent starts on different workers.
   // Read the expired update's RETURNING rows before inserting a replacement.
   const {rows:[result]} = await db.query(`
-    WITH limits AS (
+    WITH guest AS (
+      SELECT id FROM sessions WHERE $4::bytea IS NOT NULL AND token_hash=$6
+        AND installation_id IS NULL AND expires_at>now()
+    ), candidate AS (
+      SELECT coalesce((SELECT id FROM guest),$3::uuid) AS id
+    ), limits AS (
       SELECT * FROM unnest($7::bytea[],$8::integer[]) AS t(subject,cap)
+      UNION ALL
+      SELECT sha256(convert_to('attempts/'||coalesce($5::uuid,id)::text,'UTF8')),12 FROM candidate
     ), counters AS (
       INSERT INTO rate_limits(subject) SELECT subject FROM limits ORDER BY subject
       ON CONFLICT (minute,subject) DO UPDATE SET hits=rate_limits.hits+1
       RETURNING subject,hits
     ), quota AS (
       SELECT bool_and(hits<=cap) AS allowed FROM counters JOIN limits USING (subject)
-    ), owner AS (
+    ), eligible AS (
+      SELECT id FROM boards WHERE id=$1 AND enabled AND rules=$9 AND platform=$10 AND event=$11
+    ), proved AS (
+      ${proof.sql}
+    ), renewed AS (
       UPDATE sessions SET expires_at=CASE WHEN installation_id IS NULL
         THEN now()+interval '30 minutes' ELSE expires_at END
-      WHERE id=$3 AND installation_id IS NOT DISTINCT FROM $5 AND expires_at>now()
+      WHERE id=(SELECT id FROM candidate) AND installation_id IS NOT DISTINCT FROM $5 AND expires_at>now()
         AND ($6::bytea IS NULL OR token_hash=$6) AND (SELECT allowed FROM quota)
+        AND EXISTS(SELECT FROM proved)
       RETURNING id
-    ), eligible AS (
-      SELECT b.id FROM boards b,owner WHERE b.id=$1 AND b.enabled AND b.rules=$9
-        AND b.platform=$10 AND b.event=$11
+    ), created AS (
+      INSERT INTO sessions(id,token_hash,installation_id,expires_at)
+      SELECT $3,$4,$5,now()+CASE WHEN $5::uuid IS NULL THEN interval '30 minutes' ELSE interval '10 minutes' END
+      FROM eligible,quota
+      WHERE $4 IS NOT NULL AND allowed AND NOT EXISTS(SELECT FROM guest) AND EXISTS(SELECT FROM proved)
+      RETURNING id
+    ), owner AS (
+      SELECT id,coalesce($5,id) AS entrant FROM renewed
+      UNION ALL SELECT id,coalesce($5,id) FROM created
     ), expired AS (
       UPDATE runs SET state='incomplete',reason='Attempt expired'
-      WHERE state IN ('ready','live') AND entrant_id=$4 AND expires_at<=now()
+      WHERE state IN ('ready','live') AND entrant_id=(SELECT entrant FROM owner) AND expires_at<=now()
         AND EXISTS(SELECT FROM eligible) RETURNING id
     ), started AS (
       INSERT INTO runs(board_id,engine_build,session_id,entrant_id,state,expires_at)
-      SELECT eligible.id,$2,$3,$4,CASE WHEN $6::bytea IS NULL THEN 'ready' ELSE 'live' END,
-        now()+CASE WHEN $6::bytea IS NULL THEN interval '25 seconds' ELSE interval '110 seconds' END
-      FROM eligible CROSS JOIN (SELECT count(*) FROM expired) cleared RETURNING id
+      SELECT eligible.id,$2,owner.id,owner.entrant,CASE WHEN $12 THEN 'live' ELSE 'ready' END,
+        now()+CASE WHEN $12 THEN interval '110 seconds' ELSE interval '25 seconds' END
+      FROM eligible CROSS JOIN owner CROSS JOIN (SELECT count(*) FROM expired) cleared
+      ON CONFLICT DO NOTHING RETURNING id,session_id
     ), dropped AS (
-      DELETE FROM runs WHERE entrant_id=$4 AND state='verified' AND EXISTS(SELECT FROM started)
+      DELETE FROM runs WHERE entrant_id=(SELECT entrant FROM owner)
+        AND state='verified' AND EXISTS(SELECT FROM started)
     )
-    SELECT allowed,EXISTS(SELECT FROM owner) AS valid,(SELECT id FROM started) AS id FROM quota`,
-  [boardId(event,platform),build,session.id,slot,session.installation_id,live?.token,
-    subjects,limits.map(entry=>entry[2]),rulesVersion,platform,event]).catch(error=>{
-    requireValue(error.code !== '23505','An attempt is already open. Finish it or wait for it to expire.',409)
-    throw error
-  })
+    SELECT allowed,EXISTS(SELECT FROM eligible) AS enabled,EXISTS(SELECT FROM proved) AS proved,
+      EXISTS(SELECT FROM owner) AS valid,
+      EXISTS(SELECT FROM created) AS created,started.id,started.session_id FROM quota LEFT JOIN started ON true`,
+  [boardId(event,platform),build,session.id,fresh,session.installation_id,token,
+    limits.map(([key])=>key),limits.map(([,cap])=>cap),rulesVersion,platform,event,live,...proof.args])
   requireValue(result.allowed,'Too many requests. Try again in a minute.',429)
+  requireValue(result.enabled,'Ranked play is paused',503)
+  requireValue(result.proved,'Try again with a new challenge',409)
   requireValue(result.valid,'Attempt expired',401)
-  requireValue(result.id,'Ranked play is paused',503)
+  requireValue(result.id,'An attempt is already open. Finish it or wait for it to expire.',409)
+  if (fresh) return result
   return {id:result.id,event}
 }
 
@@ -96,17 +173,27 @@ export async function cancelStart(db,id,session) {
   return {}
 }
 
-export async function claim(db,id,token,build,platform='web',previous=null) {
+export async function claim(db,id,token,build,platform='web',previous=null,source='local') {
   requireValue(writes(),'Ranked play is paused',503)
-  const {rows:[run]} = await db.query(`UPDATE runs r SET state='live',expires_at=now()+interval '110 seconds'
-    FROM sessions s,boards b WHERE r.id=$1 AND s.token_hash=$2 AND r.engine_build=$3 AND r.session_id=s.id
+  const {rows:[result]} = await db.query(`WITH quota AS (
+    INSERT INTO rate_limits(subject) VALUES ($8)
+    ON CONFLICT (minute,subject) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits<=45 AS allowed
+  ), claimed AS (
+    UPDATE runs r SET state='live',expires_at=now()+interval '110 seconds'
+    FROM sessions s LEFT JOIN app_installations a ON a.id=s.installation_id,boards b
+    WHERE r.id=$1 AND s.token_hash=$2 AND r.engine_build=$3 AND r.session_id=s.id
+      AND (SELECT allowed FROM quota)
       AND s.expires_at>now() AND r.entrant_id=coalesce(s.installation_id,s.id)
       AND r.state='ready' AND r.expires_at>now() AND r.board_id=b.id
       AND b.platform=$5 AND b.enabled AND b.rules=$4
       AND (s.installation_id IS NOT NULL)=(b.platform='ios')
       AND ($6::uuid IS NULL OR (r.entrant_id=$6 AND r.board_id=$7))
-      RETURNING b.event,r.entrant_id,r.board_id,r.session_id`,[id,token,build,rulesVersion,platform,previous?.entrant_id,previous?.board_id])
-  requireValue(run,'Attempt unavailable',409)
+      RETURNING b.event,r.entrant_id,r.board_id,r.session_id,a.public_key,a.counter
+  ) SELECT * FROM quota LEFT JOIN claimed ON true`,
+    [id,token,build,rulesVersion,platform,previous?.entrant_id,previous?.board_id,hash('connect/'+source)])
+  const {allowed,...run} = result
+  requireValue(allowed,'Too many requests. Try again in a minute.',429)
+  requireValue(run.event,'Attempt unavailable',409)
   return run
 }
 
@@ -252,5 +339,8 @@ export async function expire(db) {
     DELETE FROM sessions WHERE expires_at<=now();
     DELETE FROM runs WHERE state IN ('ready','live','incomplete','verified') AND expires_at<=now();
     UPDATE runs SET ticket_hash=NULL WHERE ticket_hash IS NOT NULL AND expires_at<=now();
-    UPDATE runs SET replay=NULL,control_pattern=NULL WHERE replay IS NOT NULL AND finished_at<now()-interval '30 days'`)
+    UPDATE runs SET control_pattern=NULL,
+      replay=CASE WHEN replay->'landings'->0 ? 'raw'
+        THEN jsonb_build_object('landings',replay->'landings') END
+      WHERE replay ? 'inputs' AND finished_at<now()-interval '30 days'`)
 }

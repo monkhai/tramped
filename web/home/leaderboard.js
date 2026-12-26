@@ -43,12 +43,79 @@ export function leaderboard(gymnast) {
     cell.textContent = text
   }
 
+  const collapsed = {height:'0px',opacity:0}
+  const slide = {duration:250,easing:'cubic-bezier(.2,.75,.25,1)'}
+  function collapse(button) {
+    const row = button.closest('tr').nextElementSibling
+    const drawer = row.querySelector('.board-skills')
+    button.setAttribute('aria-expanded','false')
+    button.removeAttribute('aria-controls')
+    row.setAttribute('aria-hidden','true')
+    drawer.removeAttribute('id')
+    if (!animate()) return row.remove()
+    const current = {height:drawer.getBoundingClientRect().height+'px',opacity:getComputedStyle(drawer).opacity}
+    drawer.animate([current,collapsed],slide).finished.then(()=>row.remove())
+  }
+
+  // Details arrive with the top ten. Keep the score and the gymnast on
+  // screen while the individual landings open underneath them.
+  function disclosure(row,cell,entry) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'board-gymnast'
+    button.textContent = entry.nickname
+    const mini = selected==='dmt'
+    const title = (mini?'Pass':'Routine')+' by '+entry.nickname+', rank '+entry.rank
+    button.setAttribute('aria-label',title)
+    button.setAttribute('aria-expanded','false')
+    cell.replaceChildren(button)
+    button.onclick = () => {
+      const expanded = button.getAttribute('aria-expanded')==='true'
+      const previous = tbody.querySelector('[aria-expanded=true]')
+      if (previous) collapse(previous)
+      if (expanded) return
+      const detail = tbody.insertRow(row.sectionRowIndex+1)
+      detail.className = 'board-detail'
+      const panel = detail.insertCell()
+      panel.colSpan = 3
+      const drawer = document.createElement('div')
+      drawer.className = 'board-skills'
+      drawer.id = 'board-skills-'+entry.rank
+      button.setAttribute('aria-controls',drawer.id)
+      button.setAttribute('aria-expanded','true')
+      const list = document.createElement('ol')
+      list.setAttribute('aria-label',title)
+      for (const [index,skill] of entry.skills.entries()) {
+        const line = document.createElement('li')
+        const number = document.createElement('span')
+        number.textContent = mini ? ['Mount','Dismount'][index] : index+1
+        const name = document.createElement('span')
+        name.textContent = skill.label
+        const credit = document.createElement('span')
+        credit.textContent = score(skill.difficulty)
+        if (skill.repeat) {
+          const repeated = document.createElement('small')
+          repeated.textContent = 'Repeat'
+          name.append(' ',repeated)
+        }
+        line.append(number,name,credit)
+        list.append(line)
+      }
+      drawer.innerHTML = '<div><span>Skill</span><span>Difficulty</span></div>'
+      drawer.append(list)
+      panel.append(drawer)
+      if (animate()) drawer.animate([collapsed,{height:drawer.scrollHeight+'px',opacity:1}],slide)
+    }
+  }
+
   function display(data) {
     tbody.replaceChildren()
     for (const entry of data.entries) {
       const row = tbody.insertRow()
       row.insertCell().textContent = entry.rank
-      row.insertCell().textContent = entry.nickname
+      const name = row.insertCell()
+      name.textContent = entry.nickname
+      if (entry.skills?.length) disclosure(row,name,entry)
       row.insertCell().textContent = score(entry.points)
     }
     if (!data.entries.length) message(selected==='trampoline' ?

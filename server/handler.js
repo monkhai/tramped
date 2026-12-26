@@ -1,6 +1,6 @@
-import {standings,begin,publish,discard,cancelStart,scheduleExpiry} from './standings.js'
+import {standings,startWeb,publish,discard,cancelStart} from './standings.js'
 import {fields,checkEvent,checkId,checkTicket,nicknameFor,originFor,requireValue,rate,address,readRequest,
-  jsonHandler,getSession} from './requests.js'
+  jsonHandler,getSession,guestCookie,tokenHash} from './requests.js'
 import {build} from './build.js'
 
 async function handle(db,req,res) {
@@ -14,13 +14,16 @@ async function handle(db,req,res) {
   const request = await readRequest(req)
   const action = request?.action
   requireValue(['begin','publish','discard','cancel'].includes(action) && !params.size)
-  await rate(db,'write',address(req),60)
+  // Cached pages can still request a 25-second reservation. Current Web
+  // clients go directly to /api/ranked with the event instead.
   if (action === 'begin') {
     fields(request,['action','event'])
     const event = checkEvent(request.event)
-    await scheduleExpiry(db)
-    return begin(db,event,await getSession(db,req,res),build)
+    const {id,cookie} = await startWeb(db,event,tokenHash(req),address(req),build,{reserve:true})
+    if (cookie) res.setHeader('Set-Cookie',guestCookie(req,cookie))
+    return {id,event}
   }
+  await rate(db,'write',address(req),60)
   if (action==='cancel') {
     fields(request,['action','id'])
     return cancelStart(db,checkId(request.id),await getSession(db,req))

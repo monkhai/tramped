@@ -31,7 +31,7 @@ npm run check:site
 npm run check:ranked
 ```
 
-`test:leaderboard` runs the server tests alone. They cover physics parity, invalid clock and control data, session ownership, replay checks, independent guests with the same name, dismissal, simultaneous publishing, expiry, revocation, moderation and platform isolation. `check:site` uses a known table to exercise desktop and touch layouts. `check:ranked` plays both games against a real local database, including a dropped publish response a delayed retry, a cancelled start, one connection across a miss and retry, the Home exit and an unposted score dismissed before a reload. Run the live check without parallel CPU-heavy workloads.
+`test:leaderboard` runs the server tests alone. They cover physics parity, invalid clock and control data, session ownership, replay checks, independent guests with the same name, dismissal, simultaneous publishing, expiry, revocation, moderation and platform isolation. `check:site` uses a known table to exercise desktop and touch layouts. `check:ranked` plays both games against a real local database, including a dropped publish response, a delayed retry, a cancelled start, one connection across a miss and retry, the Home exit and an unposted score dismissed before a reload. Run the live check without parallel CPU-heavy workloads.
 
 ## Scoring
 
@@ -58,17 +58,24 @@ Trampoline uses the same difficulty function as Free Play. Its dedicated puck ke
 
 | Step | Boundary |
 | --- | --- |
-| Read | `GET /api/leaderboard?event=trampoline` or `?event=dmt` returns the public top ten. `GET /api/ios?event=trampoline` reads the separate native board. One query fetches scores and board availability. HTTP responses use `no-store`. The UI can reuse a recent board in memory for five seconds. |
-| Start | On first entry, Web `POST /api/leaderboard` with action `begin` accepts only an event. A host-only HttpOnly cookie lasts for the browser session. Its server record expires 30 minutes after the latest start. Each guest can have one open attempt. A reservation expires after 25 seconds and binds a single-use ID to the session and server build. |
-| Play | `/api/ranked` upgrades to a WebSocket after checking ownership and board. A live attempt allows 20 seconds before the first jump, then 80 seconds for Trampoline or 20 seconds for Double Mini. The server rejects illegal, oversized, out-of-order or excessive messages, implausible elapsed time and long gaps. Only the server saves the verdict. |
-| Retry | After a verdict the server keeps the socket idle for up to 90 seconds. The client can reuse it for up to 85 seconds, shortened as the function approaches its deadline. A retry uses the original connection's event, board, build and owner. One atomic Web query checks the session, quotas and board, retires the last unposted result and creates a new live attempt at tick zero. An expired or closed socket needs a fresh reservation. |
-| Cancel | Only the original session can release an unclaimed reservation. Ending a live attempt records an incomplete result and keeps a healthy connection available during a short return to Free Play. Disconnecting ends a live run. |
-| iOS | A supported iPhone proves the app installation using App Attest at start and posting. The app can reuse its connection and ten-minute bearer token. Every retry requires a new signed, single-use challenge. |
+| Read | `GET /api/leaderboard?event=trampoline` or `?event=dmt` returns the public top ten. `GET /api/ios?event=trampoline` reads the separate native board. One query fetches scores, board availability and the winning runs’ landings. The UI keeps a snapshot for five seconds. Expanding a score makes no request. |
+| Web start | Open `/api/ranked?event=trampoline` or `?event=dmt` once. The server checks the origin. A single SQL statement checks quotas and the board, creates or renews the guest session, retires any previous unposted score and creates a live attempt bound to the current build. The upgrade sets a host-only HttpOnly cookie for new guests. The server session expires 30 minutes after its last start. |
+| Play | Each guest gets one open attempt. Allow 20 seconds before the first jump, then 80 seconds for Trampoline or 20 seconds for Double Mini. The server rejects illegal, oversized, out-of-order or excessive messages, implausible elapsed time and long gaps. Only the server saves the verdict. |
+| Retry | After a verdict the server keeps the socket idle for up to 90 seconds. The client can reuse it for up to 85 seconds, shortened as the function approaches its deadline. One statement checks the original owner, quotas and board, retires the previous unposted score and starts a fresh attempt at tick zero. An expired socket needs a fresh connection. |
+| Cancel | If the Web player cancels during the upgrade, the client ends that attempt on the same connection as soon as it is ready. An immediate restart waits for that release. Disconnecting ends an active run. |
+| iOS | Apple App Attest remains mandatory for ranked play and posting. A first start uses four SQL statements across the challenge, proof consumption, installation and session reservation, and socket claim. On a healthy connection each retry signs a new single-use nonce. The verifier checks the signature using the key from the original claim. Postgres checks the key and advances the counter in the same statement as admission. The bearer session expires after ten minutes. |
+| Reserved starts | Native builds and older Web pages use a 25-second single-use reservation, followed by `/api/ranked?run=…`. A claim must match the owner, platform, version and build. Only the owner can cancel an unused reservation. Current Web clients skip the HTTP reservation. |
 | Finish | Only the live connection receives a random posting ticket. The server stores its hash. The game keeps the ticket in memory while the scorecard is open. An incomplete, disconnected or practice run gets no ticket. |
 | Post | Choose a public nickname for this score and press **Post score**. The service checks the session, ticket, run and board. One transaction handles moderation and the best score. Retrying the same post returns its outcome. A different name cannot edit the post. |
 | Leave | Closing the card discards the unposted result. Starting again invalidates a previous card even when the close request failed. Tickets expire after five minutes. There is no result lookup or login route. |
 
 A valid real-time stream may still come from software. Engine validation establishes what happened in the game. It cannot establish that a human pressed every button. Keep private replay data out of public responses and logs.
+
+## What the leaderboard keeps
+
+Each entry points to the run that earned that rank. The verifier saves the ordered landings in `runs.replay.landings` using the existing JSONB column. Each landing retains its raw flip and twist, direction, takeoff and contact surfaces, observed shape, twist shape, peak, facing and cumulative twist at each full somersault. The judge records its chosen shape, repeat flag and awarded difficulty separately. Trampoline adds contact position, center credit and flight ticks. Double Mini adds the leg, contact position and tilt, then the dismount zone, recovery steps, travel and spin.
+
+The standings request uses the current game formatters to name each skill. Changing wording needs no database migration, score recomputation or replay of the original controls. The client gets an ordered list of `label`, `difficulty` in hundredths and `repeat`. Older scores without observations stay visible without a disclosure. Changing the scoring rules still requires separate board versions.
 
 ## Measuring latency
 
@@ -103,4 +110,4 @@ npm run leaderboard:review -- revoke <run-id>
 npm run leaderboard:review -- expire
 ```
 
-Cleanup runs opportunistically during starts and through the explicit `expire` command. It removes expired challenges, sessions, counters, abandoned attempts and unposted scores, and clears replay payloads after 30 days. A duplicate-detection digest, points and moderation state remain on posted or reviewed runs. Run cleanup before backup or archival work if the service has been idle.
+Cleanup runs opportunistically when connections close and through the explicit `expire` command. It removes expired challenges, sessions, counters, abandoned attempts and unposted scores. After 30 days it removes private control streams, replay length and the timing comparison key. Posted and reviewed runs retain the ordered landing observations, points, a duplicate-detection digest and moderation state. Run cleanup before backup or archival work if the service has been idle.

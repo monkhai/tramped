@@ -1,39 +1,73 @@
 import {randomBytes} from 'node:crypto'
 import {WebSocketServer} from 'ws'
 import {build,LiveRun} from './simulation.js'
-import {tokenHash,appTokenHash,checkId,originFor,requireValue,rate,address,hash,fields,RequestError} from './requests.js'
-import {abandon,claim,finish,restart} from './standings.js'
+import {tokenHash,appTokenHash,checkId,checkEvent,guestCookie,originFor,requireValue,address,hash,fields,RequestError} from './requests.js'
+import {abandon,claim,finish,restart,scheduleExpiry,startWeb} from './standings.js'
 
 export function attachLive(server,db) {
   // A signed iOS retry is larger than a control frame. Live input remains
   // capped at 128 bytes, including on the native channel.
   const sockets = new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false})
+  // Keep the credential HttpOnly, including when two upgrades race.
+  const cookies = new WeakMap()
+  sockets.on('headers',(headers,req) => {
+    if (cookies.has(req)) headers.push('Set-Cookie: '+cookies.get(req))
+  })
   server.on('upgrade',async (req,socket,head) => {
     const opened = performance.now()
     socket.on('error',() => socket.destroy())
-    let claimed
+    let claimed, direct = false
     try {
       const url = new URL(req.url,'http://localhost')
       // Browsers supply an Origin and a host-only cookie. Only the native
       // grant returned after App Attest may use the bearer channel.
       const native = !!req.headers.authorization && !req.headers.origin
       if (!native) originFor(req)
-      const token = native ? appTokenHash(req) : tokenHash(req)
-      requireValue(db && url.pathname === '/api/ranked' && token && url.searchParams.size===1)
-      const id = checkId(url.searchParams.get('run'))
+      requireValue(db && url.pathname === '/api/ranked' && url.searchParams.size===1)
       const platform = native?'ios':'web'
       const source = address(req)
-      await rate(db,'connect',source,45)
-      const owner = await claim(db,id,token,build,platform)
+      let token = native ? appTokenHash(req) : tokenHash(req)
+      let id, owner
+      if (url.searchParams.has('event')) {
+        requireValue(!req.headers.authorization)
+        const event = checkEvent(url.searchParams.get('event'))
+        direct = true
+        const start = await startWeb(db,event,token,source,build)
+        id = start.id
+        owner = start.owner
+        token = start.token
+        if (start.cookie) cookies.set(req,guestCookie(req,start.cookie))
+      } else {
+        // Native App Attest and older pages carry a reserved run ID.
+        requireValue(token)
+        id = checkId(url.searchParams.get('run'))
+        owner = await claim(db,id,token,build,platform,null,source)
+      }
       claimed = id
       requireValue(!socket.destroyed)
+      // ws can reject an invalid handshake without invoking the callback.
+      // Release the slot even if the client cancelled while SQL was pending.
+      const interrupted = () => {
+        if (claimed) abandon(db,id,'Connection lost').catch(() => {})
+      }
+      socket.once('close',interrupted)
       sockets.handleUpgrade(req,socket,head,ws => {
+        socket.off('close',interrupted)
         ws.on('error',() => ws.terminate())
         connect(ws,db,id,{opened,owner,source,platform,token})
         claimed = null
+        ws.once('close',()=>scheduleExpiry(db))
       })
     } catch (error) {
       if (claimed) await abandon(db,claimed,'Connection lost').catch(() => {})
+      if (direct && !claimed && !socket.destroyed && error instanceof RequestError) {
+        // Browsers hide the HTTP status on a rejected upgrade. Surface only
+        // expected admission refusals after the origin and event checks.
+        return sockets.handleUpgrade(req,socket,head,ws=>{
+          ws.on('error',()=>ws.terminate())
+          ws.close(1008,error.message)
+        })
+      }
       if (!socket.destroyed) socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
     }
   })
@@ -66,19 +100,19 @@ function waitForRetry(ws,db,connection) {
       fields(next,native ? ['retry',next?.retry===true?'proof':'token'] : ['retry'])
       let id
       if (next.retry===true) {
+        let device
         if (native) {
           const {verifyRetry} = await import('./ios.js')
-          await verifyRetry(db,owner.entrant_id,nonce,next.proof)
+          device = verifyRetry(owner,nonce,next.proof)
         }
         if (ws.readyState!==ws.OPEN) return
-        id = (await restart(db,connection,build)).id
+        id = (await restart(db,connection,build,device)).id
       } else {
         // Older pages and installed apps still send a fresh HTTP grant.
         id = checkId(next.retry)
         if (native) requireValue(typeof next.token==='string' && /^[\w-]{43}$/.test(next.token))
-        await rate(db,'connect',source,45)
         const credential = native ? hash(next.token) : token
-        connection.owner = await claim(db,id,credential,build,platform,owner)
+        connection.owner = await claim(db,id,credential,build,platform,owner,source)
         connection.token = credential
       }
       if (ws.readyState!==ws.OPEN) return await abandon(db,id,'Connection lost')

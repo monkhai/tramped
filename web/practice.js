@@ -363,8 +363,9 @@ async function init(){
   new ResizeObserver(resize).observe(canvas)
   resize()
   function frame(now){
-    if(!menu.open&&!arenas.open&&!document.hidden&&!ranked?.waiting){
-      const active=clock.at(now)
+    if(!menu.open&&!arenas.open&&!document.hidden){
+      // Draw a still first frame under the blur without starting the clock.
+      const active=!ranked?.waiting&&clock.at(now)
       if(updated||active){
         display(world.render(run.game,...cameras[view]))
         updated=false

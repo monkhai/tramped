@@ -1226,12 +1226,19 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         sheet.modalPresentationStyle = .overFullScreen
         sheet.modalTransitionStyle = .crossDissolve
         sheet.overrideUserInterfaceStyle = .dark
+        sheet.view.backgroundColor = .clear
+        sheet.view.isOpaque = false
         // The underlying gym also has a Home button. Keep only the visible
         // overlay in the accessibility tree until dismissal finishes.
         accessibilityElementsHidden=true
         sheet.view.accessibilityViewIsModal=true
         picker=sheet
+        // Fade the overlay independently of admission. The first playable
+        // frame still controls dismissal, including on an immediate retry.
+        let fade = start && !UIAccessibility.isReduceMotionEnabled
+        if fade { sheet.view.alpha = 0 }
         presenter.present(sheet,animated:!start) { [weak self] in
+            if fade { UIView.animate(withDuration:0.18) { sheet.view.alpha = 1 } }
             if start { self?.ranking.start() }
         }
     }

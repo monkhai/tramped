@@ -1,5 +1,14 @@
-import {request} from './api.js'
-import {readAthlete} from '../home/options.js'
+import {rankedSocket} from './api.js'
+import {readArena,readAthlete} from '../home/options.js'
+
+// The same venue still used on Home can stand in for the first frame
+// while the 3D renderer loads. No second full-screen loading page.
+const params = new URLSearchParams(location.search)
+const event = location.pathname.startsWith('/dmt') ? 'dmt' : 'trampoline'
+const requested = params.get('arena') ?? readArena()
+const arena = __VENUES__.includes(requested) ? requested : 'gym'
+const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
+document.documentElement.style.setProperty('--venue-still',`url(/arenas/${arena}-${event}-${view}.webp)`)
 
 // Fetch the three assets this gymnast will need alongside the renderer.
 for (const href of [__ART__.weave,...__ART__[readAthlete()]]) {
@@ -11,26 +20,24 @@ for (const href of [__ART__.weave,...__ART__[readAthlete()]]) {
   document.head.append(link)
 }
 
-// While those bytes arrive, reserve only the explicitly requested attempt.
-// The live clock still starts in the gym, after the server says ready.
-if (new URLSearchParams(location.search).get('ranked')==='1') {
-  const event = location.pathname.startsWith('/dmt') ? 'dmt' : 'trampoline'
-  const started = performance.now()
-  const pending = request('begin',{event}).then(grant=>({grant}),error=>({error}))
-  const cancel = ({id}) => request('cancel',{id}).catch(() => {})
+// Start the one socket alongside the download for explicit ranked links.
+// Hand the renderer the first message if it arrived before the gym did.
+if (params.get('ranked')==='1') {
+  const socket = rankedSocket(event)
+  const pending = {socket}
+  socket.onmessage = message => { pending.message = message }
+  socket.onclose = close => { pending.close = close }
   const leave = () => {
     delete window.takeRankedStart
-    pending.then(({grant}) => grant && cancel(grant))
+    socket.close()
   }
+  // Leave time to start jumping after an unusually slow asset download.
+  const timer = setTimeout(leave,15000)
   addEventListener('pagehide',leave,{once:true})
-  window.takeRankedStart = async () => {
+  window.takeRankedStart = () => {
     delete window.takeRankedStart
+    clearTimeout(timer)
     removeEventListener('pagehide',leave)
-    const {grant,error} = await pending
-    if (error) throw error
-    if (performance.now()-started<20000) return grant
-    // A very slow download can consume the 25-second reservation.
-    await cancel(grant)
-    return request('begin',{event})
+    return pending
   }
 }

@@ -22,33 +22,59 @@ body[data-ranked] header { position:relative }
 .ranked-live.finished strong { color:#ffc05e }
 nav > .ranked-end { color:#fff9eb; font-size:25px; font-weight:500; line-height:1 }
 body[data-ranked=trampoline] .deck[inert] .pads { opacity:.32 }
-.ranked-connecting {
-  margin:auto; padding:20px; border:0; border-radius:0; width:100%; height:100%; max-height:none;
-  color:#fff9eb; text-align:center; overscroll-behavior:none;
-  background:radial-gradient(ellipse at 50% 20%,#1d3b63,#102342 54%,#09182f); box-shadow:none
+/* Leave the last rendered frame in place, including during a retry. */
+#stage {
+  background:var(--ink) var(--venue-still,none) center / cover no-repeat
 }
-.ranked-connecting::backdrop { background:#09182f; backdrop-filter:none }
-.ranked-connecting.warm { background:transparent }
-.ranked-connecting.warm::backdrop { background:#04122aa6; backdrop-filter:blur(5px) }
-.ranked-connecting[open] { display:grid; place-items:center }
-.ranked-connecting i {
-  display:block; width:44px; height:44px; margin:0 auto; border-radius:50%;
-  border:4px solid #accaf339; border-top-color:#ffbc58; border-right-color:#ffbc58
+#stage:has(#loader:not([hidden])) > canvas { opacity:0 }
+.stage-corner:has(#loader:not([hidden])),.ranked-connecting {
+  inset:0; margin:0; padding:0; border:0; border-radius:0; width:100%; height:100%; max-height:none;
+  background:#071a3559; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  color:var(--paper); text-align:center; box-shadow:none; overscroll-behavior:none; overflow:hidden
 }
-.ranked-connecting h2 {
-  margin:18px 0 24px; font:italic 950 clamp(28px,5vw,48px)/1.1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
-  letter-spacing:-.04em; text-transform:uppercase; outline:0
+.ranked-connecting::backdrop { background:transparent; backdrop-filter:none }
+.ranked-connecting:not([open]) { pointer-events:none }
+.stage-corner:has(#loader:not([hidden])),.ranked-connecting[open] { display:grid; place-items:center }
+.ranked-connecting > div { position:relative }
+#stage #loader,.ranked-connecting h2 {
+  display:flex; align-items:center; justify-content:center; gap:13px;
+  margin:0; padding:16px 24px; min-width:196px; max-width:90vw;
+  background:#0c203dc9; color:var(--paper); border:1px solid #e0edff38;
+  box-shadow:0 8px 30px #05193a26; border-radius:40px; outline:0;
+  font:700 clamp(17px,2.3vw,21px)/1.25 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  letter-spacing:-.015em; text-transform:none
+}
+#stage #loader::before,.ranked-connecting h2::before {
+  content:""; width:20px; height:20px; flex:none; border-radius:50%;
+  border:3px solid #e2ecff40; border-top-color:#ffbf5c; border-right-color:#ffbf5c
 }
 .ranked-connecting button {
-  min-height:44px; padding:8px 32px; background:#132d50; color:#e3edff;
-  border:1px solid #abcaff59; border-radius:24px; font-size:15px; font-weight:700
+  position:absolute; top:calc(100% + 12px); left:50%; translate:-50% 0;
+  min-height:44px; min-width:104px; padding:8px 20px; border-radius:28px;
+  border:1px solid #ffffff36; background:#1024439c; color:#fff9eb;
+  font-size:15px; font-weight:650; line-height:1.2
 }
+.ranked-connecting button:hover { background:#102443cf }
 @keyframes ranked-spin { to { transform:rotate(1turn) } }
-@keyframes ranked-arrive { from { opacity:0; transform:translateY(6px) } }
+@keyframes ranked-arrive { from { opacity:0; transform:translateY(4px) } }
 @media(prefers-reduced-motion:no-preference){
-  body:not(.reduce) .ranked-connecting[open] > div { animation:ranked-arrive .2s ease-out }
-  body:not(.reduce) .ranked-connecting.warm[open] > div { animation-delay:.16s; animation-fill-mode:backwards }
-  body:not(.reduce) .ranked-connecting i { animation:ranked-spin .95s linear infinite }
+  body:not(.reduce) .ranked-connecting {
+    opacity:0; transition:opacity .18s ease,background .18s ease,backdrop-filter .18s ease,
+      display .18s allow-discrete,overlay .18s allow-discrete
+  }
+  body:not(.reduce) .ranked-connecting[open] { opacity:1 }
+  @starting-style {
+    body:not(.reduce) .ranked-connecting[open] { opacity:0 }
+    /* Match the departing scorecard's backdrop so there is no clear flash. */
+    body:not(.reduce) .ranked-connecting.from-card[open] {
+      opacity:1; background:#04122a8c; backdrop-filter:blur(4px)
+    }
+  }
+  body:not(.reduce) #stage > canvas { transition:opacity .2s ease }
+  body:not(.reduce) .ranked-connecting[open] > div,
+  body:not(.reduce) #loader { animation:ranked-arrive .2s ease-out backwards }
+  body:not(.reduce) .ranked-connecting.warm[open] > div { animation-delay:.14s }
+  body:not(.reduce) :is(.ranked-connecting[open] h2,#loader)::before { animation:ranked-spin .95s linear infinite }
   body:not(.reduce) .ranked-marks i { transition:background .24s ease }
   body[data-ranked=trampoline]:not(.reduce) .pads { transition:opacity .3s ease }
 }

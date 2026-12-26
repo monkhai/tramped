@@ -62,7 +62,10 @@ export class LiveRun {
     return a.result
   }
   recording() {
-    return {inputs:this.inputs, ticks:this.attempt.tick, landings:this.attempt.landings}
+    // Display names are calculated at read time. Private inputs have a
+    // shorter lifetime than the ordered landing observations.
+    const landings = this.attempt.landings.map(({label,...landing}) => landing)
+    return {inputs:this.inputs,ticks:this.attempt.tick,landings}
   }
 }
 

@@ -46,9 +46,15 @@ struct PersonalScore: Decodable {
 }
 
 struct AppBoard: Decodable {
+    struct Skill: Decodable {
+        let label: String
+        let difficulty: Int
+        let `repeat`: Bool
+    }
     struct Entry: Decodable {
         let rank, points: Int
         let nickname: String
+        let skills: [Skill]?
     }
     let enabled: Bool
     let entries: [Entry]

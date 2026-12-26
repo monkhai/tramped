@@ -44,6 +44,9 @@ async function checkLeaderboard(mobile) {
     reads.push(event)
     const names = event==='dmt' ? ['StickShift','RunwayRae'] : ['Skybound','HalfOut','PikePilot','BedScout','AirMilo']
     const entries = names.map((nickname,i) => ({rank:i+1,nickname,points:(event==='dmt'?1350:3740)-100*i}))
+    entries[0].skills = Array.from({length:event==='dmt'?2:10},(_,i)=>({
+      label:i ? 'Double back half out pike' : 'Triff half out tuck',difficulty:i>1?0:260,repeat:i>1
+    }))
     return route.fulfill({json:{event,entries,enabled:true}})
   })
   try {
@@ -58,6 +61,12 @@ async function checkLeaderboard(mobile) {
     assert.equal(reads.filter(event=>event==='trampoline').length,1,'hover and open share a single read')
     await page.waitForTimeout(320)
     await captureStage('web-board')
+    const routine = button('Routine by Skybound, rank 1')
+    const details = dialog.locator('.board-detail')
+    await press(routine)
+    assert.equal(await details.locator('li').count(),10)
+    assert.equal(reads.length,1,'expansion uses the landing data on the board')
+    assert.equal(await button('Routine by HalfOut, rank 2').count(),0,'old scores have no invented skills')
     if (mobile) {
       for (const [width, height] of [[320, 480], [568, 320], [393, 852]]) {
         await page.setViewportSize({width, height})
@@ -65,6 +74,8 @@ async function checkLeaderboard(mobile) {
         assert.ok(await button('Back to games').isVisible())
       }
     }
+    await press(routine)
+    await details.waitFor({state:'detached'})
     assert.equal(await dialog.getByRole('cell',{name:'36.40'}).count(),1)
     assert.doesNotMatch(await dialog.innerText(),/Sign in|Your best|View private score/i)
     assert.ok(await button('Start routine').isEnabled())
@@ -73,6 +84,9 @@ async function checkLeaderboard(mobile) {
     await checkArtwork()
     await page.waitForTimeout(350)
     await captureStage('dmt-board')
+    await press(button('Pass by StickShift, rank 1'))
+    assert.deepEqual(await details.locator('li span:first-child').allTextContents(),['Mount','Dismount'])
+    assert.equal(reads.filter(event=>event==='dmt').length,1)
     assert.equal(await dialog.getByRole('cell',{name:'12.50'}).count(),1)
     assert.ok(await button('Start pass').isEnabled())
     await press(button('Back to games'))

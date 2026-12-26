@@ -58,12 +58,26 @@ async function postedBoard(nickname,points) {
   })
   assert.equal(opacity,'1')
   assert.deepEqual(await board.locator('tbody td').allTextContents(),['1',nickname,points])
+  const mini = await board.getAttribute('data-board')==='dmt'
+  const row = button((mini?'Pass':'Routine')+' by '+nickname+', rank 1')
+  const details = board.locator('.board-detail')
+  await row.click()
+  assert.equal(await row.getAttribute('aria-expanded'),'true')
+  assert.equal(await details.locator('li').count(),mini ? 2 : 10)
+  assert.equal(await details.locator('small').count(),mini ? 1 : 9)
+  assert.equal(await details.locator('li:first-child span:last-child').innerText(),'0.10')
+  assert.equal(await details.locator('li:last-child span:last-child').innerText(),'0.00')
+  await row.click()
+  await details.waitFor({state:'detached'})
 }
 async function routine() {
-  const before = reservations
+  const before = starts.length
   await button('Start routine').click()
   await page.locator('body[data-ranked=trampoline]').waitFor()
-  assert.equal(reservations,before+1,'only one start during the download and game initialization')
+  assert.equal(starts.length,before+1,'only one start during the download and game initialization')
+  assert.equal(reservations,0,'a first start should not reserve over HTTP')
+  assert.equal(new URL(starts.at(-1).ws.url()).search,'?event=trampoline')
+  assert.ok((await page.context().cookies()).some(c=>c.name==='tramped_local' && c.httpOnly))
   await centered(page)
   await page.waitForTimeout(750)
   await snap('routine-ready')
@@ -200,25 +214,24 @@ async function checkRetry(touch,tap) {
 }
 
 async function cancelAndRestart(touch,tap) {
-  // The server issues a grant, but the player cancels before it arrives.
-  let release
-  const gate = new Promise(resolve => { release = resolve })
-  await touch.route('**/api/leaderboard',async route => {
-    const response = await route.fetch()
-    await gate
-    await route.fulfill({response})
-  },{times:1})
-  const first = touch.waitForRequest(r=>r.url()===origin+'/api/leaderboard' && r.method()==='POST')
-  const cancelled = touch.waitForResponse(r=>r.url()===origin+'/api/leaderboard' &&
-    r.request().method()==='POST' && r.request().postDataJSON().action==='cancel')
+  // Cancel in the middle of a real upgrade and immediately start again.
+  const hold = await db.connect()
   try {
+    await hold.query('BEGIN')
+    await hold.query('LOCK TABLE runs IN SHARE MODE')
     await tap('Start routine')
-    await first
+    const overlay = touch.getByRole('dialog',{name:'Connecting…'})
+    await overlay.waitFor({timeout:4000})
+    assert.equal(await overlay.evaluate(el=>getComputedStyle(el).backdropFilter),'blur(8px)')
+    await touch.locator('canvas[data-bounce]').waitFor()
     await tap('Cancel')
     await tap('Start routine')
-  } finally { release() }
-  assert.equal((await cancelled).status(),200)
+  } finally {
+    await hold.query('ROLLBACK')
+    hold.release()
+  }
   await touch.locator('body[data-ranked=trampoline]').waitFor()
+  assert.equal(reservations,0)
 }
 
 async function touchControls() {
@@ -339,7 +352,7 @@ try {
   assert.equal(runs[2].parts.difficulty,10)
   await touchControls()
   assert.deepEqual(errors,[])
-  assert.equal((await db.query("SELECT 1 FROM runs WHERE state='incomplete'")).rowCount,4)
+  assert.equal((await db.query("SELECT 1 FROM runs WHERE state='incomplete'")).rowCount,5)
   assert.equal((await db.query('SELECT count(*)::int AS count FROM players')).rows[0].count,0)
   console.log('Both live games, guest posting, repeats, lost response, dismissal, Back, Home, delayed start, socket reuse and touch cancellation passed.')
 } catch (error) {

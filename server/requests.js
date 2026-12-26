@@ -1,4 +1,4 @@
-import {createHash, randomBytes} from 'node:crypto'
+import {createHash} from 'node:crypto'
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -53,6 +53,11 @@ export function originFor(req) {
 const cookieName = req => !process.env.VERCEL && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)
   ? 'tramped_local' : '__Host-tramped'
 
+export function guestCookie(req,value) {
+  const name = cookieName(req)
+  return name+'='+value+'; Path=/; HttpOnly; SameSite=Strict'+(name.startsWith('__Host-') ? '; Secure' : '')
+}
+
 export function tokenHash(req) {
   const name = cookieName(req) + '='
   const token = req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(name))?.slice(name.length)
@@ -61,20 +66,11 @@ export function tokenHash(req) {
 
 // A browser-session cookie only. The short server lifetime is refreshed
 // at the start of play so a run cannot outlive its own session.
-export async function getSession(db, req, res) {
+export async function getSession(db, req) {
   const token = tokenHash(req)
-  if (token) {
-    const {rows} = await db.query('SELECT id FROM sessions WHERE token_hash=$1 AND expires_at>now() AND installation_id IS NULL',[token])
-    if (rows.length) return rows[0]
-  }
-  if (!res) return null
-  const name = cookieName(req)
-  const value = randomBytes(32).toString('base64url')
-  const {rows} = await db.query(`INSERT INTO sessions(token_hash,expires_at) VALUES ($1,now()+interval '30 minutes')
-    RETURNING id`,[hash(value)])
-  res.setHeader('Set-Cookie', name+'='+value+'; Path=/; HttpOnly; SameSite=Strict'+
-    (name.startsWith('__Host-') ? '; Secure' : ''))
-  return rows[0]
+  if (!token) return null
+  const {rows} = await db.query('SELECT id FROM sessions WHERE token_hash=$1 AND expires_at>now() AND installation_id IS NULL',[token])
+  return rows[0] ?? null
 }
 
 export async function rate(db, action, subject, limit) {

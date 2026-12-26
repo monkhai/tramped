@@ -1,6 +1,6 @@
 import {skillLabel} from '../skills.js'
 
-function stepLabel(step){
+export function stepLabel(step){
   const named=skillLabel(step)
   if(named)return named
   const flips=Math.round(step.flip),quarters=Math.round(step.twist*4)

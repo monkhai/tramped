@@ -340,7 +340,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||$('guide').open||document.hidden||ranked?.waiting)return
+  if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -355,7 +355,7 @@ function loop(now){
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
     if(!dirty&&(game.phase==='ready'||settled))return
-    clock.at(now)
+    if(!ranked?.waiting)clock.at(now)
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)

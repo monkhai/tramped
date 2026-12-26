@@ -1,8 +1,8 @@
-import {randomBytes} from 'node:crypto'
+import {randomBytes,randomUUID} from 'node:crypto'
 import {verifyAttestation,verifyAssertion} from 'node-app-attest'
 import {address,appTokenHash,checkId,checkTicket,fields,hash,jsonHandler,nicknameFor,rate,readRequest,
   RequestError,requireValue} from './requests.js'
-import {standings,boardId,writes,begin,publish,discard,cancelStart,scheduleExpiry} from './standings.js'
+import {standings,boardId,writes,reserveApp,publish,discard,cancelStart} from './standings.js'
 import {build} from './build.js'
 
 // Matches mobile/app.json. The client never selects a team, bundle or environment.
@@ -17,40 +17,62 @@ async function current(db,req) {
   return session
 }
 
-async function verifyApp(db,installation,keyId,nonce,proof) {
-  let result
+function verifyApp(installation,keyId,nonce,proof) {
   try {
     if (!installation) {
-      result = verifyAttestation({...app,attestation:proof,challenge:nonce,keyId,allowDevelopmentEnvironment:false})
+      const result = verifyAttestation({...app,attestation:proof,challenge:nonce,keyId,allowDevelopmentEnvironment:false})
       requireValue(result.environment==='production' && result.keyId===keyId)
-    } else {
-      result = verifyAssertion({...app,assertion:proof,payload:nonce,
-        publicKey:installation.public_key.toString('utf8'),signCount:Number(installation.counter)})
+      return {id:randomUUID(),keyId,publicKey:Buffer.from(result.publicKey)}
     }
+    const {signCount} = verifyAssertion({...app,assertion:proof,payload:nonce,
+      publicKey:installation.public_key.toString('utf8'),signCount:Number(installation.counter)})
+    return {id:installation.id,publicKey:installation.public_key,signCount}
   } catch {
     throw new RequestError(401,'Could not verify this installation of Tramped.')
   }
-  if (installation) {
-    const {rowCount} = await db.query(`UPDATE app_installations SET counter=$2
-      WHERE id=$1 AND counter=$3 AND counter<$2`,[installation.id,result.signCount,installation.counter])
-    requireValue(rowCount,'Try again with a new challenge',409)
-    return installation
-  }
-  const {rows:[added]} = await db.query(`INSERT INTO app_installations (key_id,public_key)
-    VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING id`,[keyId,Buffer.from(result.publicKey)])
-  requireValue(added,'This installation is registered. Try again.',409)
-  return added
 }
 
-// A retry nonce lives on one idle, previously attested socket only. Verify
-// the next assertion against that installation and advance its counter
-// exactly as for an HTTP challenge. Enrollment is never allowed here.
-export async function verifyRetry(db,installationId,nonce,proof) {
+// A retry nonce lives on one idle, previously attested socket only.
+// The key comes from the original claim. Admission must still advance
+// the current database counter, even if the socket's snapshot is older.
+export function verifyRetry(owner,nonce,proof) {
   requireValue(typeof proof==='string' && /^[\w+/]{20,768}={0,2}$/.test(proof))
-  const {rows:[installation]} = await db.query(
-    'SELECT id,public_key,counter FROM app_installations WHERE id=$1',[installationId])
-  requireValue(installation,'Attempt expired',401)
-  await verifyApp(db,installation,null,nonce,Buffer.from(proof,'base64'))
+  requireValue(owner.public_key && nonce,'Attempt expired',401)
+  return verifyApp({id:owner.entrant_id,public_key:owner.public_key,counter:owner.counter},
+    null,nonce,Buffer.from(proof,'base64'))
+}
+
+// Each half of App Attest gets one trip to Postgres before verification.
+// A challenge belongs to an operation and, when publishing, the specific
+// installation session, scorecard and nickname. Spend it even on bad proof.
+async function challenge(db,req,{action,keyId,intent,nonce,id,nickname,ticket}) {
+  const issue = action==='challenge'
+  const token = intent==='publish' ? appTokenHash(req) : null
+  requireValue(intent==='begin' || token,'Attempt expired',401)
+  const digest = hash(JSON.stringify([nonce,keyId,intent,id,nickname,ticket,token?.toString('hex')]))
+  const {rows:[record]} = await db.query(`
+    WITH quota AS (
+      INSERT INTO rate_limits(subject) VALUES ($1)
+      ON CONFLICT (minute,subject) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits<=30 AS allowed
+    ), context AS (
+      SELECT q.allowed,b.enabled,a.id,a.public_key,a.counter,s.id AS session_id FROM quota q
+      LEFT JOIN boards b ON b.id=$2
+      LEFT JOIN app_installations a ON a.key_id=$3
+      LEFT JOIN sessions s ON s.token_hash=$4 AND s.installation_id=a.id AND s.expires_at>now()
+    ), permitted AS (
+      SELECT 1 FROM context WHERE allowed AND enabled AND ($4::bytea IS NULL OR session_id IS NOT NULL)
+    ), challenge AS (
+      ${issue ? 'INSERT INTO app_challenges(digest) SELECT $5 FROM permitted'
+        : 'DELETE FROM app_challenges WHERE digest=$5 AND expires_at>now() AND EXISTS(SELECT FROM permitted)'}
+      RETURNING digest
+    )
+    SELECT *,EXISTS(SELECT FROM challenge) AS accepted FROM context`,
+    [hash('ios-'+action+'/'+address(req)),boardId(event,'ios'),keyId,token,digest])
+  requireValue(record.allowed,'Too many requests. Try again in a minute.',429)
+  requireValue(!token || record.session_id,'Attempt expired',401)
+  requireValue(record.enabled,'iOS posting is paused. You can still practice.',503)
+  requireValue(record.accepted,'Device challenge expired',401)
+  return record
 }
 
 async function handle(db,req) {
@@ -81,32 +103,20 @@ async function handle(db,req) {
   const id = intent==='publish' ? checkId(data.id) : null
   const nickname = intent==='publish' ? nicknameFor(data.nickname) : null
   const ticket = intent==='publish' ? checkTicket(data.ticket) : null
-  await rate(db,'ios-'+action,address(req),30)
-  const {rows:[record]} = await db.query(`SELECT a.id,a.public_key,a.counter,b.enabled FROM boards b
-    LEFT JOIN app_installations a ON a.key_id=$1 WHERE b.id=$2`,[keyId,boardId(event,'ios')])
-  const existing = record?.id ? record : null
-  const session = intent==='publish' ? await current(db,req) : null
-  if (session) requireValue(session.installation_id===existing?.id,'Attempt unavailable',401)
-  // Bind each short-lived proof to this operation, live attempt and label.
-  const digest = nonce => hash(JSON.stringify([nonce,keyId,intent,id,nickname,ticket,session?.id]))
-  if (action==='challenge') {
-    requireValue(writes() && record?.enabled,'iOS posting is paused. You can still practice.',503)
-    await scheduleExpiry(db)
-    const nonce = randomBytes(32).toString('base64url')
-    await db.query('INSERT INTO app_challenges(digest) VALUES ($1)',[digest(nonce)])
-    return {nonce,enroll:!existing}
+  requireValue(writes(),'iOS posting is paused. You can still practice.',503)
+  const nonce = action==='challenge' ? randomBytes(32).toString('base64url') : data.nonce
+  if (action==='authorize') {
+    requireValue(typeof nonce==='string' && /^[\w-]{43}$/.test(nonce))
+    requireValue(typeof data.proof==='string' && /^[\w+/]{20,15000}={0,2}$/.test(data.proof))
   }
-  requireValue(typeof data.nonce==='string' && /^[\w-]{43}$/.test(data.nonce))
-  requireValue(typeof data.proof==='string' && /^[\w+/]{20,15000}={0,2}$/.test(data.proof))
-  const spent = await db.query('DELETE FROM app_challenges WHERE digest=$1 AND expires_at>now()',
-    [digest(data.nonce)])
-  requireValue(spent.rowCount===1,'Device challenge expired',401)
-  const installation = await verifyApp(db,existing,keyId,data.nonce,Buffer.from(data.proof,'base64'))
-  if (intent==='publish') return publish(db,id,session,ticket,nickname)
-  const token = randomBytes(32).toString('base64url')
-  const {rows:[created]} = await db.query(`INSERT INTO sessions(token_hash,installation_id,expires_at)
-    VALUES ($1,$2,now()+interval '10 minutes') RETURNING id,installation_id`,[hash(token),installation.id])
-  return {...await begin(db,event,created,build),token}
+  const record = await challenge(db,req,{action,keyId,intent,nonce,id,nickname,ticket})
+  if (action==='challenge') return {nonce,enroll:!record.id}
+  const device = verifyApp(record.id ? record : null,keyId,nonce,Buffer.from(data.proof,'base64'))
+  if (intent==='begin') return reserveApp(db,event,device,build)
+  const {rowCount} = await db.query(`UPDATE app_installations SET counter=$2
+    WHERE id=$1 AND counter=$3 AND counter<$2`,[device.id,device.signCount,record.counter])
+  requireValue(rowCount,'Try again with a new challenge',409)
+  return publish(db,id,{id:record.session_id},ticket,nickname)
 }
 
 export const iosHandler = db => jsonHandler(db,handle)
