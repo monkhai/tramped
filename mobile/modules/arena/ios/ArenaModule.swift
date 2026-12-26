@@ -1146,6 +1146,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         picker?.dismiss(animated:true) { [weak self] in
             guard let self else{return}
             self.picker=nil
+            self.ranking.dismissScore()
             self.routineTitle(nil)
             if self.showingHome {
                 if start { self.pendingRoutine=true; self.play() }

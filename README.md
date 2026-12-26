@@ -8,7 +8,7 @@ Open **Settings → Gymnast** to choose **Male** (the original default) or **Fem
 
 ## Leaderboards
 
-Open the trophy on Home to browse Web standings, or start in the gym. Choose **Start routine** on Trampoline and link ten skills, or **Start pass** on Double Mini and land a mount and a dismount. The scorecard offers **Post score** after the server verifies the attempt. Use a passkey and public nickname the first time you post. Practice stays available offline.
+Open the trophy on Home to browse Web standings, or start in the gym. Choose **Start routine** on Trampoline and link ten skills, or **Start pass** on Double Mini and land a mount and a dismount. After the server verifies your landing, enter a public nickname and choose **Post score**. You can also just keep playing. Closing the card discards the chance to post it. Practice stays available offline.
 
 See [leaderboard setup, scoring and moderation](server/README.md) for local Postgres, Neon, deployment and tests. The iPhone app has a separate board with native posting gated on device validation.
 

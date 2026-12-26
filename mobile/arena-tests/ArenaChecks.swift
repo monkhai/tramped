@@ -134,9 +134,11 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["LEADERBOARD"].waitForExistence(timeout: 5))
         if app.launchArguments.contains("--local-leaderboard") {
-            XCTAssertTrue(app.staticTexts["iOS posting is paused. Practice scores stay on this device."].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["iOS posting is paused. You can still practice."].waitForExistence(timeout: 15))
             XCTAssertTrue(app.buttons["Practice routine"].exists)
         }
+        XCTAssertFalse(app.buttons["View private score"].exists)
+        XCTAssertFalse(app.buttons["Sign in"].exists)
         capture("iOS trampoline standings")
         close.tap()
         XCUIDevice.shared.orientation = .landscapeLeft

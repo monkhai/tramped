@@ -1,10 +1,9 @@
-import {board,request,score,signIn,status,title} from './api.js'
+import {request,score,title} from './api.js'
 
 const partNames = {center:'Center',flight:'Flight time',landing:'Landing',difficulty:'Difficulty'}
 const order = ['center','flight','landing','difficulty']
 
-// Shown directly over the game, or reopened from the player's private
-// result on Home. The only score displayed here comes from the server.
+// Only the server's live verdict can supply a posting ticket.
 export function scorecard({play,leave,standings}) {
   const dialog = document.createElement('dialog')
   dialog.className = 'scorecard'
@@ -25,7 +24,6 @@ export function scorecard({play,leave,standings}) {
       <button class="card-other" type="button"></button>
       <button class="card-close" type="button"></button>
     </form>`
-  document.body.append(dialog)
   const find = selector => dialog.querySelector(selector)
   const form = find('form')
   const input = find('input')
@@ -35,17 +33,25 @@ export function scorecard({play,leave,standings}) {
   const cancel = find('.card-close')
   const error = find('[role=alert]')
   const breakdown = find('dl')
-  let run,action,alternate,back,working = false
+  let run,action,alternate,working = false
 
-  function close(fn) {
+  function dismiss() {
+    if (run?.ticket && !working)
+      request('discard',{id:run.id,ticket:run.ticket}).catch(() => {})
+    run = null
+    input.value = ''
     dialog.close()
-    fn?.()
+    dialog.remove()
+  }
+  function close(fn) {
+    dismiss()
+    fn()
   }
   function render(label,detail,options = {}) {
     heading.textContent = label
     find('.card-event').textContent = 'Web · '+title(run.event)
     find('.card-detail').textContent = detail
-    const visible = !!run.points && !options.hideScore
+    const visible = !!run.points
     find('.card-score').textContent = visible ? score(run.points) : ''
     breakdown.replaceChildren()
     if (visible) for (const key of order) {
@@ -66,98 +72,73 @@ export function scorecard({play,leave,standings}) {
     secondary.hidden = !options.other
     secondary.textContent = options.other?.[0] || ''
     alternate = options.other?.[1]
-    cancel.hidden = !!options.pending
-    cancel.textContent = options.back ? 'Back to score' : (play ? 'Free play' : 'Back to leaderboard')
-    back = options.back || (() => close(leave))
-    if (!dialog.open) dialog.showModal()
+    cancel.textContent = 'Free play'
+    if (!dialog.open) {
+      document.body.append(dialog)
+      dialog.showModal()
+    }
     heading.focus()
-    if (!input.disabled) input.focus()
     if (!document.body.classList.contains('reduce') && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       form.animate([{opacity:.4,transform:'translateY(9px)'},{opacity:1,transform:'none'}],
         {duration:280,easing:'cubic-bezier(.2,.75,.25,1)'})
   }
 
-  async function perform(fn) {
-    if (working || !fn) return
+  async function publish() {
+    if (working) return
+    const nickname = input.value.trim()
+    if (!nickname) { error.textContent = 'Choose a nickname.'; return }
+    const card = run
+    const post = () => request('publish',{id:card.id,ticket:card.ticket,nickname})
     working = true
+    input.readOnly = true
+    primary.textContent = 'Posting…'
     for (const b of form.querySelectorAll('button')) b.disabled = true
     error.textContent = ''
-    try { await fn() }
-    catch (e) { error.textContent = e.message }
-    finally {
+    try {
+      // Retry the exact same post if its confirmation was lost.
+      const receipt = await post().catch(e => {
+        if (e.status || run!==card) throw e
+        return post()
+      })
+      if (run===card) show({event:card.event,...receipt})
+    } catch (e) {
+      if (run===card) {
+        primary.textContent = 'Post score'
+        error.textContent = e.message
+      }
+    } finally {
       working = false
+      input.readOnly = false
       for (const b of form.querySelectorAll('button')) b.disabled = false
     }
   }
-
-  function signup() {
-    render('Post your score','Your nickname will appear on the Web leaderboard. Use a passkey to come back to your scores.',{
-      nickname:true,hideScore:true,main:['Create passkey and post',async () => {
-        const nickname = input.value.trim()
-        if (!nickname) throw Error('Choose a nickname.')
-        run.nickname = (await signIn(nickname)).nickname
-        await publish()
-      }],
-      other:['Sign in with an existing passkey',async () => {
-        run.nickname = (await signIn()).nickname
-        result()
-      }],back:result
-    })
-  }
-  async function publish() {
-    try {
-      const receipt = await request('publish',{id:run.id})
-      await show(receipt)
-    } catch (e) {
-      if (!e.status) {
-        // A lost response may have followed a successful commit.
-        const saved = await status(run.id).catch(() => null)
-        if (['published','review'].includes(saved?.state)) return show(saved)
-      }
-      if (e.status === 401) run.nickname = null
-      result()
-      throw e
-    }
-  }
-  function result() {
-    render(run.event==='dmt'?'Pass complete':'Routine complete',
-      run.nickname ? 'Post as '+run.nickname+' on the Web leaderboard.' :
-        'Verified. Post with a nickname or keep this result private for 24 hours.',{
-        main:['Post score',run.nickname ? publish : signup],
-        other:play && ['Play again',() => close(play)]
-      })
-  }
-  async function show(data) {
+  function show(data) {
     run = data
     input.value = ''
-    if (run.state==='verified') return result()
-    if (run.state==='published' || run.state==='review') {
-      const review = run.state==='review'
-      let message = review ? 'Your result is private while it’s checked.' : 'Your score is on the Web leaderboard.'
-      if (!review) {
-        const current = await board(run.event).catch(() => null)
-        if (current?.best) message = 'Your best · #'+current.best.rank+' with '+score(current.best.points)+' points'
-      }
-      render(review?'Under review':'Score posted',message,{
-        main:['View leaderboard',() => close(standings)],other:play && ['Play again',() => close(play)]
-      })
+    const again = ['Play again',() => close(play)]
+    const view = ['View leaderboard',() => close(standings)]
+    if (run.state==='verified' && run.ticket) {
+      render(run.event==='dmt'?'Pass complete':'Routine complete',
+        'Post now or leave this score behind.',{
+          nickname:true, main:['Post score',publish], other:again
+        })
       return
     }
-    if (run.state==='live' || run.state==='ready') {
-      render('Checking result','Waiting for the server to confirm your landing.',{
-        main:['Check again',async () => show(await status(run.id))]
-      })
+    if (run.state==='published' || run.state==='review') {
+      const review = run.state==='review'
+      const message = review ? 'Your score will appear if approved.' :
+        run.rank ? '#'+run.rank+' on the Web leaderboard' : 'This score didn’t change the top ten.'
+      render(review?'Under review':'Score posted',message,{main:view,other:again})
       return
     }
     render(run.state==='offline' ? 'Ranked play unavailable' :
       (run.event==='dmt'?'Pass incomplete':'Routine incomplete'),run.reason || 'This attempt can’t be posted.',{
-      main:play && ['Try again',() => close(play)],
-      other:play && ['View leaderboard',() => close(standings)]
+      main:['Try again',() => close(play)],other:view
     })
   }
-  form.onsubmit = e => {e.preventDefault();perform(action)}
-  secondary.onclick = () => perform(alternate)
-  cancel.onclick = () => { if (!working) back() }
-  dialog.oncancel = e => { e.preventDefault(); if (!working && !cancel.hidden) back() }
-  return {show,get open(){return dialog.open}}
+  form.onsubmit = e => { e.preventDefault(); if (!working) action() }
+  secondary.onclick = () => { if (!working) alternate() }
+  cancel.onclick = () => { if (!working) close(leave) }
+  dialog.oncancel = e => { e.preventDefault(); if (!working) close(leave) }
+  return {show,dismiss,get open(){return dialog.open}}
 }

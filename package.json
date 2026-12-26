@@ -35,8 +35,6 @@
     "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs web/*.test.js web/dmt/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js"
   },
   "dependencies": {
-    "@simplewebauthn/browser": "14.2.0",
-    "@simplewebauthn/server": "14.2.1",
     "@vercel/functions": "4.0.8",
     "node-app-attest": "2.2.0",
     "pg": "8.23.1",

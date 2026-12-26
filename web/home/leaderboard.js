@@ -1,5 +1,4 @@
-import {board,request,score,signIn,startLabel,status} from '../ranked/api.js'
-import {scorecard} from '../ranked/scorecard.js'
+import {board,score,startLabel} from '../ranked/api.js'
 
 const boards = {
   trampoline:{format:'10-skill routine',art:'tuck',lines:'orbit'},
@@ -13,14 +12,9 @@ export function leaderboard(gymnast) {
   const content = find('.leaderboard-content')
   const buttons = [...dialog.querySelectorAll('[data-board]')]
   const start = find('#leaderboard-start')
-  const personal = find('#leaderboard-personal-status')
   const tbody = find('tbody')
-  const account = find('.leaderboard-account')
-  const last = find('.leaderboard-last')
-  const feedback = find('.leaderboard-feedback')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const animate = () => !reducedMotion.matches && !document.body.classList.contains('reduce')
-  const card = scorecard({leave:load,standings:load})
   let selected = 'trampoline'
   let motion,closing,revision = 0
 
@@ -36,38 +30,15 @@ export function leaderboard(gymnast) {
     tbody.replaceChildren()
     for (const entry of data.entries) {
       const row = tbody.insertRow()
-      if (entry.yours) row.className = 'leaderboard-your-row'
       row.insertCell().textContent = entry.rank
-      row.insertCell().textContent = entry.nickname + (entry.yours ? ' (you)' : '')
+      row.insertCell().textContent = entry.nickname
       row.insertCell().textContent = score(entry.points)
     }
     if (!data.entries.length) message(selected==='trampoline' ?
       'No scores yet. Land ten consecutive skills to be first.' :
       'No scores yet. Land a mount and a dismount to be first.')
-    personal.textContent = data.best ? '#'+data.best.rank+' · '+score(data.best.points)+' points' : 'No score yet'
-    find('.leaderboard-personal strong').textContent = data.nickname ? data.nickname+' · Your best' : 'Your best'
-    account.hidden = false
-    account.textContent = data.nickname ? 'Sign out' : 'Sign in'
-    account.onclick = () => act(account,async () => {
-      if (data.nickname) await request('signout')
-      else await signIn()
-      await load()
-    })
-    last.hidden = !data.recent
-    if (data.recent) {
-      last.textContent = (data.recent.state==='review'?'Under review':'View private score')+' · '+score(data.recent.points)
-      last.onclick = () => act(last,async () => card.show(await status(data.recent.id)))
-    }
     start.disabled = !data.enabled
     start.textContent = data.enabled ? startLabel(selected) : 'Ranked play paused'
-  }
-
-  async function act(button,fn) {
-    button.disabled = true
-    feedback.textContent = ''
-    try { await fn() }
-    catch (error) { feedback.textContent = error.message }
-    finally { button.disabled = false }
   }
 
   async function load() {
@@ -78,10 +49,6 @@ export function leaderboard(gymnast) {
     find('.leaderboard-athlete').src = '/assets/'+art+(gymnast()==='female'?'-female':'')+'.webp'
     find('caption').textContent = format
     for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.board===selected))
-    feedback.textContent = ''
-    account.hidden = last.hidden = true
-    personal.textContent = '—'
-    find('.leaderboard-personal strong').textContent = 'Your best'
     start.textContent = startLabel(selected)
     start.disabled = true
     start.onclick = () => {

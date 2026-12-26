@@ -83,27 +83,14 @@ struct NativeLeaderboard: View {
                         HStack {
                             Text("\(row.rank)").frame(width: 44, alignment: .leading)
                                 .foregroundStyle(row.rank == 1 ? gold : chalk)
-                            Text(row.nickname + (row.yours ? " (you)" : "")).lineLimit(2)
+                            Text(row.nickname).lineLimit(2)
                             Spacer()
                             Text(points(row.points))
                         }.font(.headline).monospacedDigit().padding(14)
-                            .background(row.yours ? gold.opacity(0.14) : Color.clear)
                     }
                 }.background(panel, in: RoundedRectangle(cornerRadius: 18))
-                if let best = board.best {
-                    HStack {
-                        Label("Your best", systemImage: "medal.fill")
-                        Spacer()
-                        Text("#\(best.rank)  ·  \(points(best.points))").monospacedDigit()
-                    }.font(.headline).foregroundStyle(gold).padding(.horizontal, 8)
-                }
-                if let recent = board.recent {
-                    action(recent.state == "review" ? "Under review" : "View private score", primary: false) {
-                        Task { await ranking.openRecent() }
-                    }
-                }
                 if ranking.practiceOnly {
-                    Text(board.enabled ? "This device can practice offline." : "iOS posting is paused. Practice scores stay on this device.")
+                    Text(board.enabled ? "This device can practice offline." : "iOS posting is paused. You can still practice.")
                         .font(.subheadline).foregroundStyle(chalk.opacity(0.8))
                 }
                 action(ranking.startLabel, perform: play)
@@ -126,28 +113,35 @@ struct NativeLeaderboard: View {
             }.padding(.vertical, 16).background(panel, in: RoundedRectangle(cornerRadius: 16))
         }
         if verified {
-            if let nickname = ranking.nickname {
-                Text("Post as \(nickname) on the iOS leaderboard.")
-            } else {
-                Text("Choose a public nickname for this installation of Tramped. Reinstalling the app creates a new identity.")
-                    .font(.subheadline)
-                TextField("Public nickname", text: $name)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().padding(14)
-                    .background(panel, in: RoundedRectangle(cornerRadius: 14))
-            }
-            let canPost = ranking.nickname != nil || (2...16).contains(name.count)
-            action("Post score") {
-                Task { await ranking.publish(as: ranking.nickname ?? name) }
+            Text("Post now or leave this score behind.")
+                .font(.subheadline).foregroundStyle(chalk.opacity(0.82))
+            TextField("Public nickname", text: $name)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().padding(14)
+                .background(panel, in: RoundedRectangle(cornerRadius: 14))
+                .submitLabel(.done)
+            let nickname = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let canPost = (2...16).contains(nickname.count)
+            action(ranking.busy ? "Posting…" : "Post score") {
+                Task { await ranking.publish(as: nickname) }
             }.disabled(!canPost).opacity(canPost ? 1 : 0.5)
+        } else if published {
+            if let rank = score.rank {
+                Text("#\(rank) on the iOS leaderboard")
+            } else {
+                Text("This score didn’t change the top ten.")
+            }
         } else if practice {
-            Text("Practice scores stay on this device and can’t be posted.")
+            Text("Practice scores can’t be posted.")
         } else if review {
-            Text("Your result stays private while it’s checked.")
-        } else if !published {
+            Text("Your score will appear if approved.")
+        } else {
             Text(score.reason ?? "This attempt can’t be posted.")
         }
-        if !verified && !published && !review { action("Try again", perform: play) }
-        action("View leaderboard", primary: published || review) { Task { await ranking.browse() } }
+        if !verified {
+            action("View leaderboard", primary: published || review) { Task { await ranking.browse() } }
+        }
+        action(verified || published || review ? "Play again" : "Try again",
+               primary: !verified && !published && !review, perform: play)
         action("Free play", primary: false, perform: close)
     }
 

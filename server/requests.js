@@ -17,6 +17,10 @@ export function checkId(id) {
   requireValue(typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
   return id
 }
+export function checkTicket(ticket) {
+  requireValue(typeof ticket === 'string' && /^[\w-]{43}$/.test(ticket))
+  return ticket
+}
 export function checkEvent(event) {
   requireValue(event === 'trampoline' || event === 'dmt')
   return event
@@ -55,24 +59,23 @@ export function tokenHash(req) {
   return token && /^[\w-]{43}$/.test(token) ? hash(token) : null
 }
 
-export function newToken(req, res, value = randomBytes(32).toString('base64url')) {
-  const name = cookieName(req)
-  res.setHeader('Set-Cookie', name+'='+value+'; Max-Age='+(value ? 2592000 : 0)+'; Path=/; HttpOnly; SameSite=Strict'+
-    (name.startsWith('__Host-') ? '; Secure' : ''))
-  return hash(value)
-}
-
+// A browser-session cookie only. The short server lifetime is refreshed
+// at the start of play so a run cannot outlive its own session.
 export async function getSession(db, req, res) {
   const token = tokenHash(req)
   if (token) {
-    const {rows} = await db.query(`SELECT s.id,s.player_id,p.nickname FROM sessions s
-      LEFT JOIN players p ON p.id=s.player_id WHERE s.token_hash=$1 AND s.expires_at>now()
-        AND (s.player_id IS NULL OR p.platform='web')`,[token])
+    const select = res ? "UPDATE sessions SET expires_at=now()+interval '30 minutes'" : 'SELECT id FROM sessions'
+    const {rows} = await db.query(select+' WHERE token_hash=$1 AND expires_at>now() AND installation_id IS NULL'+
+      (res?' RETURNING id':''),[token])
     if (rows.length) return rows[0]
   }
   if (!res) return null
-  const {rows} = await db.query(`INSERT INTO sessions(token_hash,expires_at) VALUES ($1,now()+interval '1 day')
-    RETURNING id,player_id`,[newToken(req,res)])
+  const name = cookieName(req)
+  const value = randomBytes(32).toString('base64url')
+  const {rows} = await db.query(`INSERT INTO sessions(token_hash,expires_at) VALUES ($1,now()+interval '30 minutes')
+    RETURNING id`,[hash(value)])
+  res.setHeader('Set-Cookie', name+'='+value+'; Path=/; HttpOnly; SameSite=Strict'+
+    (name.startsWith('__Host-') ? '; Secure' : ''))
   return rows[0]
 }
 

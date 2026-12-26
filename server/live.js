@@ -63,8 +63,8 @@ function connect(ws,db,id,event) {
     if (!result) return
     stop()
     try {
-      await finish(db,id,result,run.recording())
-      if (ws.readyState===ws.OPEN) ws.send(JSON.stringify(result))
+      const ticket = await finish(db,id,result,run.recording())
+      if (ws.readyState===ws.OPEN) ws.send(JSON.stringify({...result,ticket}))
       ws.close()
     } catch (error) {
       console.error('Save attempt',error.code || error.name)

@@ -27,7 +27,6 @@ async function checkLeaderboard(mobile) {
   const checkArtwork = () => dialog.locator('.leaderboard-event img').evaluateAll(images =>
     Promise.all(images.map(img => img.decode())))
   const button = name => dialog.getByRole('button', {name, exact:true})
-  const status = dialog.getByRole('status')
   const waitForBoard = name => page.waitForFunction(name =>
     [...document.querySelectorAll('#leaderboard [data-board][aria-pressed=true]')].some(
       control => control.textContent === name
@@ -38,12 +37,12 @@ async function checkLeaderboard(mobile) {
   }
   const captureStage = name => snap(page, label + '-ranked-' + name)
   // Keep layout checks deterministic even when the deployed board is empty.
-  // check:ranked uses a fresh Postgres schema, real WebSockets and passkeys.
+  // check:ranked uses a fresh Postgres schema, real WebSockets and guest posting.
   await page.route('**/api/leaderboard?event=*', route => {
     const event = new URL(route.request().url()).searchParams.get('event')
     const names = event==='dmt' ? ['StickShift','RunwayRae'] : ['Skybound','HalfOut','PikePilot','BedScout','AirMilo']
-    const entries = names.map((nickname,i) => ({rank:i+1,nickname,points:(event==='dmt'?1350:3740)-100*i,yours:i===1}))
-    return route.fulfill({json:{event,entries,enabled:true,nickname:names[1],best:entries[1]}})
+    const entries = names.map((nickname,i) => ({rank:i+1,nickname,points:(event==='dmt'?1350:3740)-100*i}))
+    return route.fulfill({json:{event,entries,enabled:true}})
   })
   try {
     await page.goto(origin)
@@ -63,14 +62,15 @@ async function checkLeaderboard(mobile) {
         assert.ok(await button('Back to games').isVisible())
       }
     }
-    assert.match(await status.textContent(),/#2 · 36\.40/)
+    assert.equal(await dialog.getByRole('cell',{name:'36.40'}).count(),1)
+    assert.doesNotMatch(await dialog.innerText(),/Sign in|Your best|View private score/i)
     assert.ok(await button('Start routine').isEnabled())
     await selectBoard('Double Mini')
     await dialog.getByText('StickShift').waitFor()
     await checkArtwork()
     await page.waitForTimeout(350)
     await captureStage('dmt-board')
-    assert.match(await status.textContent(),/#2 · 12\.50/)
+    assert.equal(await dialog.getByRole('cell',{name:'12.50'}).count(),1)
     assert.ok(await button('Start pass').isEnabled())
     await press(button('Back to games'))
     await dialog.waitFor({state:'hidden'})
@@ -436,6 +436,13 @@ async function exercise(mobile) {
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
+    // A slow first paint can put the gymnast near landing by the time
+    // the button checks finish. Send the twist on a fresh takeoff.
+    const bounce = Number(await canvas.getAttribute('data-bounce'))
+    await page.waitForFunction(previous => {
+      const {phase,bounce} = document.querySelector('#stage canvas').dataset
+      return phase==='air' && Number(bounce)>previous
+    },bounce)
     await page.keyboard.press('ArrowUp')
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '+0.1')

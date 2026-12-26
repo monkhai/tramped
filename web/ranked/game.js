@@ -1,6 +1,6 @@
 import {Attempt} from './rules.js'
 import {controlClock} from './clock.js'
-import {request,startLabel,status} from './api.js'
+import {request,startLabel} from './api.js'
 import {scorecard} from './scorecard.js'
 import {readOptions} from '../home/options.js'
 
@@ -68,27 +68,13 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     run.socket?.close()
     // Let the final landing settle before showing the server's scorecard.
     run.timer = setTimeout(() => {
-      if (run===current) card.show({id:run.id,event,nickname:run.nickname,...result})
+      if (run===current) card.show({id:run.id,event,...result})
     },run.attempt ? (mini ? 700 : 380) : 0)
   }
   function abort(reason) {
     if (!current || current.done) return
     conclude(current,{state:'incomplete',reason})
   }
-  async function disconnected(run,reason) {
-    if (run!==current || run.done) return
-    if (run.attempt?.result) {
-      for (const delay of [200,600,1200]) {
-        await new Promise(resolve => setTimeout(resolve,delay))
-        if (run!==current || run.done) return
-        const result = await status(run.id).catch(() => null)
-        if (result && !['ready','live'].includes(result.state)) return conclude(run,result)
-      }
-      return conclude(run,{state:'live'})
-    }
-    abort(reason || 'Connection lost. Start a new attempt when you’re back online.')
-  }
-
   async function begin() {
     reset()
     const run = current = {}
@@ -104,7 +90,9 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
       url.searchParams.set('run',run.id)
       const socket = run.socket = new WebSocket(url)
       run.timer = setTimeout(() => abort('Could not reach the rankings server.'),15000)
-      socket.onclose = e => disconnected(run,e.reason)
+      socket.onclose = e => {
+        if (run===current) abort(e.reason || 'Connection lost. Start a new attempt when you’re back online.')
+      }
       socket.onmessage = message => {
         if (run!==current || run.done) return
         const data = JSON.parse(message.data)
@@ -118,7 +106,7 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
           checking() {
             label.textContent = 'Checking…'
             clearTimeout(run.timer)
-            run.timer = setTimeout(() => disconnected(run),8000)
+            run.timer = setTimeout(() => abort('Couldn’t verify the landing. Try again.'),8000)
           }
         })
         const game = start(clock)
@@ -137,6 +125,11 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     } catch (error) { conclude(run,{state:'offline',reason:error.message}) }
   }
 
+  // Returning via the browser's back/forward cache must never reopen a card.
+  addEventListener('pagehide',() => {
+    card.dismiss()
+    if (current) reset()
+  })
   trigger.onclick = begin
   live.querySelector('button').onclick = () => abort('Attempt ended')
   for (const type of ['keydown','keyup']) addEventListener(type,e => {

@@ -9,8 +9,8 @@ struct PersonalScore: Decodable {
     let points: Int?
     let parts: [String: Int]?
     let reason: String?
-    let nickname: String?
-    let token: String?
+    let ticket: String?
+    let rank: Int?
 
     init(unavailable reason: String) {
         state = "incomplete"
@@ -18,8 +18,8 @@ struct PersonalScore: Decodable {
         id = nil
         points = nil
         parts = nil
-        nickname = nil
-        token = nil
+        ticket = nil
+        rank = nil
     }
 
     init(practice score: PersonalScore) {
@@ -28,8 +28,8 @@ struct PersonalScore: Decodable {
         parts = score.parts
         reason = score.reason
         id = nil
-        nickname = nil
-        token = nil
+        ticket = nil
+        rank = nil
     }
 }
 
@@ -37,13 +37,9 @@ struct AppBoard: Decodable {
     struct Entry: Decodable {
         let rank, points: Int
         let nickname: String
-        let yours: Bool
     }
     let enabled: Bool
-    let nickname: String?
     let entries: [Entry]
-    let recent: PersonalScore?
-    let best: Entry?
 }
 
 private struct RankingFailure: LocalizedError {
@@ -59,14 +55,14 @@ private struct BoardUnavailable: LocalizedError {
 @MainActor
 final class NativeRanking: ObservableObject {
     private struct Challenge: Decodable { let nonce: String; let enroll: Bool }
-    private struct Grant: Decodable { let id, token, nickname: String? }
+    private struct Grant: Decodable { let id, token: String }
+    private struct Discarded: Decodable {}
     private struct Failure: Decodable { let error: String }
 
     @Published private(set) var board: AppBoard?
     @Published private(set) var result: PersonalScore?
     @Published private(set) var message: String?
     @Published private(set) var busy = false
-    @Published private(set) var nickname: String?
     var clock: ((Bool) -> Void)?
     var progress: ((String?) -> Void)?
     var present: (() -> Void)?
@@ -83,7 +79,7 @@ final class NativeRanking: ObservableObject {
     var practiceOnly: Bool { !device.isSupported || board?.enabled == false }
     var startLabel: String { practiceOnly ? "Practice routine" : "Start routine" }
     func showBoard() {
-        result = nil
+        dismissScore()
         message = nil
         present?()
     }
@@ -98,10 +94,10 @@ final class NativeRanking: ObservableObject {
         return "https://tramped.vercel.app"
     }
 
-    private func request<T: Decodable>(_ query: String = "", body: [String:String]? = nil) async throws -> T {
+    private func request<T: Decodable>(_ query: String = "", body: [String:String]? = nil, bearer: String? = nil) async throws -> T {
         guard let url = URL(string: host + "/api/ios" + query) else { throw URLError(.badURL) }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        if let token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        if let bearer { req.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
         if let body {
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -137,7 +133,7 @@ final class NativeRanking: ObservableObject {
         body["action"] = "challenge"
         body["intent"] = intent
         body["keyId"] = key
-        let challenge: Challenge = try await request(body: body)
+        let challenge: Challenge = try await request(body: body, bearer: token)
         try Task.checkCancellation()
         let digest = Data(SHA256.hash(data: Data(challenge.nonce.utf8)))
         let proof: Data
@@ -156,62 +152,53 @@ final class NativeRanking: ObservableObject {
         body["action"] = "authorize"
         body["nonce"] = challenge.nonce
         body["proof"] = proof.base64EncodedString()
-        return try await request(body: body)
+        return try await request(body: body, bearer: token)
+    }
+
+    func dismissScore() {
+        if let id = runID, let ticket = result?.ticket, let bearer = token {
+            Task {
+                // The ticket expires independently if dismissal happens offline.
+                let _: Discarded? = try? await request(body: ["action":"discard","id":id,"ticket":ticket], bearer: bearer)
+            }
+        }
+        token = nil
+        runID = nil
+        result = nil
+        message = nil
     }
 
     func browse() async {
         guard !busy else { return }
-        result = nil
-        message = nil
-        busy = true
-        defer { busy = false }
-        if token == nil, UserDefaults.standard.string(forKey: installation) != nil {
-            let grant: Grant? = try? await authorize("resume")
-            token = grant?.token
-        }
-        do {
-            let table: AppBoard = try await request("?event=trampoline")
-            board = table
-            nickname = table.nickname
-        } catch { message = error.localizedDescription }
-    }
-
-    func openRecent() async {
-        guard let id = board?.recent?.id, !busy else { return }
-        message = nil
+        dismissScore()
         busy = true
         defer { busy = false }
         do {
-            let score: PersonalScore = try await request("?run=" + id)
-            runID = id
-            result = score
+            board = try await request("?event=trampoline")
         } catch { message = error.localizedDescription }
     }
 
     func publish(as name: String) async {
-        guard let id = runID, !busy, result?.state == "verified" else { return }
+        guard let id = runID, !busy, result?.state == "verified", let ticket = result?.ticket else { return }
         message = nil
         busy = true
         defer { busy = false }
+        let fields = ["id":id, "ticket":ticket, "nickname":name]
         do {
-            let score: PersonalScore = try await authorize("publish", fields: ["id":id,"nickname":name])
-            token = score.token ?? token
-            nickname = score.nickname
-            result = score
-        } catch {
-            if let saved: PersonalScore = try? await request("?run=" + id),
-               ["published","review"].contains(saved.state) {
-                result = saved
-                nickname = saved.nickname
-            } else { message = error.localizedDescription }
-        }
+            do {
+                result = try await authorize("publish", fields: fields)
+            } catch is URLError {
+                // A fresh proof can retry the same post after a lost response.
+                result = try await authorize("publish", fields: fields)
+            }
+            token = nil
+            runID = nil
+        } catch { message = error.localizedDescription }
     }
 
     func start() {
         guard !active else { return }
-        result = nil
-        message = nil
-        runID = nil
+        dismissScore()
         checking = false
         if practiceOnly {
             practice()
@@ -231,9 +218,9 @@ final class NativeRanking: ObservableObject {
         do {
             let grant: Grant = try await authorize("begin")
             try Task.checkCancellation()
-            token = grant.token ?? token
-            nickname = grant.nickname
-            guard let id = grant.id, let token, var url = URLComponents(string: host) else {
+            token = grant.token
+            let id = grant.id
+            guard var url = URLComponents(string: host) else {
                 throw URLError(.badServerResponse)
             }
             runID = id
@@ -242,7 +229,7 @@ final class NativeRanking: ObservableObject {
             url.queryItems = [URLQueryItem(name:"run", value:id)]
             guard let endpoint = url.url else { throw URLError(.badURL) }
             var req = URLRequest(url: endpoint, timeoutInterval: 15)
-            req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            req.setValue("Bearer " + grant.token, forHTTPHeaderField: "Authorization")
             let channel = network.webSocketTask(with: req)
             channel.maximumMessageSize = 4096
             socket = channel
@@ -270,18 +257,6 @@ final class NativeRanking: ObservableObject {
                 practice()
                 return
             }
-            if checking, let id = runID {
-                for _ in 0..<3 {
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    guard !Task.isCancelled else { return }
-                    if let saved: PersonalScore = try? await request("?run=" + id),
-                       saved.state != "live", !Task.isCancelled {
-                        conclude(saved)
-                        return
-                    }
-                }
-            }
-            guard !Task.isCancelled else { return }
             let reason = (error as? RankingFailure)?.message ?? "Couldn’t verify the routine. Check your connection and try again."
             conclude(PersonalScore(unavailable: reason))
         }
@@ -316,7 +291,7 @@ final class NativeRanking: ObservableObject {
         }
     }
 
-    func cancel() {
+    private func stop() {
         attempt?.cancel()
         attempt = nil
         socket?.cancel(with: .goingAway, reason: nil)
@@ -326,8 +301,17 @@ final class NativeRanking: ObservableObject {
         progress?(nil)
     }
 
+    func cancel() {
+        stop()
+        dismissScore()
+    }
+
     private func conclude(_ score: PersonalScore) {
-        cancel()
+        stop()
+        if score.ticket == nil {
+            token = nil
+            runID = nil
+        }
         result = score
         present?()
     }

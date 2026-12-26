@@ -17,7 +17,8 @@ export async function migrate(pool, role) {
     if (role) {
       await db.query(`GRANT USAGE ON SCHEMA public TO ${role};
         GRANT SELECT ON boards TO ${role};
-        GRANT SELECT, INSERT, UPDATE(counter,nickname) ON players TO ${role};
+        REVOKE ALL PRIVILEGES ON players FROM ${role};
+        GRANT SELECT, INSERT, UPDATE(counter) ON app_installations TO ${role};
         GRANT SELECT, INSERT, DELETE ON app_challenges TO ${role};
         GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,rate_limits,runs TO ${role};
         GRANT SELECT, INSERT, UPDATE ON leaderboard_bests TO ${role}`)

@@ -14,13 +14,12 @@ const origin = 'http://localhost:'+server.address().port
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
   args:[...process.platform==='darwin'?['--use-angle=metal']:[],'--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
 const page = await browser.newPage({viewport:{width:1440,height:900}})
-const cdp = await page.context().newCDPSession(page)
-await cdp.send('WebAuthn.enable')
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
-  hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
 const errors = []
 page.on('pageerror',e => { errors.push(e.message); console.error(e.message) })
-page.on('websocket',ws => ws.on('framereceived',e => console.log('Server',e.payload)))
+page.on('websocket',ws => ws.on('framereceived',e => {
+  const {state,points,count,reason} = JSON.parse(e.payload)
+  console.log('Server',JSON.stringify({state,points,count,reason}))
+}))
 const snap = name => output && page.screenshot({path:output+'/'+name+'.png'})
 const button = name => page.getByRole('button',{name,exact:true})
 const heading = name => page.getByRole('heading',{name,exact:true})
@@ -48,8 +47,8 @@ async function routine() {
   await snap('routine-result')
 }
 
-async function completePass() {
-  await button('Try again').click()
+async function completePass({skip=false}={}) {
+  await button(skip?'Try again':'Start pass').click()
   await page.locator('body[data-ranked=dmt]').waitFor()
   await page.waitForTimeout(550)
   // The green stripe is only 225 ms wide. A headless software renderer
@@ -67,13 +66,33 @@ async function completePass() {
   await page.waitForTimeout(740)
   await page.keyboard.press('ArrowUp')
   await wait('Pass complete')
+  const field = page.getByLabel('Public nickname')
+  assert.equal(await field.inputValue(),'')
+  if (skip) {
+    await field.fill('LeftBehind')
+    const discard = page.waitForResponse(r=>r.request().method()==='POST' &&
+      r.url()===origin+'/api/leaderboard' && r.request().postDataJSON().action==='discard')
+    await button('Free play').click()
+    assert.equal((await discard).status(),200)
+    await button('Start pass').waitFor()
+    assert.equal(await field.count(),0)
+    assert.equal((await db.query("SELECT 1 FROM runs WHERE state='verified'")).rowCount,0)
+    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-1'")).rows,[])
+    return
+  }
+  await field.fill('TwistJet')
   await snap('pass-result')
   await button('Post score').click()
   await wait('Score posted')
   await button('View leaderboard').click()
-  await page.getByText('FlightFox (you)').waitFor()
-  assert.match(await page.locator('#leaderboard-personal-status').textContent(),/#1/)
+  await page.getByText('TwistJet',{exact:true}).waitFor()
+  assert.equal(await page.getByText('FlightFox',{exact:true}).count(),0)
   await snap('pass-board')
+  await page.reload()
+  await button('Leaderboard').click()
+  await button('Double Mini').click()
+  await page.getByText('TwistJet',{exact:true}).waitFor()
+  assert.doesNotMatch(await page.locator('#leaderboard').innerText(),/LeftBehind|View private|Your best/)
 }
 
 async function touchControls() {
@@ -127,16 +146,11 @@ try {
   await routine()
   assert.equal(await page.locator('#skillTally li').count(),10)
   assert.match(await page.locator('#skillTally li').first().textContent(),/Half twist\+0\.0/)
-  await button('Post score').click()
-  await button('Back to score').click()
-  await button('Free play').click()
-  await button('Start routine').waitFor()
-  await page.goto(origin+'/?board=trampoline')
-  await page.getByRole('button',{name:/View private score/}).click()
-  await button('Post score').click()
-  await page.getByLabel('Public nickname').fill('FlightFox')
-  await page.waitForTimeout(350)
-  await snap('register')
+  const nickname = page.getByLabel('Public nickname')
+  assert.equal(await nickname.inputValue(),'')
+  assert.doesNotMatch(await page.locator('.scorecard').innerText(),/passkey|sign in|24 hours/i)
+  await nickname.fill('FlightFox')
+  await snap('nickname')
   let dropped = false
   await page.route('**/api/leaderboard',async route => {
     if (!dropped && route.request().postDataJSON().action==='publish') {
@@ -147,20 +161,21 @@ try {
     }
     return route.continue()
   })
-  await button('Create passkey and post').click()
+  await button('Post score').click()
   await wait('Score posted')
   assert.ok(dropped,'recovered after losing the response to publish')
   await snap('receipt')
   await button('View leaderboard').click()
-  await page.getByText('FlightFox (you)').waitFor()
+  await page.getByText('FlightFox',{exact:true}).waitFor()
   await page.waitForTimeout(350)
   await snap('ranked-board')
-  assert.match(await page.locator('#leaderboard-personal-status').textContent(),/#1/)
-  await button('Sign out').click()
-  await button('Sign in').waitFor()
-  assert.equal(await page.getByText('FlightFox (you)').count(),0)
-  await button('Sign in').click()
-  await page.getByText('FlightFox (you)').waitFor()
+  assert.doesNotMatch(await page.locator('#leaderboard').innerText(),/Sign in|Your best|View private|\(you\)/i)
+  assert.equal(await page.locator('#leaderboard tbody tr').count(),1)
+  await page.goBack()
+  await button('Start routine').waitFor()
+  assert.equal(await page.getByLabel('Public nickname').count(),0)
+  await page.goto(origin+'/?board=trampoline')
+  await page.getByText('FlightFox',{exact:true}).waitFor()
   await button('Double Mini').click()
   await page.getByText(/No scores yet/).waitFor()
   await page.setViewportSize({width:960,height:600})
@@ -175,9 +190,11 @@ try {
   assert.equal(await button('Post score').count(),0)
   await snap('pass-incomplete')
   assert.match(await page.locator('.card-detail').textContent(),/Hurdle too early/)
+  // Discard a real score, then play another pass on the same runway.
+  await completePass({skip:true})
   await completePass()
   await page.goto(origin+'/?board=trampoline')
-  await page.getByText('FlightFox (you)').waitFor()
+  await page.getByText('FlightFox',{exact:true}).waitFor()
   assert.deepEqual(errors,[])
   const runs = (await db.query('SELECT state,points,parts FROM runs ORDER BY created_at')).rows
   assert.deepEqual(runs.map(r => r.state),['published','incomplete','published'])
@@ -186,7 +203,8 @@ try {
   await touchControls()
   assert.deepEqual(errors,[])
   assert.equal((await db.query("SELECT 1 FROM runs WHERE state='incomplete'")).rowCount,3)
-  console.log('Both live games, private results, passkeys, lost publish response, sign-out/in, DMT retry and touch cancellation passed.')
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM players')).rows[0].count,0)
+  console.log('Both live games, guest posting, lost response, dismissal, Back, fresh nicknames, DMT retry and touch cancellation passed.')
 } catch (error) {
   await snap('failure')
   console.error((await page.locator('body').innerText()).slice(-480))

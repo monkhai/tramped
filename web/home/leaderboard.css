@@ -68,37 +68,21 @@ header button[hidden],#leaderboard [hidden]{display:none}
 .leaderboard-panel :is(th,td):last-child{text-align:right;font-variant-numeric:tabular-nums}
 .leaderboard-panel td:nth-child(2){overflow-wrap:anywhere}
 .leaderboard-panel tbody tr:first-child td:first-child{color:var(--gold)}
-.leaderboard-your-row{background:#ffb64b22}
-.leaderboard-personal{
-  display:flex;align-items:center;gap:10px;margin-top:10px;padding:9px 11px;
-  border:1px solid #a6c5ff35;border-radius:12px;background:#08142a;
-  font-variant-numeric:tabular-nums
-}
-.leaderboard-personal svg{width:25px;height:25px;color:var(--gold);flex:none}
-.leaderboard-personal p{margin:2px 0 0;color:#c4d4ee;font-size:14px}
 .leaderboard-action{
   width:100%;min-height:44px;padding:8px 14px;border-radius:24px;font-weight:780
 }
 .leaderboard-action{margin-top:10px;background:var(--gold);color:var(--navy)}
 .leaderboard-action:disabled{opacity:.6;cursor:default}
-.leaderboard-account,.leaderboard-last{
-  min-height:44px; color:#ffcc82; font-weight:720; font-size:14px; padding:4px 8px
-}
-.leaderboard-account{flex:none;margin-left:auto}
-.leaderboard-last{display:block;margin:4px auto 0}
 .leaderboard-panel .board-message{
   height:145px; text-align:center!important; padding:24px 10%; font-size:16px;
   font-weight:540; line-height:1.5; color:#c5d6ef!important; white-space:normal
 }
-.leaderboard-personal strong{overflow-wrap:anywhere}
-.leaderboard-feedback{font-size:14px;color:#ffc6aa;margin:12px 0 2px}
-.leaderboard-feedback:empty{display:none}
 @media(min-width:700px){
   .leaderboard-panel:has(tbody tr:nth-child(6)) td{padding-block:7px}
 }
 @media(min-width:700px){
   .leaderboard-content{grid-template-columns:minmax(0,4fr) minmax(0,5fr)}
-  .leaderboard-event{min-height:330px}
+  .leaderboard-event{min-height:280px}
   .leaderboard-event::after{background:linear-gradient(0deg,#07173cbb,transparent 55%)}
   .leaderboard-athlete{width:92%;height:94%;top:3%;right:4%}
   #leaderboard[data-board=dmt] .leaderboard-athlete{width:100%;height:106%;top:-3%;right:0}
@@ -106,5 +90,4 @@ header button[hidden],#leaderboard [hidden]{display:none}
 @media(hover:hover){
   .leaderboard-back:hover{background:#ffffff19}
   .leaderboard-action:hover{background:#ffcf80}
-  .leaderboard-cancel:hover{background:#ffffff19}
 }
