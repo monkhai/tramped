@@ -62,7 +62,17 @@ private final class Mesh {
         mode=o.forProperty("mode").toInt32()
         count=Int(o.forProperty("index").forProperty("length").toInt32())
         instances=Int(o.forProperty("instances").forProperty("length").toInt32())/16
+        // Match hasNormal and hasUV in athlete.metal. The pipeline removes
+        // these reads entirely, so reuse a valid binding for unused slots.
+        let hasNormal = mode == 0 || (2...6).contains(mode)
+        let hasUV = mode == 1 || mode == 2 || (4...7).contains(mode) || mode == 9
         for k in ["pos","norm","rgb","uv","instances","world","index","extra"] {
+            if (k=="norm" && !hasNormal) || (k=="uv" && !hasUV) {
+                streams.append(nil)
+                buffers.append(buffers[0])
+                o.setValue(NSNull(),forProperty:k)
+                continue
+            }
             if k=="norm" && dynamic {
                 // The first upload computes normals from the actual pose.
                 streams.append(nil)

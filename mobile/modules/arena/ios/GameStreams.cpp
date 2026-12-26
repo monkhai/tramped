@@ -167,7 +167,6 @@ int restoreStream(uint8_t *bytes, int length, int filter) {
             break;
         case -4: restorePlanes<4, true>(bytes, length); break;
         case 48: restorePlanes<48>(bytes, length); break;
-        case 88: restorePlanes<88>(bytes, length); break;
         default: return 0;
     }
     return 1;

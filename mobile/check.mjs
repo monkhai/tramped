@@ -215,7 +215,7 @@ for(const name of ['male','female']){
       const web=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
       assert.equal(createHash('sha256').update(web).digest('hex'),checks[start].hash,name+' '+key+' differs from the web fit')
     }
-    if(key==='body'){
+    if(key==='body'||key.startsWith('leg')){
       let at=0
       for(const columns of stream[0]){
         const count=columns[0][1]

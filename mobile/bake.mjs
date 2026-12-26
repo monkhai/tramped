@@ -21,7 +21,11 @@ export function captureEdits(path,art){
     return [['fitUpper(m,j,s,state,binding)','fitUpper(m,j,s,state,arenaBake)']]
   if(!main&&!path.endsWith('/web/scene.js')&&!path.endsWith('/web/visuals/trousers.js'))return []
   const records={
-    'web/scene.js':[['  person.add(rig.root)','  arenaBake.rig=rig;arenaBake.gym=gym\n  arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty("isMesh",true)[0].geometry.attributes.position.array.slice())\n  person.add(rig.root)']],
+    'web/scene.js':[['  person.add(rig.root)',`  arenaBake.rig=rig;arenaBake.gym=gym
+  arenaBake.frame=trampoline.root
+  arenaBake.flatBed=trampoline.bed.geometry.attributes.position.array.slice()
+  arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty("isMesh",true)[0].geometry.attributes.position.array.slice())
+  person.add(rig.root)`]],
     'web/visuals/trousers.js':[['    const base=color.array.slice()', '    arenaBake.legs.push(packet())\n    const base=color.array.slice()']],
     'web/visuals/feet.js':[['  let previous=-1,lastSqueeze=-1','  arenaBake.feet.push({side,flat,extended,squeeze,rise})\n  let previous=-1,lastSqueeze=-1']],
     'pose/body.js':[['  const next=new Float32Array(positions.array.length)','  arenaBake.cap=relax\n  const next=new Float32Array(positions.array.length)'],
@@ -71,9 +75,8 @@ function packBuffers(start=0){
     // 'extra' begins with three uchar4 values stored in the same byte plane.
     if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
       throw Error('Invalid numeric data for '+name)
-    // Match the 12-float material record in surface.js and the 11 doubles
-    // per leg vertex in engine/packets.js. This affects compression only.
-    const width=name.endsWith('extra')?12*4:name.startsWith('leg')?11*8:undefined
+    // Match the 12-float material record in surface.js.
+    const width=name.endsWith('extra')?12*4:undefined
     target[name]=stream(array,width)
     return name
   }
@@ -83,28 +86,39 @@ function packBuffers(start=0){
   return {parts,table,save,stream,artwork,checks,get size(){return offset}}
 }
 
-// Most arm and hand coefficients are identical across fits, interleaved
-// with a few that differ. Give each column its own shared stream. Keep
-// the header and variable-width neighbour lists contiguous.
-function packBody(body,sections,stream){
-  if(!body.every(Number.isFinite))throw Error('Invalid numeric data for body')
+// Many arm, hand and leg coefficients are identical across fits or sides,
+// interleaved with a few that differ. Share matching columns and keep the
+// header and variable-width neighbour lists contiguous.
+function packPacket(packet,sections,stream){
+  if(!packet.every(Number.isFinite))throw Error('Invalid numeric data in pose packet')
   const blocks=[]
   let cursor=0
   for(const {start,end,count} of sections){
     const width=(end-start)/count
     if(!Number.isInteger(width)||width<2)continue
-    if(cursor<start)blocks.push([stream(body.subarray(cursor,start))])
+    if(cursor<start)blocks.push([stream(packet.subarray(cursor,start))])
     const columns=[]
     for(let c=0;c<width;c++){
       const field=new Float64Array(count)
-      for(let r=0;r<count;r++)field[r]=body[start+r*width+c]
+      for(let r=0;r<count;r++)field[r]=packet[start+r*width+c]
       columns.push(stream(field))
     }
     blocks.push(columns)
     cursor=end
   }
-  if(cursor<body.length)blocks.push([stream(body.subarray(cursor))])
-  return [blocks,body.length]
+  if(cursor<packet.length)blocks.push([stream(packet.subarray(cursor))])
+  return [blocks,packet.length]
+}
+
+// See legPacket in engine/packets.js. The hinge header precedes eleven
+// coefficients per vertex, a rise column and the optional pelvis.
+function legSections(leg){
+  const rows=leg[2],stride=leg[3],count=rows*stride,extra=leg[23]
+  const start=32+rows*8+stride*2,end=start+count*11
+  if(end+count+extra*7!==leg.length)throw Error('Unexpected leg packet layout')
+  const sections=[{start,end,count}]
+  if(extra)sections.push({start:end+count,end:leg.length,count:extra})
+  return sections
 }
 
 function reference(src,athlete){
@@ -137,9 +151,18 @@ export function bake(src){
     const m=ankle.getObjectsByProperty('isMesh',true).find(o=>o.material.name==='Rib knit socks')
     return {...attached(m,[ankle]),pos:save('meter'+i,m.geometry.attributes.position.array)}
   })
-  // The gym is first, then eight live trampoline meshes. Both athletes
-  // share the gym, measuring soles, sock deformations and weave atlas.
+  // The gym is first, followed by four supports, two suspension meshes,
+  // the pads and the bed. Keep the moving spring instances live. The grid
+  // starts flat so the first tick can deform it for the current pose.
   const objects=ctx.drawList.slice(0,5).map((item,i)=>meshSpec(item,i,[b.gym],save))
+  const frame=ctx.drawList.slice(5,13)
+  if(frame[6].mode!==5||frame[7].mode!==2||!frame[7].dynamic||
+    frame.slice(0,4).some(item=>item.dynamic||item.instances.length!==16))
+    throw Error('Unexpected trampoline layout')
+  const supports=frame.slice(0,4).map((item,i)=>meshSpec(item,'support'+i,[b.frame],save))
+  const pads=meshSpec(frame[6],'pads',[b.frame],save)
+  const bed=meshSpec(frame[7],'bed',[b.frame],save)
+  bed.pos=save('flatBed',b.flatBed)
   for(let i=0;i<2;i++){
     save('foot'+i,footPacket(b.feet[i]))
     save('flat'+i,b.flat[i])
@@ -155,8 +178,8 @@ export function bake(src){
     const sections=[]
     const {skin,body}=bodyPackets(b,sections)
     store('skin',skin)
-    table.body=packBody(body,sections,asset.stream)
-    for(let i=0;i<2;i++)store('leg'+i,b.legs[i])
+    table.body=packPacket(body,sections,asset.stream)
+    for(const [i,leg] of b.legs.entries())table['leg'+i]=packPacket(leg,legSections(leg),asset.stream)
     const objects=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,store))
     if(objects.length!==9||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
     return {table,objects,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
@@ -167,5 +190,5 @@ export function bake(src){
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)
   const signature=hash.digest('hex').slice(0,32)
-  return {parts,maps,shader,catalog,checks:asset.checks,cache:{table,objects,meter,athletes,rooms,signature,bytes:offset}}
+  return {parts,maps,shader,catalog,checks:asset.checks,cache:{table,objects,supports,pads,bed,meter,athletes,rooms,signature,bytes:offset}}
 }

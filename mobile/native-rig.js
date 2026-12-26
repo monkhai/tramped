@@ -26,7 +26,7 @@ function read(name,reserve=0){
 }
 // Restore the kernel's row order once on selection. The two fits reference
 // shared streams directly, so neither needs the other's full packet in RAM.
-function readBody([blocks,length],target){
+function readPacket([blocks,length],target){
   let at=0
   const scratch=new Float64Array(Math.max(...blocks.map(b=>b.length>1?b[0][1]:0)))
   for(const columns of blocks){
@@ -38,7 +38,7 @@ function readBody([blocks,length],target){
     }
     at+=count*width
   }
-  if(at!==length)throw Error('Incomplete body packet')
+  if(at!==length)throw Error('Incomplete pose packet')
 }
 function output(packet,key,n,table=data.table){
   return new Float32Array(packet.buffer,packet.byteOffset+table[key][1]*8,n)
@@ -49,16 +49,35 @@ function attach(spec,parents,load=read){
   m.material.name=spec.material
   m.matrixAutoUpdate=false
   m.matrix.fromArray(spec.matrix)
-  const position=new T.BufferAttribute(spec.dynamic?new Float32Array(spec.vertices*3):load(spec.pos),3)
-  m.geometry.setAttribute('position',position)
+  const pos=spec.pos?load(spec.pos):new Float32Array(spec.vertices*3)
+  // The fixed room, frame and pads need positions only until Metal uploads
+  // them. Retaining a Three attribute would pin a second copy in JSCore.
+  if(spec.mode===undefined||spec.dynamic||spec.mode===6)
+    m.geometry.setAttribute('position',new T.BufferAttribute(pos,3))
   if(spec.mode!==undefined){
     const {mode,dynamic,width,height}=spec
-    const entry=m.readyMesh={m,pos:position.array,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
+    const entry=m.readyMesh={m,pos,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
     if(!dynamic)entry.norm=load(spec.norm)
     entry.uv=dynamic&&mode===4?new Float32Array(spec.vertices*2):load(spec.uv)
     for(const slot of ['index','texture','rgb','extra'])entry[slot]=load(spec[slot])
   }
-  parents[spec.parent].add(m)
+  parents?.[spec.parent].add(m)
+  return m
+}
+export function createSupports(){
+  const group=new T.Group()
+  for(const spec of data.supports)attach(spec,[group])
+  return group
+}
+export function createPads(){
+  return attach(data.pads)
+}
+export function bedMesh(width,height,widthSegments,heightSegments){
+  const m=attach(data.bed)
+  // The sole-contact solver samples this same grid. Deformation and
+  // spring extension still run through the shared trampoline code.
+  m.geometry.parameters={width,height,widthSegments,heightSegments}
+  m.geometry.setAttribute('normal',new T.BufferAttribute(new Float32Array(data.bed.vertices*3),3))
   return m
 }
 export function createArenaRoom(id){
@@ -90,8 +109,8 @@ function poseBatch(legs,torso,table){
   work[0]=6;work.set(offsets,2)
   const parts=keys.map((key,i)=>{
     const p=work.subarray(offsets[i],offsets[i+1])
-    if(key==='body')readBody(table.body,p)
-    else unpack(table[key],0,p)
+    if(key==='skin')unpack(table[key],0,p)
+    else readPacket(table[key],p)
     return p
   })
   return {work,parts,table}

@@ -167,7 +167,7 @@ const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
   for(const item of meshes){
     if(__PACKED__&&!first&&!item.dynamic&&item.mode!==6)continue
     item.world.set(item.m.matrixWorld.elements)
-    item.world[16]=item.m.geometry.attributes.position.version
+    item.world[16]=item.dynamic?item.m.geometry.attributes.position.version:0
   }
 }}}
 let athlete=globalThis.athlete==='female'?'female':'male'

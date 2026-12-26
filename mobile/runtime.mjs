@@ -27,6 +27,17 @@ export function installRuntime(b,graphics,transform){
       '\n  return {root,joints,applyPose,sides,dress}\n}'}
   })
   b.onLoad({filter:/web\/gym\.js$/},()=>({contents:"export {createGym} from 'arena-rig'"}))
+  // Metal reads the final vertex streams and woven bed pixels. Avoid
+  // extruding the frame and painting WebGL bump maps on every selection.
+  b.onLoad({filter:/trampoline\/supports\.js$/},()=>({contents:"export {createSupports} from 'arena-rig'"}))
+  b.onLoad({filter:/trampoline\/pads\.js$/},({path})=>transform(path,[
+    [/export function createPads\(\)\{[\s\S]*?\n\}/,"export {createPads} from 'arena-rig'"]
+  ]))
+  b.onLoad({filter:/trampoline\/bed\.js$/},({path})=>transform(path,[
+    ['export function createBed(dimensions)',"import {bedMesh} from 'arena-rig'\nexport function createBed(dimensions)"],
+    [/  const geometry=new T.PlaneGeometry[^\n]+\n  const bed=new T.Mesh\(geometry,createFabric\(\)\)/,
+      '  const bed=bedMesh(2*hx,2*hz,nx,nz)\n  const {geometry}=bed']
+  ]))
   b.onLoad({filter:/web\/visuals\/rig\.js$/},({path})=>transform(path,[
     [/import pike[\s\S]*?import \{fittedPose,fitArms\}/,'import {fittedPose,fitArms}'],
     [/import \{fitUpper\}[\s\S]*?export function displayRig/,'export function displayRig'],
