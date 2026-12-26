@@ -158,29 +158,32 @@ export function feetPose(state){
 // Predict the orientation at a flat landing. A rotating ellipsoid's
 // current lowest point may still be a foot. Its height or an angular
 // speed cutoff would switch the reach on and off during the last turn.
-// The sign selects the stomach (-) or back (+).
+// Negative progress prepares the front drop. Its easing runs on the
+// fixed clock, so releasing or interrupting the reach can take time.
 export function flatApproach(state){
   if(state.phase!=='air'||state.v>=0||state.turns.length||state.nextShape!=='open')return 0
   const gap=Math.max(0,state.airY-.35)
   const time=2*gap/(Math.sqrt(state.v**2+2*(state.gravity??9.8)*gap)-state.v)
-  if(time>=.21)return 0
+  if(time>=.32)return 0
   const direction=Math.sin(state.angle+state.spin*time)*Math.cos(state.yaw)
-  return Math.sign(direction)*smoothstep(Math.abs(direction),.60,.83)*(1-smoothstep(time,.035,.21))
+  const strength=smoothstep(Math.abs(direction),.60,.83)
+  if(direction<0)return -strength*clamp((.32-time)/(.32-.035),0,1)
+  return strength*(1-smoothstep(time,.035,.21))
 }
 
-// Prepare the arms before impact so they never sweep through the bed.
-export function flatPose(state,approach=flatApproach(state)){
+// Front drops are fitted once, against the actual sheet in frontView.
+export function backPose(state,approach){
   let from,to,u
-  if(state.phase==='bed'&&drops[state.support]){
-    from=drops[state.support].touch
-    to=drops[state.support].bent
+  if(state.phase==='bed'&&state.support==='back'){
+    from=drops.back.touch
+    to=drops.back.bent
     const {entry,low,time}=state.stroke
     u=smoothstep(entry-low,0,.72)*(1-armRise(state.total-time))
   }else{
-    if(!approach)return state.pose
-    u=Math.abs(approach)
+    if(approach<=0)return state.pose
+    u=approach
     from=state.pose
-    to=drops[approach<0?'front':'back'].touch
+    to=drops.back.touch
   }
   if(!u)return from
   if(u===1)return to

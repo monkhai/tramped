@@ -4,7 +4,7 @@ import {flatAngle} from '../drops.js'
 import {SpringFlight} from '../spring-flight.js'
 import {flatReach,seatReach} from '../spring-bed.js'
 import {blendTime} from '../release-flight.js'
-import {armReach,feetPose,flatApproach,flatPose} from './contact.js'
+import {armReach,backPose,feetPose,flatApproach} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
 
@@ -54,7 +54,7 @@ function twistArms(game,pose){
 function geometry(game){
   const {x,h,airY,hullY,angle,yaw,puckWeight=0,phase,support,surface}=game
   const approach=flatApproach(game)
-  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??flatPose(game,approach)
+  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??backPose(game,approach)
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
@@ -77,35 +77,71 @@ function geometry(game){
       low=Math.min(low,airY-lerp(flatReach('open',angle),reach,u))
     }else low=lerp(low,airY-reach,seatWeight)
   }
-  // The arms can prepare in flight, but wait for a confirmed front drop
-  // to level the body. A near miss must still show the incoming tilt.
   const landing=phase==='bed'&&support==='front'
-  const leaving=phase==='air'&&game.liftoffSupport==='front'&&game.t<blendTime
-  const release=leaving?1-smoothstep(game.t,0,blendTime):0
-  const frontWeight=landing?1:Math.max(-approach,release)
-  // Fade out just the takeoff tilt, so a new rotation starts immediately.
-  const settle=landing?smoothstep(game.t,0,.075):release
-  const tilt=settle?signed(flatAngle('front',yaw)-(leaving?game.startAngle:angle)):0
-  const visualAngle=angle+settle*tilt
+  const frontWeight=smoothstep(game.frontReach??(landing?1:-approach),0,1)
+  const tilt=game.frontTilt??(landing?signed(flatAngle('front',yaw)-angle):0)
+  const offset=tilt*smoothstep(game.frontProgress??1,0,1)
+  const visualAngle=angle+offset
   return {x,h,airY,hullY:low,angle,visualAngle,yaw,puckWeight,seatWeight,frontWeight,
     pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
 }
 
-// Releasing a pike can produce either seat or feet contact during the
-// 100 ms opening. Once, at release, check the remaining blend on a copy.
-// This includes the four observations needed to confirm the landing and
-// the actual moving bed. The result only guides the visible reach.
-function opensOnSeat(state){
-  if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
-  const copy=Object.assign(Object.create(SpringFlight.prototype),state,{
+// Check a landing against the moving bed without advancing the live
+// controller. Neither forecast runs while a twist is in progress.
+function previewFlight(state){
+  return Object.assign(Object.create(SpringFlight.prototype),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
+}
+
+// Releasing a pike can produce either seat or feet contact during the
+// 100 ms opening. Once, at release, check the remaining blend on a copy.
+function opensOnSeat(state){
+  if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
+  const copy=previewFlight(state)
   for(let i=0;i<Math.ceil(blendTime/state.stepSize);i++){
     copy.step()
     if(copy.phase!=='air'||copy.activeShape!=='pike')break
   }
   return copy.phase==='bed'&&copy.support==='seat'
+}
+
+// Run once on an open approach. Even a near miss can look like a front
+// drop until the last few ticks. Aim to finish just inside compression,
+// allowing enough time to turn smoothly after a last-moment opening.
+function frontDuration(state){
+  const copy=previewFlight(state)
+  for(let i=0;i<Math.ceil(.4/state.stepSize)&&copy.phase==='air';i++)copy.step()
+  if(copy.phase!=='bed'||copy.support!=='front')return 0
+  return Math.max(.12,copy.total-state.total+.02)
+}
+
+// Keep the visual correction across a passive bounce. On a new move
+// release just that offset, leaving the player's rotation free to start
+// on the first tick. All values live on the replayable simulation clock.
+function advanceFront(g,dt){
+  const landed=g.phase==='bed'&&g.support==='front'
+  const open=g.phase==='air'&&!g.turns.length&&g.nextShape==='open'
+  const hold=open&&g.liftoffSupport==='front'&&!g.flipped&&!g.twist&&g.frontProgress===1
+  const reach=landed?1:Math.max(0,-flatApproach(g))
+  // A late twist or shape input can change the prediction in one tick.
+  // Let the arms travel from their current position in either direction.
+  g.frontReach=clamp(reach,g.frontReach-dt/(open?.26:blendTime),g.frontReach+dt/.12)
+  if(!landed){
+    if(!open||hold||g.v>=0)g.frontDuration=null
+    else if(g.frontDuration===null&&reach)g.frontDuration=frontDuration(g)
+  }
+  if(landed||hold||g.frontDuration){
+    g.frontProgress=Math.min(1,g.frontProgress+dt/(g.frontDuration||.12))
+    g.frontTilt=signed(flatAngle('front',g.yaw)-g.angle)
+  }else{
+    // If unwinding the offset opposes a new flip, spend at most three
+    // quarters of the turn on it (smoothstep's peak slope is 1.5).
+    const opposed=g.liftoffSupport==='front'&&g.flipped&&g.frontTilt*g.spin>0
+    const rate=opposed?Math.min(1/.32,.5*g.spin/g.frontTilt):1/.32
+    g.frontProgress=Math.max(0,g.frontProgress-dt*rate)
+  }
 }
 
 // A checkpoint can be retained for a late key release. Never recycle a
@@ -120,6 +156,8 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.previousFrame=null
     this.openingToSeat=false
+    this.frontDuration=null
+    this.frontTilt=this.frontProgress=this.frontReach=0
     this.dropTarget=this.lastDrop=this.dropView=0
   }
   step(dt){
@@ -132,6 +170,7 @@ export class PlayableSpring extends SpringFlight {
     this.lastDrop=this.dropView
     super.step(dt)
     advanceView(this,dt??this.stepSize)
+    advanceFront(this,dt??this.stepSize)
     const opening=this.nextShape==='open'||this.nextShape==='straight'
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)

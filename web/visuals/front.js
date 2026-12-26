@@ -1,6 +1,6 @@
 import {MathUtils} from 'three'
 
-const {clamp,degToRad,lerp,radToDeg}=MathUtils
+const {clamp,degToRad,lerp,radToDeg,smoothstep}=MathUtils
 const upperArm=.30,forearm=.255,hand=.195
 const elbow=130,bend=degToRad(elbow)
 
@@ -13,11 +13,14 @@ export const frontRadius=female=>female?.111:.133
 export function frontView(state,heightAt,female){
   const {x,yaw,pose,frontWeight}=state
   const bed=heightAt(x,0),forward=Math.cos(yaw)
+  // The cloth rings after release. Follow its slope only as it cups
+  // around the gymnast, so a rising wave cannot tug an airborne elbow.
+  const contact=1-smoothstep(state.hullY,-.015,.18)
   const rise=(reach,z)=>{
     const at=x+forward*reach
-    return Math.max(heightAt(at,z),heightAt(at,-z))-bed
+    return contact*Math.max(0,heightAt(at,z)-bed,heightAt(at,-z)-bed)
   }
-  const load=clamp(-bed/.85,0,1)
+  const load=contact*clamp(-bed/.85,0,1)
   const hip=-radToDeg(Math.atan2(Math.max(0,rise(-.61,.06)-.022),.445))
   const lumbar=-2-2*load,middle=-2-3*load,chest=-5-6*load
   const arch=-(lumbar+middle+chest)
