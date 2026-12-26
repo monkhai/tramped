@@ -106,6 +106,15 @@ async function checkLeaderboard(mobile) {
     await page.route('**/trampoline.html?ranked=1', route => route.fulfill({body:'Trampoline'}))
     await press(button('Start routine'))
     await page.waitForURL('**/trampoline.html?ranked=1')
+    // Follow the same deep link the scorecard uses. The game posters
+    // must stay out of view until the player explicitly returns Home.
+    await page.goto(origin+'/?board=dmt')
+    await dialog.getByText('StickShift',{exact:true}).waitFor()
+    assert.ok(await page.locator('main').isHidden())
+    await press(button('Back to games'))
+    await dialog.waitFor({state:'hidden'})
+    assert.ok(await page.locator('main').isVisible())
+    assert.ok(await trigger.isVisible())
     console.log(label, '· Leaderboards, event motion and link into the gym OK')
   } finally {
     await page.close()

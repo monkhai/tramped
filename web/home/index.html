@@ -10,6 +10,8 @@
   <script>
     // The original site served Free Play at /. Keep old Trampoline links opening the game.
     const params = new URLSearchParams(location.search)
+    // Return from the gym onto the board's navy background on first paint.
+    if (['trampoline','dmt'].includes(params.get('board'))) document.documentElement.dataset.boardEntry = ''
     if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
       location.replace('/trampoline.html' + location.search + location.hash)
     }

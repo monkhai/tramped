@@ -102,6 +102,7 @@ export function leaderboard(gymnast) {
   async function close() {
     if (closing) return
     revision++
+    delete document.documentElement.dataset.boardEntry
     motion?.cancel()
     motion = undefined
     if (animate()) {

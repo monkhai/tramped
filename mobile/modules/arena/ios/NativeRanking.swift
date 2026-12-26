@@ -80,7 +80,7 @@ final class NativeRanking: ObservableObject {
     var startLabel: String { practiceOnly ? "Practice routine" : "Start routine" }
     func showBoard() {
         dismissScore()
-        message = nil
+        board = nil
         present?()
     }
     private var host: String {
@@ -170,12 +170,18 @@ final class NativeRanking: ObservableObject {
 
     func browse() async {
         guard !busy else { return }
-        dismissScore()
+        message = nil
         busy = true
         defer { busy = false }
         do {
+            // Keep the result visible until the standings include the new post.
             board = try await request("?event=trampoline")
-        } catch { message = error.localizedDescription }
+            dismissScore()
+        } catch {
+            board = nil
+            dismissScore()
+            message = error.localizedDescription
+        }
     }
 
     func publish(as name: String) async {

@@ -7,6 +7,8 @@ header button[hidden],#leaderboard [hidden]{display:none}
   color:var(--chalk);background:radial-gradient(ellipse at 36% 10%,#1a3869,var(--navy) 60%,#08142a);
   overscroll-behavior:contain
 }
+html[data-board-entry] body{background:var(--navy)}
+html[data-board-entry] body > :is(header,main){visibility:hidden}
 #leaderboard::backdrop{background:transparent}
 .leaderboard-shell{max-width:1060px;margin:0 auto}
 .leaderboard-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}

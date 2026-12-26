@@ -116,7 +116,9 @@ export function scorecard({play,leave,standings}) {
     run = data
     input.value = ''
     const again = ['Play again',() => close(play)]
-    const view = ['View leaderboard',() => close(standings)]
+    // Leave this card in place until pagehide so the gym doesn't flash
+    // between the posted score and the destination board.
+    const view = ['View leaderboard',standings]
     if (run.state==='verified' && run.ticket) {
       render(run.event==='dmt'?'Pass complete':'Routine complete',
         'Post now or leave this score behind.',{
