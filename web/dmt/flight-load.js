@@ -1,0 +1,66 @@
+import {poses} from '../flight.js'
+import {blendTime} from '../release-flight.js'
+import {clamp,smooth} from './course.js'
+import {blendRate,loadedRates,openingTime,shapeTime,spinRates} from './rotation.js'
+
+// DMT Trial only. Lift is the reference vertical speed (m/s). Layout and
+// pike scale the arrow and rig rates respectively. Pace stretches the
+// half-turn duration at full charge. Turn load is seconds of somersault
+// capacity per revolution of yaw, recovery is its decay time in seconds.
+// A spotter uses the mount profile because it returns to the bed.
+const incline={lift:8.05,layout:1.73,pike:.91,turnLoad:.145,pace:.125,recovery:shapeTime('pike')}
+const flat={lift:8.25,layout:1.76,pike:.95,turnLoad:.24,pace:1,recovery:openingTime}
+// DMT already accounts for flip effort in the half-turn clock. Use
+// the gradual slowdown without also applying Trampoline's layout cost.
+export const trialCurve={freeTurns:0,slowdown:.005}
+
+// Take one reference per launch, before bed taps are transferred. Extra
+// vertical speed above the nominal block trades off with angular drive.
+// The actual release can be weaker, including a release on the rise.
+export function flightLoad(g){
+  const exit=g.leg==='Dismount',stroke=exit?flat:incline
+  const free=spinRates(g.inertia,true)
+  const peak=loadedRates(free,g.inertia,1,exit)
+  const unit=g.fullSpin*Math.min(1,stroke.lift/g.takeoffSpeed)
+  return {...stroke,unit,free,capacity:unit*peak.tuck}
+}
+
+// Use the joints in the current pose, independently of which keys are
+// down. The hip closes first in a pike. Bending the knees brings the
+// shins in further. An interrupted fold only earns the travel completed.
+function leverage(g,load){
+  const {rates,basePose:{hip,knee}}=g
+  // The initial pull must turn the body as the legs come up. Waiting
+  // for half the hip travel makes the ankle path reverse on the incline.
+  const fold=1-(1-clamp(hip/poses.pike.hip))**3
+  const bend=smooth((knee/poses.tuck.knee-.15)/.85)
+  // The block can power one fold. After spending time with knees
+  // bent, extending into a pike uses the unassisted pike inertia, and
+  // vice versa. A fleeting change spends only part of the leg drive.
+  const bent=smooth((g.tuckTime+g.puckTime)/shapeTime('tuck'))
+  const piked=smooth(g.pikeTime/shapeTime('pike'))
+  const pike=blendRate(rates.pike,load.free.pike,bent,rates.inertiaBlend)*load.pike
+  const tuck=blendRate(rates.tuck,load.free.tuck,piked,rates.inertiaBlend)
+  return load.layout+(pike-load.layout)*fold+(tuck-pike)*bend
+}
+
+// The shared controller requests a signed speed. Only the projection
+// left for somersaulting can turn the body. Measure actual yaw this tick
+// so queued, separate, quarter and puck turns all spend the same resource.
+// Re-align gradually when the arms open, including between short wraps.
+export function projectSpin(g,request,dt){
+  const load=g.flightLoad
+  const turn=g.turns[0]
+  // Lean into the new axis during the arm reach instead of switching
+  // axes in a single 5 ms step when the first yaw sample arrives.
+  const reach=turn?.delay&&g.t<=turn.start+1e-9
+    ?smooth(1+(g.t-turn.start)/turn.delay)/(2*turn.cruise):0
+  const yawRate=Math.max(reach,Math.abs(g.twist-g.priorTwist)/dt)
+  g.tiltLoad=Math.max(load.turnLoad*yawRate,g.tiltLoad*Math.exp(-dt/load.recovery))
+  if(!g.flipped)return request
+  const available=load.capacity*Math.max(0,1-g.tiltLoad)
+  const body=load.unit*g.blockCharge*leverage(g,load)*g.wrapGain
+  const rise=load.unit*(g.rates.tuck-g.rates.neutral)*dt/(.8*blendTime)
+  const speed=Math.min(Math.abs(request),body,available,Math.abs(g.priorSpin)+rise)
+  return Math.sign(request)*speed
+}

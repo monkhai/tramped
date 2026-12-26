@@ -49,9 +49,9 @@ function support(g){
   })
 }
 // Runway, block, contact, recovery and scoring are common to both flights.
-export const trialSettings=Object.freeze({flatBed:'worlds',rotationVersion:4})
-export const usesTrial=settings=>settings?.flatBed===trialSettings.flatBed&&
-  (settings.rotationVersion===3||settings.rotationVersion===trialSettings.rotationVersion)
+export const trialSettings=Object.freeze({flatBed:'worlds',rotationVersion:5})
+const trialVersions=[3,4,trialSettings.rotationVersion]
+export const usesTrial=settings=>settings?.flatBed===trialSettings.flatBed&&trialVersions.includes(settings.rotationVersion)
 
 const onMiniBed=Flight=>class extends Flight{
   constructor(options={},meter=bodyMeter(),clips){
@@ -540,7 +540,7 @@ export const Pass=onMiniBed(WorldsFlight)
 export class TrialPass extends onMiniBed(TrialFlight){
   constructor(settings,...args){
     // New trials share Trampoline's clock. A saved pass keeps its recorded pace.
-    const rotationVersion=settings?.rotationVersion===3?3:trialSettings.rotationVersion
+    const rotationVersion=trialVersions.includes(settings?.rotationVersion)?settings.rotationVersion:trialSettings.rotationVersion
     super({speed:springDefaults.speed,...settings,...trialSettings,rotationVersion},...args)
   }
 }

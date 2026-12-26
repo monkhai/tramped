@@ -4,6 +4,7 @@ import {impulseRate} from '../timed-flight.js'
 import {boost,blendTime,releaseTick} from '../release-flight.js'
 import {blendRate,shapeTime,wrapTime,kickRate} from './rotation.js'
 import {smooth} from './course.js'
+import {flightLoad,projectSpin,trialCurve} from './flight-load.js'
 
 // The original controller also plays archived and practice passes.
 export class WorldsFlight extends SpringFlight{
@@ -103,6 +104,7 @@ export class WorldsFlight extends SpringFlight{
 export class TrialFlight extends withTrialFlight(SpringFlight){
   get trial(){return true}
   get smoothSet(){return this.settings.rotationVersion>=4}
+  get usesFlightLoad(){return this.settings.rotationVersion>=5}
   get settingMount(){return this.smoothSet&&this.leg==='Mount'&&!this.twistGoal}
   get layoutSpeed(){
     return impulseRate({spin:0,pendingSpin:this.blockCharge*this.fullSpin*(1+boost.straight)})
@@ -111,6 +113,29 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     super.resetShapes()
     this.foldReserve=0
     this.spinRamp=null
+    this.flightLoad=null
+    this.driveSpin=null
+    this.tiltLoad=0
+  }
+  turnCurve(shape){
+    if(!this.flightLoad||shape==='puck')return super.turnCurve(shape)
+    return trialCurve
+  }
+  twistTiming(shape){
+    const timing=super.twistTiming(shape)
+    if(!this.flightLoad)return timing
+    const cruise=timing.cruise*(1+this.flightLoad.pace*this.blockCharge)
+    return {...timing,cruise}
+  }
+  openWrap(){
+    if(this.flightLoad&&this.wrapExit!=='open'){
+      // Brake from the actual somersault speed. The projection already
+      // includes the fold and wrap factors used by the shared brake.
+      this.spin=this.priorSpin
+      this.wrapExit=null
+      this.wrapGain=1
+    }
+    super.openWrap()
   }
   changeSpin(from,to){
     const layout=this.smoothSet&&this.flipped&&!this.kicks&&from==='open'&&to==='straight'
@@ -140,11 +165,18 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     return step
   }
   updateShape(dt){
+    if(this.flightLoad){
+      // Keep the shared controller's requested rate separate. Feeding
+      // projected speed back into it would pay for the same twist twice.
+      this.priorTwist=this.twist
+      this.priorSpin=this.spin
+      if(this.driveSpin!==null)this.spin=this.driveSpin
+    }
     if(this.smoothSet&&this.flipped&&!this.twistGoal){
       const {activeShape:from,nextShape:to}=this.spinBlend
       const form=this.impulseShape
       const opening=form==='straight'&&(from==='pike'||from==='tuck')
-      const setting=!this.kicks&&(form==='straight'||form==='pike')
+      const setting=!this.kicks&&(form==='straight'||form==='pike'||(this.flightLoad&&form==='tuck'))
       const mount=this.leg==='Mount'&&(setting||this.foldReserve&&form==='pike')
       if(form!==to&&(mount||opening)){
         // Centre the rise on the original 100 ms impulse. A lead in
@@ -164,6 +196,12 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     super.updateShape(dt)
   }
   rotationStep(dt){
+    const requested=this.requestedSpin(dt)
+    if(!this.flightLoad)return requested
+    this.driveSpin=requested
+    return projectSpin(this,requested,dt)
+  }
+  requestedSpin(dt){
     const rate=super.rotationStep(dt)
     if(!this.spinRamp)return rate
     this.momentum=rate
@@ -191,6 +229,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     this.blockCharge=Math.abs(this.armed)
     super.launchRotation()
     this.spin*=this.rates.neutral
+    if(this.usesFlightLoad)this.flightLoad=flightLoad(this)
   }
   startSpin(request){
     this.blockCharge=Math.abs(request)

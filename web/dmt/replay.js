@@ -22,7 +22,10 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 // tracking, endpoint correction or use of the landing signal before contact.
 const examples={
   mount:[{shape:'KeyS',half:975},{shape:'KeyD',half:600}],
-  spotter:[{shape:'KeyD',half:605,worlds:1155,trial:1175},{shape:'KeyS',half:950,worlds:730,trial:895}]
+  spotter:[
+    {shape:'KeyD',half:605,worlds:1155,previous:1175,trial:1480},
+    {shape:'KeyS',half:950,worlds:730,previous:895,trial:1000}
+  ]
 }
 export function example(g){
   const time=Math.round(g.t*1000)
@@ -44,7 +47,7 @@ export function example(g){
   const chargeAt=g.worlds&&g.leg==='Entry'?1345:0
   if(g.leg!=='Dismount'&&g.v<0&&!g.hand&&time>=chargeAt)g.press('ArrowRight')
   if(g.leg==='Entry')return
-  const half=g.trial?trick.trial:g.worlds?trick.worlds:trick.half
+  const half=g.usesFlightLoad?trick.trial:g.trial?trick.previous:g.worlds?trick.worlds:trick.half
   if(time===half)g.press('ArrowUp')
   if(time===half+45)g.release(trick.shape)
   if(time===half+65)g.release('ArrowUp')

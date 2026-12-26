@@ -22,16 +22,17 @@ npm run play
 
 ## Trampoline flight trial
 
-[Play Trial](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) · [Watch a triple pike Rudy out into a quad tuck](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist&routine=rudy&watch=1)
+[Play Trial](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) · [Watch a triple tuck Rudy out into a quad tuck](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist&routine=rudy&watch=1)
 
 Trial uses Trampoline’s 0.732× clock for the entire pass, including the run and replay. Worlds stays at 1×. Both use the same chest setup, charge window and automatic rebound. Switch between **Trial** and **Worlds** in the bed menu between passes. The normal Double Mini link still opens Worlds.
 
-- Keep **F** down through takeoff, add **D** for pike, then tap **↑** three times. Release **D** during the twist to return to layout. Release **F** to open. In game time, the 100 ms opening leads into 150 ms of braking to 1.25% of the wrapped flip speed.
-- **S** and **D** both open to a straight twist. Hold **A** for puck. In Trial, press **H** to reach the sound control.
-- On the incline, you can hold **D** through takeoff or add it over **F**. The hips close over 300 ms of game time as the flip builds speed. A straight lead still adds rotation to the pike.
-- A fully charged **F** turns at Trampoline’s layout rate on either bed, about 404°/s on screen. Returning from a quick fold to **F** sheds the extra speed. The quad tuck example still releases **S** about 2 seconds after takeoff on screen.
+- **Mount.** A full-charge layout rotates a little slower than in Trampoline. The incline gives a quicker twist than the dismount. A double layout with 4½ twists and a triple tuck Rudy out are both possible. For the Rudy, hold **F**, add **S** early, tap **↑** three times, release **S** during the twist and then release **F**. You can still hold **D** or add it over **F** for a triple pike half-out.
+- **Dismount.** The flat bed supports a deeper tuck. Holding **S** through the first three flips leaves enough rotation for a quad tuck. Pike and layout give less rotation. Twisting takes more of the available flip speed on this bed.
+- **Both flights.** **S** and **D** open to a straight twist. Hold **A** to twist in puck. After releasing **F** from a wrap, the 100 ms opening leads into 150 ms of braking to 1.25% of the actual flip speed. Press **H** for the sound control.
 
-Trial saves use `settings.rotationVersion` 4. Version 3 passes retain their earlier rotation and shape timing. Replays use the saved speed, including 1× runs from the first trial. The controls below describe regular Worlds.
+The trial computes how much of the takeoff can go into flipping on each 5 ms step. Vertical speed, the hip and knee angles, time spent folded and the actual twist rate all contribute. Changing folds draws on the leg drive left from the same takeoff. The coefficients in [flight-load.js](flight-load.js) are gameplay parameters. The solver never checks a skill name or a target number of turns. [Trial tests](twist-trial.test.js) exercise the timing limits using ordinary inputs.
+
+Trial saves use `settings.rotationVersion` 5. Versions 3 and 4 retain their original flight rules and recorded clock. The controls below describe regular Worlds.
 
 ## Half-outs from the incline
 

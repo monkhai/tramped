@@ -80,9 +80,13 @@ test('the saved quad records the two charges, both reversals and each kick-out a
 })
 
 test('a paused mount stops at the live tick with both layout and pike still held',()=>{
-  const g=new TrialPass({routine:'rudy'},meter,clips)
+  const g=new TrialPass({},meter,clips)
   for(let i=0;i<1200&&!g.keys.has('KeyD');i++){
-    example(g)
+    if(g.phase==='bed'&&Math.round(g.t*1000)===60){
+      g.release('ArrowRight')
+      g.press('KeyF')
+    }else if(g.phase==='air'&&g.t>=.11)g.press('KeyD')
+    else example(g)
     g.step()
   }
   assert.equal(g.leg,'Mount')
