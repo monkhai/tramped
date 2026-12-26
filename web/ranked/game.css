@@ -1,0 +1,37 @@
+.ranked-slot { pointer-events:auto; text-shadow:none; width:max-content; margin-top:12px; position:relative; z-index:2 }
+.ranked-slot[data-event=dmt] { position:absolute; left:var(--gutter,14px); top:calc(var(--gutter,12px) + 52px); margin:0 }
+#court .ranked-slot { top:12px; left:14px }
+.ranked-slot button {
+  display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:790;
+  border-radius:24px; background:#ffb64b; border:1px solid #ffcc80; color:#10203a;
+  height:auto; min-height:42px; padding:9px 16px; box-shadow:0 3px 12px #08152a33; line-height:1.16
+}
+.ranked-slot button:disabled { opacity:.84 }
+.ranked-live { display:flex; align-items:center; gap:9px; border-radius:14px; background:#0a1b36ed; color:#fff9eb;
+  text-align:left; padding:8px 8px 8px 13px; border:1px solid #b1ccff52; font-size:14px }
+.ranked-live button { width:32px; min-height:32px; padding:0; font-size:20px; color:#dce9fb; background:#294465; border:0 }
+.ranked-live strong { display:block; margin:0; font-weight:760; font-size:14px; letter-spacing:0; text-transform:none }
+.ranked-marks { display:flex; gap:3px; width:107px; margin-top:6px }
+.ranked-marks i { flex:1; height:5px; border-radius:3px; background:#4b6386 }
+.ranked-marks i.earned { background:#ffc265 }
+@media(prefers-reduced-motion:no-preference){
+  body:not(.reduce) .ranked-marks i { transition:background .24s ease }
+}
+body[data-ranked] :is(.arena-controls,#demo,#reset,#pause,#help,#guide,#watch,#restart,#retry,#result,#award),
+body[data-ranked=trampoline] :is(.scoreboard > :not(.ranked-slot),#mode),
+body:is([data-view=demo],[data-view=replay]) .ranked-slot,
+body:not([data-ranked]):is([data-view=live],[data-view=loading],[data-view=load]) .ranked-slot { display:none!important }
+body[data-ranked=trampoline] .ranked-slot { margin-top:0 }
+body[data-ranked=dmt] #court .ranked-slot { top:12px; left:auto; right:12px }
+body[data-ranked=dmt] #badge { max-width:40vw; flex-wrap:wrap; gap:4px }
+@media(max-width:650px),(max-height:520px){
+  .ranked-slot .ranked-start { min-height:36px; font-size:12px; padding:7px 11px }
+  .ranked-live { padding:6px 6px 6px 9px; gap:6px }
+  .ranked-live strong { font-size:12px }
+  .ranked-marks { width:78px; gap:2px }
+  body[data-ranked=trampoline] .clock { display:none }
+  body[data-ranked=dmt] #progress { display:none }
+}
+@media(max-height:520px) and (orientation:landscape) {
+  #court .ranked-slot,body[data-ranked=dmt] #court .ranked-slot { left:50%; right:auto; transform:translateX(-50%); top:6px }
+}

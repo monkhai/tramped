@@ -1,0 +1,46 @@
+import {tickMs} from './rules.js'
+
+// Web and iOS display a local prediction while the server steps the same
+// control stream. No practice rewinds or gameplay settings enter this clock.
+export function controlClock(run,{send,progress,checking,abort}) {
+  let origin,heartbeat = 0,settled = 0
+  function at(time) {
+    const a = run.attempt
+    if (origin===undefined || !a) return false
+    const now = time>1e12 ? time-performance.timeOrigin : time
+    const tick = Math.floor((now-origin)/tickMs)
+    if (a.result || run.done) {
+      if (!a.game.ended && a.game.phase!=='miss') return false
+      while (settled<140 && a.tick+settled<tick) { a.game.step(); settled++ }
+      return settled<140
+    }
+    if (tick<=a.tick) return false
+    if (tick-a.tick>180) { abort('The game was interrupted. Start a new attempt.'); return false }
+    const before = a.count
+    a.advance(tick)
+    if (a.count!==before) progress(a)
+    if (a.result || a.tick-heartbeat>=28) {
+      send([a.tick])
+      heartbeat = a.tick
+    }
+    if (a.result) checking()
+    return true
+  }
+  function edge(game,key,down,amount,stamp) {
+    const a = run.attempt
+    if (run.done || !a || a.result || game!==a.game || game.keys.has(key)===!!down) return
+    if (origin===undefined) {
+      if (key!=='Space' || !down) return
+      origin = stamp ?? performance.now()
+    }
+    const quarter = key==='ArrowUp' && amount===.25
+    a.input(key,down,quarter)
+    send(quarter?[a.tick,key,down,1]:[a.tick,key,down])
+  }
+  return {
+    at,reset(){},
+    press(game,key,stamp) { edge(game,key,1,undefined,stamp) },
+    release(game,key,time) { at(time); edge(game,key,0) },
+    twist(game,time,amount) { at(time); if (game.canStartTwist) edge(game,'ArrowUp',1,amount) }
+  }
+}

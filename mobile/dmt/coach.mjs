@@ -8,7 +8,7 @@ import {pads} from './pads.mjs'
 export function lesson(meter,clips){
   const game=new Pass({},meter,clips)
   const pad=pads((key,down)=>down?game.press(key):game.release(key))
-  const currentTick={at(){},release:(game,key)=>game.release(key)}
+  const currentTick={at(){},press:(game,key)=>game.press(key),release:(game,key)=>game.release(key)}
   const tap=()=>activate(game,currentTick,game.total*1000/game.timeScale)
   tap()
   for(let i=0;i<3300&&!game.ended;i++){

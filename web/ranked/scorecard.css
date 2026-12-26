@@ -1,0 +1,36 @@
+.scorecard {
+  color-scheme:dark; margin:auto; width:min(438px,calc(100vw - 24px)); max-width:none;
+  max-height:calc(100dvh - 24px); border-radius:22px; padding:0; border:1px solid #aacbff45;
+  background:linear-gradient(145deg,#19345d,#0e1d36 64%); color:#fff9eb;
+  box-shadow:0 18px 70px #040d2077; text-align:left; font-variant-numeric:tabular-nums
+}
+.scorecard::backdrop { background:#04122a8c;backdrop-filter:blur(4px) }
+.scorecard form { margin:0; padding:clamp(18px,4vw,28px); display:grid; gap:14px }
+.scorecard h2 { margin:0; font:italic 950 clamp(25px,5vw,36px)/1.04 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif; text-transform:uppercase; letter-spacing:-.04em }
+.scorecard h2:focus { outline:none }
+.scorecard p { margin:0; color:#c7d9f5; font-size:15px; font-weight:500; line-height:1.4; white-space:normal }
+.scorecard .card-event { font-size:12px; letter-spacing:.1em; text-transform:uppercase; font-weight:740 }
+.scorecard .card-score { color:#ffc265; font-size:clamp(44px,8vw,66px); line-height:1; letter-spacing:-.04em; font-weight:900 }
+.scorecard dl { display:flex; border-block:1px solid #adcfff3b; margin:0; padding:12px 0 }
+.scorecard dl div { flex:1 }
+.scorecard dt { font-size:13px; color:#bed5f9 }
+.scorecard dd { margin:4px 0 0; font-size:23px; font-weight:780 }
+.scorecard label { font-size:15px; display:grid; gap:6px; font-weight:740 }
+.scorecard input { background:#07152b; padding:12px 14px; width:100%; border:1px solid #7997c8; border-radius:12px;
+  color:#fff9eb; font:inherit; font-size:16px; user-select:text; -webkit-user-select:text; cursor:text }
+.scorecard [role=alert] { color:#ffbba4; font-size:14px }
+.scorecard :is([hidden],dl:empty,p:empty,strong:empty) { display:none!important }
+.scorecard button { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px;
+  height:auto; border:1px solid #b4d2ff4a; border-radius:24px; padding:9px 14px; font-size:15px;
+  font-weight:750; background:#1a3459; color:#fff9eb; line-height:1.3; white-space:normal }
+.scorecard .card-main { background:#ffb64b; color:#10203a; border-color:transparent }
+.scorecard .card-close { background:transparent; border:0; color:#cfddf3 }
+.scorecard button:disabled { opacity:.62 }
+@media(hover:hover){ .scorecard button:hover { filter:brightness(1.12) } }
+@media(max-height:460px){
+  .scorecard form { gap:8px; padding:14px 18px }
+  .scorecard dl { padding:7px 0 }
+  .scorecard .card-score { font-size:36px }
+  .scorecard dd { font-size:18px }
+  .scorecard h2 { font-size:25px }
+}

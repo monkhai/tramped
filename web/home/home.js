@@ -2,7 +2,7 @@ import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
   athleteKey, readAthlete, athleteUrl} from './options.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
-import {leaderboardPreview} from './leaderboard.js'
+import {leaderboard} from './leaderboard.js'
 import {wardrobe,readLeotard,saveLeotard,leotardKey,leotardUrl} from '../arenas/wardrobe.js'
 
 const sound = document.querySelector('#sound')
@@ -160,7 +160,4 @@ window.addEventListener('pageshow', e => {
 updateGames()
 restore()
 document.querySelector('main').inert = false
-const preview = new URLSearchParams(location.search)
-if (preview.get('preview') === 'leaderboard') {
-  leaderboardPreview(() => athlete, preview)
-}
+leaderboard(() => athlete)

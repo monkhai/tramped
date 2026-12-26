@@ -199,3 +199,29 @@ for(const name of ['male','female']){
   assert.equal(checked.size,6,name+' must bind both legs, both feet, skin and torso')
 }
 console.log('Both gymnasts match the web skin, torso, leg and foot inputs byte for byte')
+
+// Run the mobile input bridge into the same live verifier used by WebSockets.
+// Keep the virtual refresh at 10 Hz so the server sees genuine clock gaps.
+const {LiveRun}=await import('../server/simulation.js')
+const verifier=new LiveRun('trampoline')
+const counts=[]
+ctx.arenaRanked=(frame,count)=>{
+  if(frame)verifier.receive(JSON.parse(frame),ms)
+  else counts.push(count)
+}
+ctx.rankedRun(true,ms)
+let last=0
+for(let i=0;i<600&&!verifier.attempt.result;i++){
+  const g=verifier.attempt.game
+  const turn=g.phase==='air'&&g.t>.3&&g.count>last
+  if(turn)last=g.count
+  frame(...turn?[3,-3]:[])
+  ms+=80
+}
+assert.deepEqual(counts,[1,2,3,4,5,6,7,8,9,10,11])
+assert.equal(verifier.attempt.result.points,2951)
+ctx.rankedRun(false,ms)
+const previous=counts.length
+frame(3,-3)
+assert.equal(counts.length,previous)
+console.log('iOS control bridge and server agree on 10 linked skills and 29.51 points')

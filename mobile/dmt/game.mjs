@@ -1,3 +1,4 @@
+import {rankedGame} from '../../web/ranked/game.js'
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
@@ -25,7 +26,8 @@ const url=new URLSearchParams(location.search)
 let game=new Pass({},meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
 let dirty=true,previous=null,lastFeedback='',cameraTimer
-const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
+const practiceClock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
+let clock=practiceClock,ranked
 const hosted=!!document.querySelector('.games-link')
 if(!hosted)document.body.classList.add('offline')
 const arenas=arenaPicker('dmt',()=>{
@@ -68,7 +70,7 @@ function send(key,down,at){
     if(key==='ArrowUp')clock.twist(game,at)
     else{
       clock.at(at,true)
-      game.press(key)
+      clock.press(game,key)
     }
     if(!game.keys.has(key))return false
     haptic('press')
@@ -77,6 +79,7 @@ function send(key,down,at){
   dirty=true
 }
 function cancel(){
+  if(ranked?.active||ranked?.open)return
   controller.clear()
   if(review)review.play=false
   else if(game.phase==='run')reset()
@@ -151,7 +154,7 @@ function display(s){
   if(!review&&lastFeedback!==feedback&&feedback)haptic(feedback)
   lastFeedback=feedback
   text('cue',cue)
-  text('hint',hint)
+  text('hint',s.ready&&ranked?.active?'Do a skill on both the mount and dismount.':hint)
   text('value',s.flight&&!s.hand&&s.duration?Math.max(0,(s.duration-s.t)/game.timeScale).toFixed(1)+' s left':value)
   if(panel.dataset.tone!==tone)panel.dataset.tone=tone
   const mark=running?position(s.x):s.hand?100*s.charge:s.armed?100*Math.abs(s.armed):
@@ -285,6 +288,10 @@ reset()
 arena(canvas,game.window,{embedded:true,arenas}).then(renderer=>{
   draw=renderer
   if(url.has('watch'))watch(true)
+  if(hosted)ranked=rankedGame('dmt',{
+    start(next){ reset();clock=next;return game },
+    leave(){ clock=practiceClock;reset() }
+  })
   requestAnimationFrame(loop)
 }).catch(err=>{
   text('loading','This view needs WebGL 2. Open the review in Safari or Chrome.')

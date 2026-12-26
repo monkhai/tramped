@@ -1,3 +1,4 @@
+import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
 import {Pass} from './pass.js'
@@ -21,7 +22,8 @@ const badges=[...document.querySelectorAll('#live kbd')]
 let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true})
-const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
+const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
+let clock=practiceClock,ranked
 const replayKeys=badges.map(b=>{
   const key=b.cloneNode(true)
   $('replayKeys').append(key)
@@ -122,7 +124,12 @@ function display(s){
     text('action',action)
     $('action').classList.toggle('go',s.run&&s.x>=s.window.early&&s.x<=s.window.late)
   }
-  if(view==='ready')return
+  if(view==='ready'){
+    document.querySelector('#intro p').textContent=ranked?.active?
+      'Jump in the green. Do a skill on both the mount and dismount.':
+      'Jump in the green. You can also tap Space.'
+    return
+  }
   if(view==='result'){
     $('result').dataset.ok=s.result.ok
     text('label',s.result.ok?'Zone '+s.result.zone+'  /  Mount pass':s.leg||'Run-up')
@@ -210,7 +217,7 @@ function bind(id,fn){
 }
 function primary(time){
   if(!ready||review||$('guide').open)return
-  if(game.ended)reset()
+  if(game.ended){if(ranked?.active)return;reset()}
   if(activate(game,clock,time)){
     if(game.phase==='hurdle')arenas.earn()
     dirty=true
@@ -260,7 +267,7 @@ addEventListener('keydown',e=>{
   if(key==='ArrowUp')clock.twist(game,e.timeStamp,e.shiftKey?.25:undefined)
   else{
     clock.at(e.timeStamp,true)
-    game.press(key)
+    clock.press(game,key)
   }
   dirty=true
 })
@@ -273,6 +280,7 @@ addEventListener('keyup',e=>{
   dirty=true
 })
 addEventListener('blur',()=>{
+  if(ranked?.active||ranked?.open)return
   if(!review)game.clearKeys()
   if(game.phase==='run')reset()
   if(review)review.play=false
@@ -314,6 +322,10 @@ function loop(now){
 arena(document.querySelector('canvas'),game.window,{arenas}).then(draw=>{
   render=draw
   ready=true
+  ranked=rankedGame('dmt',{
+    start(next){ reset();clock=next;return game },
+    leave(){ clock=practiceClock;reset() }
+  })
   requestAnimationFrame(loop)
 }).catch(error=>{
   text('load','Could not start 3D. Reload with WebGL 2 enabled.')

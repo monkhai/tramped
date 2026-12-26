@@ -2,6 +2,10 @@ import {createServer} from 'node:http'
 import {readFile,access} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {siteFiles} from './home/site.mjs'
+import {database} from '../server/db.js'
+import {handler} from '../server/handler.js'
+import {iosHandler} from '../server/ios.js'
+import {attachLive} from '../server/live.js'
 
 const game=new URL('index.html',import.meta.url)
 const study=new URL('turntable.html',import.meta.url)
@@ -17,11 +21,15 @@ siteRoutes.set('/',siteRoutes.get('/index.html'))
 for(const route of ['/dmt','/dmt/'])siteRoutes.set(route,siteRoutes.get('/dmt/index.html'))
 const mime={css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg'}
 
-export function gameServer({site=false}={}){
+export function gameServer({site=false,db=site?database():null}={}){
   const files=site?siteRoutes:routes
-  return createServer(async (request,response)=>{
+  const api=handler(db)
+  const ios=iosHandler(db)
+  const server=createServer(async (request,response)=>{
     const path=request.url.split('?')[0]
     const end=code=>{response.writeHead(code);response.end()}
+    if(site&&path==='/api/leaderboard')return api(request,response)
+    if(site&&path==='/api/ios')return ios(request,response)
     if(!['GET','HEAD'].includes(request.method))return end(405)
     if(path==='/favicon.ico')return end(204)
     const target=files.get(path)
@@ -33,6 +41,8 @@ export function gameServer({site=false}={}){
       response.end(request.method==='HEAD'?undefined:page)
     }catch{end(503)}
   })
+  if(site)attachLive(server,db)
+  return server
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const site=process.argv.includes('--site')

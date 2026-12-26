@@ -10,6 +10,9 @@ final class ArenaChecks: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         app.launchArguments = ["-tramped.arena.v1", "gym", "-tramped.leotard.v1", "gym"]
+        if ProcessInfo.processInfo.environment["TRAMPED_LOCAL_BOARD"] == "1" {
+            app.launchArguments.append("--local-leaderboard")
+        }
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
         app.launch()
@@ -118,6 +121,37 @@ final class ArenaChecks: XCTestCase {
         app.buttons["Home"].tap()
         gear.tap()
         original.tap()
+    }
+
+    func testLeaderboard() {
+        let trophy = app.buttons["Leaderboard"]
+        let gear = app.buttons["Settings"]
+        XCTAssertTrue(trophy.isHittable)
+        XCTAssertFalse(trophy.frame.intersects(gear.frame))
+        capture("Leaderboard on Home")
+        trophy.tap()
+        let close = app.buttons["Close leaderboard"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["LEADERBOARD"].waitForExistence(timeout: 5))
+        if app.launchArguments.contains("--local-leaderboard") {
+            XCTAssertTrue(app.staticTexts["iOS posting is paused. Free play is available."].waitForExistence(timeout: 15))
+        }
+        capture("iOS trampoline standings")
+        close.tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(trophy.waitForExistence(timeout: 5))
+        XCTAssertFalse(trophy.frame.intersects(gear.frame))
+        app.buttons["Play Trampoline"].tap()
+        let start = app.buttons["Start routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        XCTAssertTrue(start.isHittable)
+        XCTAssertFalse(start.frame.intersects(app.buttons["chooseArena"].frame))
+        capture("Start routine in the gym")
+        start.tap()
+        XCTAssertTrue(app.buttons["Free play"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Post score"].exists)
+        app.buttons["Free play"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
 
     func testHomeTapAreas() {

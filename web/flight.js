@@ -269,7 +269,7 @@ export class Flight {
       const entry=this.basePose
       const held=this.heldShape
       const tucked=held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve)
-      const shape=last?.shape??(tucked?'puck':'straight')
+      const shape=last?.shape??(tucked&&this.settings.allowPuck!==false?'puck':'straight')
       const goal=straightArms&&shape==='puck'?puckWithStraightArms:poses[shape]
       // No axial rotation during the shape change. Reserve the transition
       // as well as the turn before accepting a tap near the end of a jump.

@@ -6,6 +6,12 @@ Trampoline and Double Mini share two gymnasts, a gym and a set of body shapes. B
 
 Open **Settings → Gymnast** to choose **Male** (the original default) or **Female**. The poster and arena previews update right away. The browser remembers the choice for both games. Append `?athlete=female` or `?athlete=male` to a game or viewer URL to try that model without changing the saved preference.
 
+## Leaderboards
+
+Open the trophy on Home to browse Web standings, or start in the gym. Choose **Start routine** on Trampoline and link ten skills, or **Start pass** on Double Mini and land a mount and a dismount. The scorecard offers **Post score** after the server verifies the attempt. Use a passkey and public nickname the first time you post. Practice stays available offline.
+
+See [leaderboard setup, scoring and moderation](server/README.md) for local Postgres, Neon, deployment and tests. The iPhone app has a separate board with native posting gated on device validation.
+
 ## Standalone games
 
 | Game | First thing to try | Start here |
@@ -45,7 +51,7 @@ npm run play
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | S, D, F | Hold tuck, pike or layout. Release to open |
-| ↑ or Shift + ↑ | Add a half twist or a quarter twist with straight arms using Shift. A tuck moves into puck and a pike opens to straight |
+| ↑ or Shift + ↑ | Add a half twist or a quarter twist with straight arms using Shift. Tucks and pikes open to straight on Trampoline. Double Mini keeps puck for twists out of tuck. |
 | C | Cycle cameras |
 | R | Recenter after a miss |
 | Esc | Pause, reassign keys or tune the physics |

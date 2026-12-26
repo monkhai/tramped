@@ -1,3 +1,5 @@
+import {rankedGame} from './ranked/game.js'
+import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
@@ -34,10 +36,12 @@ const releaseName=progressive?'High bounce':recover?'Previous bounce':unload?'Ea
 const modeSettings={hold:{...defaults},release:settings}
 let controls=params.get('controls')==='hold'?'hold':'release'
 let prefs=modeSettings[controls]
-const practiceGame=()=>controls==='hold'?new Flight(prefs,meter,clips):new Release(unload?{...prefs,unload,recover,progressive}:prefs,meter,clips)
+const practiceGame=()=>controls==='hold'?new Flight({...prefs,allowPuck:false},meter,clips):
+  new Release({...prefs,...(unload?{unload,recover,progressive}:{}),allowPuck:false},meter,clips)
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
-const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
+const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
+let clock=practiceClock,ranked
 const arenas=arenaPicker('trampoline',()=>{
   clock.reset()
   player.game.setSafetyPlatforms(arenas.competing)
@@ -69,7 +73,7 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   // and score. Closing it restores the live session exactly where it paused.
   const Demo=spring&&controls==='release'?PlayableSpring:example?.fast?FastFlight:controls==='hold'?Flight:timed?TimedFlight:ReleaseFlight
   const demoClips=example?.fast||Demo===TimedFlight||Demo===PlayableSpring?clips:undefined
-  const game=example?new Demo({...example.settings,speed:example.speed??1},meter,demoClips):practiceGame()
+  const game=example?new Demo({...example.settings,speed:example.speed??1,allowPuck:false},meter,demoClips):practiceGame()
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,awardUntil:0,hold:0}
@@ -120,6 +124,7 @@ function start(minutes){
   closeMenu()
 }
 function recenter(retry=false){
+  if(ranked?.active)return ranked.abort('Attempt ended')
   const keepJump=retry&&!run.example&&run.game.phase==='miss'
   if(run.example)change(player)
   if(run.board.ended){start(run.board.minutes);return}
@@ -240,7 +245,7 @@ function tab(id){
   menu.scrollTop=0
 }
 function openMenu(){
-  if(!ready||menu.open)return
+  if(!ready||menu.open||ranked?.active||ranked?.open)return
   clear()
   chooseMinutes(player.board.minutes)
   $('title').textContent=run.example?'Demo paused':run.board.ended?'Time’s up':'Paused'
@@ -306,7 +311,7 @@ function displayKeys(){
     'Release and press again for another flip. Hold '+label(map.KeyF)+' through takeoff for a straight flip. Release a tuck or pike to open.'
   const jumpHelp=springMode?'Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height.':'Hold '+label(map.Space)+' to build height.'
   $('help').textContent=jumpHelp+' '+$('controlSummary').textContent+' '+shapeHelp+
-    ' In the air, tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist with straight arms. Tuck opens to puck and pike opens to straight before you twist.'
+    ' In the air, tap '+label(map.ArrowUp)+' for a half twist or hold Shift and tap it for a quarter twist with straight arms. Open to straight before you twist.'
   if((timed||spring)&&release)$('help').textContent+=' Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   if(trial&&release)$('help').textContent+=' For a double back pike at default power, hold '+label(map.ArrowLeft)+
     ' on the third descent. Hold '+label(map.KeyD)+' and release the arrow as the bed bends. Let go of '+
@@ -349,7 +354,7 @@ function press(action,timestamp,twist){
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
-  run.game.press(action)
+  clock.press(run.game,action)
   updated=true
 }
 function release(action,timestamp){
@@ -411,6 +416,7 @@ addEventListener('keyup',e=>{
   release(action,e.timeStamp)
 })
 function interrupt(){
+  if(ranked?.active||ranked?.open)return
   clear()
   clock.reset()
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
@@ -440,7 +446,7 @@ function display(stats){
   const result=bed?(s.pendingLanding??s.lastLanding):null
   $('score').textContent=board.score
   $('best').textContent=board.best
-  $('clock').textContent=timeString(board.minutes?Math.ceil(board.remaining):Math.floor(elapsed))
+  $('clock').textContent=timeString(ranked?.active?Math.floor(s.total/s.timeScale):board.minutes?Math.ceil(board.remaining):Math.floor(elapsed))
   $('jumpNo').textContent=String(Math.max(1,s.count+Number(bed))).padStart(2,'0')
   $('height').textContent=(bed?(-stats.depth).toFixed(2).replace('-','−'):s.h.toFixed(2))
   displaySpeeds(s)
@@ -469,9 +475,9 @@ function display(stats){
   else if(example?.hint&&!miss)message=example.hint(s,map)
   else if(charge.urgent)message=charge.hint
   else if(!message){
-    if(s.preparing)message=s.turns[0].shape==='puck'?'Tuck → puck':
-      s.turns[0].entry.hip>55&&s.turns[0].entry.knee<30?'Pike → straight':'Opening to straight'
-    else if(s.twisting)message=(s.twistShape==='puck'?'Puck':'Straight')+' · '+queue+' twist'
+    if(s.preparing)message=s.turns[0].entry.hip>55&&s.turns[0].entry.knee<30?'Pike → straight':'Opening to straight'
+    else if(s.twisting)message='Straight · '+queue+' twist'
+    else if(idle&&ranked?.active)message='Hold '+label(map.Space)+' to bounce · First skill within 8 jumps'
     else if(idle)message=s instanceof SpringFlight?'Hold '+label(map.Space)+' to drop and bounce':'Hold '+label(map.Space)+' to jump'
     else if(!example)message=charge.hint
   }
@@ -548,6 +554,19 @@ async function init(){
     requestAnimationFrame(frame)
   }
   ready=true
+  ranked=rankedGame('trampoline',{
+    start(next){
+      closeMenu()
+      const game=new PlayableSpring(trampolineSettings,meter,clips)
+      change({game,board:new Score({storage:null}),elapsed:0,started:false,example:null,awardUntil:0,hold:0})
+      clock=next
+      return game
+    },
+    leave(){
+      clock=practiceClock
+      change(player)
+    }
+  })
   if(progressive&&controls==='release'&&params.get('demo')==='seat')startDemo('seat')
   frame(performance.now())
 }

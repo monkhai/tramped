@@ -11,6 +11,9 @@ await mkdir(dest('assets'), {recursive:true})
 for (const file of homeFiles) await copyFile(source(file), dest(file))
 await appendFile(dest('home.css'), '\n' + await readFile(source('../arenas/wardrobe.css'), 'utf8'))
 await appendFile(dest('home.css'), '\n' + await readFile(source('leaderboard.css'), 'utf8'))
+const card = await readFile(source('../ranked/scorecard.css'), 'utf8')
+await appendFile(dest('home.css'), '\n' + card)
+await appendFile(dest('return.css'), '\n' + card + '\n' + await readFile(source('../ranked/game.css'), 'utf8'))
 // Set both game links before the poster accepts a tap, even on a slow connection.
 const bundle = await build({
   entryPoints:[fileURLToPath(source('home.js'))], bundle:true, target:['es2021','safari16'],

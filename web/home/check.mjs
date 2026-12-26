@@ -27,8 +27,6 @@ async function checkLeaderboard(mobile) {
   const checkArtwork = () => dialog.locator('.leaderboard-event img').evaluateAll(images =>
     Promise.all(images.map(img => img.decode())))
   const button = name => dialog.getByRole('button', {name, exact:true})
-  const heading = name => dialog.getByRole('heading', {name, exact:true})
-  const input = dialog.getByRole('textbox', {name:'Nickname'})
   const status = dialog.getByRole('status')
   const waitForBoard = name => page.waitForFunction(name =>
     [...document.querySelectorAll('#leaderboard [data-board][aria-pressed=true]')].some(
@@ -39,29 +37,24 @@ async function checkLeaderboard(mobile) {
     await waitForBoard(name)
   }
   const captureStage = name => snap(page, label + '-ranked-' + name)
-  const finishRun = async () => {
-    await press(button('Play sample run'))
-    await heading('Run complete').waitFor()
-  }
-  const start = async () => {
-    await press(button('Start ranked run'))
-    await press(button('Continue as demo player'))
-    await finishRun()
-  }
-  const post = async () => {
-    await press(button('Post score'))
-    await input.fill('  FlightFox  ')
-    await press(button('Post score'))
-  }
+  // Keep layout checks deterministic even when the deployed board is empty.
+  // check:ranked uses a fresh Postgres schema, real WebSockets and passkeys.
+  await page.route('**/api/leaderboard?event=*', route => {
+    const event = new URL(route.request().url()).searchParams.get('event')
+    const names = event==='dmt' ? ['StickShift','RunwayRae'] : ['Skybound','HalfOut','PikePilot','BedScout','AirMilo']
+    const entries = names.map((nickname,i) => ({rank:i+1,nickname,points:(event==='dmt'?1350:3740)-100*i,yours:i===1}))
+    return route.fulfill({json:{event,entries,enabled:true,nickname:names[1],best:entries[1]}})
+  })
   try {
     await page.goto(origin)
-    assert.ok(await trigger.isHidden())
-    await page.goto(origin + '/?preview=leaderboard')
+    assert.ok(await trigger.isVisible())
     assert.ok(await dialog.isHidden())
     await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
     await captureStage('web-home')
     await press(trigger)
     await checkArtwork()
+    await dialog.getByText('Skybound').waitFor()
+    await page.waitForTimeout(320)
     await captureStage('web-board')
     if (mobile) {
       for (const [width, height] of [[320, 480], [568, 320], [393, 852]]) {
@@ -70,61 +63,21 @@ async function checkLeaderboard(mobile) {
         assert.ok(await button('Back to games').isVisible())
       }
     }
-    await press(button('Start ranked run'))
-    await captureStage('signin')
-    if (mobile) await press(button('Back to leaderboard'))
-    else await page.keyboard.press('Escape')
-    assert.ok(await button('Start ranked run').evaluate(el => document.activeElement === el))
-    await press(button('Start ranked run'))
-    await press(button('Continue as demo player'))
-    await dialog.locator('.leaderboard-court img').evaluate(img => img.decode())
-    assert.equal(await dialog.getByRole('progressbar', {name:'Skills landed'}).getAttribute('max'), '10')
-    await press(button('Play sample run'))
-    if (capture) {
-      await page.waitForFunction(() => document.querySelector('#leaderboard progress').value >= 4)
-      if (await dialog.locator('progress').isVisible()) await captureStage('run')
-    }
-    await heading('Run complete').waitFor()
-    assert.equal(await dialog.locator('progress').getAttribute('value'), '10')
-    assert.match(await dialog.locator('.leaderboard-run-score').textContent(), /37\.20/)
-    assert.deepEqual(await dialog.locator('.leaderboard-breakdown dd').allTextContents(), ['9.10','15.80','12.30'])
-    await captureStage('result')
-    await press(button('Post score'))
-    await input.fill('   ')
-    await press(button('Post score'))
-    assert.ok(await input.evaluate(el => !el.validity.valid))
-    await input.fill('  FlightFox  ')
-    await captureStage('nickname')
-    await press(button('Post score'))
-    assert.ok(await heading('Verifying run').isVisible())
-    await captureStage('verifying')
-    await heading('Score posted').waitFor()
-    assert.match(await dialog.locator('.leaderboard-run-detail').textContent(), /New personal best · Rank #3/)
-    await captureStage('posted')
-    await press(button('View leaderboard'))
-    assert.match(await status.textContent(), /#3 · 37\.20/)
-    assert.equal(await dialog.getByText('FlightFox (you)', {exact:true}).count(), 1)
-    await captureStage('web-ranked')
+    assert.match(await status.textContent(),/#2 · 36\.40/)
+    assert.ok(await button('Start routine').isEnabled())
     await selectBoard('Double Mini')
+    await dialog.getByText('StickShift').waitFor()
     await checkArtwork()
-    assert.equal(await status.textContent(), 'No score yet')
+    await page.waitForTimeout(350)
     await captureStage('dmt-board')
-    await press(button('Start ranked run'))
-    await finishRun()
-    await press(button('Post score'))
-    await heading('Score posted').waitFor()
-    await press(button('View leaderboard'))
-    assert.match(await status.textContent(), /#4 · 15\.85/)
-    await selectBoard('Trampoline')
-    assert.match(await status.textContent(), /#3 · 37\.20/)
+    assert.match(await status.textContent(),/#2 · 12\.50/)
+    assert.ok(await button('Start pass').isEnabled())
     await press(button('Back to games'))
     await dialog.waitFor({state:'hidden'})
     await page.waitForFunction(() => document.activeElement?.id === 'open-leaderboard')
     await press(trigger)
-    assert.match(await status.textContent(), /#3 · 37\.20/)
-    await page.reload()
-    await press(trigger)
-    assert.equal(await status.textContent(), 'No score yet')
+    await selectBoard('Trampoline')
+    await dialog.getByText('Skybound').waitFor()
 
     if (!mobile) {
       const switched = await dialog.evaluate(el => {
@@ -140,7 +93,7 @@ async function checkLeaderboard(mobile) {
       })
       assert.deepEqual(switched, {board:'trampoline', animating:true})
       await waitForBoard('Double Mini')
-      assert.ok(await dialog.getByText('StickShift', {exact:true}).isVisible())
+      await dialog.getByText('StickShift', {exact:true}).waitFor()
       await page.emulateMedia({reducedMotion:'reduce'})
       const reduced = await dialog.evaluate(el => {
         el.querySelector('[data-board=trampoline]').click()
@@ -149,63 +102,11 @@ async function checkLeaderboard(mobile) {
       assert.deepEqual(reduced, {board:'trampoline', animations:0})
     }
 
-    if (mobile) {
-      await page.goto(origin + '/?preview=leaderboard&outcome=incomplete')
-      await press(trigger)
-      await press(button('Start ranked run'))
-      await press(button('Continue as demo player'))
-      await press(button('Play sample run'))
-      await heading('Routine incomplete').waitFor()
-      assert.equal(await dialog.getByRole('progressbar', {name:'Skills landed'}).getAttribute('value'), '8')
-      assert.ok(await button('Post score').isHidden())
-      await captureStage('incomplete')
-      await press(button('View leaderboard'))
-      assert.equal(await status.textContent(), 'No score yet')
-
-      await page.goto(origin + '/?preview=leaderboard&outcome=retry')
-      await press(trigger)
-      await start()
-      await post()
-      await heading('Connection lost').waitFor()
-      await captureStage('retry')
-      await press(button('Retry submission'))
-      await heading('Score posted').waitFor()
-      await press(button('Play again'))
-      await finishRun()
-      await press(button('Post score'))
-      await press(button('Retry submission'))
-      await heading('Score posted').waitFor()
-      assert.match(await dialog.locator('.leaderboard-run-detail').textContent(), /Personal best kept/)
-      await press(button('View leaderboard'))
-      assert.equal(await dialog.getByText('FlightFox (you)', {exact:true}).count(), 1)
-
-      await page.goto(origin + '/?preview=leaderboard&outcome=rejected')
-      await press(trigger)
-      await start()
-      await post()
-      await heading('Run could not be verified').waitFor()
-      await captureStage('rejected')
-      await press(button('View leaderboard'))
-      assert.equal(await status.textContent(), 'No score yet')
-
-      await page.goto(origin + '/?preview=leaderboard&platform=ios')
-      await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
-      assert.equal(await page.locator('.poster.mini').getAttribute('aria-disabled'), 'true')
-      assert.equal(await page.locator('.poster.mini').getAttribute('href'), null)
-      await captureStage('ios-home')
-      await press(trigger)
-      await checkArtwork()
-      assert.ok(await button('Double Mini').isHidden())
-      assert.ok(await dialog.getByText('PocketPike', {exact:true}).isVisible())
-      await captureStage('ios-board')
-      await start()
-      await post()
-      await heading('Score posted').waitFor()
-      await press(button('View leaderboard'))
-      assert.match(await status.textContent(), /#4 · 33\.55/)
-      await captureStage('ios-ranked')
-    }
-    console.log(label, '· Ranked mock from launcher through posted score, with independent leaderboards')
+    await dialog.getByText('Skybound').waitFor()
+    await page.route('**/trampoline.html?ranked=1', route => route.fulfill({body:'Trampoline'}))
+    await press(button('Start routine'))
+    await page.waitForURL('**/trampoline.html?ranked=1')
+    console.log(label, '· Leaderboards, event motion and link into the gym OK')
   } finally {
     await page.close()
   }

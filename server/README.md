@@ -1,0 +1,82 @@
+# Verified leaderboards
+
+The hosted game predicts motion for display. A Node function advances a second copy of the game using the checked-in WebAssembly engine. A player can post only the score that copy computes. The service has no file import, client score, position, landing or platform override.
+
+## Run locally
+
+Use a recent Node release (22.13 or newer), npm, and PostgreSQL 16 or newer. Keep the owner connection out of the app. For a disposable local database owned by your OS user, run the following from the repository root.
+
+```sh
+npm ci
+createdb tramped_local
+export LEADERBOARD_DATABASE_URL=postgresql://localhost/tramped_local
+LEADERBOARD_ADMIN_URL="$LEADERBOARD_DATABASE_URL" npm run leaderboard:migrate
+npm run build:site
+PORT=5292 npm run preview
+```
+
+Open [localhost](http://localhost:5292/) for passkeys. The WebAuthn relying party is the current hostname, so use the same hostname to sign back in. If the database is absent, the hosted games still have free play. The standalone HTML games do not open a leaderboard connection.
+
+## Verify the change
+
+Use a different disposable database with schema creation privileges. Each database test creates and drops its own schema. The test client never defaults to a deployed connection. The browser checks use Playwright Core and Chromium from the paths in `PLAYWRIGHT_PATH` and `CHROMIUM_PATH`, or an installed Playwright Core and its matching browser.
+
+```sh
+createdb tramped_tests
+export LEADERBOARD_TEST_URL=postgresql://localhost/tramped_tests
+npm test
+npm run test:wasm
+npm run build:site
+npm run check:site
+npm run check:ranked
+```
+
+`test:leaderboard` runs the server tests alone. They cover physics parity, invalid clock and control data, session ownership, replay and naming conflicts, simultaneous publishing, expiry, revocation, moderation and platform isolation. `check:site` uses a known table to exercise desktop and touch layouts. `check:ranked` plays both games against a real local database, with a virtual passkey and a dropped publish response. Run the live check without parallel CPU-heavy workloads.
+
+## Scoring
+
+These are Tramped game points. A score excludes execution judging. Store points as integer hundredths, with the earliest server finish time winning ties, then a stable player ID. One best per player, event, platform and rules version is public.
+
+| Event | Eligibility | Points |
+| --- | --- | --- |
+| Trampoline | Start fresh. Start a skill within eight bounces. Land ten consecutive skills and finish on feet. A miss or an empty bounce during the set ends it. | Ten center contacts, total airborne simulation seconds and difficulty. Repeated skills earn difficulty once. |
+| Double Mini | Start from the runway. Land a skill on the mount and dismount and finish on the mat. | Difficulty of both skills plus landing zone A, B or C worth 10, 8 or 6 points. Deduct 0.30 per recovery step. |
+
+[The shared rules](../web/ranked/rules.js) define the center bands along the modeled axis and the difficulty calculation. Both endpoints use the same board version and the same engine commit for the life of a run. Create new board IDs and bump `rulesVersion` when changing competitive physics or scoring.
+
+## Admission and publishing
+
+| Step | Boundary |
+| --- | --- |
+| Read | `GET /api/leaderboard?event=trampoline` or `?event=dmt` returns the top ten and the current player's own rank. `GET /api/ios?event=trampoline` reads the independent native board. Responses are private and uncached. |
+| Start | Web `POST /api/leaderboard` with action `begin` accepts only an event. A host-only HTTP-only cookie owns the guest session. One player or guest can have one open attempt. The short-lived ID is single use and bound to the session and server build. |
+| Play | `/api/ranked` upgrades to a WebSocket after checking ownership and board. A live attempt allows 20 seconds before the first jump, then 80 seconds for Trampoline or 20 seconds for Double Mini. The server rejects illegal, oversized, out-of-order or excessive messages, implausible elapsed time and long gaps. Only the server saves the verdict. |
+| Identify | For Web, create a passkey with a public nickname or use a registered passkey. Require user verification, consume the challenge once and rotate the session secret. Native uses an App Attest key per installation. Native credentials and Web cookies cannot claim each other's attempts. |
+| Post | The owner explicitly posts a verified run ID. Posting, moderation checks and personal best updates share a transaction. Retries return the stored verdict. A lost response can be recovered via `?run=<id>`. Unposted scores are eligible for 24 hours. |
+
+A valid real-time stream may still come from software. Engine validation establishes what happened in the game. It cannot establish that a human pressed every button. Keep private replay data out of public responses and logs.
+
+## Deploy and operate
+
+Use Vercel Node functions with Fluid compute and a WebSocket-capable runtime. `vercel.json` includes the WASM and transition clips and sets the function lifetime above the game window. Use an isolated Neon database and login for each environment. Never point a preview at production. Give the runtime login `CONNECT` only to its own database, revoke public schema creation rights and keep the owner password out of Vercel functions.
+
+| Setting | Scope |
+| --- | --- |
+| `LEADERBOARD_DATABASE_URL` | Pooled URL for the restricted app role. Supply as a secret to each appropriate Vercel environment. |
+| `LEADERBOARD_ADMIN_URL` | Direct owner URL for local migrations and operator commands only. |
+| `LEADERBOARD_API_ROLE` | Existing restricted login to grant runtime table privileges during migration. |
+| `LEADERBOARD_PAUSED=1` | Global read-only mode after deployment. For immediate control, toggle `boards.enabled` with the owner role. |
+
+Run `npm run leaderboard:migrate` with the admin URL and API role for each database. Migrations are ordered and transactional. Both Web boards start enabled. Native posting starts disabled. To test native posting, enable only `ios-trampoline-1` in an isolated test database and exercise a signed build on an App Attest-capable phone. Verify the production App Attest environment, team and bundle, rejection of reused challenges, and the private result → publish → rank path before enabling the production board. Simulators can browse and exercise failure handling. Reinstallation creates a new native identity. The native Double Mini game remains locked.
+
+The review queue holds identical controls across accounts, exceptional totals (42.00 Trampoline, 14.00 Double Mini), and a new record on a board with at least five players. The operator should check the private recording on the recorded engine build before deciding. Approval makes the score public. Revocation restores the player's next eligible best or removes the entry. No admin endpoint is exposed.
+
+```sh
+npm run leaderboard:review -- list
+npm run leaderboard:review -- show <run-id>
+npm run leaderboard:review -- approve <run-id>
+npm run leaderboard:review -- revoke <run-id>
+npm run leaderboard:review -- expire
+```
+
+Cleanup runs opportunistically during starts and through the explicit `expire` command. It removes expired challenges, sessions, counters, abandoned attempts and unposted scores, and clears replay payloads after 30 days. A duplicate-detection digest, points and moderation state remain on posted or reviewed runs. Run cleanup before backup or archival work if the service has been idle.
