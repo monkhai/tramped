@@ -228,7 +228,7 @@ test('opening during a wrap slows the flip once across five separate half twists
       assert.equal(Math.sign(trace[i][1]),Math.sign(trace[19][1]))
       assert.ok(rate<=flipRate(trace[i-1]))
       const t=Math.min(1,(ms-250)/200)
-      const expected=1.06+(.24-1.06)*t*t*(3-2*t)
+      const expected=1.06+(.12-1.06)*t*t*(3-2*t)
       assert.ok(Math.abs(rate/base-expected)<.001)
     }
   }
@@ -244,17 +244,25 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
     assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-3)<.03)
     assert.equal(result.twist,1.5)
     assert.deepEqual([805,1005,1500,1800].map(ms=>Math.round(flipRate(trace[ms/5]))),[679,543,435,435])
-    for(let i=805/5;i<=1950/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<12)
+    for(let i=805/5;i<=1825/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<12)
+    // F opens 100 ms after release. The flip then eases from 80% to
+    // 12% of the twist speed over 200 ms, even if contact comes first.
+    const wrapped=flipRate(trace[1005/5])
+    for(let ms=1825;ms<=1950;ms+=5){
+      const t=(ms-1825)/200
+      const expected=.8+(.12-.8)*t*t*(3-2*t)
+      assert.ok(Math.abs(flipRate(trace[ms/5])/wrapped-expected)<.001)
+    }
     // Letting go of F either side of the return to layout gives the same coast.
     const a=run(1390).trace,b=run(1395).trace
     assert.ok(Math.abs(a[360][0]-b[360][0])*180/Math.PI<2)
     assert.ok(Math.abs(flipRate(a[360])-flipRate(b[360]))<1)
-    assert.ok(Math.abs(flipRate(a[360])/flipRate(a[201])-.24)<.001)
+    assert.ok(Math.abs(flipRate(a[360])/flipRate(a[201])-.12)<.001)
   }
 })
 
-test('the gentler opening keeps the twist clock and leaves untwisted and puck flights alone',()=>{
-  for(const [charge,open,count,flips] of [[10,890,5,1],[40,1855,5,2],[100,1885,4,3],[100,1885,6,0]]){
+test('opening keeps the twist clock and leaves untwisted and puck flights alone',()=>{
+  for(const [charge,open,count,flips] of [[10,1015,5,1],[40,1855,5,2],[100,1885,4,3],[100,1885,6,0]]){
     const options={jump:5,charge,open,taps:together(count)}
     const {result,fulls}=fly({...options,Game:CoastTrial})
     assert.deepEqual(fulls,fly({...options,Game:TakeoffTrial}).fulls)

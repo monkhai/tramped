@@ -154,7 +154,7 @@ export class TakeoffTrial extends TwistTrial {
 
 // A straight twist and its exit share a single open-body speed. Changing
 // the timing of the last tap must not repeatedly brake the same opening.
-const openFraction=.24, shapeFraction=.8
+const openFraction=.12, shapeFraction=.8
 export class CoastTrial extends TakeoffTrial {
   resetShapes(){
     super.resetShapes()
