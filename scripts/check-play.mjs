@@ -10,21 +10,29 @@ import {gameServer} from '../web/serve.mjs'
 
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const {BASELINE_ROOT,CHROMIUM_PATH}=process.env
+const profile=process.argv[2]==='--gpu'
+const hz=Number(process.argv[3]??60)
+if(profile)assert.ok(hz===60||hz===120,'Expected a target of 60 or 120 Hz')
 const browser=await chromium.launch({executablePath:CHROMIUM_PATH,
-  args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+  args:profile?['--enable-gpu',...(process.platform==='darwin'?['--use-angle=metal']:[])]:
+    ['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
 
 function clock(){
-  let time=800,id=0,triangles=0,bytes=0
+  let time=800,id=0,triangles=0,bytes=0,draws=0
   const pending=new Map(),gl=WebGL2RenderingContext.prototype
   for(const key of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','bufferSubData']){
     const original=gl[key]
     gl[key]=function(...args){
       const index=key.startsWith('drawArrays')?2:1
       if(key==='bufferSubData')bytes+=args[4]?args[4]*args[2].BYTES_PER_ELEMENT:args[2].byteLength
-      else if(args[0]===this.TRIANGLES)triangles+=args[index]*(key.endsWith('Instanced')?args.at(-1):1)/3
+      else if(args[0]===this.TRIANGLES){
+        triangles+=args[index]*(key.endsWith('Instanced')?args.at(-1):1)/3
+        draws++
+      }
       return original.apply(this,args)
     }
   }
+  window.wallNow=performance.now.bind(performance)
   Object.defineProperty(performance,'now',{value:()=>time})
   for(const event of ['keydown','keyup']){
     addEventListener(event,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
@@ -36,16 +44,72 @@ function clock(){
     time+=dt
     const batch=[...pending.values()]
     pending.clear()
-    triangles=bytes=0
+    triangles=bytes=draws=0
     for(const fn of batch)fn(time)
     const canvas=document.querySelector('#stage canvas')
     const image=read&&canvas.toDataURL()
-    return {triangles,bytes,image,pending:pending.size,phase:canvas.dataset.phase,fall:canvas.dataset.fall}
+    return {triangles,bytes,draws,image,pending:pending.size,phase:canvas.dataset.phase,fall:canvas.dataset.fall}
   }
 }
 
+// This runs in the page. Keep input and simulation time deterministic, pace
+// submissions by wall time and measure the GPU itself without reading pixels.
+async function measure({hz,dmt}){
+  const canvas=document.querySelector('#stage canvas'),gl=canvas.getContext('webgl2')
+  const debug=gl.getExtension('WEBGL_debug_renderer_info')
+  const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+  const timer=gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  if(!renderer||/swiftshader|llvmpipe|software/i.test(renderer)||!timer)
+    throw Error('GPU profiling needs hardware WebGL 2 with timer queries. Renderer was '+renderer)
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+  const now=window.wallNow, pending=[],samples=[]
+  async function collect(limit){
+    const start=now()
+    while(pending.length>limit){
+      const {query,frame}=pending[0]
+      if(!gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){
+        if(now()-start>5000)throw Error('Timed out waiting for GPU results')
+        await wait(2)
+        continue
+      }
+      if(gl.getParameter(timer.GPU_DISJOINT_EXT))throw Error('GPU timer interrupted. Repeat the measurement.')
+      frame.gpu=gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6
+      gl.deleteQuery(query)
+      pending.shift()
+      if(frame.draws)samples.push(frame)
+    }
+  }
+  // Warm the same 400 ms of animation at both refresh rates.
+  for(let i=0;i<24;i++){
+    window.step(1000/60)
+    if(i%3===0)await wait(10)
+  }
+  const count=hz*(dmt?10:16), period=1000/hz, start=now()
+  for(let i=0;i<count;i++){
+    const remaining=start+i*period-now()
+    if(remaining>0)await wait(remaining)
+    await collect(3)
+    const query=gl.createQuery()
+    gl.beginQuery(timer.TIME_ELAPSED_EXT,query)
+    const frame=window.step(period)
+    gl.endQuery(timer.TIME_ELAPSED_EXT)
+    pending.push({query,frame})
+  }
+  await collect(0)
+  const elapsed=now()-start
+  const advanced=dmt?Number(document.getElementById('seek').value)>1000:Number(canvas.dataset.bounce)>0
+  if(gl.getError()!==gl.NO_ERROR||!advanced||samples.length<count/2)throw Error('Expected active WebGL gameplay')
+  const mean=key=>samples.reduce((n,f)=>n+f[key],0)/samples.length
+  const times=samples.map(f=>f.gpu).sort((a,b)=>a-b)
+  return {renderer,width:canvas.width,height:canvas.height,msaa:gl.getParameter(gl.SAMPLES),
+    hz,frames:samples.length,fps:+(samples.length*1000/elapsed).toFixed(1),
+    gpuMs:+mean('gpu').toFixed(3),p95Ms:+times[Math.floor(times.length*.95)].toFixed(3),
+    draws:+mean('draws').toFixed(1),triangles:Math.round(mean('triangles')),bytes:Math.round(mean('bytes'))}
+}
+
 async function exercise(origin,dmt,baseline){
-  const page=await browser.newPage({viewport:{width:900,height:550}})
+  const page=await browser.newPage(profile?{viewport:{width:1440,height:960},deviceScaleFactor:2}:
+    {viewport:{width:900,height:550}})
   const errors=[],pixels=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.addInitScript(clock)
@@ -70,6 +134,13 @@ async function exercise(origin,dmt,baseline){
     await page.goto(origin+'/'+route)
     await page.waitForFunction(()=>window.loaded(),null,{polling:60,timeout:60000})
     await tick(0)
+    if(profile){
+      if(!dmt)await page.keyboard.down('Space')
+      const result=await page.evaluate(measure,{hz,dmt})
+      assert.deepEqual(errors,[])
+      console.log(baseline?'before':'after',route,JSON.stringify(result))
+      return []
+    }
     if(dmt){
       for(const sample of [713,725,808,964,1192,1378,1585]){
         await page.evaluate(i=>{
@@ -144,7 +215,7 @@ try{
   const base=BASELINE_ROOT&&await import(pathToFileURL(resolve(BASELINE_ROOT,'web/serve.mjs')))
   const before=base&&await run(base.gameServer,true)
   const after=await run(gameServer,false)
-  if(before){
+  if(before&&!profile){
     assert.deepEqual(after,before)
     console.log(after.length+' gameplay frames match pixel for pixel')
   }

@@ -27,6 +27,7 @@
     "test:leaderboard": "node --test server/*.test.js",
     "check:load": "node scripts/check-load.mjs",
     "check:play": "node scripts/check-play.mjs",
+    "check:gpu": "node scripts/check-play.mjs --gpu",
     "poster:entry": "node web/home/render-entry.mjs",
     "bake": "node scripts/athlete/bake.mjs && node scripts/athlete/bake.mjs --female && node scripts/athlete/surface.mjs && node scripts/athlete/fiber.mjs",
     "turns": "node scripts/render-turns.mjs",
