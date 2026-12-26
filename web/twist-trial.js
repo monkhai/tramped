@@ -73,6 +73,10 @@ export class TwistTrial extends PlayableSpring {
     }
     super.changeSpin(from,to,state)
   }
+  openWrap(){
+    this.spin/=this.wrapGain
+    super.changeSpin('twist','open')
+  }
   rotationStep(dt){
     // Releasing layout starts the normal opening even while yaw continues.
     // Count only uninterrupted opening time, including during preparation.
@@ -81,9 +85,8 @@ export class TwistTrial extends PlayableSpring {
       const age=this.t-this.wrapStart
       const gain=1+.06*(1-MathUtils.smoothstep(age,.18,.33))
       if(this.openTime+1e-9>=blendTime){
-        this.spin/=this.wrapGain
+        this.openWrap()
         this.wrapGain=1
-        super.changeSpin('twist','open')
         this.wrapOpened=true
       }else{
         this.spin*=gain/this.wrapGain
@@ -135,5 +138,73 @@ export class TakeoffTrial extends TwistTrial {
       return
     }
     super.changeSpin(from,to)
+  }
+}
+
+// A straight twist and its exit share a single open-body speed. Changing
+// the timing of the last tap must not repeatedly brake the same opening.
+const openFraction=.6, shapeFraction=.8
+export class CoastTrial extends TakeoffTrial {
+  resetShapes(){
+    super.resetShapes()
+    this.brake=null
+    this.pikeWrap=false
+    this.openRatio=null
+  }
+  openWrap(){
+    if(this.openRatio===1)return
+    // Fade any remaining layout boost along with the opening.
+    const keep=(this.openRatio??openFraction)/this.wrapGain
+    this.brake={start:this.t,duration:2*blendTime,keep}
+    this.openRatio=1
+  }
+  changeSpin(from,to){
+    this.pikeWrap=false
+    if(this.flipped&&to==='twist'&&this.turns[0]?.shape==='straight'){
+      // Rewrapping from an open position neither buys a kick nor
+      // spends more of the flip when the arms open again.
+      if(this.openRatio===1&&(from==='open'||from==='straight'))return
+      if(from==='pike'){
+        this.pikeWrap=true
+        this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
+        return
+      }
+    }
+    if(this.flipped&&from==='twist'&&this.twistShape==='straight'){
+      if(to==='open'){
+        this.openWrap()
+        this.wrapStart=null
+        this.wrapGain=1
+        return
+      }
+      if(to==='straight'){
+        if(this.wrapStart===null&&this.openRatio!==null)return
+        this.openRatio??=openFraction
+        return super.changeSpin(from,to)
+      }
+    }
+    if(from==='straight'&&to==='open'&&this.openRatio!==null)return this.openWrap()
+    this.openRatio=null
+    this.brake=null
+    super.changeSpin(from,to)
+  }
+  rotationStep(dt){
+    super.rotationStep(dt)
+    // Start the return from a pike wrap as the arms unfold. Letting go
+    // of F mid-transition must not restart it or skip a speed reduction.
+    if(this.pikeWrap&&!this.turns.length&&(!this.heldShape||this.heldShape==='straight')){
+      this.pikeWrap=false
+      this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
+      this.openRatio=openFraction/shapeFraction
+    }
+    if(this.brake){
+      // Apply just this step's fraction so drag and direction survive.
+      const {start,duration,keep}=this.brake
+      const age=this.t-start
+      const scale=t=>MathUtils.lerp(1,keep,MathUtils.smoothstep(t,0,duration))
+      this.spin*=scale(age)/scale(age-dt)
+      if(age+1e-9>=duration)this.brake=null
+    }
+    return this.spin
   }
 }

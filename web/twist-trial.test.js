@@ -5,7 +5,7 @@ import {savedClips} from '../transition/saved-clips.mjs'
 import {bodyMeter,poses} from './flight.js'
 import {strongHeightRun} from './spring-demo.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
-import {ChartTwistTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
+import {ChartTwistTrial,CoastTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
 const together=n=>Array.from({length:n*2},(_,i)=>100+i*100)
@@ -187,5 +187,55 @@ test('the takeoff trial leaves the earlier curve, later folds and other shapes a
     const a=fly(setup),b=fly({...setup,Game:TakeoffTrial})
     assert.deepEqual(b.trace,a.trace)
     assert.deepEqual(b.result,a.result)
+  }
+})
+
+const flipRate=([,spin])=>Math.abs(spin)*180/Math.PI
+
+test('opening during a wrap slows the flip once across five separate half twists',()=>{
+  for(const arrow of ['ArrowRight','ArrowLeft']){
+    const options={jump:5,arrow,open:150,taps:[100,525,950,1375,1800]}
+    const {trace}=fly({...options,Game:CoastTrial})
+    const old=fly({...options,Game:TakeoffTrial}).trace
+    assert.ok(flipRate(old[1900/5])<3)
+    const base=flipRate(trace[95/5])
+    for(let ms=250;ms<=1900;ms+=5){
+      const i=ms/5,rate=flipRate(trace[i])
+      assert.equal(trace[i][2],old[i][2])
+      assert.equal(Math.sign(trace[i][1]),Math.sign(trace[19][1]))
+      assert.ok(rate<=flipRate(trace[i-1])&&flipRate(trace[i-1])-rate<10)
+      if(ms>=450)assert.ok(Math.abs(rate/base-.6)<.001)
+    }
+  }
+})
+
+test('F → FD → three taps → F carries a pike rudy out through the opening',()=>{
+  for(const arrow of ['ArrowRight','ArrowLeft']){
+    const run=open=>fly({Game:CoastTrial,jump:5,arrow,taps:[805,905,1005],open,act(g,ms){
+      if(ms===50)g.press('KeyD')
+      if(ms===1045)g.release('KeyD')
+    }})
+    const {trace,result}=run(1540)
+    assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-3)<.03)
+    assert.equal(result.twist,1.5)
+    assert.deepEqual([805,1005,1500,1850].map(ms=>Math.round(flipRate(trace[ms/5]))),[679,543,435,326])
+    for(let i=805/5;i<=1850/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<11)
+    // Letting go of F either side of the return to layout gives the same coast.
+    const a=run(1390).trace,b=run(1395).trace
+    assert.ok(Math.abs(a[360][0]-b[360][0])*180/Math.PI<2)
+    assert.ok(Math.abs(flipRate(a[360])-flipRate(b[360]))<1)
+  }
+})
+
+test('the gentler opening keeps the twist clock and leaves untwisted and puck flights alone',()=>{
+  for(const [charge,open,count,flips] of [[10,100,5,1],[40,1855,5,2],[100,1885,4,3],[100,1885,6,0]]){
+    const options={jump:5,charge,open,taps:together(count)}
+    const {result,fulls}=fly({...options,Game:CoastTrial})
+    assert.deepEqual(fulls,fly({...options,Game:TakeoffTrial}).fulls)
+    if(flips)assert.ok(result.ok&&result.to==='feet'&&Math.round(result.flip)===flips&&result.twist===count)
+    else assert.equal(result.reason,'Twist unfinished')
+  }
+  for(const options of [{open:850},{shape:'KeyD'},{shape:'KeyS',taps:together(3)}]){
+    assert.deepEqual(fly({...options,Game:CoastTrial}).trace,fly({...options,Game:TakeoffTrial}).trace)
   }
 })
