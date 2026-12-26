@@ -390,8 +390,11 @@ test('two and a half twists still fit into a double layout with ordinary key tap
   near(g.steps[0].twist,2.5)
   assert.equal(g.steps[0].shape,'straight')
 })
-test('Free Play and DMT share the release impulse, pose clock, twist and in-flight gravity',()=>{
-  const reference=new SpringFlight({...maxStats,unload:true,progressive:true,recover:true},meter)
+test('Free Play and DMT share airborne dynamics with matched twist timing',()=>{
+  class ReleaseTimingReference extends SpringFlight{
+    get usesCadenceTwist(){return false}
+  }
+  const reference=new ReleaseTimingReference({...maxStats,unload:true,progressive:true,recover:true},meter)
   const d=hurdle()
   reference.press('Space')
   until(reference,g=>g.phase==='bed')

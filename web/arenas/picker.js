@@ -29,7 +29,6 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     <button id="chooseArena" aria-haspopup="dialog" aria-controls="arenas">
       <i class="arena-mark">${stadium}<img alt="">${star}</i>
       <span class="arena-label"><small></small><strong></strong></span>
-      ${svg('<path d="m6 9 6 6 6-6"/>')}
     </button>
     <button aria-label="Next arena" title="Next arena">${svg('<path d="m9 6 6 6-6 6"/>')}</button>
     <span role="status"></span>`

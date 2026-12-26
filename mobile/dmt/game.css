@@ -194,5 +194,5 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
 
 @media (min-width:360px) and (max-width:850px){
   .offline .arena-controls .arena-label{display:block;max-width:78px}
-  .offline .arena-controls strong{font-size:12px;overflow:hidden;text-overflow:ellipsis}
+  .offline .arena-controls strong{font-size:12px}
 }
