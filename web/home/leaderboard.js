@@ -17,6 +17,23 @@ export function leaderboard(gymnast) {
   const animate = () => !reducedMotion.matches && !document.body.classList.contains('reduce')
   let selected = 'trampoline'
   let motion,closing,revision = 0
+  // Public top tens live only on this page. A hover, a tap and the open
+  // animation can all share the same read, even on a slow connection.
+  const snapshots = new Map()
+  function scores(event) {
+    let entry = snapshots.get(event)
+    if (entry?.pending) return entry.pending
+    if (entry?.until>performance.now()) return Promise.resolve(entry.data)
+    entry = {data:entry?.data}
+    snapshots.set(event,entry)
+    entry.pending = board(event).then(data => {
+      entry.data = data
+      entry.until = performance.now()+5000
+      return data
+    }).finally(() => { entry.pending = null })
+    return entry.pending
+  }
+  const preload = event => scores(event).catch(() => {})
 
   function message(text) {
     tbody.replaceChildren()
@@ -57,10 +74,12 @@ export function leaderboard(gymnast) {
       url.searchParams.set('ranked','1')
       location.assign(url)
     }
-    message('Loading scores…')
+    const previous = snapshots.get(selected)?.data
+    if (previous) display(previous)
+    else message('Loading scores…')
     try {
-      const data = await board(selected)
-      if (revision===version) display(data)
+      const data = await scores(selected)
+      if (revision===version && data!==previous) display(data)
     } catch (error) {
       if (revision!==version) return
       message(error.message)
@@ -79,6 +98,7 @@ export function leaderboard(gymnast) {
       selected = next
       return load()
     }
+    preload(next)
     const direction = next==='dmt' ? 1 : -1
     const slide = offset => 'translateX('+offset*direction+'px)'
     const outgoing = content.animate([{opacity:1,transform:slide(0)},{opacity:0,transform:slide(-12)}],
@@ -117,9 +137,13 @@ export function leaderboard(gymnast) {
     closing = undefined
     trigger.focus()
   }
-  for (const button of buttons) button.onclick = () => select(button.dataset.board)
+  for (const button of buttons) {
+    button.onclick = () => select(button.dataset.board)
+    button.onpointerenter = () => preload(button.dataset.board)
+  }
   dialog.oncancel = event => {event.preventDefault();close()}
   trigger.hidden = false
+  trigger.onpointerenter = trigger.onpointerdown = () => preload(selected)
   trigger.onclick = open
   find('.leaderboard-back').onclick = close
   const url = new URL(location.href)
@@ -130,5 +154,6 @@ export function leaderboard(gymnast) {
     history.replaceState(history.state,'',url)
     open()
   }
+  addEventListener('pagehide',() => { revision++; snapshots.clear() })
   addEventListener('pageshow',e => { if (e.persisted && dialog.open) load() })
 }

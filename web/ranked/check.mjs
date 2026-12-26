@@ -17,6 +17,12 @@ const page = await browser.newPage({viewport:{width:1440,height:900}})
 const errors = []
 page.on('pageerror',e => { errors.push(e.message); console.error(e.message) })
 const starts = []
+let reservations = 0
+const countReservations = p => p.on('request',req => {
+  if (req.method()==='POST' && req.url()===origin+'/api/leaderboard' && req.postDataJSON()?.action==='begin')
+    reservations++
+})
+countReservations(page)
 page.on('websocket',ws => ws.on('framereceived',e => {
   const {state,points,count,reason,id} = JSON.parse(e.payload)
   if (state==='ready') starts.push({ws,id})
@@ -25,6 +31,15 @@ page.on('websocket',ws => ws.on('framereceived',e => {
 const snap = name => output && page.screenshot({path:output+'/'+name+'.png'})
 const button = name => page.getByRole('button',{name,exact:true})
 const heading = name => page.getByRole('heading',{name,exact:true})
+async function centered(p) {
+  const bounds = await p.locator('.ranked-live').evaluate(counter => {
+    const box = counter.getBoundingClientRect()
+    return {offset:box.left+box.width/2-innerWidth/2,
+      left:box.left-document.querySelector('.games-link').getBoundingClientRect().right,
+      right:document.querySelector('nav').getBoundingClientRect().left-box.right}
+  })
+  assert.ok(Math.abs(bounds.offset)<1 && bounds.left>=0 && bounds.right>=0,JSON.stringify(bounds))
+}
 const wait = async name => {
   await heading(name).waitFor({timeout:12000})
   await page.waitForTimeout(350)
@@ -45,8 +60,11 @@ async function postedBoard(nickname,points) {
   assert.deepEqual(await board.locator('tbody td').allTextContents(),['1',nickname,points])
 }
 async function routine() {
+  const before = reservations
   await button('Start routine').click()
   await page.locator('body[data-ranked=trampoline]').waitFor()
+  assert.equal(reservations,before+1,'only one start during the download and game initialization')
+  await centered(page)
   await page.waitForTimeout(750)
   await snap('routine-ready')
   await page.keyboard.down('Space')
@@ -65,6 +83,7 @@ async function routine() {
   // rising, but neither the result nor another skill can interrupt the stop.
   const live = page.locator('.ranked-live.finished')
   await live.waitFor({timeout:7000})
+  await centered(page)
   assert.equal(await live.locator('strong').textContent(),'Routine · 10/10')
   assert.ok(await button('End attempt').isHidden())
   assert.equal(await page.locator('.deck').evaluate(deck=>deck.inert),true)
@@ -149,25 +168,27 @@ async function checkRetry(touch,tap) {
     const {phase,bounce,centerY} = c.dataset
     return {phase,bounce,centerY}
   })
-  // Hold a genuine response while the previous game is still in the air.
+  // Hold the server's actual warm admission until we release the session.
   // Space must neither advance practice nor launch the new attempt.
-  let resume
-  const gate = new Promise(resolve => { resume = resolve })
-  await touch.route('**/api/leaderboard',async route => {
-    const response = await route.fetch()
-    await gate
-    await route.fulfill({response})
-  },{times:1})
+  const previous = reservations
+  const hold = await db.connect()
   const before = await snapshot()
   try {
+    await hold.query('BEGIN')
+    await hold.query('SELECT id FROM sessions FOR UPDATE')
     await tap('Try again')
-    await touch.getByRole('dialog',{name:'Connecting…'}).waitFor()
+    await touch.getByRole('dialog',{name:'Starting…'}).waitFor({timeout:4000})
     await touch.keyboard.press('Space')
     await touch.waitForTimeout(450)
     assert.deepEqual(await snapshot(),before)
     assert.equal(await touch.locator('.ranked-connecting[open]').count(),1)
-  } finally { resume() }
+    assert.equal(reservations,previous)
+  } finally {
+    await hold.query('ROLLBACK')
+    hold.release()
+  }
   await touch.locator('body[data-ranked=trampoline]').waitFor()
+  await centered(touch)
   const ready = await snapshot()
   assert.equal(ready.phase,'ready')
   assert.equal(ready.bounce,'0')
@@ -202,12 +223,14 @@ async function cancelAndRestart(touch,tap) {
 
 async function touchControls() {
   const touch = await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true})
+  countReservations(touch)
   touch.on('pageerror',error=>errors.push(error.message))
   const tap = name => touch.getByRole('button',{name,exact:true}).tap()
   const snapshot = name => output && touch.screenshot({path:output+'/touch-'+name+'.png'})
   try {
     await touch.goto(origin+'/trampoline.html')
     await cancelAndRestart(touch,tap)
+    await centered(touch)
     assert.ok(await touch.locator('[data-key="KeyA"]').isHidden())
     await touch.locator('[data-key="Space"]').tap()
     await touch.waitForTimeout(500)
@@ -220,6 +243,7 @@ async function touchControls() {
     await touch.goto(origin+'/dmt/')
     await tap('Start pass')
     await touch.locator('body[data-ranked=dmt]').waitFor()
+    await centered(touch)
     await tap('Run')
     await touch.locator('#primary[aria-label=Jump]').waitFor()
     const session = await touch.context().newCDPSession(touch)
@@ -286,6 +310,8 @@ try {
   await page.setViewportSize({width:960,height:600})
   await button('Start pass').click()
   await page.locator('body[data-ranked=dmt]').waitFor()
+  await centered(page)
+  const reserved = reservations
   await page.waitForTimeout(800)
   await snap('pass-ready')
   await page.keyboard.press('Space')
@@ -301,6 +327,9 @@ try {
   assert.equal(miss.ws,retry.ws,'a quick retry should reuse the socket')
   assert.notEqual(miss.id,retry.id,'each attempt needs a new grant')
   await completePass()
+  assert.equal(starts.at(-1).ws,miss.ws,'a brief visit to Free play should keep the socket')
+  assert.equal(new Set(starts.slice(-3).map(s=>s.id)).size,3)
+  assert.equal(reservations,reserved,'a warm start should not reserve over HTTP')
   await page.goto(origin+'/?board=trampoline')
   await page.getByText('FlightFox',{exact:true}).waitFor()
   assert.deepEqual(errors,[])

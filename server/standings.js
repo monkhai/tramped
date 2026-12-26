@@ -1,46 +1,92 @@
 import {randomBytes} from 'node:crypto'
-import {rulesVersion} from '../web/ranked/rules.js'
+import {waitUntil} from '@vercel/functions'
+import {rulesVersion} from '../web/ranked/version.js'
 import {transaction} from './db.js'
-import {hash,requireValue,rate} from './requests.js'
+import {hash,requireValue} from './requests.js'
 
-const boardId = (event,platform='web') => platform + '-' + event + '-' + rulesVersion
-const writes = () => process.env.LEADERBOARD_PAUSED !== '1'
+export const boardId = (event,platform='web') => platform + '-' + event + '-' + rulesVersion
+export const writes = () => process.env.LEADERBOARD_PAUSED !== '1'
 const entrant = session => session.installation_id || session.id
 
 export async function standings(db, event, platform='web') {
   const id = boardId(event,platform)
-  const {rows:[board]} = await db.query('SELECT enabled FROM boards WHERE id=$1',[id])
-  requireValue(board, 'Board unavailable',503)
-  const {rows} = await db.query(`SELECT r.nickname,b.points FROM leaderboard_bests b
-    JOIN runs r ON r.id=b.run_id WHERE b.board_id=$1
-    ORDER BY b.points DESC,b.finished_at,b.entrant_id LIMIT 10`,[id])
-  return {event,enabled:writes() && board.enabled,entries:rows.map((row,i)=>({...row,rank:i+1}))}
+  // One snapshot for both the switch and the ordered scores. Preserve
+  // the board row even when nobody has posted yet.
+  const {rows} = await db.query(`SELECT b.enabled,r.nickname,t.points FROM boards b
+    LEFT JOIN LATERAL (SELECT run_id,points,finished_at,entrant_id FROM leaderboard_bests
+      WHERE board_id=b.id ORDER BY points DESC,finished_at,entrant_id LIMIT 10) t ON true
+    LEFT JOIN runs r ON r.id=t.run_id WHERE b.id=$1
+    ORDER BY t.points DESC,t.finished_at,t.entrant_id`,[id])
+  requireValue(rows.length, 'Board unavailable',503)
+  const entries = rows.filter(r=>r.points!==null).map(({nickname,points},i)=>({nickname,points,rank:i+1}))
+  return {event,enabled:writes() && rows[0].enabled,entries}
 }
 
-export async function begin(pool, event, session, build) {
+export function begin(db,event,session,build) {
+  return admit(db,event,session,build)
+}
+
+// Only called on an idle socket that already proved ownership. Do not
+// take an event, previous ID, build or credential from the retry message.
+export function restart(db,{owner,token,source,platform},build) {
+  const {event,board_id,entrant_id,session_id} = owner
+  requireValue(boardId(event,platform)===board_id && token,'Attempt unavailable',409)
+  const session = {id:session_id,installation_id:platform==='ios'?entrant_id:null}
+  requireValue(entrant(session)===entrant_id,'Attempt unavailable',409)
+  return admit(db,event,session,build,{token,source})
+}
+
+async function admit(db,event,session,build,live) {
   requireValue(writes(),'Ranked play is paused',503)
   const slot = entrant(session)
-  await rate(pool, 'attempts', slot, 12)
-  return transaction(pool,async db => {
-    // Serialize competing starts even on different function instances.
-    const owner = await db.query(`SELECT 1 FROM sessions WHERE id=$1 AND installation_id IS NOT DISTINCT FROM $2
-      AND expires_at>now() FOR UPDATE`,[session.id,session.installation_id ?? null])
-    requireValue(owner.rowCount,'Attempt expired',401)
-    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[slot])
-    await db.query(`UPDATE runs SET state='incomplete',reason='Attempt expired'
-      WHERE state IN ('ready','live') AND entrant_id=$1 AND expires_at<=now()`,[slot])
-    // Even a missed dismissal (closing a tab offline) cannot leave an older
-    // scorecard eligible once another attempt has started.
-    await db.query("DELETE FROM runs WHERE state='verified' AND entrant_id=$1",[slot])
-    const {rows:[run]} = await db.query(`INSERT INTO runs(board_id,engine_build,session_id,entrant_id,state)
-      SELECT id,$2,$3,$4,'ready' FROM boards WHERE id=$1 AND enabled RETURNING id`,
-      [boardId(event,session.installation_id?'ios':'web'),build,session.id,slot]).catch(error => {
-        requireValue(error.code !== '23505','An attempt is already open. Finish it or wait for it to expire.',409)
-        throw error
-      })
-    requireValue(run,'Ranked play is paused',503)
-    return {id:run.id,event}
+  const platform = session.installation_id ? 'ios' : 'web'
+  const limits = [['attempts',slot,12]]
+  // HTTP starts already spend the IP quotas at the request and upgrade.
+  if (live) limits.push(['write',live.source,60],['connect',live.source,45])
+  const subjects = limits.map(([action,subject])=>hash(action+'/'+subject))
+  // One atomic Postgres statement. The unique active_session and
+  // active_entrant indexes arbitrate concurrent starts on different workers.
+  // Read the expired update's RETURNING rows before inserting a replacement.
+  const {rows:[result]} = await db.query(`
+    WITH limits AS (
+      SELECT * FROM unnest($7::bytea[],$8::integer[]) AS t(subject,cap)
+    ), counters AS (
+      INSERT INTO rate_limits(subject) SELECT subject FROM limits ORDER BY subject
+      ON CONFLICT (minute,subject) DO UPDATE SET hits=rate_limits.hits+1
+      RETURNING subject,hits
+    ), quota AS (
+      SELECT bool_and(hits<=cap) AS allowed FROM counters JOIN limits USING (subject)
+    ), owner AS (
+      UPDATE sessions SET expires_at=CASE WHEN installation_id IS NULL
+        THEN now()+interval '30 minutes' ELSE expires_at END
+      WHERE id=$3 AND installation_id IS NOT DISTINCT FROM $5 AND expires_at>now()
+        AND ($6::bytea IS NULL OR token_hash=$6) AND (SELECT allowed FROM quota)
+      RETURNING id
+    ), eligible AS (
+      SELECT b.id FROM boards b,owner WHERE b.id=$1 AND b.enabled AND b.rules=$9
+        AND b.platform=$10 AND b.event=$11
+    ), expired AS (
+      UPDATE runs SET state='incomplete',reason='Attempt expired'
+      WHERE state IN ('ready','live') AND entrant_id=$4 AND expires_at<=now()
+        AND EXISTS(SELECT FROM eligible) RETURNING id
+    ), started AS (
+      INSERT INTO runs(board_id,engine_build,session_id,entrant_id,state,expires_at)
+      SELECT eligible.id,$2,$3,$4,CASE WHEN $6::bytea IS NULL THEN 'ready' ELSE 'live' END,
+        now()+CASE WHEN $6::bytea IS NULL THEN interval '25 seconds' ELSE interval '110 seconds' END
+      FROM eligible CROSS JOIN (SELECT count(*) FROM expired) cleared RETURNING id
+    ), dropped AS (
+      DELETE FROM runs WHERE entrant_id=$4 AND state='verified' AND EXISTS(SELECT FROM started)
+    )
+    SELECT allowed,EXISTS(SELECT FROM owner) AS valid,(SELECT id FROM started) AS id FROM quota`,
+  [boardId(event,platform),build,session.id,slot,session.installation_id,live?.token,
+    subjects,limits.map(entry=>entry[2]),rulesVersion,platform,event]).catch(error=>{
+    requireValue(error.code !== '23505','An attempt is already open. Finish it or wait for it to expire.',409)
+    throw error
   })
+  requireValue(result.allowed,'Too many requests. Try again in a minute.',429)
+  requireValue(result.valid,'Attempt expired',401)
+  requireValue(result.id,'Ranked play is paused',503)
+  return {id:result.id,event}
 }
 
 export async function cancelStart(db,id,session) {
@@ -59,7 +105,7 @@ export async function claim(db,id,token,build,platform='web',previous=null) {
       AND b.platform=$5 AND b.enabled AND b.rules=$4
       AND (s.installation_id IS NOT NULL)=(b.platform='ios')
       AND ($6::uuid IS NULL OR (r.entrant_id=$6 AND r.board_id=$7))
-      RETURNING b.event,r.entrant_id,r.board_id`,[id,token,build,rulesVersion,platform,previous?.entrant_id,previous?.board_id])
+      RETURNING b.event,r.entrant_id,r.board_id,r.session_id`,[id,token,build,rulesVersion,platform,previous?.entrant_id,previous?.board_id])
   requireValue(run,'Attempt unavailable',409)
   return run
 }
@@ -189,6 +235,15 @@ export async function moderate(pool,id,decision) {
     if (!approve) await db.query('DELETE FROM leaderboard_bests WHERE run_id=$1',[id])
     await updateBest(db,run)
   })
+}
+
+// Run housekeeping off the start path. No session or attempt relies on
+// background deletion for expiry checks.
+export function scheduleExpiry(db) {
+  if (Math.random()>=.02) return
+  const cleanup = expire(db).catch(error => console.error('Expire attempts',error.code))
+  if (process.env.VERCEL) waitUntil(cleanup)
+  else return cleanup
 }
 
 export async function expire(db) {

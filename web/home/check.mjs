@@ -38,8 +38,10 @@ async function checkLeaderboard(mobile) {
   const captureStage = name => snap(page, label + '-ranked-' + name)
   // Keep layout checks deterministic even when the deployed board is empty.
   // check:ranked uses a fresh Postgres schema, real WebSockets and guest posting.
+  const reads = []
   await page.route('**/api/leaderboard?event=*', route => {
     const event = new URL(route.request().url()).searchParams.get('event')
+    reads.push(event)
     const names = event==='dmt' ? ['StickShift','RunwayRae'] : ['Skybound','HalfOut','PikePilot','BedScout','AirMilo']
     const entries = names.map((nickname,i) => ({rank:i+1,nickname,points:(event==='dmt'?1350:3740)-100*i}))
     return route.fulfill({json:{event,entries,enabled:true}})
@@ -53,6 +55,7 @@ async function checkLeaderboard(mobile) {
     await press(trigger)
     await checkArtwork()
     await dialog.getByText('Skybound').waitFor()
+    assert.equal(reads.filter(event=>event==='trampoline').length,1,'hover and open share a single read')
     await page.waitForTimeout(320)
     await captureStage('web-board')
     if (mobile) {

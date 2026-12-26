@@ -8,7 +8,7 @@ import {tickMs} from '../web/ranked/rules.js'
 import {build} from './simulation.js'
 import {gameServer} from '../web/serve.mjs'
 import {testDatabase} from './test-db.js'
-import {begin,cancelStart,claim,finish,standings,publish,discard,moderate,expire} from './standings.js'
+import {begin,restart,cancelStart,claim,finish,standings,publish,discard,moderate,expire} from './standings.js'
 import {hash,rate} from './requests.js'
 import {migrate} from './migrate.mjs'
 
@@ -242,6 +242,69 @@ postgres('web accepts only live guest submissions and exposes no login or saved-
   const ranks = await read('event=trampoline',{cookie})
   assert.deepEqual(await ranks.json(),{event:'trampoline',enabled:true,entries:[]})
   assert.match(ranks.headers.get('Cache-Control'),/no-store/)
+  assert.match(ranks.headers.get('Server-Timing'),/^leaderboard;dur=\d+(\.\d+)?$/)
+})
+
+postgres('one query reads a public board, one starts a fresh attempt on the open Web socket',async (db,t) => {
+  const {origin,send,read} = await api(db,t,'/api/leaderboard')
+  const response = await send({action:'begin',event:'trampoline'})
+  const {id} = await response.json()
+  const cookie = response.headers.get('set-cookie').split(';')[0]
+  const ws = new WebSocket(origin.replace('http:','ws:')+'/api/ranked?run='+id,{headers:{origin,cookie}})
+  t.after(()=>ws.terminate())
+  const receive = async () => JSON.parse((await once(ws,'message',{signal:AbortSignal.timeout(5000)}))[0])
+  assert.deepEqual(await receive(),{state:'ready',id,event:'trampoline'})
+  const exchange = frame => {
+    const reply = receive()
+    ws.send(JSON.stringify(frame))
+    return reply
+  }
+  const stop = await exchange({end:true})
+  assert.equal(stop.state,'incomplete')
+  assert.equal(stop.retry,true)
+  assert.ok(stop.retryMs>15000 && stop.retryMs<=85000)
+  assert.equal(stop.nonce,undefined)
+  const query = db.query.bind(db)
+  let calls = 0
+  db.query = (...args) => { calls++; return query(...args) }
+  assert.deepEqual(await (await read('event=trampoline')).json(),{event:'trampoline',enabled:true,entries:[]})
+  assert.equal(calls,1)
+  const second = await exchange({retry:true})
+  assert.equal(calls,2)
+  assert.equal(second.event,'trampoline')
+  assert.equal(second.state,'ready')
+  assert.notEqual(second.id,id)
+  assert.equal((await exchange({end:true})).count,0)
+  const closed = once(ws,'close')
+  ws.send(JSON.stringify({retry:true,event:'dmt'}))
+  assert.equal((await closed)[0],1008)
+  const {rows} = await db.query('SELECT session_id,state FROM runs ORDER BY created_at')
+  assert.deepEqual(rows.map(row=>row.state),['incomplete','incomplete'])
+  assert.equal(rows[0].session_id,rows[1].session_id)
+})
+
+postgres('warm starts check ownership, the board switch, quota, expiry and concurrent attempts',async db => {
+  const user = await guest(db)
+  const token = hash(user.token)
+  const {id} = await begin(db,'trampoline',user,build)
+  const owner = await claim(db,id,token,build)
+  await finish(db,id,{state:'incomplete',reason:'Missed'})
+  const connection = {platform:'web',token,source:'test',owner}
+  const retry = options => restart(db,{...connection,...options},build)
+  await assert.rejects(retry({token:hash('someone else')}),{status:401})
+  await db.query('UPDATE boards SET enabled=false WHERE id=$1',[owner.board_id])
+  await assert.rejects(retry(),{status:503})
+  await db.query('UPDATE boards SET enabled=true WHERE id=$1',[owner.board_id])
+  const starts = await Promise.allSettled([retry(),retry()])
+  assert.deepEqual(starts.map(r=>r.status).sort(),['fulfilled','rejected'])
+  assert.equal(starts.find(r=>r.reason).reason.status,409)
+  await finish(db,starts.find(r=>r.value).value.id,{state:'incomplete',reason:'Missed'})
+  await db.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE id=$1",[user.id])
+  await assert.rejects(retry(),{status:401})
+  await db.query("UPDATE sessions SET expires_at=now()+interval '10 minutes' WHERE id=$1",[user.id])
+  await db.query('UPDATE rate_limits SET hits=60 WHERE subject=$1',[hash('write/test')])
+  await assert.rejects(retry(),{status:429})
+  assert.equal((await db.query("SELECT 1 FROM runs WHERE state IN ('ready','live')")).rowCount,0)
 })
 
 postgres('a live iOS retry uses a fresh grant for the same installation and resets the clock',async (db,t) => {
@@ -267,7 +330,10 @@ postgres('a live iOS retry uses a fresh grant for the same installation and rese
     await delay(Math.max(0,frame[0]*tickMs-(performance.now()-start)))
     write(frame)
   }
-  assert.deepEqual(await verdict,{state:'incomplete',reason:'Rotation unfinished',count:0,retry:true})
+  const {nonce,retryMs,...miss} = await verdict
+  assert.deepEqual(miss,{state:'incomplete',reason:'Rotation unfinished',count:0,retry:true})
+  assert.match(nonce,/^[\w-]{43}$/)
+  assert.ok(retryMs>15000)
   const next = await guest(db,device.id)
   const second = await begin(db,'trampoline',next,build)
   assert.equal((await send({action:'cancel',id:second.id},{authorization:'Bearer '+app.token})).status,200)
@@ -279,9 +345,13 @@ postgres('a live iOS retry uses a fresh grant for the same installation and rese
   write([10])
   const {rows} = await db.query('SELECT state FROM runs ORDER BY created_at')
   assert.deepEqual(rows.map(row=>row.state),['incomplete','live'])
+  const ended = receive()
+  write({end:true})
+  assert.notEqual((await ended).nonce,nonce)
   const closed = once(ws,'close')
-  ws.close()
-  await closed
+  write({retry:true,proof:Buffer.alloc(160).toString('base64')})
+  assert.equal((await closed)[0],1008)
+  assert.equal((await db.query("SELECT * FROM runs WHERE state='live'")).rowCount,0)
 })
 
 postgres('one public nickname and an in-memory ticket suffice, leaving removes the unposted score',async (db,t) => {

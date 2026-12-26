@@ -19,7 +19,7 @@ struct NativeLeaderboard: View {
             if ranking.openingGym {
                 VStack(spacing: 20) {
                     ProgressView().controlSize(.large)
-                    title(ranking.practiceOnly ? "Starting…" : "Connecting…")
+                    title(ranking.startStatus)
                     action("Cancel", primary: false, perform: close).frame(maxWidth: 164)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

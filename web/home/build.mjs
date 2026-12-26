@@ -1,6 +1,9 @@
 import {appendFile, copyFile, mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
+import {basename} from 'node:path'
 import {build} from 'esbuild'
+import {engineBundle} from '../../engine/bundle.mjs'
+import {savedClips} from '../../transition/saved-clips.mjs'
 import {games, homeFiles, hostedGame, previews} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
@@ -31,9 +34,40 @@ for (const file of previews) {
   await copyFile(source('../../mobile/modules/arena/ios/ArenaPreviews/' + file), dest('arenas/' + file))
 }
 await copyFile(source('../turntable.html'), dest('turntable.html'))
+// The offline pages are self-contained. For the hosted pages share the
+// renderer, physics, textures and lighting across games and visits.
+const gameDir = fileURLToPath(dest('game/'))
+const output = await build({
+  entryPoints:{trampoline:fileURLToPath(source('../practice.js')),dmt:fileURLToPath(source('../dmt/game.js'))},
+  bundle:true, platform:'browser', target:['es2021','safari16'], format:'esm', splitting:true,
+  minify:true, outdir:gameDir, publicPath:'/game', metafile:true, entryNames:'[name]-[hash]',chunkNames:'shared-[hash]',
+  ...engineBundle,loader:{...engineBundle.loader,'.bin':'file','.png':'file'},
+  define:{__CLIPS__:JSON.stringify(await savedClips())}
+})
+const files = Object.keys(output.metafile.outputs).map(path=>basename(path))
+function asset(name) {
+  const file = files.find(file=>file.slice(0,file.lastIndexOf('-'))===name)
+  if (!file) throw Error('Missing hosted game asset '+name)
+  return '/game/'+file
+}
+const shared = files.filter(file=>file.startsWith('shared-')).map(file=>
+  '<link rel="modulepreload" href="/game/'+file+'">').join('\n')
+const art = {
+  male:[asset('shading'),asset('fiber')],
+  female:[asset('female-shading'),asset('female-fiber')],
+  weave:asset('weave')
+}
+const early = await build({
+  entryPoints:[fileURLToPath(source('../ranked/preload.js'))], bundle:true, target:['es2021','safari16'],
+  format:'iife', minify:true, write:false,define:{__ART__:JSON.stringify(art)}
+})
 for (const [route, file] of Object.entries(games)) {
   await mkdir(new URL('.', dest(route)), {recursive:true})
   const page = await readFile(source(file), 'utf8')
-  await writeFile(dest(route), hostedGame(page, route))
+  const script = asset(route==='trampoline.html'?'trampoline':'dmt')
+  const shell = page.replace(/<script>[\s\S]*?<\/script>/,'<script type="module" src="'+script+'"></script>')
+  if (shell===page) throw Error('Missing standalone script in '+route)
+  await writeFile(dest(route), hostedGame(shell, route).replace('<title>',() =>
+    '<script>'+early.outputFiles[0].text+'</script>\n'+shared+'\n<link rel="modulepreload" href="'+script+'">\n<title>'))
 }
 console.log('Built the game selector, Trampoline, Double Mini and the athlete viewer in dist/')

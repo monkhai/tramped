@@ -147,6 +147,9 @@ final class ArenaChecks: XCTestCase {
         start.tap()
         let end = app.buttons["End routine"]
         XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertEqual(end.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertFalse(end.frame.intersects(app.buttons["Home"].frame))
+        XCTAssertFalse(end.frame.intersects(app.buttons.matching(NSPredicate(format:"label BEGINSWITH 'Camera zoom,'")).firstMatch.frame))
         let twist = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.83))
         // Tap once in each flight. Follow the actual landing counter rather
         // than accumulating the simulator's rendering and input delays.
@@ -161,6 +164,7 @@ final class ArenaChecks: XCTestCase {
         }
         let finish = app.descendants(matching: .any)["Routine finished"]
         XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertEqual(finish.frame.midX, app.frame.midX, accuracy: 1)
         XCTAssertFalse(end.exists)
         XCTAssertEqual(finish.value as? String, "Practice · 10/10")
         XCTAssertFalse(app.staticTexts["PRACTICE SCORE"].exists)
@@ -206,6 +210,7 @@ final class ArenaChecks: XCTestCase {
         let end = app.buttons["End routine"]
         XCTAssertTrue(end.waitForExistence(timeout: 6))
         XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        XCTAssertEqual(end.frame.midX, app.frame.midX, accuracy: 1)
         end.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()

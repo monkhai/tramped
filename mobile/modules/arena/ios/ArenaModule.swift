@@ -855,6 +855,8 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private let restart=UIButton(type:.system)
     private let arenaButton=UIButton(type:.system)
     private let routineButton=UIButton(type:.system)
+    private let routineMarks=UIStackView()
+    private var countingRoutine=false
     private let ranking=NativeRanking()
     private var arenas=[NativeArena]()
     private var selectedArena:NativeArena?
@@ -901,7 +903,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     @objc private func changeZoom(){
         let value=String(format:"%.2f×",zoomSlider.value)
-        zoomButton.setTitle(" "+value,for:.normal)
+        zoomButton.setTitle(compactZoom ? nil:" "+value,for:.normal)
         zoomButton.accessibilityLabel="Camera zoom, "+value
         zoomSlider.accessibilityValue=value
         if !zoomSlider.isTracking {saveZoom()}
@@ -916,6 +918,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private var missed=false
     private let impact=UIImpactFeedbackGenerator(style:.medium)
     private var ready=false
+    private var compactZoom:Bool { countingRoutine && !expanded && bounds.width<452 }
     var zones=[String:[Double]](){ didSet{arrange()} }
     var titles=[String:String](){ didSet{arrange()} }
     func arrange(){
@@ -993,15 +996,29 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         let portrait=bounds.height>bounds.width
         let usableWidth=bounds.width-safeAreaInsets.left-safeAreaInsets.right-32
         let headerTop=max(14,safeAreaInsets.top+8)
-        let width=expanded ? min(300,max(96,usableWidth-168)):96
+        let zoomWidth:CGFloat=compactZoom ? 44:96
+        let width=expanded ? min(300,max(96,usableWidth-168)):zoomWidth
         homeButton.frame=CGRect(x:safeAreaInsets.left+16,y:headerTop,width:44,height:44)
         arenaButton.frame=CGRect(x:safeAreaInsets.left+68,y:headerTop,
                                  width:min(194,max(80,usableWidth-width-60)),height:44)
-        routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:174,height:44)
         home.frame=bounds
         zoomPanel.frame=CGRect(x:bounds.width-safeAreaInsets.right-width-16,y:max(14,safeAreaInsets.top+8),width:width,height:44)
-        zoomButton.frame=CGRect(x:width-96,y:0,width:96,height:44)
+        if compactZoom != (zoomButton.title(for:.normal)==nil) {
+            zoomButton.setTitle(compactZoom ? nil:" "+String(format:"%.2f×",zoomSlider.value),for:.normal)
+        }
+        zoomButton.frame=CGRect(x:width-zoomWidth,y:0,width:zoomWidth,height:44)
         zoomSlider.frame=CGRect(x:16,y:0,width:max(0,width-114),height:44)
+        if countingRoutine {
+            // Keep the count on the screen axis even with asymmetric safe
+            // areas. Move below the tools while the zoom slider is open.
+            let w=min(208,bounds.width-136)
+            let x=bounds.midX-w/2
+            let fits=x>=homeButton.frame.maxX+8 && x+w<=zoomPanel.frame.minX-8
+            routineButton.frame=CGRect(x:x,y:fits ? headerTop-3:headerTop+52,width:w,height:50)
+            routineMarks.frame=CGRect(x:(w-138)/2,y:38,width:138,height:4)
+        } else {
+            routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:174,height:44)
+        }
         let row=min(70,(bounds.height*0.09).rounded())
         let panelTop=bounds.height-42-2*row-42
         backgroundColor=portrait ? panel:.clear
@@ -1124,13 +1141,28 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         ranking.present = { [weak self] in self?.showLeaderboard() }
         routineButton.addAction(UIAction { [weak self] _ in
             guard let self,self.ready,self.picker==nil,!self.showingHome,self.ranking.finish==nil else{return}
-            if self.ranking.active {self.ranking.cancel()} else {self.showLeaderboard(start:true)}
+            if self.ranking.active {self.ranking.endRoutine()} else {self.showLeaderboard(start:true)}
         },for:.touchUpInside)
+        routineMarks.isUserInteractionEnabled=false
+        routineMarks.distribution = .fillEqually
+        routineMarks.spacing=3
+        for _ in 0..<10 {
+            let mark=UIView()
+            mark.layer.cornerRadius=2
+            routineMarks.addArrangedSubview(mark)
+        }
+        routineButton.addSubview(routineMarks)
         routineTitle(nil)
         addSubview(routineButton)
     }
-    private func routineTitle(_ text:String?) {
+    private func routineTitle(_ progress:NativeRanking.Progress?) {
+        let text=progress?.label
         let locked=ranking.finish != nil
+        if countingRoutine != (text != nil) {
+            countingRoutine=text != nil
+            arenaButton.isHidden=countingRoutine || arenas.isEmpty
+            setNeedsLayout()
+        }
         // Show a status in the same spot as End routine. UIKit dims the
         // title of a disabled button, which makes the count unreadable.
         if routineButton.isUserInteractionEnabled == locked {
@@ -1153,8 +1185,26 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         case nil: style.image=UIImage(systemName:text == nil ? "trophy.fill":"xmark.circle")
         }
         style.imagePadding=6
-        style.attributedTitle=AttributedString(text ?? ranking.startLabel,
-            attributes:AttributeContainer([.font:UIFont.systemFont(ofSize:14,weight:.bold)]))
+        routineMarks.isHidden=true
+        if case let .count(kind,count) = progress {
+            style.imagePlacement = .trailing
+            style.contentInsets=NSDirectionalEdgeInsets(top:1,leading:8,bottom:10,trailing:8)
+            var title=AttributedString(kind.uppercased()+"  ")
+            title.font=UIFont.systemFont(ofSize:12,weight:.heavy)
+            var number=AttributedString(String(count))
+            number.font=UIFont.monospacedDigitSystemFont(ofSize:25,weight:.black)
+            number.foregroundColor=orange
+            var total=AttributedString("/10")
+            total.font=UIFont.monospacedDigitSystemFont(ofSize:17,weight:.bold)
+            style.attributedTitle=title+number+total
+            routineMarks.isHidden=false
+            for (index,mark) in routineMarks.arrangedSubviews.enumerated() {
+                mark.backgroundColor=index<count ? orange:muted.withAlphaComponent(0.4)
+            }
+        } else {
+            style.attributedTitle=AttributedString(text ?? ranking.startLabel,
+                attributes:AttributeContainer([.font:UIFont.systemFont(ofSize:14,weight:.bold)]))
+        }
         if locked { style.imageColorTransformer=UIConfigurationColorTransformer { _ in orange } }
         routineButton.configuration=style
         routineButton.accessibilityLabel=text == nil ? ranking.startLabel:(locked ? "Routine finished":"End routine")
@@ -1305,7 +1355,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                 } else if let hud=hud {
                     self.meter.show(hud)
                     self.setMissed(hud.missed)
-                    self.arenaButton.isHidden=self.arenas.isEmpty
+                    self.arenaButton.isHidden=self.countingRoutine || self.arenas.isEmpty
                     if self.arenaButton.accessibilityValue==nil,self.selectedArena?.earned==true {
                         self.updateBadge(earned:true)
                     }

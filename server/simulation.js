@@ -1,5 +1,4 @@
 import {readFileSync} from 'node:fs'
-import {createHash} from 'node:crypto'
 import {createKernel} from '../engine/wasm.js'
 import {useEngine} from '../engine/runtime.js'
 import {bodyMeter, poses} from '../web/flight.js'
@@ -7,14 +6,13 @@ import {SpringFlight} from '../web/spring-flight.js'
 import {Pass} from '../web/dmt/pass.js'
 import {session} from '../transition/session.js'
 import {savedClips} from '../transition/saved-clips.mjs'
-import {Attempt, trampolineSettings, tickMs, rulesVersion, rankedControls} from '../web/ranked/rules.js'
+import {Attempt, trampolineSettings, tickMs, rankedControls} from '../web/ranked/rules.js'
+export {build} from './build.js'
 
 const wasm = readFileSync(new URL('../engine/tramped.wasm',import.meta.url))
 useEngine(createKernel(wasm))
 const clips = session(poses,await savedClips()).clips
 const meter = bodyMeter()
-export const build = process.env.VERCEL_GIT_COMMIT_SHA ||
-  'local-' + rulesVersion + '-' + createHash('sha256').update(wasm).digest('hex').slice(0,16)
 
 export function simulation(event) {
   if (event !== 'trampoline' && event !== 'dmt') throw Error('Unknown event')

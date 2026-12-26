@@ -6,7 +6,7 @@ export function controlClock(run,{send,progress,checking,landed,abort}) {
   let origin,heartbeat = 0,settled = 0
   function at(time) {
     const a = run.attempt
-    if (origin===undefined || !a) return false
+    if (origin===undefined || !a || run.ending) return false
     const now = time>1e12 ? time-performance.timeOrigin : time
     const tick = Math.floor((now-origin)/tickMs)
     if (a.result || run.done) {
@@ -40,7 +40,7 @@ export function controlClock(run,{send,progress,checking,landed,abort}) {
   }
   function edge(game,key,down,amount,stamp) {
     const a = run.attempt
-    if (run.done || !a || a.result || game!==a.game || game.keys.has(key)===!!down) return
+    if (run.done || run.ending || !a || a.result || game!==a.game || game.keys.has(key)===!!down) return
     if (origin===undefined) {
       if (key!=='Space' || !down) return
       origin = stamp ?? performance.now()

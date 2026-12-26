@@ -1,7 +1,7 @@
-import {standings,begin,publish,discard,cancelStart,expire} from './standings.js'
+import {standings,begin,publish,discard,cancelStart,scheduleExpiry} from './standings.js'
 import {fields,checkEvent,checkId,checkTicket,nicknameFor,originFor,requireValue,rate,address,readRequest,
   jsonHandler,getSession} from './requests.js'
-import {build} from './simulation.js'
+import {build} from './build.js'
 
 async function handle(db,req,res) {
   const params = new URL(req.url,'http://localhost').searchParams
@@ -18,7 +18,7 @@ async function handle(db,req,res) {
   if (action === 'begin') {
     fields(request,['action','event'])
     const event = checkEvent(request.event)
-    if (Math.random()<.02) await expire(db)
+    await scheduleExpiry(db)
     return begin(db,event,await getSession(db,req,res),build)
   }
   if (action==='cancel') {

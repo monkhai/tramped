@@ -3,7 +3,7 @@ import {springDefaults,maxStats} from '../spring-flight.js'
 import {scoreElement} from '../score.js'
 import {Repetitions} from './repetition.js'
 
-export const rulesVersion = 2
+export {rulesVersion} from './version.js'
 export const tickMs = releaseTick * 1000 / springDefaults.speed
 export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
   unload:true,recover:true,progressive:true,auto:false,focus:false})

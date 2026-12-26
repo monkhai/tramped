@@ -38,8 +38,8 @@ export function scorecard({play,leave,standings,home}) {
   const breakdown = find('dl')
   let run,action,alternate,working = false
 
-  function dismiss() {
-    if (run?.ticket && !working)
+  function dismiss(retrying = false) {
+    if (!retrying && run?.ticket && !working)
       request('discard',{id:run.id,ticket:run.ticket}).catch(() => {})
     run = null
     input.value = ''
@@ -47,8 +47,9 @@ export function scorecard({play,leave,standings,home}) {
     dialog.remove()
   }
   function close(fn) {
-    dismiss()
-    fn()
+    const previous = fn===play && run?.ticket ? {id:run.id,ticket:run.ticket} : null
+    dismiss(!!previous)
+    fn(previous)
   }
   function render(label,detail,options = {}) {
     heading.textContent = label

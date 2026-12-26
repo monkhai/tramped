@@ -2,8 +2,8 @@ import {randomBytes} from 'node:crypto'
 import {verifyAttestation,verifyAssertion} from 'node-app-attest'
 import {address,appTokenHash,checkId,checkTicket,fields,hash,jsonHandler,nicknameFor,rate,readRequest,
   RequestError,requireValue} from './requests.js'
-import {standings,begin,publish,discard,cancelStart,expire} from './standings.js'
-import {build} from './simulation.js'
+import {standings,boardId,writes,begin,publish,discard,cancelStart,scheduleExpiry} from './standings.js'
+import {build} from './build.js'
 
 // Matches mobile/app.json. The client never selects a team, bundle or environment.
 const app = {teamIdentifier:'GLLM38Y5T6',bundleIdentifier:'com.monkhai.tramped.metal'}
@@ -42,6 +42,17 @@ async function verifyApp(db,installation,keyId,nonce,proof) {
   return added
 }
 
+// A retry nonce lives on one idle, previously attested socket only. Verify
+// the next assertion against that installation and advance its counter
+// exactly as for an HTTP challenge. Enrollment is never allowed here.
+export async function verifyRetry(db,installationId,nonce,proof) {
+  requireValue(typeof proof==='string' && /^[\w+/]{20,768}={0,2}$/.test(proof))
+  const {rows:[installation]} = await db.query(
+    'SELECT id,public_key,counter FROM app_installations WHERE id=$1',[installationId])
+  requireValue(installation,'Attempt expired',401)
+  await verifyApp(db,installation,null,nonce,Buffer.from(proof,'base64'))
+}
+
 async function handle(db,req) {
   const params = new URL(req.url,'http://localhost').searchParams
   if (req.method==='GET') {
@@ -71,15 +82,16 @@ async function handle(db,req) {
   const nickname = intent==='publish' ? nicknameFor(data.nickname) : null
   const ticket = intent==='publish' ? checkTicket(data.ticket) : null
   await rate(db,'ios-'+action,address(req),30)
-  const {rows:[existing]} = await db.query('SELECT id,public_key,counter FROM app_installations WHERE key_id=$1',[keyId])
+  const {rows:[record]} = await db.query(`SELECT a.id,a.public_key,a.counter,b.enabled FROM boards b
+    LEFT JOIN app_installations a ON a.key_id=$1 WHERE b.id=$2`,[keyId,boardId(event,'ios')])
+  const existing = record?.id ? record : null
   const session = intent==='publish' ? await current(db,req) : null
   if (session) requireValue(session.installation_id===existing?.id,'Attempt unavailable',401)
   // Bind each short-lived proof to this operation, live attempt and label.
   const digest = nonce => hash(JSON.stringify([nonce,keyId,intent,id,nickname,ticket,session?.id]))
   if (action==='challenge') {
-    const board = await standings(db,event,'ios')
-    requireValue(board.enabled,'iOS posting is paused. You can still practice.',503)
-    if (Math.random()<.02) await expire(db)
+    requireValue(writes() && record?.enabled,'iOS posting is paused. You can still practice.',503)
+    await scheduleExpiry(db)
     const nonce = randomBytes(32).toString('base64url')
     await db.query('INSERT INTO app_challenges(digest) VALUES ($1)',[digest(nonce)])
     return {nonce,enroll:!existing}

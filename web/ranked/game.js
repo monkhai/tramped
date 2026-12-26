@@ -15,7 +15,7 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
   slot.innerHTML = `<button type="button" class="ranked-start"></button>
     <div class="ranked-live" hidden>
       <div><strong role="status"></strong><div class="ranked-marks" aria-hidden="true"></div></div>
-      <button type="button" aria-label="End attempt" title="End attempt">×</button>
+      <button class="ranked-end" type="button" aria-label="End attempt" title="End attempt" hidden>×</button>
     </div>`
   const trigger = slot.querySelector('.ranked-start')
   const live = slot.querySelector('.ranked-live')
@@ -28,8 +28,13 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
   const target = mini ? 2 : 10
   for (let i=0;i<target;i++) marks.append(document.createElement('i'))
   document.querySelector('.stage-status').append(slot)
+  games.closest('header').append(live)
+  games.closest('header').querySelector('nav').append(end)
   slot.dataset.event = event
   const title = mini ? 'Pass' : 'Routine'
+  const kind = document.createElement('span')
+  kind.textContent = title+' · '
+  const numeral = document.createElement('b')
   trigger.textContent = startLabel(event)
   trigger.title = mini ? 'Land a mount and dismount' : 'Link ten skills for the Web leaderboard'
   const connecting = document.createElement('dialog')
@@ -48,13 +53,13 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     home.searchParams.set('board',event)
     location.assign(home)
   }})
-  let current, inGame = false
+  let current, idle, inGame = false
   let pendingStart = Promise.resolve()
 
   function lockControls(locked) {
+    end.hidden = locked || !current
     if (mini) return
     deck.inert = locked
-    end.hidden = locked
     live.classList.toggle('finished',locked)
   }
   function reset() {
@@ -68,7 +73,8 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     if (old) old.done = true
     clearTimeout(old?.timer)
     clearInterval(old?.pulse)
-    old?.socket?.close()
+    if (old?.socket!==idle?.socket) old?.socket?.close()
+    discardPrevious(old)
     if (inGame) leave()
     lockControls(false)
     inGame = false
@@ -82,8 +88,16 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
   function progress(attempt) {
     const count = attempt.count
     onProgress?.(attempt)
-    label.textContent = title+' · '+count+'/'+target
+    numeral.textContent = count
+    label.replaceChildren(kind,numeral,'/'+target)
     for (const [i,mark] of [...marks.children].entries()) mark.classList.toggle('earned',i<count)
+    if (count && !reduce) numeral.animate([{transform:'scale(1.18)'},{transform:'none'}],
+      {duration:240,easing:'ease-out'})
+  }
+  function discardPrevious(run) {
+    if (!run?.previous) return
+    request('discard',run.previous).catch(() => {})
+    run.previous = null
   }
   function showResult(run) {
     if (run!==current) return
@@ -97,17 +111,30 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     run.result = result
     clearTimeout(run.timer)
     clearInterval(run.pulse)
-    if (result.retry) run.reuseUntil = performance.now()+15000
-    else run.socket?.close()
+    if (result.retry && result.retryMs>0 && run.socket?.readyState===WebSocket.OPEN) {
+      idle = {socket:run.socket,id:run.id,until:performance.now()+result.retryMs}
+    } else run.socket?.close()
+    discardPrevious(run)
     if (run.id && !run.attempt) pendingStart = cancelStart(run.id)
     // The server can finish before or after the gymnast sticks the landing.
     const bounce = run.attempt?.game.outBounce
     if (bounce && !bounce.done) return
-    const delay = run.attempt && !connecting.open && !bounce ? (mini ? 700 : 380) : 0
+    const delay = run.attempt && !connecting.open && !bounce && !run.ending ? (mini ? 700 : 380) : 0
     run.timer = setTimeout(() => showResult(run),delay)
   }
   function abort(reason) {
-    if (!current || current.done) return
+    if (!current || current.done || current.ending) return
+    if (current.attempt && !current.attempt.result && current.socket?.readyState===WebSocket.OPEN) {
+      // Mark an intentional stop incomplete on the same channel. The next
+      // attempt can start as soon as the server releases this one.
+      const run = current
+      run.ending = reason
+      clearInterval(run.pulse)
+      clearTimeout(run.timer)
+      run.timer = setTimeout(() => conclude(run,{state:'incomplete',reason}),2000)
+      run.socket.send(JSON.stringify({end:true}))
+      return
+    }
     conclude(current,{state:'incomplete',reason})
   }
   function cancelStart(id) {
@@ -115,30 +142,36 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
   }
   async function reserve(run) {
     if (run!==current || run.done) return
-    const response = await request('begin',{event})
+    const response = await (window.takeRankedStart?.() ?? request('begin',{event}))
     if (run!==current || run.done) return cancelStart(response.id)
     Object.assign(run,response)
   }
-  async function begin() {
+  function begin(previous) {
     if (connecting.open) return
     // A retry goes straight from the old scorecard to the new game. Only
     // an explicit exit should ever switch the renderer back to Free Play.
-    const previous = current
-    const run = current = {socket:previous?.socket}
+    const reuse = idle?.socket.readyState===WebSocket.OPEN && performance.now()<idle.until ? idle : null
+    if (!reuse) idle?.socket.close()
+    idle = null
+    const run = current = {previous}
     trigger.blur()
     trigger.disabled = true
+    connecting.classList.toggle('warm',!!reuse)
+    connecting.querySelector('h2').textContent = reuse ? 'Starting…' : 'Connecting…'
     connecting.showModal()
     document.body.dataset.ranked = 'connecting'
+    connect(run,reuse)
+  }
+  async function connect(run,reuse) {
     try {
-      // A player may cancel and start again before the first response.
-      // Release the previous grant before asking for the next one.
-      const startRequest = pendingStart.then(() => reserve(run))
-      pendingStart = startRequest.catch(() => {})
-      await startRequest
-      if (run!==current || run.done) return
-      const reuse = run.socket?.readyState===WebSocket.OPEN && performance.now()<previous.reuseUntil
-      if (!reuse) {
-        run.socket?.close()
+      if (reuse) run.socket = reuse.socket
+      else {
+        // A player may cancel and start again before the first response.
+        // Release the previous grant before asking for the next one.
+        const startRequest = pendingStart.then(() => reserve(run))
+        pendingStart = startRequest.catch(() => {})
+        await startRequest
+        if (run!==current || run.done) return
         const url = new URL('/api/ranked',location.href)
         url.protocol = location.protocol==='https:'?'wss:':'ws:'
         url.searchParams.set('run',run.id)
@@ -147,13 +180,30 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
       const socket = run.socket
       run.timer = setTimeout(() => abort('Could not reach the rankings server.'),15000)
       socket.onclose = e => {
-        if (run===current) abort(e.reason || 'Connection lost. Start a new attempt when you’re back online.')
+        if (idle?.socket===socket) idle = null
+        if (run!==current || run.done || run.socket!==socket) return
+        if (reuse && !run.attempt && (e.code===1000 || e.code===1006)) {
+          // An idle connection can disappear between the tap and send.
+          // Reconnect once, never replay gameplay or retry a refusal.
+          clearTimeout(run.timer)
+          connecting.classList.remove('warm')
+          connecting.querySelector('h2').textContent = 'Connecting…'
+          return connect(run,null)
+        }
+        conclude(run,{state:'incomplete',reason:run.ending || e.reason || 'Connection lost. Start a new attempt when you’re back online.'})
       }
       socket.onmessage = message => {
-        if (run!==current || run.done) return
+        if (run!==current || run.done || run.socket!==socket) return
         const data = JSON.parse(message.data)
-        if (data.state!=='ready') return conclude(run,data)
-        if (run.attempt || data.id!==run.id || data.event!==event) return abort('Unexpected attempt. Please try again.')
+        if (data.state!=='ready') {
+          if (run.ending && data.state==='incomplete') data.reason = run.ending
+          return conclude(run,data)
+        }
+        if (run.attempt || data.event!==event || !data.id || (reuse ? data.id===reuse.id : data.id!==run.id))
+          return abort('Unexpected attempt. Please try again.')
+        run.id = data.id
+        // Admission atomically removes any prior unpublished result.
+        run.previous = null
         clearTimeout(run.timer)
         lockControls(false)
         const clock = controlClock(run,{
@@ -185,7 +235,7 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
         live.hidden = false
         progress(run.attempt)
       }
-      if (reuse) socket.send(JSON.stringify({retry:run.id}))
+      if (reuse) socket.send(JSON.stringify({retry:true}))
     } catch (error) { conclude(run,{state:'offline',reason:error.message}) }
   }
 
@@ -201,8 +251,10 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
   addEventListener('pagehide',() => {
     card.dismiss()
     if (current) reset()
+    idle?.socket.close()
+    idle = null
   })
-  trigger.onclick = begin
+  trigger.onclick = () => begin()
   end.onclick = () => abort('Attempt ended')
   for (const type of ['keydown','keyup']) addEventListener(type,e => {
     if (card.open || connecting.open) { e.stopImmediatePropagation(); return }

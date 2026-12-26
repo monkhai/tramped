@@ -1,13 +1,19 @@
 {
   "buildCommand": "npm run build:site",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/game/:file*",
+      "headers": [{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]
+    }
+  ],
   "functions": {
     "api/ranked.js": {
       "includeFiles": "{engine/tramped.wasm,design/transitions/*.json}",
       "maxDuration": 300
     },
     "api/{leaderboard,ios}.js": {
-      "includeFiles": "{engine/tramped.wasm,design/transitions/*.json}",
+      "includeFiles": "engine/tramped.wasm",
       "maxDuration": 120
     }
   }

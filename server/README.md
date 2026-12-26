@@ -58,17 +58,23 @@ Trampoline uses the same difficulty function as Free Play. Its dedicated puck ke
 
 | Step | Boundary |
 | --- | --- |
-| Read | `GET /api/leaderboard?event=trampoline` or `?event=dmt` returns the public top ten. `GET /api/ios?event=trampoline` reads the independent native board. Responses are private and uncached. |
-| Start | Web `POST /api/leaderboard` with action `begin` accepts only an event. A host-only HttpOnly session cookie expires when the browser session ends. Its server record expires 30 minutes after the latest start. Each guest can have one open attempt. The short-lived ID is single use and bound to the session and server build. |
+| Read | `GET /api/leaderboard?event=trampoline` or `?event=dmt` returns the public top ten. `GET /api/ios?event=trampoline` reads the separate native board. One query fetches scores and board availability. HTTP responses use `no-store`. The UI can reuse a recent board in memory for five seconds. |
+| Start | On first entry, Web `POST /api/leaderboard` with action `begin` accepts only an event. A host-only HttpOnly cookie lasts for the browser session. Its server record expires 30 minutes after the latest start. Each guest can have one open attempt. A reservation expires after 25 seconds and binds a single-use ID to the session and server build. |
 | Play | `/api/ranked` upgrades to a WebSocket after checking ownership and board. A live attempt allows 20 seconds before the first jump, then 80 seconds for Trampoline or 20 seconds for Double Mini. The server rejects illegal, oversized, out-of-order or excessive messages, implausible elapsed time and long gaps. Only the server saves the verdict. |
-| Retry | The server keeps the connection idle for up to 20 seconds after a verdict, subject to the function lifetime. Within 15 seconds the game can send the fresh start ID on the same socket. The server checks the entrant, board, build and grant again, then starts a new simulation at tick zero. An expired or closed socket requires a new connection. |
-| Cancel | A late start can be released by its own session only while it is still unclaimed. Closing the socket ends a live run. |
-| iOS | A supported iPhone proves the app installation using App Attest at start and posting. Signed challenges are single-use. The app gets a fresh ten-minute bearer token for one live attempt. |
+| Retry | After a verdict the server keeps the socket idle for up to 90 seconds. The client can reuse it for up to 85 seconds, shortened as the function approaches its deadline. A retry uses the original connection's event, board, build and owner. One atomic Web query checks the session, quotas and board, retires the last unposted result and creates a new live attempt at tick zero. An expired or closed socket needs a fresh reservation. |
+| Cancel | Only the original session can release an unclaimed reservation. Ending a live attempt records an incomplete result and keeps a healthy connection available during a short return to Free Play. Disconnecting ends a live run. |
+| iOS | A supported iPhone proves the app installation using App Attest at start and posting. The app can reuse its connection and ten-minute bearer token. Every retry requires a new signed, single-use challenge. |
 | Finish | Only the live connection receives a random posting ticket. The server stores its hash. The game keeps the ticket in memory while the scorecard is open. An incomplete, disconnected or practice run gets no ticket. |
 | Post | Choose a public nickname for this score and press **Post score**. The service checks the session, ticket, run and board. One transaction handles moderation and the best score. Retrying the same post returns its outcome. A different name cannot edit the post. |
 | Leave | Closing the card discards the unposted result. Starting again invalidates a previous card even when the close request failed. Tickets expire after five minutes. There is no result lookup or login route. |
 
 A valid real-time stream may still come from software. Engine validation establishes what happened in the game. It cannot establish that a human pressed every button. Keep private replay data out of public responses and logs.
+
+## Measuring latency
+
+Use the `leaderboard` entry in the HTTP `Server-Timing` header to compare time spent in the handler with the browser's total request time. This includes database waits. Measure a warm retry from the outgoing retry frame to the server's ready frame, then check when the first playable frame appears. Measure a cold game load separately because it also downloads assets and creates the 3D scene.
+
+The live function shares up to four database connections per instance and keeps idle ones for 45 seconds to cover a typical routine. It releases the client back to the pool after each query. The separate HTTP functions keep their five-second idle timeout. A WebSocket can outlive a pooled database connection.
 
 ## Deploy and operate
 

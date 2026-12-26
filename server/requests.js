@@ -64,9 +64,7 @@ export function tokenHash(req) {
 export async function getSession(db, req, res) {
   const token = tokenHash(req)
   if (token) {
-    const select = res ? "UPDATE sessions SET expires_at=now()+interval '30 minutes'" : 'SELECT id FROM sessions'
-    const {rows} = await db.query(select+' WHERE token_hash=$1 AND expires_at>now() AND installation_id IS NULL'+
-      (res?' RETURNING id':''),[token])
+    const {rows} = await db.query('SELECT id FROM sessions WHERE token_hash=$1 AND expires_at>now() AND installation_id IS NULL',[token])
     if (rows.length) return rows[0]
   }
   if (!res) return null
@@ -117,7 +115,10 @@ export function jsonHandler(db,handle) {
     res.setHeader('X-Content-Type-Options','nosniff')
     try {
       requireValue(db,'Ranked play is offline. Free play is still available.',503)
-      res.end(JSON.stringify(await handle(db,req,res)))
+      const start = performance.now()
+      const data = await handle(db,req,res)
+      res.setHeader('Server-Timing','leaderboard;dur='+(performance.now()-start).toFixed(1))
+      res.end(JSON.stringify(data))
     } catch (error) {
       const known = error instanceof RequestError
       if (!known) console.error('Leaderboard request',error.code || error.name)

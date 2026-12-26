@@ -1,10 +1,13 @@
+import {randomBytes} from 'node:crypto'
 import {WebSocketServer} from 'ws'
 import {build,LiveRun} from './simulation.js'
-import {tokenHash,appTokenHash,checkId,originFor,requireValue,rate,address,hash,fields} from './requests.js'
-import {abandon,claim,finish} from './standings.js'
+import {tokenHash,appTokenHash,checkId,originFor,requireValue,rate,address,hash,fields,RequestError} from './requests.js'
+import {abandon,claim,finish,restart} from './standings.js'
 
 export function attachLive(server,db) {
-  const sockets = new WebSocketServer({noServer:true,maxPayload:128,perMessageDeflate:false})
+  // A signed iOS retry is larger than a control frame. Live input remains
+  // capped at 128 bytes, including on the native channel.
+  const sockets = new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false})
   server.on('upgrade',async (req,socket,head) => {
     const opened = performance.now()
     socket.on('error',() => socket.destroy())
@@ -36,11 +39,21 @@ export function attachLive(server,db) {
   })
 }
 
-// An idle socket accepts only a newly issued start. The normal begin request
-// (including App Attest on iOS) still runs before every attempt.
+// Leave room for 20 s before takeoff, 82 s of play and a final database
+// write before the function's 300 s deadline. Never start on borrowed time.
 function waitForRetry(ws,db,connection) {
-  const release = setTimeout(() => ws.close(1000),20000)
-  const clear = () => clearTimeout(release)
+  const idle = Math.floor(Math.min(90000,180000-(performance.now()-connection.opened)))
+  if (idle<=5000) return {retry:false}
+  const native = connection.platform==='ios'
+  const nonce = native ? randomBytes(32).toString('base64url') : undefined
+  const release = setTimeout(() => ws.close(1000),idle)
+  const heartbeat = setInterval(() => {
+    if (ws.readyState===ws.OPEN) ws.ping()
+  },25000)
+  const clear = () => {
+    clearTimeout(release)
+    clearInterval(heartbeat)
+  }
   ws.once('close',clear)
   ws.once('message',async (data,binary) => {
     clear()
@@ -48,20 +61,33 @@ function waitForRetry(ws,db,connection) {
     if (ws.readyState!==ws.OPEN) return
     const {platform,token,source,owner} = connection
     try {
-      requireValue(!binary)
+      requireValue(!binary && (native || data.length<=128))
       const next = JSON.parse(data.toString())
-      const native = platform==='ios'
-      fields(next,native ? ['retry','token'] : ['retry'])
-      const id = checkId(next.retry)
-      if (native) requireValue(typeof next.token==='string' && /^[\w-]{43}$/.test(next.token))
-      await rate(db,'connect',source,45)
-      await claim(db,id,native?hash(next.token):token,build,platform,owner)
+      fields(next,native ? ['retry',next?.retry===true?'proof':'token'] : ['retry'])
+      let id
+      if (next.retry===true) {
+        if (native) {
+          const {verifyRetry} = await import('./ios.js')
+          await verifyRetry(db,owner.entrant_id,nonce,next.proof)
+        }
+        if (ws.readyState!==ws.OPEN) return
+        id = (await restart(db,connection,build)).id
+      } else {
+        // Older pages and installed apps still send a fresh HTTP grant.
+        id = checkId(next.retry)
+        if (native) requireValue(typeof next.token==='string' && /^[\w-]{43}$/.test(next.token))
+        await rate(db,'connect',source,45)
+        const credential = native ? hash(next.token) : token
+        connection.owner = await claim(db,id,credential,build,platform,owner)
+        connection.token = credential
+      }
       if (ws.readyState!==ws.OPEN) return await abandon(db,id,'Connection lost')
       connect(ws,db,id,connection)
-    } catch {
-      ws.close(1008,'Attempt unavailable')
+    } catch (error) {
+      ws.close(1008,error instanceof RequestError ? error.message : 'Attempt unavailable')
     }
   })
+  return {retry:true,retryMs:idle-5000,nonce}
 }
 
 function connect(ws,db,id,connection) {
@@ -91,20 +117,21 @@ function connect(ws,db,id,connection) {
     if (closed) return
     let result
     try {
-      if (binary) throw Error()
-      result = run.receive(JSON.parse(data.toString()),performance.now())
+      if (binary || data.length>128) throw Error()
+      const frame = JSON.parse(data.toString())
+      if (frame?.end===true) {
+        fields(frame,['end'])
+        result = {state:'incomplete',reason:'Attempt ended',count:run.attempt.count}
+      } else result = run.receive(frame,performance.now())
     } catch { return abort('Invalid or delayed controls') }
     if (!result) return
     stop()
     try {
       const ticket = await finish(db,id,result,run.recording())
       if (ws.readyState!==ws.OPEN) return
-      // Reserve time for the idle period and an entire new run within
-      // the ranked function's 300 second lifetime, even after many retries.
-      const retry = performance.now()-connection.opened < 160000
-      if (retry) waitForRetry(ws,db,connection)
-      ws.send(JSON.stringify({...result,ticket,retry}))
-      if (!retry) ws.close(1000)
+      const next = waitForRetry(ws,db,connection)
+      ws.send(JSON.stringify({...result,ticket,...next}))
+      if (!next.retry) ws.close(1000)
     } catch (error) {
       console.error('Save attempt',error.code || error.name)
       ws.close(1011,'Could not save the result')
