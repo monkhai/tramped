@@ -518,14 +518,17 @@ export class Flight {
     // A newly interrupted transition starts from the unmodified shape.
     // Applying last frame's twist overlay a second time would drag the arms.
     const turn=this.turns[0]
+    // With a timed arm reach, pose from straight arms and add the pull
+    // separately. The tap amount still determines how turns are queued.
+    const straightArms=turn?.straightArms||!!turn?.armReach
     if(turn&&this.followsPuckKeyDuringTwist&&turn.shape!==this.requestedTwistShape){
       this.twistPoseChange={start:this.t,pose:this.pose,wrap:this.puckWeight}
       turn.shape=this.requestedTwistShape
-      turn.goal=turn.straightArms&&turn.shape==='puck'?puckWithStraightArms:poses[turn.shape]
+      turn.goal=straightArms&&turn.shape==='puck'?puckWithStraightArms:poses[turn.shape]
     }
     this.pose=this.basePose
     if(turn&&(turn.delay||turn.shape==='puck'||this.action!=='takeoff')){
-      const {shape,straightArms,goal,entry,start,delay,wrap}=turn
+      const {shape,goal,entry,start,delay,wrap}=turn
       const progress=this.preparing?ease(1+(this.t-start)/delay):1
       this.puckWeight=mix(wrap,Number(shape==='puck'&&!straightArms),progress)
       // A tiny bend can straighten in one tick, but overhead arms need

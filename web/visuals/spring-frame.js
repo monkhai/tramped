@@ -56,7 +56,7 @@ function geometry(game){
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
-  if(game.usesCadenceTwist&&game.turns.length)pose=twistArms(game,pose)
+  if(game.usesCadenceArms&&game.turns.length)pose=twistArms(game,pose)
   // The final tick of a shape blend can be reassigned to a different
   // collision shape on impact. A shorter collision radius is not lift.
   const sin=Math.sin(angle)

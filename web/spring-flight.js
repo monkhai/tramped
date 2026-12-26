@@ -189,6 +189,23 @@ export class SpringFlight extends TimedFlight {
     return super.requestTwist(amount)
   }
   get usesCadenceTwist(){return true}
+  get usesCadenceArms(){return this.usesCadenceTwist}
+  twistTap(last,tap=this.t+this.buffer){
+    // Use the actual input times. Two rounded ticks can move the 175 ms
+    // boundary by almost 7 ms at the normal game speed.
+    return {tap,gap:last?(tap-last.tap)/springDefaults.speed:Infinity}
+  }
+  planTwistArms(turn,last,{tap,gap}){
+    const start=Math.max(this.t,turn.start)
+    const fold=gap+1e-9<twistArmGap?1:0
+    // Keep an ongoing reach unless the target changes or release began.
+    // Short turns need enough time to get both in and back out.
+    turn.tap=tap
+    turn.armTime=Math.min(twistArmTime,(turn.end-start)/2)
+    turn.armReach=last&&last.end-this.t>=last.armTime&&last.armReach.to===fold?
+      last.armReach:{start,from:this.armFold,to:fold,duration:turn.armTime}
+    if(turn.shape==='puck')turn.goal=puckWithStraightArms
+  }
   planTwist(amount,last){
     if(!this.usesCadenceTwist)return super.planTwist(amount,last)
     const chain=!!last
@@ -200,11 +217,8 @@ export class SpringFlight extends TimedFlight {
     const fromRate=chain?this.twistRate:0
     const origin=this.twist
     const target=this.twistGoal+amount
-    // Include the fraction of a tick at each input. Rounding both taps
-    // to physics steps can shift the measured gap by almost 7 ms.
-    const tap=this.t+this.buffer
-    const gap=chain?(tap-last.tap)/springDefaults.speed:Infinity
-    const burst=ease((.270-gap)/.100)
+    const timing=this.twistTap(last)
+    const burst=ease((.270-timing.gap)/.100)
     const {cruise}=this.twistTiming()
     const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
     // Continue from the angle and angular speed already on screen. Solve
@@ -212,18 +226,10 @@ export class SpringFlight extends TimedFlight {
     const ramp=Math.min(twistRamp,(target-origin)/(rate+fromRate/2))
     const rampDistance=ramp*(rate+fromRate/2)
     const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
-    // Only linked taps under 175 ms pull in. Allow for clock roundoff
-    // so a tap right at the cutoff still keeps the arms straight.
-    const fold=gap+1e-9<twistArmGap?1:0
-    // Leave enough time to get all the way in and back out on short quarters.
-    const armTime=Math.min(twistArmTime,(end-segmentStart)/2)
-    // Continue an ongoing reach unless the target changes or release began.
-    const armReach=chain&&last.end-this.t>=last.armTime&&last.armReach.to===fold?
-      last.armReach:{start:segmentStart,from:this.armFold,to:fold,duration:armTime}
     const turn={start,end,shape,goal,delay,straightArms:true,
       from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
-      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap,
-      armTime,armReach}
+      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp}
+    this.planTwistArms(turn,last,timing)
     return {turn,chain}
   }
   sampleTwist(turn){
@@ -247,7 +253,7 @@ export class SpringFlight extends TimedFlight {
     super.turnBody()
   }
   poseTwistArms(){
-    if(!this.usesCadenceTwist)return super.poseTwistArms()
+    if(!this.usesCadenceArms)return super.poseTwistArms()
     const turn=this.turns[0]
     if(!turn){this.armFold=0;return}
     // Ease both ends of the reach and release before the last degree of yaw.

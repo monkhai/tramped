@@ -184,7 +184,7 @@ function displayKeys(){
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
     'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
     (Practice===PlayableSpring?'Rapid taps spin faster and draw the arms in. Hold '+label(map.KeyA)+' to flip or twist in puck. Release it during a twist to straighten. Tuck and pike open to straight before you twist. ':
-      'Hold '+label(map.KeyA)+' to flip or twist in puck. In the twist trial, starting a twist in tuck also gives a puck. ')+
+      'Single taps keep the arms straight. Quick linked taps draw them in. Hold '+label(map.KeyA)+' for puck. Starting a twist in tuck also gives a puck. ')+
     'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+

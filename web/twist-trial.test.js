@@ -4,7 +4,7 @@ import {session} from '../transition/session.js'
 import {savedClips} from '../transition/saved-clips.mjs'
 import {bodyMeter,poses} from './flight.js'
 import {strongHeightRun} from './spring-demo.js'
-import {PlayableSpring} from './visuals/spring-frame.js'
+import {PlayableSpring,springFrame} from './visuals/spring-frame.js'
 import {ChartTwistTrial,CoastTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
@@ -59,6 +59,42 @@ test('at equal height a slower flip leaves more time after the fifth twist',()=>
     assert.equal(triple.result.reason,'Twist unfinished')
     assert.ok(Math.abs(fastDouble.result.twist-4.91)<.01)
     assert.ok(Math.abs(triple.result.twist-4.23)<.01)
+  }
+})
+
+test('the twist trial uses Free Play arm positions and keeps its own twist clock',()=>{
+  for(const shape of ['KeyF','KeyA']){
+    for(const [taps,pull] of [[[300],false],[[300,400],true],[[300,465],false],[[300,400,570],true]]){
+      for(const Game of [PlayableSpring,CoastTrial]){
+        let peak=0,elbow=0
+        const {result,fulls}=fly({Game,shape,taps,act(g){
+          if(!g.twisting)return
+          const pose=springFrame(g).pose
+          peak=Math.max(peak,g.armFold)
+          elbow=Math.max(elbow,pose.elbow)
+        }})
+        assert.equal(result.twist,taps.length/2)
+        assert.ok(pull?peak>.98&&elbow>120:peak===0&&elbow<10)
+        // Both spacings complete the same turn on the trial clock.
+        if(Game===CoastTrial&&shape==='KeyF'&&taps.length===2)assert.deepEqual(fulls,[805])
+      }
+    }
+  }
+})
+
+test('bed taps keep their actual spacing for the arms when queued for toe-off',()=>{
+  for(const [gap,fold] of [[10,1],[28,0]]){
+    const g=new CoastTrial(strongHeightRun.settings,meter,clips)
+    g.press('Space')
+    for(let i=0;i<1000&&(!g.count||g.phase!=='bed');i++)g.step()
+    const tap=()=>{g.press('ArrowUp');g.release('ArrowUp')}
+    tap()
+    for(let i=0;i<gap;i++)g.step()
+    assert.equal(g.phase,'bed')
+    tap()
+    for(let i=0;i<200&&g.phase==='bed';i++)g.step()
+    assert.equal(g.turns[0].armReach.to,fold)
+    assert.equal(g.twistGoal,1)
   }
 })
 

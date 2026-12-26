@@ -33,7 +33,7 @@ function returnKeysToGame(root){
 // The twist trial needs just one control, with no change to the canvas size.
 export function carrySlider(params,change){
   const ranges={flipCarry:{label:'Flip carry',min:0,max:25,step:.5,value:defaultFlipCarry,
-    help:'Flip speed kept after opening from a twist. Applies on the next opening.'}}
+    help:'Final flip speed after a twist. Once open, braking takes 400 ms even at 0%.'}}
   const root=document.createElement('aside')
   root.className='coast-control'
   root.innerHTML=slider('flipCarry',ranges)

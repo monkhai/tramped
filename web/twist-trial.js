@@ -18,6 +18,7 @@ export class TwistTrial extends PlayableSpring {
     this.wrapGain=1
     this.wrapOpened=false
     this.openTime=0
+    this.bedTapTimes=[]
   }
   get twistCurve(){
     // The controller calls an opening pike a straight twist as well.
@@ -26,10 +27,15 @@ export class TwistTrial extends PlayableSpring {
     return activeShape==='pike'||nextShape==='pike'||this.heldShape==='pike'?chart:gentle
   }
   turnCurve(shape){return shape==='straight'?this.twistCurve:null}
-  // The comparison uses the trial's flip-speed clock. Free Play uses
-  // tap cadence. Both accept Shift + Up and the dedicated puck key.
+  // Use Free Play's arm motion but keep the trial's flip-speed clock.
   get usesCadenceTwist(){return false}
+  get usesCadenceArms(){return true}
   get bufferBedTwists(){return true}
+  requestTwist(amount){
+    // Bed taps all start at toe-off, but their spacing still sets the pose.
+    if(this.phase==='bed')this.bedTapTimes=[...this.bedTapTimes,this.total+this.buffer]
+    return super.requestTwist(amount)
+  }
   get requestedTwistShape(){
     const turn=this.turns[0]
     if(turn?.tuckEntry||!turn&&this.heldShape==='tuck')return 'puck'
@@ -49,10 +55,14 @@ export class TwistTrial extends PlayableSpring {
         turn.end+=this.flipCost*amount
       }
     }
-    if(!turn.curve)return plan
-    // The controller already added the tap at cruise speed. Queue only
-    // the additional time, without moving the athlete at the tap.
-    turn.end+=extraTime(this.twistGoal+amount,turn.curve)-extraTime(this.twistGoal,turn.curve)
+    if(turn.curve){
+      // The controller already added the tap at cruise speed.
+      turn.end+=extraTime(this.twistGoal+amount,turn.curve)-extraTime(this.twistGoal,turn.curve)
+    }
+    const queued=this.bedTapTimes[0]
+    if(queued!==undefined)this.bedTapTimes=this.bedTapTimes.slice(1)
+    const timing=this.twistTap(last,queued===undefined?undefined:queued-this.total)
+    this.planTwistArms(turn,chain?last:null,timing)
     return plan
   }
   advanceYaw(){
