@@ -62,7 +62,7 @@ export function fittedPose(source,wrap=0){
   // Straight twisting uses a smooth elbow pull. Puck carries an explicit
   // entry/exit weight. Neither depends on the athlete's current facing.
   const straight=ease(p.elbow,24,146)*(1-ease(p.hip,4,55))*(1-ease(p.shoulder,20,70))
-  const hold=Math.max(straight,wrap)
+  const hold=p.twistPull===undefined?Math.max(straight,wrap):ease(p.twistPull,0,.32)
   p.hold=hold*fit
   p.reach=high*fit
   p.sit=sit*fit
@@ -101,7 +101,10 @@ function wrapTarget(s){
 }
 const targets=[wrapTarget(1),wrapTarget(-1)]
 export function fitArms(sides,p){
-  const {hold,sit}=p
+  const {sit}=p
+  // Curl the fingers at the waist before bringing the fists up to the
+  // shoulder. Otherwise a half-closed hand also drives the elbow forward.
+  const hold=p.twistPull===undefined?p.hold:p.twistPull**2
   if(p.reach){
     // Elevate the shoulder girdle as the arms approach the ears.
     // Each clavicle swings on its own arc, preserving its length.

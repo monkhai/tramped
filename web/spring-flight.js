@@ -15,7 +15,7 @@ const rad=Math.PI/180
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const twistRamp=.09
-const twistArmTime=.10
+const twistArmTime=.15
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
 const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
@@ -187,9 +187,10 @@ export class SpringFlight extends TimedFlight {
     const fromRate=chain?this.twistRate:0
     const origin=this.twist
     const target=this.twistGoal+amount
-    // At default playback speed the boost fades between roughly 220 and
-    // 320 ms between taps. The first tap always uses the relaxed pace.
-    const burst=chain?ease((.235-(this.t-last.tap))/.075):0
+    // Express the tap window at normal playback speed. A first tap is
+    // relaxed, then the boost fades over gaps of 170 to 270 ms.
+    const gap=chain?(this.t-last.tap)/springDefaults.speed:Infinity
+    const burst=ease((.270-gap)/.100)
     const {cruise}=this.twistTiming()
     const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
     // Continue from the angle and angular speed already on screen. Solve
@@ -197,10 +198,15 @@ export class SpringFlight extends TimedFlight {
     const ramp=Math.min(twistRamp,(target-origin)/(rate+fromRate/2))
     const rampDistance=ramp*(rate+fromRate/2)
     const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
-    // Posture supplies the open shape. Angular speed supplies the arm overlay.
+    // Keep an ongoing reach through repeats at the same pace. Restarting
+    // its ease on every tap would briefly stop the hands in mid-air.
+    const fold=clamp((rate-2.4)/1.5)
+    const armReach=chain&&last.end-this.t>=twistArmTime&&Math.abs(last.armReach.to-fold)<1e-9?
+      last.armReach:{start:segmentStart,from:this.armFold,to:fold}
     const turn={start,end,shape,goal,delay,straightArms:true,
       from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
-      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap:this.t}
+      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap:this.t,
+      armReach}
     return {turn,chain}
   }
   sampleTwist(turn){
@@ -225,19 +231,19 @@ export class SpringFlight extends TimedFlight {
   }
   poseTwistArms(){
     if(!this.usesCadenceTwist)return super.poseTwistArms()
-    // Limit joint speed as the gymnast draws in, then leave enough time
-    // to extend the arms before the last degree of yaw.
     const turn=this.turns[0]
-    const opening=turn?clamp((turn.end-this.t)/twistArmTime):0
-    const target=Math.min(opening,ease((this.twistRate-2.4)/1.5))
-    const change=this.stepSize/twistArmTime
-    this.armFold+=clamp(target-this.armFold,-change,change)
-    const pull=ease(this.armFold)
+    if(!turn){this.armFold=0;return}
+    // A small pull takes just as long as a full one. Ease both ends of
+    // the reach and start releasing before the last degree of yaw.
+    const {segmentStart,end,armReach}=turn
+    const close=ease((this.t-armReach.start)/twistArmTime)
+    const hold=ease((end-this.t)/Math.min(twistArmTime,end-segmentStart))
+    const pull=this.armFold=(armReach.from+(armReach.to-armReach.from)*close)*hold
     if(!pull)return
     if(this.twistShape==='puck'){
       this.pose=mixPose(this.basePose,poses.puck,pull)
       this.puckWeight=pull
-    }else this.wrapArms(pull,0)
+    }else this.wrapArms(pull,0,0)
   }
   power(){
     if(this.phase!=='bed'||this.powered)return

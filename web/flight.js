@@ -357,11 +357,11 @@ export class Flight {
     const pull=ease(Math.min(elapsed,left)/reach)
     this.wrapArms(pull,4*pull*(ease(left/reach)-ease(elapsed/reach)))
   }
-  wrapArms(pull,lead){
+  wrapArms(pull,lead,swing=18){
     if(!pull)return
     const p=this.basePose
     const arms=blend(twistArms,p,1-pull)
-    arms.spread+=18*Math.sin(pi*pull)
+    arms.spread+=swing*Math.sin(pi*pull)
     this.pose={...p,...arms,chestTwist:p.chestTwist+6*lead,neckTwist:p.neckTwist+9*lead}
   }
   power(){

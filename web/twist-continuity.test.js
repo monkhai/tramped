@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {Vector3} from 'three'
 import {SpringFlight,maxStats} from './spring-flight.js'
 import {poses} from './flight.js'
+import {displayRig} from './visuals/rig.js'
+import {springFrame} from './visuals/spring-frame.js'
 
 function advance(g,ticks){
   for(let i=0;i<ticks;i++)g.step()
@@ -19,6 +22,14 @@ function setup(phase='air',jump=1){
 function tap(g,key='ArrowUp',amount){
   g.press(key,amount)
   g.release(key)
+}
+const rig=displayRig()
+function armPositions(g){
+  const {pose,puckWeight}=springFrame(g)
+  const {hold}=rig.applyPose(pose,true,puckWeight)
+  const chest=rig.joints.chest.matrixWorld.clone().invert()
+  const local=bone=>new Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(chest)
+  return rig.sides.map(side=>({wrist:local(side.wrist),elbow:local(side.elbow),hold}))
 }
 
 test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>{
@@ -46,22 +57,21 @@ test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>
 })
 
 test('rapid taps pull in the arms even for a single full twist',()=>{
-  for(const [gap,taps,wrap] of [[55,2,true],[220,2,true],[250,2,true],[330,2,false],[330,4,false],[0,1,false]]){
+  for(const [gap,taps,wrap] of [[55,2,true],[170,2,true],[200,2,true],[250,2,false],[280,4,false],[0,1,false]]){
     const g=setup('air',taps===4?3:1)
     const interval=Math.round(gap*g.timeScale/(1000*g.stepSize))
     advance(g,25)
     tap(g)
-    let peakElbow=0,peakRate=0,finish
-    for(let i=1;!finish;i++){
-      if(interval && i%interval===0 && i/interval<taps)tap(g)
+    let peakElbow=0,peakRate=0
+    for(let i=0;g.twist<taps/2;i++){
+      if(i&&interval&&i%interval===0&&i/interval<taps)tap(g)
       const {twist,pose}=g
       advance(g,1)
       const rate=(g.twist-twist)/g.stepSize
       assert.ok(rate>=0)
-      assert.ok(Math.abs(g.pose.elbow-pose.elbow)<17)
+      assert.ok(Math.abs(g.pose.elbow-pose.elbow)<8)
       peakRate=Math.max(peakRate,rate)
       peakElbow=Math.max(peakElbow,g.pose.elbow)
-      if(g.twist===taps/2)finish=i
     }
     if(wrap){
       assert.ok(peakElbow>130)
@@ -71,6 +81,77 @@ test('rapid taps pull in the arms even for a single full twist',()=>{
       assert.ok(peakRate<2.4)
     }
     assert.equal(g.pose.elbow,poses.straight.elbow)
+  }
+})
+
+test('the arms lower from takeoff without delaying the first quarter turn',()=>{
+  const g=setup()
+  advance(g,25)
+  tap(g,'ArrowUp',.25)
+  let previous=armPositions(g)[0].wrist,lowering=0
+  while(g.turns.length){
+    advance(g,1)
+    const {wrist,hold}=armPositions(g)[0]
+    assert.equal(hold,0,'the hand must stay open during the downswing')
+    assert.ok(wrist.distanceTo(previous)<.075)
+    if(g.twist>0){
+      assert.ok(wrist.x<.20,'the arms reached forward during yaw')
+      if(wrist.y<previous.y)lowering++
+    }
+    previous=wrist
+  }
+  assert.ok(lowering>8)
+  assert.ok(previous.y<-.38)
+  assert.equal(g.twist,.25)
+})
+
+test('another rapid tap keeps the hands moving through the pull',()=>{
+  const g=setup()
+  advance(g,25)
+  tap(g)
+  advance(g,15)
+  tap(g)
+  advance(g,14)
+  const before=g.pose.elbow
+  advance(g,1)
+  const atTap=g.pose.elbow
+  tap(g)
+  advance(g,1)
+  const after=g.pose.elbow
+  assert.ok(atTap-before>5)
+  assert.ok(Math.abs((after-atTap)-(atTap-before))<1)
+})
+
+test('wrists travel close to the body and ease through low and high pulls',()=>{
+  for(const key of ['KeyF','KeyA']){
+    for(const gap of [150,225,275]){
+      const g=setup()
+      g.press(key)
+      advance(g,25)
+      tap(g)
+      advance(g,Math.round(gap*g.timeScale/(1000*g.stepSize)))
+      tap(g)
+      const previous=[]
+      let peak=-Infinity
+      while(g.turns.length){
+        advance(g,1)
+        for(const [i,{wrist,elbow}] of armPositions(g).entries()){
+          peak=Math.max(peak,wrist.y)
+          assert.ok(wrist.x<.20,'wrist reached too far forward')
+          if(key==='KeyF')assert.ok(Math.abs(elbow.z)<.21)
+          if(key==='KeyA'&&wrist.y<-.26)assert.ok(Math.abs(wrist.z)>.19,'wrist inside thigh')
+          if(previous[i]){
+            const limit=gap===225?.025:.065
+            assert.ok(wrist.distanceTo(previous[i])<limit,'wrist jumped in one tick')
+          }
+          previous[i]=wrist
+        }
+      }
+      if(gap===150)assert.ok(peak>.09)
+      if(gap===225)assert.ok(peak>-.24&&peak<-.10)
+      if(gap===275)assert.ok(peak<-.36)
+      assert.equal(g.twist,1)
+    }
   }
 })
 
