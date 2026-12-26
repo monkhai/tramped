@@ -116,6 +116,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     this.flightLoad=null
     this.driveSpin=null
     this.tiltLoad=0
+    this.peakFoldSpeed=0
   }
   turnCurve(shape){
     if(!this.flightLoad||shape==='puck')return super.turnCurve(shape)

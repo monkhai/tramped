@@ -31,7 +31,7 @@ function launch(leg='Mount',shape='KeyF',release=true,settings={}){
 test('the optional flight keeps the Worlds run, chest setup, bed timing and unshaped launch',()=>{
   const original=livePass(worlds,meter,clips),trial=livePass(trialSettings,meter,clips)
   assert.equal(original.settings.rotationVersion,2)
-  assert.equal(trial.settings.rotationVersion,5)
+  assert.equal(trial.settings.rotationVersion,6)
   assert.equal(original.timeScale,1)
   assert.equal(trial.timeScale,springDefaults.speed)
   for(let i=0;i<900&&trial.phase!=='air';i++){
@@ -52,7 +52,7 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
 })
 
 test('live Trial and replay use the Trampoline clock while older saves keep real time',()=>{
-  for(const settings of [trialSettings,{...trialSettings,rotationVersion:4},{...trialSettings,rotationVersion:3,speed:1}]){
+  for(const settings of [trialSettings,{...trialSettings,rotationVersion:5},{...trialSettings,rotationVersion:4},{...trialSettings,rotationVersion:3,speed:1}]){
     const g=livePass(settings,meter,clips)
     assert.ok(g.trial)
     const pace=settings.speed??springDefaults.speed
@@ -82,7 +82,7 @@ test('finishing a held shape before releasing the arrow keeps the gradual loss o
 })
 
 test('an early mount pike closes through the flip without snapping the legs backwards',()=>{
-  for(const rotationVersion of [4,5])for(const fold of [0,5,45,90,95,100,105,110,175]){
+  for(const rotationVersion of [4,5,6])for(const fold of [0,5,45,90,95,100,105,110,175]){
     const g=launch('Mount',fold?'KeyF':'KeyD',true,{rotationVersion})
     let lastSpeed=speed(g),furthest=-Infinity
     until(g,g=>ms(g)>=fold+320,g=>{
@@ -200,8 +200,8 @@ test('version 4 keeps the Trampoline Rudy clocks, temporary layout boost and 1.2
 
 // Exercise the same bed releases, overlapping holds and twist taps as a
 // player. Negative cases check actual motion before the landing verdict.
-function attempt(leg,key,{hurdle,spotter=false,taps=[],open,fold,change,observe}={}){
-  const g=new TrialPass({spotter},meter,clips)
+function attempt(leg,key,{hurdle,rotationVersion,spotter=false,taps=[],open,fold,change,observe}={}){
+  const g=new TrialPass({spotter,rotationVersion},meter,clips)
   if(hurdle){
     g.press('Space')
     for(let i=0;i<hurdle;i++)g.step()
@@ -245,6 +245,17 @@ test('the incline fits nine half twists in a double layout while the flat bed ha
     }else assert.ok(result.twist<4.5)
   }
   assert.ok(times[0]<times[1])
+})
+
+test('fast mount folds spend more drive in a wrap, including a last-second double full out',()=>{
+  for(const [hurdle,out] of [[564,1005],[575,1000]]){
+    const taps=[out,out+100,out+200,out+300]
+    const run=rotationVersion=>attempt('Mount','KeyS',{hurdle,taps,open:out+300,rotationVersion})
+    const old=run(5),now=run(6)
+    assert.ok(old.ok&&old.twist>=1.95&&Math.round(old.flip)===3)
+    assert.ok(!now.ok&&now.flip*360<1057)
+    assert.ok(now.twist>1.95)
+  }
 })
 
 test('a pike cannot reuse the block by adding tuck just before the Rudy',()=>{
@@ -401,7 +412,7 @@ test('all trial examples land by input alone, including Rudy out with F under S'
     }
     if(routine!=='puck'&&routine!=='rudy')continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,5)
+    assert.equal(header.settings.rotationVersion,6)
     assert.equal(header.settings.speed,springDefaults.speed)
     const inputs=rows.filter(r=>r.type==='input')
     if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))

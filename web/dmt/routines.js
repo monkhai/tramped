@@ -23,7 +23,7 @@ const previous={
     single:{shape:'KeyA',entry:2,open:1100,chargeAt:1585}
   }
 }
-const trial={
+const version5={
   first:{shape:'KeyD',out:1400,open:1445},
   rudy:{shape:'KeyF',fold:30,foldKey:'KeyS',out:1090,open:1445},
   exits:{
@@ -34,9 +34,15 @@ const trial={
     single:{shape:'KeyA',entry:2,open:1295,chargeAt:1585}
   }
 }
+const trial={
+  first:{shape:'KeyD',out:1410,open:1455},
+  rudy:{shape:'KeyF',fold:10,foldKey:'KeyS',out:1095,open:1445},
+  exits:version5.exits
+}
 export function worldsExample(g){
   const dismount=g.nextLeg==='Dismount'
-  const {first,rudy,exits}=g.usesFlightLoad?trial:g.trial?previous:worlds
+  const profile=g.settings.rotationVersion===5?version5:trial
+  const {first,rudy,exits}=g.usesFlightLoad?profile:g.trial?previous:worlds
   const exit=exits[g.settings.routine]??exits.quad
   const mount=rudy&&g.settings.routine==='rudy'?rudy:first
   const skill=dismount?exit:mount

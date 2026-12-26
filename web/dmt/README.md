@@ -30,9 +30,9 @@ Trial uses Trampoline’s 0.732× clock for the entire pass, including the run a
 - **Dismount.** The flat bed supports a deeper tuck. Holding **S** through the first three flips leaves enough rotation for a quad tuck. Pike and layout give less rotation. Twisting takes more of the available flip speed on this bed.
 - **Both flights.** **S** and **D** open to a straight twist. Hold **A** to twist in puck. After releasing **F** from a wrap, the 100 ms opening leads into 150 ms of braking to 1.25% of the actual flip speed. Press **H** for the sound control.
 
-The trial computes how much of the takeoff can go into flipping on each 5 ms step. Vertical speed, the hip and knee angles, time spent folded and the actual twist rate all contribute. Changing folds draws on the leg drive left from the same takeoff. The coefficients in [flight-load.js](flight-load.js) are gameplay parameters. The solver never checks a skill name or a target number of turns. [Trial tests](twist-trial.test.js) exercise the timing limits using ordinary inputs.
+The trial computes how much of the takeoff can go into flipping on each 5 ms step. Vertical speed, the hip and knee angles, time spent folded and the actual twist rate all contribute. Changing folds draws on the leg drive left from the same takeoff. The incline also tracks the peak flip speed gained above layout. A twist out of a fast fold uses more of that drive than a twist from layout. The coefficients in [flight-load.js](flight-load.js) are gameplay parameters. The solver never checks a skill name or a target number of turns. [Trial tests](twist-trial.test.js) exercise the timing limits using ordinary inputs.
 
-Trial saves use `settings.rotationVersion` 5. Versions 3 and 4 retain their original flight rules and recorded clock. The controls below describe regular Worlds.
+Trial saves use `settings.rotationVersion` 6. Versions 3 through 5 retain their original flight rules and recorded clock. The controls below describe regular Worlds.
 
 ## Half-outs from the incline
 

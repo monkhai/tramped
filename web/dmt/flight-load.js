@@ -22,7 +22,10 @@ export function flightLoad(g){
   const free=spinRates(g.inertia,true)
   const peak=loadedRates(free,g.inertia,1,exit)
   const unit=g.fullSpin*Math.min(1,stroke.lift/g.takeoffSpeed)
-  return {...stroke,unit,free,capacity:unit*peak.tuck}
+  // The flat bed pays the full flip cost in the turn clock. On the
+  // incline part of that cost is paid in the tilt during a fast flip.
+  const tiltShare=g.settings.rotationVersion>=6?1-stroke.pace:0
+  return {...stroke,unit,free,capacity:unit*peak.tuck,tiltShare}
 }
 
 // Use the joints in the current pose, independently of which keys are
@@ -56,7 +59,15 @@ export function projectSpin(g,request,dt){
   const reach=turn?.delay&&g.t<=turn.start+1e-9
     ?smooth(1+(g.t-turn.start)/turn.delay)/(2*turn.cruise):0
   const yawRate=Math.max(reach,Math.abs(g.twist-g.priorTwist)/dt)
-  g.tiltLoad=Math.max(load.turnLoad*yawRate,g.tiltLoad*Math.exp(-dt/load.recovery))
+  // Approximate the extra work of tilting a fast somersault with the
+  // square of the speed gained above layout, relative to full drive.
+  // The peak belongs to this takeoff. Opening for the wrap or splitting
+  // it across taps cannot erase the work already put into the fold.
+  const aboveLayout=Math.abs(g.priorSpin)-load.unit*load.layout
+  g.peakFoldSpeed=Math.max(g.peakFoldSpeed,aboveLayout)
+  const work=.5*(g.peakFoldSpeed/load.capacity)**2
+  const turnLoad=load.turnLoad*(1+load.tiltShare*work)
+  g.tiltLoad=Math.max(turnLoad*yawRate,g.tiltLoad*Math.exp(-dt/load.recovery))
   if(!g.flipped)return request
   const available=load.capacity*Math.max(0,1-g.tiltLoad)
   const body=load.unit*g.blockCharge*leverage(g,load)*g.wrapGain
