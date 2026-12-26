@@ -1,13 +1,15 @@
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
-import {Pass} from './pass.js'
+import {livePass,picture} from './presentation.js'
+import {bedPreview,dipReading} from './bed-preview.js'
+import {runSaver} from './save-run.js'
 import {gymSound} from './sound.js'
 import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
-import {frame,replay,stepFrame} from './replay.js'
-import {activate,onPress,primaryAction} from './action.js'
+import {frame,replay,replayIndex} from './replay.js'
+import {activate,activeKey,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
 
@@ -20,11 +22,19 @@ const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
 const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
-const controller=pads(send)
+const controller=pads(send,()=>game.trial)
+const bed=bedPreview(meter,clips,frame,frames=>{
+  reset()
+  if(frames)startReplay(frames,true,true)
+},()=>{clock.reset();previous=null;dirty=true},true)
 let actionHeld=false
-let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=livePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
+// The two hosted routes share a bundle. Pick the same layout as Home
+// so a phone still gets its native share sheet for saved runs.
+const layout=matchMedia('(pointer: coarse)').matches?'touch':'desktop'
+const pressed=runSaver(layout,()=>review?.demo?null:game,()=>arenas.current.id)
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
 const replayKeys=buttons.map(b=>{
   const key=b.querySelector('kbd').cloneNode(true)
@@ -32,6 +42,14 @@ const replayKeys=buttons.map(b=>{
   $('replayKeys').append(key)
   return key
 })
+function showTrialControls(){
+  const trial=!!game.trial
+  visible('puck',trial)
+  for(const key of replayKeys)if(key.dataset.replayKey==='KeyA')key.hidden=!trial
+  for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
+  for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
+}
+showTrialControls()
 function describe(s){
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
@@ -42,7 +60,7 @@ function describe(s){
     case 'Feet first':return 'Open your shape before contact and land feet first.'
     case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
     case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
-    case 'Release the shape before landing':return 'Let go of S, D or F before touchdown.'
+    case 'Release the shape before landing':return game.trial?'Release all shape keys before touchdown.':'Let go of S, D or F before touchdown.'
     default:return s.reason||'Land with both feet on the bed.'
   }
 }
@@ -94,7 +112,7 @@ function display(s){
   $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
   const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
   for(const b of buttons){
-    const key=b.dataset.key,held=key==='Space'&&!review?actionHeld:s.keys.has(key)
+    const key=b.dataset.key,held=activeKey(s,key)||(key==='Space'&&!review&&actionHeld)
     b.classList.toggle('held',held)
     b.setAttribute('aria-pressed',String(held))
     if(key!=='Space')b.setAttribute('aria-disabled',String(!!review||s.ready||s.ended))
@@ -122,16 +140,17 @@ function display(s){
     const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
     const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
       Math.round(s.roll)+'°  ·  '+Number(s.twist.toFixed(2))+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
-    text('leg',part)
-    text('metrics',info)
+    const dip=review.dip&&dipReading(s)
+    text('leg',dip?dip.action:part)
+    text('metrics',dip?dip.motion+'  ·  '+dip.time:info)
     const i=Math.floor(review.i)
     $('seek').value=i
     text('play',review.play?'Ⅱ':'▶')
     $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
-    text('source',review.demo?'Example':'Your pass')
+    text('source',review.dip?'Watch dip':review.demo?'Example':'Your pass')
     text('time',(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
-    for(const b of replayKeys)b.classList.toggle('active',s.keys.has(b.dataset.replayKey))
+    for(const b of replayKeys)b.classList.toggle('active',activeKey(s,b.dataset.replayKey))
   }
 }
 function cancelInputs(){
@@ -149,7 +168,8 @@ function reset(){
   keyboard.clear()
   actionHeld=false
   review=null
-  game=new Pass({},meter,clips)
+  game=livePass(bed.settings,meter,clips)
+  showTrialControls()
   clock.reset()
   dirty=true
   previous=null
@@ -173,8 +193,12 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
-  const frames=replay(game.settings,meter,demo?null:game.inputs,clips)
-  review={frames,play:true,i:0,speed:1,demo}
+  const frames=replay({...game.settings,routine:bed.routine},meter,demo?null:game.inputs,clips)
+  startReplay(frames,demo)
+}
+function startReplay(frames,demo,dip=false){
+  review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
+  visible('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
@@ -211,7 +235,7 @@ function bind(id,fn){
 function primary(time){
   if(!ready||review||arenas.open||$('guide').open)return
   if(game.ended)reset()
-  if(activate(game,clock,time)){
+  if(pressed('Space',activate(game,clock,time))){
     if(game.phase==='hurdle')arenas.earn()
     dirty=true
   }
@@ -220,9 +244,7 @@ function send(key,down,at,twist){
   if(!ready||review||game.ended)return false
   if(down){
     if(game.phase==='ready'||game.keys.has(key)||arenas.open||$('guide').open)return false
-    if(key==='ArrowUp')clock.twist(game,at,twist)
-    else{clock.at(at,true);game.press(key)}
-    if(!game.keys.has(key))return false
+    if(!pressed(key,clock.press(game,key,at,null,twist)))return false
   }else if(arenas.open||$('guide').open)game.release(key)
   else clock.release(game,key,at)
   dirty=true
@@ -283,7 +305,7 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
-  if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(bed.open||e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
   if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
@@ -296,7 +318,7 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(key==='KeyR')return reset()
   if(key==='KeyC')return switchCamera()
-  if(key==='KeyA')return switchSound()
+  if(key==='KeyA'&&!game.trial)return switchSound()
   if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
     if(key==='Space')toggle()
@@ -334,7 +356,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||$('guide').open||document.hidden)return
+  if(arenas.open||bed.open||$('guide').open||document.hidden)return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -342,9 +364,9 @@ function loop(now){
     if(!review.play&&!dirty)return
     const end=review.frames.length-1
     const was=Math.floor(review.i)
-    if(review.play)review.i=Math.min(end,review.i+dt*game.timeScale*review.speed/stepFrame)
+    if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===end)review.play=false
-    if(was===Math.floor(review.i)&&!dirty&&review.play)return
+    if(!game.worlds&&was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
@@ -353,7 +375,7 @@ function loop(now){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(s,camera)
+  render(picture(game,s,review),camera,review?.dip)
   display(s)
   dirty=false
 }
@@ -361,6 +383,7 @@ arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(
   render=draw
   ready=true
   if(new URLSearchParams(location.search).has('watch'))showReplay(true)
+  else bed.start?.()
   requestAnimationFrame(loop)
 }).catch(error=>{
   text('loader','Could not load the gym. WebGL 2 required.')

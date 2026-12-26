@@ -35,7 +35,6 @@ function hurdle(x=-3.85,options={}){
 const bedContact=g=>until(g,s=>s.phase==='bed')
 const complete=g=>until(g,s=>s.ended)
 const power=g=>{g.press('Space');return g}
-const sample=(spotter=false)=>until(make({spotter}),g=>g.ended,example)
 const rad=Math.PI/180
 
 test('open-ended course dimensions use length along the inclined webbing',()=>{
@@ -149,9 +148,31 @@ test('the first punch lifts both arms, braces the knees and moves through separa
   near(g.pose.shoulder,180)
   assert.ok(g.duration>1.4&&g.duration<1.52)
 })
-test('Space adds energy only while loading the flat bed and cannot reverse a rebound',()=>{
-  const coast=complete(hurdle()),strong=complete(power(hurdle()))
-  const late=hurdle()
+test('Run and Jump stay manual, then every bed supplies exactly one powered rebound',()=>{
+  const idle=make()
+  idle.advance(.5)
+  assert.equal(idle.phase,'ready')
+  for(const flatBed of ['current','deep','worlds'])for(const spotter of [false,true]){
+    const options={flatBed,spotter}
+    const automatic=complete(hurdle(-3.85,options))
+    assert.equal(automatic.outcome.ok,true)
+    assert.deepEqual(automatic.inputs.map(e=>[e.key,e.down]),[['Space',true],['Space',false]])
+    assert.equal(automatic.contacts.length,spotter?3:2)
+    assert.ok(automatic.contacts.every(c=>c.power))
+    for(const auto of [false,true]){
+      const tapped=hurdle(-3.85,{...options,auto})
+      until(tapped,g=>g.phase==='air')
+      complete(power(tapped))
+      assert.deepEqual(tapped.contacts,automatic.contacts)
+      assert.deepEqual(tapped.steps,automatic.steps)
+      assert.deepEqual(tapped.outcome,automatic.outcome)
+    }
+  }
+})
+test('legacy manual Lift adds energy only while loading and cannot reverse a rebound',()=>{
+  const manual=()=>hurdle(-3.85,{auto:false})
+  const coast=complete(manual()),strong=complete(power(manual()))
+  const late=manual()
   until(late,g=>g.count===1&&g.stage==='rebound')
   const v=late.v
   late.press('Space')
@@ -186,7 +207,7 @@ test('holding through takeoff costs no charge, releasing too early never spins a
   for(let i=0;i<100;i++)early.step()
   early.release('ArrowLeft')
   until(early,h=>h.count===1)
-  assert.match(frame(early).reminder,/Early/)
+  near(early.armed,0)
   near(early.spin,0)
 })
 test('run position and directional charge advance independently through the hurdle',()=>{
@@ -351,13 +372,11 @@ test('tighter shapes outrotate a twisting layout and extra half twists cannot pu
   near(speeds.KeyFWrap,speeds.KeyDWrap)
   assert.ok(speeds.KeyS>1.5*speeds.KeyFWrap)
 })
-test('half-out cues track the mount and allow a double pike or triple tuck onto the flat bed',()=>{
+test('a double pike or triple tuck with a half-out reaches the flat bed across the runway stripe',()=>{
   for(const [key,shape,goal] of [['KeyD','pike',2],['KeyS','tuck',3]]){
-    for(const [x,late,response,release] of [[-4.40,0,.105,.04],[-3.85,.13,.125,.17],[-3.2,0,.145,.21]]){
+    for(const [x,late,pikeAt,tuckAt,release] of [[-4.40,0,.600,.955,.04],[-3.85,.13,.730,1.080,.17],[-3.2,0,.640,.995,.21]]){
       const g=mount(key,{x,late})
-      until(g,s=>frame(s).halfOut===goal||s.ended)
-      assert.ok(!g.ended)
-      const at=g.t+response
+      const at=goal===2?pikeAt:tuckAt
       until(g,s=>s.t>=at-1e-8)
       g.press('ArrowUp')
       g.release('ArrowUp')
@@ -435,9 +454,9 @@ test('Free Play and DMT share airborne dynamics with matched twist timing',()=>{
   }
   assert.equal(d.twist,1)
 })
-test('both demo routes land a tucked triple and a piked double, each with a half twist out',()=>{
-  for(const spotter of [false,true]){
-    const g=sample(spotter)
+test('the practice mount and both spotter demos land a tucked triple and a piked double, each with a half twist out',()=>{
+  for(const [flatBed,spotter] of [['current',false],['current',true],['worlds',true]]){
+    const g=until(make({spotter,flatBed}),s=>s.ended,example)
     assert.ok(g.outcome.ok,g.notice)
     assert.deepEqual(g.contacts.map(c=>c.leg),spotter?['Entry','Spotter','Dismount']:['Mount','Dismount'])
     if(spotter){
@@ -450,8 +469,11 @@ test('both demo routes land a tucked triple and a piked double, each with a half
     assert.deepEqual([a.skill,b.skill],spotter?['Half out','Triple back half out']:
       ['Triff half out','Double back half out'])
     const [triple,double]=spotter?[b,a]:[a,b]
-    near(triple.flip,3,.02)
-    near(double.flip,2,.02)
+    // The block on the bed and the airborne rotation form one skill.
+    for(const step of [triple,double]){
+      const turns=step===triple?3:2
+      near(step.flip,turns,.02)
+    }
     near(triple.twist,.5)
     near(double.twist,.5)
     assert.equal(triple.shape,'tuck')
@@ -460,7 +482,8 @@ test('both demo routes land a tucked triple and a piked double, each with a half
     assert.equal(double.twistShape,'straight')
     assert.equal(g.outcome.zone,'A')
     assert.equal(g.outcome.message,'Stuck it')
-    assert.ok(g.steps.every(s=>s.peak<3.5))
+    if(g.worlds)assert.ok(g.steps.every(s=>s.peak>3.25&&s.peak<4))
+    else assert.ok(g.steps.every(s=>s.peak<3.5))
   }
 })
 test('open timing changes the real landing angle, and holding tuck through contact misses',()=>{

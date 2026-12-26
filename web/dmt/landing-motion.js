@@ -7,22 +7,27 @@ import {soleCenter,planLanding,balanceAt} from './landing.js'
 const rad=Math.PI/180
 const mix=(a,b,u)=>a+(b-a)*u
 
+export function matReach(vx,facing=1,angle=0){
+  // A small hip adjustment keeps the legs nearer vertical as the trunk
+  // tips. This changes foot placement, never the somersault angle.
+  const reach=facing*(8*vx-clamp(.62*Math.sin(angle)/rad,-12,12))
+  const hip=7.25+clamp(reach,-24,25)
+  return {...standing,hip,knee:10,ankle:hip+15,lean:3,neck:-3,shoulder:68,spread:24,elbow:14}
+}
+
 // Move the feet a little into the direction of travel when an open
 // dismount approaches the floor. Never correct the athlete's angle, spin,
 // horizontal speed or twist. A late opening leaves less time to reach.
 export function brace(g,dt){
   const remaining=g.duration-g.t
-  const clear=!g.heldShape&&!g.turns.length&&g.activeShape==='open'
+  // In Worlds the longer opening is also the reach for the mat. Waiting
+  // for straight legs before starting that reach leaves a last-frame snap.
+  const clear=!g.heldShape&&!g.turns.length&&(g.worlds?g.nextShape:g.activeShape)==='open'
   const aim=clear?smooth((.21-remaining)/.185):0
   g.prepared+=clamp(aim-g.prepared,-dt/.085,dt/.09)
   if(!g.prepared)return
   const facing=Math.sign(Math.cos(g.yaw))
-  // A small hip adjustment keeps the legs nearer vertical as the trunk
-  // tips. This changes foot placement, never the somersault angle.
-  const reach=facing*(8*g.vx-clamp(.62*Math.sin(g.angle)/rad,-12,12))
-  const hip=7.25+clamp(reach,-24,25)
-  const ready={...standing,hip,knee:10,ankle:hip+15,lean:3,neck:-3,shoulder:68,spread:24,elbow:14}
-  g.pose=blend(g.pose,ready,g.prepared)
+  g.pose=blend(g.pose,matReach(g.vx,facing,g.angle),g.prepared)
 }
 
 // For a rolling sole, d(ankle X)/d(pitch) is minus ankle height. Integrate

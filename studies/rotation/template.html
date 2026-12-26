@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rotation lab · Tramped</title>
+<link rel="icon" href="data:image/svg+xml;base64,ICON_DATA">
+<style>/* STYLES */</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="branding"><img alt="Tramped" src="data:image/svg+xml;base64,BRAND_DATA"><h1>Rotation lab</h1></div>
+    <nav aria-label="Study tools">
+      <button id="evidence"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 16V9m7 7V4m7 12v-5"/></svg>Data <span>&amp; method</span></button>
+      <button id="copy" aria-label="Copy link" title="Copy this comparison"><svg viewBox="0 0 24 24"><path d="m9 15 6-6m-8 2-2 2a4.24 4.24 0 0 0 6 6l2-2m-2-10 2-2a4.24 4.24 0 1 1 6 6l-2 2"/></svg><span>Copy link</span></button>
+      <button id="save" title="Download both traces as CSV"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>CSV</button>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="tools">
+    <div id="examples" aria-label="Example comparisons" role="group"></div>
+    <div class="views" aria-label="Camera" role="group"><button data-view="side">Side</button><button data-view="angle">3D</button></div>
+  </div>
+  <div class="workbench">
+    <section id="comparison" aria-label="Synchronized motion comparison">
+      <div id="stage">
+        <div id="actors"></div>
+        <canvas id="motion" aria-hidden="true"></canvas>
+      </div>
+      <div id="readings"></div>
+      <div id="plot">
+        <div class="plot-bar">
+          <div class="metric">
+            <select id="measure" aria-label="Chart measurement"></select>
+            <button id="zoom" title="Zoom to bed contact" aria-pressed="false">Bed zoom</button>
+          </div>
+          <div id="values"></div>
+        </div>
+        <div id="chart">
+          <svg id="curves" aria-hidden="true"></svg>
+          <div id="pointer"><b></b><b></b></div>
+          <input type="range" id="seek" aria-label="Time from toe-off" step="1">
+        </div>
+      </div>
+      <div class="transport">
+        <div class="buttons">
+          <button id="play" class="primary" aria-label="Play" title="Play or pause (Space)">
+            <svg class="start" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
+            <svg class="pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+          </button>
+          <button id="begin" title="Restart from first bed contact" aria-label="Restart"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg></button>
+          <button id="zero" title="Go to toe-off">Toe-off</button>
+        </div>
+        <output id="time"></output>
+        <div class="speeds" role="group" aria-label="Playback speed">
+          <button data-speed="0.25">¼×</button><button data-speed="0.5">½×</button><button data-speed="1">1×</button>
+        </div>
+      </div>
+    </section>
+    <aside aria-label="Trial settings">
+      <div class="aside-head"><h2><span class="tag b">B</span>Trial</h2><button id="reset">Reset pair</button></div>
+      <form id="settings" autocomplete="off">
+        <details id="takeoff">
+          <summary>Takeoff</summary>
+          <div class="fields">
+            <p>Time from first bed contact</p>
+            <div data-field="push">Start pushing</div>
+            <div data-field="close">Start first shape</div>
+            <div data-field="first">First shape</div>
+            <output id="toe"></output>
+          </div>
+        </details>
+        <details id="shape">
+          <summary>Shape change</summary>
+          <div class="fields">
+            <div data-field="first">First</div>
+            <div data-field="middle">Then</div>
+            <div data-field="last">Finish in</div>
+            <div data-field="change">Change after toe-off</div>
+            <div data-field="duration">Time per transition</div>
+            <div data-field="hold">Middle hold</div>
+            <div data-field="depth">Fold depth</div>
+          </div>
+        </details>
+        <details id="twist">
+          <summary>Twist</summary>
+          <div class="fields">
+            <div data-field="middle">During</div>
+            <div data-field="arms">Arm action</div>
+            <div data-field="sweep">Arm sweep</div>
+            <div data-field="change">Change after toe-off</div>
+            <div data-field="hold">Middle hold</div>
+            <p id="arm-note"></p>
+          </div>
+        </details>
+        <details id="arrival">
+          <summary>Incoming bounce</summary>
+          <div class="fields">
+            <div id="arrivals" role="group" aria-label="Example arrivals"></div>
+            <p>Examples set entry lean and momentum together. Adjust them separately below.</p>
+            <div data-field="drop">Previous height</div>
+            <div data-field="travel">Horizontal speed</div>
+            <div data-field="lean">Entry lean</div>
+            <div data-field="incoming">Angular momentum</div>
+          </div>
+        </details>
+      </form>
+      <div id="changes"></div>
+      <div class="pin-box"><button id="pin">
+        <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Use B as reference A
+      </button></div>
+    </aside>
+  </div>
+  <div class="below"><span id="note"></span><button id="summary">Compare results <span>↗</span></button></div>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="dialog-head"><h2 id="dialog-title"></h2><button aria-label="Close" id="close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>
+  <div id="body"></div>
+</dialog>
+<div id="status" role="status"></div>
+<script>/* PROGRAM */</script>
+<!-- THREE_LICENCE -->
+</body>
+</html>

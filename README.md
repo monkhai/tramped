@@ -48,15 +48,74 @@ npm run play
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo or reassign keys |
 
+Recenter starts the live skill tally again at 1. Pause shows all attempts in the session.
+
 Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
 **Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
 
 **Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
+### Bounce lab
+
+[Try Timing](http://127.0.0.1:5280/?lab=1&model=timing) with `npm run play`, or open `/trampoline.html?lab=1&model=timing` on the hosted site. **Auto jump** keeps the bed powered. Switch models during play to try a change at the next takeoff. Press **R** to compare from the same starting height.
+
+- **Original** uses regular High Bounce.
+- **Timing** uses High Bounce rotation with power from height, arrow release and carry from the last landing. Starting a twist as you enter a shape counts as one movement. Holding the shape for another 200 ms gradually restores the full effect of two separate movements.
+- **Tuned** keeps the lab’s adjustable layout, pike, tuck and fold speeds. Links with just `lab=1` still use this model.
+
+The shaded band shows the full-power window around the bottom of your last flip’s bed contact. The dot marks when you released the arrow. Negative times are early. Carry depends on your landing and the direction of the next flip. After a half-out, the same arrow continues rotation even though front and back swap. **Fold speed** changes how quickly you close. **Pike** and **Tuck** set the rotation rates at full closure relative to layout.
+
+In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. A fresh twist takes 100 ms to prepare. Linked taps extend the same wrap, and starting another twist while the arms reopen can shorten preparation. At the same launch speed, release timing and body position, a later tap leaves less airtime at the same cruising speed. Puck turns at 86% of the straight rate.
+
+**Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
+
+### Straight rotation
+
+[Compare straight flips](http://127.0.0.1:5280/?lab=straight) with `npm run play`, or open `/trampoline.html?lab=straight` on the hosted site. Try a short arrow hold and press **F** (Layout) as you release it. The two bars compare flip speed at the same layout entry. Switch between **Original** and **Trial** before takeoff to feel the difference.
+
+- **Full boost at** sets how much arrow charge earns the entire layout boost. At the default 60%, a 30% charge earns half. Set it to 0% for the original fixed boost.
+- **Full speed** adjusts the first full-charge layout relative to Free Play. Leave it at 100% to isolate the charge change.
+
+**Save run** includes both speeds in each trial `layout` row, in degrees per game second. Direct pikes, tucks, takeoff and twist use Free Play physics.
+
+Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studies/rotation/straight.mjs). The charge table samples the same low point on bounce two, then reads flip speed 95 ms after toe-off. The quad pike ½ out comparison uses bounce 25, nine layout-to-pike timings (95–135 ms) and 25 half-out timings (1,800–1,920 ms). It counts feet-first quads with a complete half twist within that timing range.
+
+### Straight twists
+
+[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial adds **Flip carry** and **Brake time** sliders to Free Play. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist and **A** for puck.
+
+In both versions, a single tap from layout keeps the arms straight. Linked taps less than 175 ms apart draw the arms in. Spacing them farther apart lets the arms extend again. The trial also uses the spacing of taps queued on the bed.
+
+For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms after toe-off gradually build the extra rotation. At full charge, folding immediately gives about 645°/s, folding at 50 ms gives 679°/s and completing the straight takeoff gives 709°/s. Waiting longer leaves less time in pike. [Compare the previous takeoff](http://127.0.0.1:5280/?lab=twist&curve=gentle) with the same twist timing.
+
+Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
+
+**Flip carry** sets the final flip speed after you release **F** during or after a straight twist. Its range is 0–25% in quarter-point steps. The default 1.25% takes a 552°/s layout down to about 7°/s.
+
+**Brake time** sets how long it takes to reach that speed after the 100 ms opening. Drag from 0 to 400 ms in 5 ms steps. The default is 150 ms. At 0 ms the speed drops immediately once open. At 0% carry the flip still turns during braking and stops if there is enough time before touchdown.
+
+Both settings apply on the next opening and stay in the URL across retries. Compare [150 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=1.25&brakeMs=150) with [400 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=1.25&brakeMs=400) at the same carry. A layout without a twist still drops to 20% after its opening. [Compare the earlier trial](http://127.0.0.1:5280/?lab=twist&curve=takeoff) with the same inputs.
+
+Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Both open to a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
+
+Hold **A** for puck. Arms stay down when flipping in puck, bend for a half twist and stay straight for a quarter. Release **A** mid-turn to straighten and press it again to return to puck. The twist continues on its original clock.
+
+The faster you flip when you start the first twist from layout, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
+
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and regular Double Mini keep their previous timing.
+
+### Rotation lab
+
+[Compare two movements](http://127.0.0.1:5280/rotation.html) after `npm run build:site` and `npm run preview`. To use it offline, run `npm run rotation` and open `dist/rotation.html`. This separate study leaves the playable games, their HUD and saved runs unchanged.
+
+Start with **Twist**, pin B as A, then shorten B’s middle hold by 50 ms. Scrub past the return to pike. Compare flip speed, accumulated rotation and tilt at the same time. [Methods, reference footage and reproducible runs](studies/rotation/README.md).
+
 ## Double Mini
 
-Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** in the green stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) includes a guided pass.
+Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** on the green runway stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a double pike example.
+
+[Try the Trampoline flight rules on the Worlds bed](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) with `npm run play`. In the browser trial, use the bed menu to compare **Trial** and **Worlds** between passes. [Controls and examples](web/dmt/README.md#trampoline-flight-trial).
 
 ## Trampoline for iPhone
 

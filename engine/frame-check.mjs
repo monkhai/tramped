@@ -30,7 +30,7 @@ function clock(){
   }
 }
 
-async function capture(browser,directory,game,samples,fallback=false,athlete='male'){
+async function capture(browser,directory,game,samples,fallback=false,{query='',athlete='male'}={}){
   const page=await browser.newPage({viewport:{width:900,height:550},deviceScaleFactor:1})
   const errors=[],images=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -42,6 +42,7 @@ async function capture(browser,directory,game,samples,fallback=false,athlete='ma
     const free=game==='trampoline'
     const path=join(directory,'web',free?'':game,'index.html')
     const url=pathToFileURL(path)
+    url.search=query
     if(free)url.searchParams.set('demo','seat')
     if(athlete==='female')url.searchParams.set('athlete',athlete)
     await page.goto(url.href)
@@ -224,6 +225,13 @@ await withRelease(async directory=>{
     run.forEach((tick,i)=>assert.ok(wasmRun[i].data.equals(fallbackRun[i].data),
       'Double Mini approach differs between Wasm and JS at '+tick))
     console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
+    // Both contacts, their releases, the two peaks and the final landing.
+    const worlds=[678,693,710,874,1040,1058,1071,1079,1248,1431]
+    const powered=await capture(browser,root,'dmt',worlds,false,{query:'?bed=worlds'})
+    const fallback=await capture(browser,root,'dmt',worlds,true,{query:'?bed=worlds'})
+    worlds.forEach((tick,i)=>assert.ok(powered[i].data.equals(fallback[i].data),
+      'Worlds rebound differs between Wasm and JS at '+tick))
+    console.log('dmt Worlds · '+worlds.length+' identical frames vs JS fallback')
     for(const [game,samples] of Object.entries(frames)){
       const spring=game==='trampoline'
       const a=await capture(browser,spring?root:directory,game,samples,spring)
@@ -237,8 +245,8 @@ await withRelease(async directory=>{
       if(spring||game==='dmt'){
         // Sample the new mesh at the same instants, including a landing.
         const ticks=samples.filter((_,i)=>i%3===0)
-        const wasm=await capture(browser,root,game,ticks,false,'female')
-        const js=await capture(browser,root,game,ticks,true,'female')
+        const wasm=await capture(browser,root,game,ticks,false,{athlete:'female'})
+        const js=await capture(browser,root,game,ticks,true,{athlete:'female'})
         ticks.forEach((t,i)=>{
           assert.ok(wasm[i].data.equals(js[i].data),game+' female differs between Wasm and JS at '+t)
           assert.ok(!wasm[i].data.equals(b[samples.indexOf(t)].data),game+' ignored the female gymnast at '+t)

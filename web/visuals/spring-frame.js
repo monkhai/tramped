@@ -13,7 +13,7 @@ const {clamp,lerp,smoothstep}=MathUtils
 // across the chest is fitted on the rig, separately from finger curl.
 const lowArms={shoulder:-42,shoulderTwist:-25,elbow:130,elbowSide:0,
   wrist:60,wristSide:3,wristTwist:60}
-function twistArms(game,pose){
+export function twistArms(game,pose){
   const turn=game.turns[0],pull=game.armFold
   const age=game.t-turn.start+turn.delay
   const overhead=turn.entry.shoulder>90&&age<.20
@@ -56,7 +56,7 @@ function geometry(game){
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
-  if(game.usesCadenceTwist&&game.turns.length)pose=twistArms(game,pose)
+  if(game.usesCadenceArms&&game.turns.length)pose=twistArms(game,pose)
   // The final tick of a shape blend can be reassigned to a different
   // collision shape on impact. A shorter collision radius is not lift.
   const sin=Math.sin(angle)
@@ -84,12 +84,14 @@ function geometry(game){
 // the actual moving bed. The result only guides the visible reach.
 function opensOnSeat(state){
   if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
-  const copy=Object.assign(Object.create(SpringFlight.prototype),state,{
+  const copy=Object.assign(Object.create(Object.getPrototypeOf(state)),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
   for(let i=0;i<Math.ceil(blendTime/state.stepSize);i++){
-    copy.step()
+    // Keep the live controller's rotation law, skipping the drawing and
+    // this same visual prediction on the simulated frames.
+    SpringFlight.prototype.step.call(copy)
     if(copy.phase!=='air'||copy.activeShape!=='pike')break
   }
   return copy.phase==='bed'&&copy.support==='seat'

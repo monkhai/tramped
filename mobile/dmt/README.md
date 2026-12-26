@@ -24,18 +24,26 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 ## First pass
 
 1. Tap **Run** and lift your thumb. The athlete keeps running.
-2. About 3.8 seconds in, tap the same button, now **Jump**, as the cursor enters the green band. An early tap or a missed window still counts.
-3. For a straight pass, tap **Lift** in the first flight to power the flat bed. Leave the other buttons alone and aim for Zone A.
+2. Tap the same button, now **Jump**, as the gymnast crosses the green stripe on the runway. That takes about 2.8 seconds on Worlds and 3.8 on Current or Deeper.
+3. The bed rebounds automatically. For a straight pass, leave the controls alone after Jump. An extra **Lift** tap adds no height.
 
-**Watch pass** shows a double front pike with a half twist and a straight dismount. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
+**Watch pass** on Current shows a double front pike half-out and a straight dismount. On Worlds, choose this lesson or a triple front pike half-out into one of five [dismounts](../../web/dmt/README.md#half-outs-from-the-incline). The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
+
+For the **Worlds triple into quad**, hold Front during the run. Jump on the stripe, hold Pike and release Front as the incline loads. Just after two somersaults, tap ½ Twist with your right thumb and lift your left thumb off Pike. Hold Back on the same side as the original Front button. Release Back as the flat bed loads, hold Tuck and let go after three somersaults. Check the last inversion in replay. The legs should already be straight as the feet point up.
+
+The percentage on the direction button shows your charge. Both beds keep the full amount through compression and early rebound. It fades on a later release. Only your own presses and the result trigger haptics.
 
 | Left thumb | Right thumb |
 | --- | --- |
 | Tap Run, then Jump. | Hold Front or Back during the approach or hurdle. Release as the feet load the slope. |
 | Hold Tuck, Pike or Layout. Slide between shapes. | Tap ½ Twist once per half turn. |
-| Release the shape to open. Tap Lift before the next bed contact. | Charge and release another flip if you want a rotating dismount. |
+| Release the shape to open. | Charge and release another flip if you want a rotating dismount. |
 
-The desktop [Double Mini game](../../web/dmt/README.md) uses the same Run, Jump and Lift sequence. In both players the action is triggered on press. Only the second press ends the logical run hold, so the recorded inputs and hurdle solver keep their original timing.
+The desktop [Double Mini game](../../web/dmt/README.md) uses the same two taps for Run and Jump. In both players the action is triggered on press. Only the second press ends the logical run hold, so the recorded inputs and hurdle solver keep their original timing.
+
+## Share an attempt
+
+Tap **Save run** after a landing or miss, or use the download icon in your own replay. Choose **Save to Files** on the iPhone share sheet. A browser without file sharing downloads the file directly. Save before **Try again**, then attach the [run file](../../web/dmt/README.md#share-an-attempt) and describe the skills you intended to connect.
 
 ## Championship arenas
 
@@ -45,6 +53,6 @@ Tap the arena button in the header to choose a venue, change the leotard or open
 
 - Run `npm test` and `npm run test:wasm` from the root for input, pose and replay checks.
 - Run `npm run dmt` and `npm run dmt:ios` first, then `node mobile/dmt/check-browser.mjs` with Playwright Core and its Chromium installed. Set `PLAYWRIGHT_PATH` to the module entry file if it is outside this checkout. Set `DMT_SCREENSHOTS` to a directory to save the actual phone and desktop frames.
-- Use ⌘U in Xcode to check the two taps, retry and landscape replay with XCUITest.
+- Use ⌘U in Xcode to check the two taps, retry, arena and badge persistence, landscape replay and saving a missed attempt with XCUITest.
 
 This is a control and layout prototype. The WebGL canvas has a separate pixel budget on phones. Verify frame pacing, thermals and haptic strength on hardware before choosing between this host and a native Metal renderer.

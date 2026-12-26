@@ -3,7 +3,7 @@
 import {standing,poses} from '../flight.js'
 import {releaseTick} from '../release-flight.js'
 import {clamp,smooth,trackHeight,incline,mountHeight} from './course.js'
-import {blend,hurdleSpeed,launchHeight,plantPose} from './approach.js'
+import {blend,hurdleSpeed,launchHeight,plantPose,hurdlePose} from './approach.js'
 import {soleCenter} from './landing.js'
 
 const rad=Math.PI/180,slope=Math.tan(incline),thigh=.445,shin=.430
@@ -15,13 +15,22 @@ const gather={...standing,lean:-3,lumbar:3,middle:2,chest:2,neck:-4,
 // The player can jump at different places on the runway. Project the
 // descending arc onto the incline to phase the swing. Only the actual
 // collision can start the block, stop forward motion or change the score.
-function entryTime(g,foot){
-  if(!g.t)return 0
+function entryTime(g,foot,atTime){
+  if(!g.t)return {u:0,correction:0}
   const gravity=(hurdleSpeed-g.v)/g.t
   const start=launchHeight-mountHeight-foot.height-(g.releaseX+foot.dx)*slope
   const v=hurdleSpeed-.5*gravity*releaseTick-g.vx*slope
   const until=(v+Math.sqrt(Math.max(0,v*v+2*gravity*start)))/gravity
-  return clamp(g.t/Math.max(releaseTick,until))
+  if(!g.worlds)return {u:clamp(g.t/Math.max(releaseTick,until)),correction:0}
+  // Collision snaps the descending feet to the incline on the first
+  // intersecting tick. Absorb that fractional tick over the gather.
+  let t=Math.ceil(until/releaseTick)*releaseTick
+  const target=t<.59?atTime(t):foot
+  const floor=mountHeight+(g.releaseX+target.dx)*slope+target.height
+  const clearance=t=>launchHeight+t*(v-.5*gravity*t)-floor
+  if(clearance(t)>0)t+=releaseTick
+  const u=clamp(g.t/t)
+  return {u,correction:(target.height-foot.height-clearance(t))*smooth((u-.75)/.25)}
 }
 
 // Rows are phases of the hurdle. Angles run from the vertical downwards.
@@ -55,8 +64,8 @@ const hips=[
   [0,0,0,0],[.38,1.8,1,2],[.62,4.2,4,4],[.82,5.2,4,3],[1,5.2,2,2]
 ]
 
-function reachX(p){
-  return thigh*Math.sin(p.hip*rad)+shin*Math.sin((p.hip-p.knee)*rad)
+function reachX(p,angle=0){
+  return thigh*Math.sin(p.hip*rad+angle)+shin*Math.sin((p.hip-p.knee)*rad+angle)
 }
 // Place the flat sole on the incline, then solve back to the hips.
 function support(p,sole){
@@ -70,6 +79,13 @@ function support(p,sole){
 }
 export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
   const foot=meter.sole(plantPose,0,0),hit=support(gather,sole)
+  // Only a few discrete hurdle poses can reach the incline before the
+  // gather is complete. Measure each once, including during replay.
+  const feet=new Map()
+  function atTime(t){
+    if(!feet.has(t))feet.set(t,meter.sole(hurdlePose(t),0,0))
+    return feet.get(t)
+  }
   const last=meter.sole(poses.takeoff,0,0,(rig,center,sole)=>
     rig.joints.ankle.matrixWorld.elements[12]-center.x-sole.dx)
   const travel=foot.dx+hit.ankle-reachX(gather)
@@ -92,15 +108,18 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
         lean:mix(-3,0,load),lumbar:3-2*load,neck:-4+3*load,
         elbow:mix(gather.elbow,4,load),spread:mix(gather.spread,-11,load),
         shoulderTwist:mix(gather.shoulderTwist,0,load),shoulder:mix(gather.shoulder,172,load)}
-      // Let the foot roll once, independent of small local oscillations
-      // in sheet depth. The controller still decides when support ends.
-      const extend=smooth((g.t-.069)/.081)
-      const p=blend(g.pose,blend(bent,poses.takeoff,extend),weight)
-      const ankle=mix(hit.ankle,last,extend)
+      // Start rolling over the ball of the foot as the knees finish
+      // loading. Waiting for the whole bed to rise snaps the ankle on a
+      // fast block. The hips and knees extend with the spring itself.
+      const extend=g.extension??smooth((g.t-.069)/.081)
+      const roll=g.worlds?smooth((g.t-.056)/.096):extend
+      const p=blend(g.pose,blend(bent,g.worlds?g.pose:poses.takeoff,extend),weight)
+      if(g.worlds)p.ankle=mix(g.pose.ankle,mix(bent.ankle,poses.takeoff.ankle,roll),weight)
+      const ankle=mix(hit.ankle,last,roll)
       return {pose:p,near:p,far:p,weight:1,grip:0,placement:{
-        x:g.plant+ankle-reachX(p),a,contact:true}}
+        x:g.plant+ankle-reachX(p,g.angle),a,contact:true}}
     }
-    const u=entryTime(g,foot)
+    const {u,correction}=entryTime(g,foot,atTime)
     const follow=Math.min(g.t,.063)
     const takeoff=run(x),step=run(x+g.vx*follow*(1-.5*follow/.063))
     const ease=smooth(u/.25)
@@ -120,14 +139,14 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       return result
     }
     const near=side('near',kneeDrive,shoulder,elbow),far=side('far',trail,farShoulder,farElbow)
-    // Lower the pelvis along a shallow parabola. The back end is fixed
-    // by the two-foot support, rather than by whichever toe is lowest.
+    // Carry the hurdle arc through the gather. Flattening the centre of
+    // the arc makes the gymnast hover just before the inclined bed.
     const a=mix(base?.weight??0,1,weight)
     const hipHeight=mix(takeoff.hipHeight+trackHeight-launchHeight,hit.y-foot.height,u)
     return {pose,near,far,weight:1,grip:mix(base?.grip??0,takeoff.grip*(1-smooth(g.t/.12)),weight),
       hipHeight:takeoff.hipHeight,placement:{
         x:g.x+weight*travel*smooth(u),
         y:g.airY+mix((base?.hipHeight??takeoff.hipHeight)+trackHeight-launchHeight,
-          hipHeight-.92*u*(1-u),weight),a}}
+          g.worlds?hipHeight+correction:hipHeight-.92*u*(1-u),weight),a}}
   }
 }

@@ -7,8 +7,10 @@ import {savedClips} from '../../transition/saved-clips.mjs'
 const path=name=>fileURLToPath(new URL(name,import.meta.url))
 const read=filename=>readFile(path(filename),'utf8')
 const bundle=await build({entryPoints:[path('game.mjs')],platform:'browser',bundle:true,write:false,
-  ...engineBundle,target:['es2021','safari16'],minify:true,define:{__CLIPS__:JSON.stringify(await savedClips())}})
-const style=await read('game.css')+await read('../../web/arenas/picker.css')+await read('../../web/arenas/wardrobe.css')
+  ...engineBundle,target:['es2021','safari16'],minify:true,define:{__CLIPS__:JSON.stringify(await savedClips()),
+    __DMT_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null)}})
+const style=await read('game.css')+await read('../../web/arenas/picker.css')+
+  await read('../../web/arenas/wardrobe.css')+await read('../../web/dmt/bed-preview.css')
 const license=await read('../../node_modules/three/LICENSE')
 const page=(await read('template.html'))
   .replace('/* STYLE */',()=>style)

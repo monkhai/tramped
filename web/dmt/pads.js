@@ -4,15 +4,18 @@ export const controls=[...shapes,...flips,'ArrowUp']
 
 // One owner per control. Ignore a second direction while charging, since
 // overlapping opposite arrows would otherwise commit an unwanted flip.
-export function pads(send){
+export function pads(send,trial=()=>false){
+  const shape=key=>shapes.includes(key)||trial()&&key==='KeyA'
   const fingers=new Map()
-  function down(id,key,time){
-    if(!controls.includes(key)||fingers.has(id))return
+  function down(id,key,time,twist){
+    if(fingers.has(id))return
+    if(!controls.includes(key)&&!(trial()&&key==='KeyA'))return
     for(const other of fingers.values()){
-      if(other===key||shapes.includes(other)&&shapes.includes(key)||
+      if(other===key||!trial()&&shape(other)&&shape(key)||
           flips.includes(other)&&flips.includes(key))return
     }
-    if(send(key,true,time)!==false)fingers.set(id,key)
+    const accepted=twist===undefined?send(key,true,time):send(key,true,time,twist)
+    if(accepted!==false)fingers.set(id,key)
   }
   function up(id,time){
     const key=fingers.get(id)
@@ -22,7 +25,8 @@ export function pads(send){
   }
   function slide(id,key,time){
     const current=fingers.get(id)
-    if(!shapes.includes(current)||!shapes.includes(key)||key===current)return
+    if(!shape(current)||!shape(key)||key===current)return
+    if(trial()&&[...fingers.values()].includes(key))return
     up(id,time)
     down(id,key,time)
   }

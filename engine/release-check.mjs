@@ -26,6 +26,14 @@ function archivedLanding(landing){
   return fields
 }
 
+// The release demo recorded fixed-rate half turns. Run it with that
+// clock so arm positions, yaw and contact can still be compared exactly.
+// Live Free Play links taps by spacing, checked separately below.
+class FixedRateReplay extends PlayableSpring {
+  get usesCadenceTwist(){return false}
+}
+const twistDemos=['heightRun','strongHeightRun','twistDemo']
+
 function simulate(a,b,backend){
   useEngine(backend)
   let count=0
@@ -47,7 +55,8 @@ function simulate(a,b,backend){
   for(const key of ['springDemo','tripleTuck','heightRun','strongHeightRun','strongTripleTuck','seatDrop','twistDemo']){
     const demo=key==='twistDemo'?a.demo.twistDemo({...a.spring.springDefaults,...a.spring.maxStats,
       unload:true,progressive:true,recover:true}):a.demo[key]
-    const x=new a.spring.SpringFlight(demo.settings),y=new PlayableSpring(demo.settings)
+    const Controller=twistDemos.includes(key)?FixedRateReplay:PlayableSpring
+    const x=new a.spring.SpringFlight(demo.settings),y=new Controller(demo.settings)
     assert.equal(!!y.dynamics.solver,!!backend)
     const ticks=Math.ceil(demo.seconds/a.timing.releaseTick)
     assert.ok(ticks>0)
@@ -61,13 +70,16 @@ function simulate(a,b,backend){
     const x=new a.dmt.Pass({spotter}),y=new b.dmt.Pass({spotter})
     assert.equal(!!y.dynamics.solver,!!backend)
     for(let i=0;i<3500&&!x.ended;i++){
-      a.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
+      // Feed both versions the archived inputs, including the extra Lift
+      // press. The automatic rebound must give exactly the same flight.
+      a.dReplay.example(x);a.dReplay.example(y);x.step();y.step()
       compare(x,y)
-      // The display now needs the vertical contact coordinate already
-      // present on the archived body. Compare it with the original too.
+      // The archived HUD predicted the next input. Omit only those three
+      // prompts and compare the contact coordinate with the archived body.
+      const {halfOut,open,reminder,...archived}=a.dReplay.frame(x)
       const hullY=x.phase==='bed'?x.bodyHeight-a.rebound.contactPlane:0
       const frame=b.dReplay.frame(y)
-      assert.deepEqual({...frame,steps:frame.steps.map(archivedLanding)},{...a.dReplay.frame(x),hullY})
+      assert.deepEqual({...frame,steps:frame.steps.map(archivedLanding)},{...archived,hullY})
     }
     assert.ok(x.outcome?.ok)
   }
@@ -112,8 +124,36 @@ function simulate(a,b,backend){
   console.log((backend?'WebAssembly':'JavaScript')+' matched '+release.slice(0,7)+' across '+count+
     ' game states, including delayed releases at nine display rates.')
 }
+function compareCadence(current,backend){
+  const compared=[...fields,'turns','armFold','twistRate','pendingLanding','lastLanding']
+  let count=0
+  for(const key of twistDemos){
+    const demo=key==='twistDemo'?current.demo.twistDemo(current.demo.strongHeightRun.settings):current.demo[key]
+    const games=[null,backend].map(api=>{
+      useEngine(api)
+      const game=new PlayableSpring(demo.settings)
+      assert.equal(!!game.dynamics.solver,!!api)
+      return game
+    })
+    // Each bed keeps the solver it was constructed with.
+    useEngine(null)
+    const ticks=Math.ceil(demo.seconds/current.timing.releaseTick)
+    for(let i=0;i<ticks;i++){
+      for(const g of games){demo.input(g);g.step();springFrame(g)}
+      const [js,wasm]=games
+      for(const field of compared)
+        assert.deepEqual(wasm[field],js[field],key+' '+field+' at step '+i)
+      compareBeds(js.dynamics,wasm.dynamics,count++)
+    }
+    assert.ok(games[0].lastLanding?.ok,key)
+  }
+  console.log('Free Play twist timing matched across both bed solvers for '+count+' game states.')
+}
+
 await withRelease(async path=>{
   const reference=await load(path),current=await load(root)
-  simulate(reference,current,createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url))))
+  const backend=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+  simulate(reference,current,backend)
   simulate(reference,current,null)
+  compareCadence(current,backend)
 })

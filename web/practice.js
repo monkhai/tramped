@@ -3,6 +3,9 @@ import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
+import {LabFlight} from './bounce-lab.js'
+import {ChartTwistTrial,CoastTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
+import {bouncePanel,openingControls} from './bounce-panel.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
@@ -16,7 +19,23 @@ const canvas=document.querySelector('canvas'),menu=$('menu'),tally=$('skillTally
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const name='tramped.controls.v1'
-const demoLink=new URLSearchParams(location.search).get('demo')
+const params=new URLSearchParams(location.search)
+const demoLink=params.get('demo')
+const lab=['1','straight'].includes(params.get('lab'))?bouncePanel(params,tune=>{
+  clock.at(performance.now(),true)
+  player.game.nextTune=tune
+  updated=true
+},auto=>{
+  clock.at(performance.now(),true)
+  const game=player.game
+  game.recordSettings({...game.settings,auto})
+  game.settings.auto=auto
+  updated=true
+}):null
+const curve=params.get('curve')
+const twistTrial=curve==='chart'?ChartTwistTrial:curve==='gentle'?TwistTrial:
+  curve==='takeoff'?TakeoffTrial:CoastTrial
+const Practice=lab?LabFlight:params.get('lab')==='twist'?twistTrial:PlayableSpring
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -30,11 +49,16 @@ let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
+const opening=Practice===CoastTrial?openingControls(params,(key,value)=>{
+  clock.at(performance.now(),true)
+  player.game.settings[key]=value
+}):null
 
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:null})){
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
-    createPracticeFlight(meter,clips)
+    createPracticeFlight(meter,clips,Practice,lab?.tune)
+  if(opening&&!example)Object.assign(game.settings,opening.values)
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -55,6 +79,7 @@ function change(next){
   $('demo').title=action
   $('demo').querySelector('use').setAttribute('href',demo?'#stop-icon':'#play-icon')
   $('playback').hidden=!demo
+  if(opening)opening.root.hidden=demo
   $('mode').textContent=run.example?.label??''
   $('rate').textContent='1×'
   $('rate').setAttribute('aria-pressed','false')
@@ -157,7 +182,9 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. Rapid taps spin faster and draw the arms in. Hold '+label(map.KeyA)+' to flip or twist in puck. Release it during a twist to straighten. Tuck and pike open to straight before you twist. '+
+    'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
+    (Practice===PlayableSpring?'Rapid taps spin faster and draw the arms in. Hold '+label(map.KeyA)+' to flip or twist in puck. Release it during a twist to straighten. Tuck and pike open to straight before you twist. ':
+      'Tuck and pike open to straight for twists. Quick linked taps draw the arms in. Hold '+label(map.KeyA)+' for puck. Half twists bend the arms in puck. Quarter twists keep them straight. ')+
     'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
@@ -287,6 +314,7 @@ function showSkills(list,skills){
 }
 function display(stats){
   const {game:s,board}=run
+  lab?.display(player.game,run.example)
   const miss=s.phase==='miss'
   if(board.minutes){
     const time=timeString(Math.ceil(board.remaining))

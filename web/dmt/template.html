@@ -37,7 +37,11 @@
   <div id="result" hidden>
     <div id="label"></div><h2 id="verdict" role="status"></h2>
     <p id="recovery" hidden></p><p id="detail"></p>
-    <div class="row"><button id="review">Replay</button><button id="retry" class="primary">Try again</button></div>
+    <div class="row">
+      <button id="review">Replay</button>
+      <button id="saveRun" title="Download your run as JSONL"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save run</button>
+      <button id="retry" class="primary">Try again</button>
+    </div>
   </div>
 <div id="transport" hidden>
   <div id="description"><b id="source"></b><span id="time"></span><div class="keys" id="replayKeys"></div></div>
@@ -48,12 +52,14 @@
     <button id="next" aria-label="Next frame">›</button>
     <button id="replayCamera" title="Change camera (C)">Follow</button>
     <button id="speed">1×</button>
+    <button id="saveReplay" title="Download your run as JSONL" aria-label="Save run" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
     <button id="closeReplay">Exit</button>
   </div>
 </div>
 </section>
 <section class="deck" aria-label="Game controls">
   <div class="pads">
+    <button id="puck" data-key="KeyA" hidden><kbd data-bind="KeyA">A</kbd><span>Puck</span></button>
     <button data-key="KeyS"><kbd data-bind="KeyS">S</kbd><span>Tuck</span></button>
     <button data-key="KeyD"><kbd data-bind="KeyD">D</kbd><span>Pike</span></button>
     <button data-key="KeyF"><kbd data-bind="KeyF">F</kbd><span>Layout</span></button>
@@ -68,12 +74,15 @@
   <div class="titlebar"><h1 id="guideTitle">Paused</h1><button id="resume" class="primary">Resume</button></div>
   <div class="panel"><p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
   <dl>
-    <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. Tap Lift before the flat bed to power the rebound. Space does the same thing.</dd>
+    <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. The beds rebound automatically. You can use Space for both taps.</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. For a front flip, hold → through the hurdle and release on contact.</dd>
     <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
-    <dt><kbd>↑</kbd></dt><dd>Tap for a half twist, or hold Shift and tap for a quarter twist with straight arms. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
+    <dt data-trial hidden><kbd>A</kbd></dt><dd data-trial hidden>Hold for puck, including during a twist. Release A to return to the shape underneath.</dd>
+    <dt><kbd>↑</kbd></dt><dd data-original>Tap for a half twist, or hold Shift and tap for a quarter twist with straight arms. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
+    <dd data-trial hidden>Tap for a half twist. Shift + ↑ adds a quarter with straight arms. Tuck and pike both straighten for the twist. Hold F underneath to stay in layout, then release F to slow down.</dd>
     <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
-    <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
+    <dt><kbd>P</kbd> <kbd>H</kbd> <kbd data-original>A</kbd></dt><dd data-trial hidden>Replay or show controls. Use ← and → to step through a replay. Toggle sound below.</dd>
+    <dd data-original>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
   </dl>
   <p><button id="sound" aria-pressed="false">Sound</button></p>
 </div></div></dialog>
