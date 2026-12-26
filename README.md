@@ -85,7 +85,9 @@ Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studi
 
 Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
 
-Straight twists gradually take longer beyond 1½ turns in a flight. Separating the twists gives the arms another chance to wrap but keeps the same accumulated turn count. This curve is a game experiment. Puck twists and Double Mini keep their usual timing.
+The faster you flip when you start the first straight twist, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
+
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and Double Mini keep their previous timing.
 
 ### Rotation lab
 

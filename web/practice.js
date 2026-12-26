@@ -10,7 +10,7 @@ import {TimedFlight} from './timed-flight.js'
 import {timedTwists} from './timed-demo.js'
 import {SpringFlight,springDefaults,maxStats} from './spring-flight.js'
 import {LabFlight} from './bounce-lab.js'
-import {TwistTrial} from './twist-trial.js'
+import {ChartTwistTrial,TwistTrial} from './twist-trial.js'
 import {bouncePanel} from './bounce-panel.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {springDemo,tripleTuck,twistDemo,heightRun,strongHeightRun,strongTripleTuck,seatDrop} from './spring-demo.js'
@@ -42,7 +42,8 @@ const lab=progressive&&['1','straight'].includes(params.get('lab'))?bouncePanel(
   $('auto').checked=auto
   $('auto').oninput()
 }):null
-const highBounce=progressive&&params.get('lab')==='twist'?TwistTrial:PlayableSpring
+const twistTrial=params.get('curve')==='chart'?ChartTwistTrial:TwistTrial
+const highBounce=progressive&&params.get('lab')==='twist'?twistTrial:PlayableSpring
 const Release=lab?LabFlight:spring?highBounce:timed?TimedFlight:trial?FastFlight:ReleaseFlight
 const releaseName=progressive?'High bounce':recover?'Previous bounce':unload?'Early lift':spring?'Spring bed':timed?'Pose timing':trial?'Fast trial':'Release'
 const modeSettings={hold:{...defaults},release:settings}

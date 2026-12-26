@@ -1,40 +1,59 @@
 import {MathUtils} from 'three'
 import {blendTime} from './release-flight.js'
+import {impulseRate} from './timed-flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 
-// An opt-in play test of the timing chart. These are gameplay parameters.
-// Measure turns across a flight so pausing between wraps doesn't reset pace.
-const freeTurns=1.5
-const slowdown=.08
-const extraTime=turns=>slowdown*Math.max(0,turns-freeTurns)**2
+// Seconds of simulated time. The gentle curve adds 10 ms to each
+// successive full twist. The earlier timing chart stays playable for A/B.
+const gentle={freeTurns:0,slowdown:.005}
+const chart={freeTurns:1.5,slowdown:.08}
+const layoutRate=552*Math.PI/180
+const extraTime=(turns,{freeTurns,slowdown})=>slowdown*Math.max(0,turns-freeTurns)**2
 
 export class TwistTrial extends PlayableSpring {
   resetShapes(){
     super.resetShapes()
+    this.flipCost=null
     this.wrapStart=null
     this.wrapGain=1
     this.wrapOpened=false
     this.openTime=0
   }
+  get twistCurve(){
+    // The controller calls an opening pike a straight twist as well.
+    // Keep those exits on their existing timing.
+    const {activeShape,nextShape}=this.spinBlend
+    return activeShape==='pike'||nextShape==='pike'||this.heldShape==='pike'?chart:gentle
+  }
   requestTwist(){
     const accepted=super.requestTwist()
     const turn=this.turns[0]
-    if(accepted&&turn?.shape==='straight'){
-      // The normal controller has already added one half at cruise speed.
-      // Only extend the future end time. Tapping never moves the athlete.
-      turn.end+=extraTime(this.twistGoal)-extraTime(this.twistGoal-.5)
+    if(!accepted||turn?.shape!=='straight')return accepted
+    if(turn.halves===1){
+      turn.curve=this.twistCurve
+      if(turn.curve===gentle){
+        // Sample before the wrap adds its temporary flip boost. Reopening
+        // the arms or releasing F can't buy a faster clock on this bounce.
+        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(this))/layoutRate)**2
+        turn.cruise+=this.flipCost/2
+        turn.end+=this.flipCost/2
+      }
     }
+    // The controller already added the half at cruise speed. Queue only
+    // the additional time, without moving the athlete at the tap.
+    turn.end+=extraTime(this.twistGoal,turn.curve)-extraTime(this.twistGoal-.5,turn.curve)
     return accepted
   }
   advanceYaw(){
     super.advanceYaw()
-    if(!this.twisting||this.twistShape!=='straight'||this.twist<=freeTurns)return
-    // The base controller gives the angle at constant speed. Convert the
-    // time beyond 1½ turns back to an angle using the same curve as above:
-    // seconds = period * additional turns + slowdown * additional turns².
-    const {cruise,from}=this.turns[0]
+    if(!this.twisting||this.twistShape!=='straight')return
+    const {cruise,from,curve}=this.turns[0]
+    const {freeTurns,slowdown}=curve
+    if(this.twist<=freeTurns)return
+    // Invert the same clock used to schedule the end of the turn.
+    // Include previous wraps on this flight, excluding pauses between them.
     const period=2*cruise
-    const seconds=(this.twist-freeTurns)*period+extraTime(from)
+    const seconds=(this.twist-freeTurns)*period+extraTime(from,curve)
     this.twist=freeTurns+2*seconds/(period+Math.sqrt(period**2+4*slowdown*seconds))
     this.yaw=this.startYaw+2*Math.PI*this.twist
   }
@@ -73,4 +92,8 @@ export class TwistTrial extends PlayableSpring {
     }
     return super.rotationStep(dt)
   }
+}
+
+export class ChartTwistTrial extends TwistTrial {
+  get twistCurve(){return chart}
 }

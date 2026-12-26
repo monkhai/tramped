@@ -5,23 +5,24 @@ import {savedClips} from '../transition/saved-clips.mjs'
 import {bodyMeter,poses} from './flight.js'
 import {strongHeightRun} from './spring-demo.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
-import {TwistTrial} from './twist-trial.js'
+import {ChartTwistTrial,TwistTrial} from './twist-trial.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
 const together=n=>Array.from({length:n*2},(_,i)=>100+i*100)
-const separate=[100,200,710,810,1320,1420]
+const separate=[100,200,710,810,1330,1430]
 const speed=g=>Math.round(Math.abs(g.spin)*180/Math.PI)
 
 // Inputs from the timing chart. Release the arrow at the bottom of the
 // bed. Flight times start on the first airborne tick, in simulation ms.
-function fly({Game=TwistTrial,jump=4,arrow='ArrowRight',shape='KeyF',taps=[],open=1860,act}={}){
+const lowPoint={2:476,4:1332,5:1783}
+function fly({Game=TwistTrial,jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=1860,act}={}){
   const g=new Game(strongHeightRun.settings,meter,clips)
   g.press('Space')
   for(let i=0;i<3000&&g.count<jump;i++,g.step()){
     if(g.count!==jump-1)continue
-    if(g.stage==='fall')g.press(arrow)
+    if(i===lowPoint[jump]-charge-1)g.press(arrow)
     if(g.stage==='rebound'&&g.hand){
-      assert.equal(g.charge,1)
+      assert.equal(Math.round(g.charge*100),charge)
       g.release(arrow)
       g.press(shape)
     }
@@ -41,19 +42,48 @@ function fly({Game=TwistTrial,jump=4,arrow='ArrowRight',shape='KeyF',taps=[],ope
   return {g,trace,fulls,result}
 }
 
+test('at equal height a slower flip leaves more time after the fifth twist',()=>{
+  for(const arrow of ['ArrowLeft','ArrowRight']){
+    const run=(charge,open)=>fly({jump:5,charge,arrow,taps:together(5),open})
+    const single=run(10,1040),double=run(40,1855),fastDouble=run(50,1675),triple=run(100,1885)
+    for(const {result} of [double,fastDouble,triple])assert.equal(result.peak,single.result.peak)
+    for(const [count,{result}] of [[1,single],[2,double]]){
+      assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-count)<.01)
+      assert.equal(result.twist,5)
+    }
+    assert.deepEqual(single.fulls,[505,815,1135,1465,1805])
+    assert.deepEqual(double.fulls,[530,870,1215,1575,1940])
+    assert.equal(single.trace.length*5-single.fulls[4],185)
+    assert.ok([20,25].includes(double.trace.length*5-double.fulls[4]))
+    assert.equal(fastDouble.result.reason,'Twist unfinished')
+    assert.equal(triple.result.reason,'Twist unfinished')
+    assert.ok(Math.abs(fastDouble.result.twist-4.91)<.01)
+    assert.ok(Math.abs(triple.result.twist-4.23)<.01)
+  }
+})
+
+test('the earlier chart still plays the same linked and separate twists',()=>{
+  const run=taps=>fly({Game:ChartTwistTrial,taps})
+  const split=run([100,200,710,810,1320,1420])
+  assert.deepEqual(split.fulls,[460,1090,1840])
+  assert.ok(split.result.ok&&split.result.to==='feet')
+  assert.deepEqual(run(together(4)).fulls,[460,735,1155,1730])
+  assert.ok(Math.abs(run(together(6)).result.twist-4.303)<.001)
+})
+
 test('a full per flip earns three brief boosts, queuing the same three fulls earns one',()=>{
   const peaks=[]
   const split=fly({taps:separate,act(g,ms){
-    if([95,200,550,810,1200,1420,1800].includes(ms))peaks.push(speed(g))
+    if([95,200,550,810,1200,1430,1800].includes(ms))peaks.push(speed(g))
   }})
   assert.deepEqual(peaks,[552,585,552,585,552,585,551])
-  assert.deepEqual(split.fulls,[460,1090,1840])
+  assert.deepEqual(split.fulls,[605,1225,1855])
   assert.equal(split.result.twist,3)
   assert.equal(split.result.to,'feet')
   assert.ok(split.result.ok)
   assert.equal(Math.round(split.result.flip*360),1072)
   const linked=fly({taps:together(3)})
-  assert.deepEqual(linked.fulls,[460,735,1155])
+  assert.deepEqual(linked.fulls,[605,1015,1440])
   assert.equal(linked.result.reason,'Rotation unfinished')
   assert.equal(Math.round(linked.result.flip*360),1058)
 })
@@ -65,21 +95,21 @@ test('the original five-twist triple on bounce two runs out of airtime in the tr
   assert.equal(original.twist,5)
   const trial=fly(inputs).result
   assert.equal(trial.reason,'Twist unfinished')
-  assert.ok(Math.abs(trial.twist-4.04)<.001)
+  assert.ok(Math.abs(trial.twist-3.741)<.001)
   assert.equal(trial.peak,original.peak)
 })
 
 test('a higher straight triple can finish four twists, a fifth or sixth runs out of time',()=>{
   for(const arrow of ['ArrowRight','ArrowLeft']){
-    const {result,fulls}=fly({jump:5,arrow,taps:together(4),open:1890})
+    const {result,fulls}=fly({jump:5,arrow,taps:together(4),open:1885})
     assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-3)<.02)
     assert.equal(result.twist,4)
-    assert.deepEqual(fulls,[460,735,1155,1730])
+    assert.deepEqual(fulls,[605,1015,1440,1870])
   }
   for(const count of [5,6]){
     const {result,trace}=fly({taps:together(count)})
     assert.equal(result.reason,'Twist unfinished')
-    assert.ok(Math.abs(result.twist-4.303)<.001)
+    assert.ok(Math.abs(result.twist-4.153)<.001)
     assert.ok(trace.every((s,i)=>!i||s[2]>=trace[i-1][2]&&s[2]-trace[i-1][2]<.02))
   }
 })
@@ -94,6 +124,17 @@ test('opening a layout brakes the flip once during a long twist, re-holding canc
     if(ms===315)g.press('KeyF')
     if(ms===1000)assert.equal(speed(g),552)
   }})
+})
+
+test('opening between wraps changes flip speed without resetting the twist pace',()=>{
+  const rates=[]
+  for(const open of [240,1885]){
+    const {fulls}=fly({jump:5,taps:[100,200,980,1080],open,act(g,ms){
+      if(ms===980)rates.push(speed(g))
+    }})
+    assert.deepEqual(fulls,[605,1495])
+  }
+  assert.deepEqual(rates,[110,552])
 })
 
 test('twist timing starts fresh on the next bounce, including turns queued on the bed',()=>{
