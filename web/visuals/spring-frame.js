@@ -1,9 +1,10 @@
 import {MathUtils} from 'three'
-import {poses} from '../flight.js'
+import {poses,signed} from '../flight.js'
+import {flatAngle} from '../drops.js'
 import {SpringFlight} from '../spring-flight.js'
 import {flatReach,seatReach} from '../spring-bed.js'
 import {blendTime} from '../release-flight.js'
-import {armReach,feetPose,flatPose} from './contact.js'
+import {armReach,feetPose,flatApproach,flatPose} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
 
@@ -52,7 +53,8 @@ function twistArms(game,pose){
 // landing verdicts, the session clock and energy all stay on the live tick.
 function geometry(game){
   const {x,h,airY,hullY,angle,yaw,puckWeight=0,phase,support,surface}=game
-  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??flatPose(game)
+  const approach=flatApproach(game)
+  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??flatPose(game,approach)
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
@@ -75,7 +77,18 @@ function geometry(game){
       low=Math.min(low,airY-lerp(flatReach('open',angle),reach,u))
     }else low=lerp(low,airY-reach,seatWeight)
   }
-  return {x,h,airY,hullY:low,angle,yaw,puckWeight,seatWeight,pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
+  // The arms can prepare in flight, but wait for a confirmed front drop
+  // to level the body. A near miss must still show the incoming tilt.
+  const landing=phase==='bed'&&support==='front'
+  const leaving=phase==='air'&&game.liftoffSupport==='front'&&game.t<blendTime
+  const release=leaving?1-smoothstep(game.t,0,blendTime):0
+  const frontWeight=landing?1:Math.max(-approach,release)
+  // Fade out just the takeoff tilt, so a new rotation starts immediately.
+  const settle=landing?smoothstep(game.t,0,.075):release
+  const tilt=settle?signed(flatAngle('front',yaw)-(leaving?game.startAngle:angle)):0
+  const visualAngle=angle+settle*tilt
+  return {x,h,airY,hullY:low,angle,visualAngle,yaw,puckWeight,seatWeight,frontWeight,
+    pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
 }
 
 // Releasing a pike can produce either seat or feet contact during the
@@ -140,11 +153,11 @@ export function springFrame(game){
   const frame=geometry(game),prev=game.previousFrame
   if(prev){
     const u=game.fraction
-    for(const key of ['x','h','airY','hullY','puckWeight','seatWeight','v','spin']){
+    for(const key of ['x','h','airY','hullY','puckWeight','seatWeight','frontWeight','v','spin']){
       frame[key]=lerp(prev[key],frame[key],u)
     }
     frame.t=lerp(prev.phase===frame.phase?prev.t:0,frame.t,u)
-    for(const key of ['angle','yaw']){
+    for(const key of ['angle','visualAngle','yaw']){
       const d=frame[key]-prev[key]
       frame[key]=prev[key]+u*Math.atan2(Math.sin(d),Math.cos(d))
     }
