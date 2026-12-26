@@ -2,39 +2,52 @@
 
 Run `npm ci`, `npm run vault` and `npm run play` at the repository root. Open [Vault](http://127.0.0.1:5280/vault/) or the built `web/vault/index.html` in a WebGL 2 browser. The HTML also plays offline. For the game selector, use [the site preview](../../design/home/README.md#run-a-preview).
 
-## Try a vault
+## Start like Double Mini
 
-Tap **Run**. The gymnast starts toward a handspring. Choose the mount on the runway, then press and hold **Hurdle** when the marker reaches green. The same button becomes **Block**. Release it in the next green band. Leave the gymnast straight for a layout.
+Tap **Run**, then tap **Jump** on the green stripe about 3.8 seconds later. Both taps use **Space**. That alone is enough for a handspring over the table.
+
+For a front layout, hold **Front** (→) during the run, tap **Jump** as before and release → when your feet meet the springboard. Tap **Lift** (Space) before your hands leave the table. Stay straight and watch the landing.
 
 ### Yurchenko double pike
 
-1. During the run, tap **Round-off** (←). Check that the mount reads **Yurchenko**. You can change your mind until you hurdle. A round-off needs one extra stride of space.
-2. Hold **Hurdle** (Space) in the first green band. Keep holding for full power.
-3. Before you reach the table, hold **Pike** (D) with your other thumb or hand. Release **Block** (Space) in the second green band. Keep holding Pike.
-4. When the **Pike** button turns green, release it to open for landing. Opening too soon can leave you short. Staying folded too long can put you on the mat before you extend.
+Keep the same rhythm. Use the other arrow for the round-off, then add a shape.
 
-Choose **Examples** → **Watch** for a [Yurchenko double pike](http://127.0.0.1:5280/vault/?entry=yurchenko&flight=double-pike&athlete=female). The demonstration uses the same controls. **Practice** returns to a fresh run. The example choices in the URL only affect playback.
+| When | Keyboard | Touch |
+| --- | --- | --- |
+| Start the run | Tap Space | Tap **Run** |
+| On the runway | Hold ← until it fills | Hold **Back**. Check for **Yurchenko** and keep holding. |
+| On the stripe | Tap Space while holding ← | Tap **Jump** with your other thumb. |
+| Feet on the board | Release ← | Let go of **Back**. |
+| Reaching for the table | Hold D and tap Space | Hold **Pike** with one thumb and tap **Lift** with the other. |
+| Finishing the second flip | Release D | Let go of **Pike** when the button lights up to open for landing. |
 
-### Vary the flight
+Opening too early can leave you short of the double. Staying piked too long leaves too little time to reach for the mat. Try **From board** (B) after a charged attempt. It keeps your own entry, turn, power and timing errors. The gymnast waits at board release until you tap Lift, hold a shape or request a twist. Try a layout and a double from the same takeoff. **Full run** (Space) gives you another chance to change the approach.
 
-- **Power** comes from the length of the hold before you release Block. A full hold gives enough momentum for a layout or a double in a tight shape. For a single tuck or pike, tap Hurdle, then press again closer to the table. Aim for about 52% power for a tuck or 59% for a pike. A short pulse near 15% gives a repulsion without a salto.
-- **Shape** stays under your control. Hold Tuck or Pike to speed up, slide your thumb across the shape buttons to change, or release to open. Press Layout to straighten while another shape key is held.
-- **Twist** adds half a turn per tap after leaving the table. Start early to link turns. During a twist the gymnast tucks into puck or extends out of pike. The held shape takes over again after the twist.
-- **Replay** shows the actual presses and releases from your attempt. Green marks on the timeline show the inputs. Slow down, step one 5 ms sample at a time or switch cameras to inspect the contacts. **Retry** starts another run. **Menu** returns to the practice screen.
+### Change it in flight
+
+- **Charge** controls the flip. A full arrow gives enough rotation for a layout or, in a tight shape, a double. For a single pike, tap Back on the runway to choose the round-off, then hold it again *after* Jump. Aim for 52% when you let go on the board. Try 44% for a single tuck. Those are starting points for a Yurchenko.
+- **Shape** controls the rate of rotation. Hold A for puck, S for tuck, D for pike or F for layout. Slide across the shape buttons to change in flight. On a keyboard the most recent shape takes priority. Release to go back to the previous shape or let go of all shapes to open.
+- **Turn** (↑) cycles entries through springboard contact. Once the feet leave the board, it becomes **Twist**. Each tap requests a half twist. Shift + ↑ requests a quarter. Tuck and pike straighten for a twist. Use A to twist in puck. There must be time to prepare, turn and slow down before touchdown.
+- **Lift** adds height. You can tap it once after Jump, up to the moment your hands leave the table.
+
+### Watch, try, repeat
+
+Open **Watch a vault** (V) at the start or after a result. The first example is a [Yurchenko double pike](http://127.0.0.1:5280/vault/?entry=yurchenko&flight=double-pike&athlete=female). The examples use the same buttons as a live run. The entry and flight menus only change the demonstration. Tap **Run** when it ends to try your own vault.
 
 | Keyboard | Action |
 | --- | --- |
-| Space | Tap to run. Hold to hurdle and charge, release to block. Tap after takeoff for a half twist. |
-| ← / → during the run | Round-off / forward. Either starts with no turn onto the table. |
-| ↑ | Cycle the turn onto the table while running. Add a half twist in second flight. |
-| Hold S / D / F | Tuck / pike / layout. Release to open or return to the other held shape. |
-| V / P | Open examples from the start screen / replay the last attempt from results |
-| Space / ← / → / Esc in replay | Play or pause / previous sample / next sample / leave replay |
-| R / C / A / H | Reset / switch camera / toggle impact sounds / help |
+| P | Replay your attempt or leave playback |
+| Space during replay | Play or pause. At the end, start a fresh run. **Again** repeats the recording. |
+| ← / → during replay | Step backward or forward by one 5 ms simulation tick |
+| Esc | Leave playback or open and close the controls |
+| B / R | Practice from your board release / reset to the start |
+| C / M / H | Cycle cameras / toggle impact sounds / pause and see controls |
+
+Drag the replay timeline to a press or release. **1×** matches the rhythm of the live controls. Slower speeds keep the same timestamps. **Real** shows physical time, including the very brief springboard and table contacts. Vault reads your Trampoline key bindings in the same browser. A remapped game key takes priority over an optional shortcut.
 
 ## Entries
 
-Tap **Forward** (→) or **Round-off** (←) during the run. Each tap on **Turn** (↑) moves down one row in that group and wraps back to the start. The name on the timing bar changes immediately. The hurdle commits the entry.
+Hold **Front** (→) or **Back** (←) during the run. Each tap on **Turn** (↑) moves down one row in that group and wraps back to the start. Look for the entry name above the controls. Decide on a forward approach or round-off before the last stride. You can still turn onto the table up to the moment your feet leave the board.
 
 | Entry | Onto the board | Turn taps | First flight and support | Salto |
 | --- | --- | --- | --- | --- |
@@ -48,9 +61,16 @@ Tap **Forward** (→) or **Round-off** (←) during the run. Each tap on **Turn*
 | Round-off ¾ on | Round-off | 2 | ¾ on, square up on the table | Back |
 | Round-off full on | Round-off | 3 | Full turn into a back handspring | Back |
 
-[The example catalogue](course.js) demonstrates 45 combinations, including single and double saltos, repulsions without a salto and the handspring Yamashita. Live flights are open-ended. Turns onto the table are separate from the twists shown in the result. For a Kasamatsu, use the opposite quarter turn to a Tsukahara and add two half twists in the air. See the [turning comparison](https://www.flogymnastics.com/articles/6317149-whats-the-difference-between-a-kasamatsu-a-tsukahara).
+[The example catalogue](course.js) demonstrates 61 combinations, including single and double saltos, repulsions without a salto and the handspring Yamashita. Live flights are open-ended. Turns onto the table are separate from the twists shown in the result. For a Kasamatsu, use the opposite quarter turn to a Tsukahara and add two half twists in the air. See the [turning comparison](https://www.flogymnastics.com/articles/6317149-whats-the-difference-between-a-kasamatsu-a-tsukahara).
 
 The groupings follow the [women's code, §10.3](https://www.gymnastics.sport/publicdir/rules/files/en_1.1-%20WAG%20Code%20of%20Points%202024-2028.pdf#page=40) and [men's code, §13](https://www.gymnastics.sport/publicdir/rules/files/en_1.1%20-%20MAG%20Code%20of%20Points%202025-2028.pdf#page=82). The historical full-turn round-off entry is in the [2022–24 men's tables](https://www.ngja.org/wp-content/uploads/2022/08/2022-2024-Fig-Code-of-Points.pdf#page=118). This is a practice game. Both gymnasts can try every entry, and results describe the landing without assigning FIG scores.
+
+## Why these controls
+
+- The first run is playable with two taps. [Andersen et al.](https://centerforgamescience.org/files/projects/game-abtesting/chi2012/chi2012.pdf) found that the value of tutorials varied with the game. [Trials Rising](https://www.redbull.com/int-en/trials-university-trials-rising-ubisoft-interview) teaches techniques a rider can reuse across obstacles. Vault starts with Double Mini’s familiar timing and offers a specific next move after landing.
+- [London 2012](https://akamai.cdn.ea.com/eadownloads/u/f/manuals/GAME-LONDON2012/L2012_PC_DL_MG_AU.pdf#page=12) gives timed cues for a chosen vault. Here, the prompts follow the player's movement. The direct control in [Pro Gymnast](https://store.steampowered.com/app/1214520/Pro_Gymnast/) and the ground-to-air change of function in [Tony Hawk’s Pro Skater](https://support.activision.com/tony-hawks-pro-skater-1-2/articles/controls-and-tricks-in-tony-hawks-pro-skater-1-2) informed how one turn key works across the board.
+- [Celeste’s timing windows](https://www.mattmakesgames.com/articles/celeste_and_forgiveness/index.html) and [Roll7’s account of tuning OlliOlli landings](https://mcvuk.com/development-news/olliollis-press-x-to-land-and-why-the-team-decided-to-make-it-more-forgiving/) informed the margin around a board release. A slightly mistimed release can still produce a flip. Further from centre it costs height and rotation. The gymnast may need a recovery step.
+- [Rocket League’s training controls](https://www.rocketleague.com/news/season-7-changes-coming-to-custom-training?lang=en) let players concentrate on one shot. **From board** lets you isolate one short flight using your own approach. Changing a single input makes its effect easier to see.
 
 ## Motion references
 
@@ -74,4 +94,4 @@ For numerical targets, [Kinematics of different vault techniques in elite male g
 
 The opening cue estimates which rotation is reachable from the current pose, spin and time left in flight. Only the player's inputs change the pose. The first body part to hit the mat, rotation, foot position and remaining momentum determine a stick, recovery steps or a fall. The model simplifies motion to a single lane with axial turns. The timing windows, twist limits and lower-table adjustments are gameplay choices. The study calibrates three families and does not validate individual skills or athletes.
 
-Run `node --test web/vault/pass.test.js` for contact, flight, landing and replay checks, including all 90 examples across both gymnasts. `npm test` and `npm run test:wasm` exercise the shared engine. `npm run build:site` followed by `npm run check:site` checks the hosted routes, controls and saved choices.
+Run `node --test web/vault/pass.test.js` for contact, flight, landing and replay checks, including all 122 example runs across both table heights. `npm test` and `npm run test:wasm` exercise the shared engine. `npm run build:site` followed by `npm run check:site` checks the hosted routes, controls and saved choices.

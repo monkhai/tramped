@@ -69,8 +69,9 @@ function view(camera,g,mode){
   const radius=distance*Math.cos(elevation)
   const wide=ready?4.83:mix(4.15,5.30,approach)+.73*up-.94*landing
   const span=Math.max(wide,(ready?3.45:4.1)/camera.aspect)*(high?1.14:1)
-  // Leave space for the action bar below the apparatus.
-  const y=focus-span*(innerHeight<620&&narrow?.103:narrow?.048:.075)
+  // The deck lives outside the scene. Keep the table and landing
+  // clear of the short prompt along the bottom of the camera.
+  const y=focus-span*(narrow?.035:.052)
   camera.position.set(aim+radius*Math.sin(angle),y+distance*Math.sin(elevation),radius*Math.cos(angle))
   camera.lookAt(aim,y,0)
   camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
@@ -94,9 +95,10 @@ export async function arena(canvas,arenas,height){
   const shadow=decal(scene,shadowMap(),1.28,.51,0,0,0)
   let width,heightPx
   return (g,mode)=>{
-    if(width!==innerWidth||heightPx!==innerHeight){
-      width=innerWidth
-      heightPx=innerHeight
+    if(width!==canvas.clientWidth||heightPx!==canvas.clientHeight){
+      width=canvas.clientWidth
+      heightPx=canvas.clientHeight
+      if(!width||!heightPx)return
       camera.aspect=width/heightPx
       renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,Math.sqrt(3000000/(width*heightPx))))
       renderer.setSize(width,heightPx,false)

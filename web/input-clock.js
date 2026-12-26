@@ -41,8 +41,10 @@ export function inputClock(advance, liveGame = () => null) {
   function replayInput(game,event){
     const {time,key}=event
     if(!(time<previous&&previous-time<=historyMs)||liveGame()!==game)return false
+    // A shape can still be held long after the flip arrow has been
+    // released. Open at the key-up timestamp, even on a late frame.
     const index=recent.findLastIndex(frame=>frame.time<=time&&frame.game===game&&
-      (key==='ArrowUp'||frame.state.hand))
+      (key==='ArrowUp'||frame.state.hand||frame.state.phase==='air'&&frame.state.keys.has(key)))
     if(index<0)return false
     // Deliver every recorded edge in timestamp order from the same checkpoint.
     const match=recent[index]

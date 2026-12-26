@@ -96,8 +96,13 @@ function roundPose(g,u){
   return measure(g,f)
 }
 
-function runFrame(g,x){
+function runFrame(g,x,gather=0){
   const legs=stride({phase:'run',x})
+  // Begin the arm swing on Jump, without changing either foot's anchor.
+  for(const arm of [legs.near,legs.far]){
+    arm.shoulder=mix(arm.shoulder,86,gather)
+    arm.elbow=mix(arm.elbow,25,gather)
+  }
   return measure(g,{legs,pose:legs.pose,yaw:0,angle:0})
 }
 
@@ -108,16 +113,25 @@ const run=7.65,origin=-22.52
 const distanceToHurdle=round=>strikeX(round?9:10)+.857-start
 const sprintTime=length=>length/run+run/(2*acceleration)
 export const roundRunTime=sprintTime(distanceToHurdle(true))
+// Press on the same stride for either approach. A direct entry then
+// finishes one more running step while a round-off dives for the mat.
+export const jumpTime=roundRunTime-.125
+export const jumpWindow=.09
+export const jumpStripe={
+  x:origin+run*(jumpTime-run/(2*acceleration)),
+  width:2*run*jumpWindow
+}
 
-// Work backwards from the two fixed supports to that last stride.
+// The board stays put when the player turns in the hurdle. Reach a
+// different spot on the table according to the angle and time in flight.
 export function planEntry(g){
   const e=g.entry
   g.family=family(e)
   const {speed}=g.family
   const on=onBoard(g,0),off=onBoard(g,1),plant=reach(g,0,true)
-  const preflight=Math.abs(e.on)>=3?.245:e.round?.19:.165
-  const hand=.64
-  const board=hand-plant.body.leadX-speed*(e.round?.90:.80)*preflight+off.dx
+  const preflight=e.round?(e.on>=3?.245:.19):e.on===4?.22:.165
+  const board=e.round?-1.31:-1.76
+  const hand=board-off.dx+plant.body.leadX+speed*(e.round?.90:.80)*preflight
   const arrival={x:board-on.dx,y:deck+on.body.height}
   const round=e.round?.46:0
   let end=arrival,link
@@ -131,7 +145,7 @@ export function planEntry(g){
   // The stride tracks the hips. The hurdle carries the centre of mass
   // at board speed, or at run speed into the round-off lunge.
   const length=distanceToHurdle(e.round)
-  const takeoff=origin+length+runFrame(g,start+length).body.cx
+  const takeoff=origin+length+runFrame(g,start+length,1).body.cx
   const hurdle=(end.x-takeoff)/(round?run:speed)
   return {board,hand,arrival,end,link,length,origin,
     runTime:sprintTime(length),hurdle:Math.round(hurdle/g.stepSize)*g.stepSize,round,boardTime:.105,preflight,
@@ -155,7 +169,8 @@ export function runPose(g,t){
   const {length}=g.plan
   g.vx=Math.min(run,t*acceleration)
   const distance=clamp(g.vx*(t-.5*g.vx/acceleration),0,length)
-  const f=runFrame(g,start+distance)
+  const gather=g.jumpAt==null?0:smooth((t-g.jumpAt)/clamp(roundRunTime-g.jumpAt,.10,.28))
+  const f=runFrame(g,start+distance,gather)
   place(g,f,origin+distance+f.body.cx,trackHeight+Math.max(f.body.height,f.legs.hipHeight+f.body.cy))
 }
 

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {batch,V,satin,geometry,vinyl,paint,decal,labelTexture} from '../dmt/materials.js'
 import {trackHeight} from '../dmt/course.js'
 import {cover,fabric} from '../tumbling/track.js'
+import {jumpStripe} from './entry.js'
 import {deck,boardWidth,boardLength,tableLength,tableWidth,matLength,matWidth,handMat} from './course.js'
 
 // Side profiles are extruded across the lane. Bevel the nose and both
@@ -131,7 +132,12 @@ export function apparatus(root,height,entry,shadow){
   const navy=satin(entry?.matEdge??0x112d70),trim=satin(0x79a6d1)
   const {box,flush}=batch(root)
   const runway=fabric(25,1,entry?.runway??'#497fc3',c=>{
+    const {x,width}=jumpStripe
+    const left=25+x-width/2
+    c.fillStyle='#289c86'
+    c.fillRect(left,0,width,1)
     c.fillStyle='#eff4f6'
+    for(const end of [left,left+width])c.fillRect(end-.018,0,.036,1)
     for(const y of [.026,.949])c.fillRect(0,y,25,.025)
     for(let x=1;x<25;x++){
       const h=x%5===0?.19:.087

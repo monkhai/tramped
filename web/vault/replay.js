@@ -7,8 +7,9 @@ import {start} from '../dmt/course.js'
 export const stage={ready:'Vault',run:'Run-up',hurdle:'Hurdle',roundoff:'Round-off',board:'Springboard',
   preflight:'First flight',table:'Block',air:'Second flight',landed:'Landing',miss:'Fall',stop:'Run-up'}
 
-const amount=['','½','1','1½','2','2½','3','3½']
-export const twistText=n=>amount[Math.round(n*2)]+(n<=1?' twist':' twists')
+const fraction=['','¼','½','¾']
+export const twistText=n=>(Math.floor(n)||'')+fraction[Math.round(n*4)%4]+(n<=1?' twist':' twists')
+export const shapeKeys={puck:'KeyA',tuck:'KeyS',pike:'KeyD',straight:'KeyF'}
 export function skill(g){
   if(!g.result||!g.outcome.ok)return g.entry.name
   const {flips,shape,twists}=g.result
@@ -22,14 +23,16 @@ export function skill(g){
 
 export function frame(g){
   const m=g.fall??g
-  return {tick:g.tick,total:g.total,phase:g.phase,t:g.t,scale:g.timeScale,plan:g.plan,
-    entry:g.entry,tableHeight:g.tableHeight,approaching:g.approaching,canRound:g.canRound,
+  return {tick:g.tick,total:g.total,phase:g.phase,t:g.t,plan:g.plan,
+    entry:g.entry,tableHeight:g.tableHeight,approaching:g.approaching,canTurn:g.canTurn,canLift:g.canLift,
+    canBack:g.canCharge('ArrowLeft'),canFront:g.canCharge('ArrowRight'),
     x:m.x,airY:m.y??g.airY,pose:m.pose,yaw:m.yaw,angle:m.angle,legs:g.legs,stance:g.stance,
     depth:g.depth,flex:g.flex,puckWeight:g.puckWeight,matDent:g.matDent,matX:g.matX,landingX:g.landingX,
     contactX:g.contactX,support:g.support,footfalls:g.footfalls,step:stepIndex(start+g.x-g.plan.origin),
     vx:g.vx,twist:g.twist,goal:g.twistGoal,notice:g.notice,
-    charge:g.charge,timing:g.timing,opening:g.opening,held:g.heldShape,keys:[...g.keys],
-    hurdle:g.hurdleQuality,block:g.blockQuality,outcome:g.outcome,done:g.done}
+    hand:g.hand,charge:g.charge,held:g.heldShape,keys:[...g.keys],opening:g.opening,opened:g.opened,
+    jumpError:g.jumpError,boardError:g.boardError,board:g.boardQuality,powered:g.powered,
+    missedRelease:g.missedRelease,pending:g.pendingTurns.reduce((a,b)=>a+b,0),outcome:g.outcome,done:g.done}
 }
 
 export function preview(game,entry=entryFor()){
@@ -43,64 +46,113 @@ export function preview(game,entry=entryFor()){
 // Keep all 200 Hz samples for frame stepping, independently of display FPS.
 function demonstrate(g,{entry,flight}){
   const tap=k=>{g.input(k);g.input(k,false)}
+  const arrow=entry.round?'ArrowLeft':'ArrowRight'
+  const shape=shapeKeys[flight.fold]
+  const charge=flight.charge??1
   if(g.phase==='ready')tap('Space')
   if(g.approaching){
-    if(g.tick===130&&entry.round)tap('ArrowLeft')
-    if(g.tick>=200&&g.tick%50===0&&g.entry!==entry)tap('ArrowUp')
-    if(g.timing.error>=0){
-      g.input('Space')
-      if(flight.charge!=null)g.input('Space',false)
+    if(g.tick===135){
+      if(charge===1)g.input(arrow)
+      else if(entry.round)tap(arrow)
     }
+    if(g.tick>=200&&g.tick%55===0&&g.entry!==entry)tap('ArrowUp')
+    if(g.jumpError>=0)tap('Space')
     return
   }
-  const shape=flight.fold==='tuck'?'KeyS':flight.fold==='pike'?'KeyD':null
-  const cue=g.timing
-  if(cue){
-    if(shape&&cue.error>=-.32)g.input(shape)
-    if(flight.charge!=null&&cue.error>=-flight.charge*chargeTime-1e-9)g.input('Space')
-    if(cue.error>=-1e-9)g.input('Space',false)
+  if(g.canTurn&&charge&&g.boardQuality==null){
+    if(!g.hand&&g.boardError>=-charge*chargeTime-1e-9)g.input(arrow)
+    if(g.boardError>=-1e-9)g.input(arrow,false)
   }
+  if(g.phase==='preflight'&&shape)g.input(shape)
+  if(g.phase==='table'&&g.t>=.025&&g.canLift&&flight.id!=='yamashita')tap('Space')
   if(g.phase!=='air')return
   if(shape&&g.opening!=null&&g.opening<=0)g.input(shape,false)
-  if(flight.id!=='layout'&&!entry.kas)return
-  const halves={yurchenko:5,'roundoff-half':3,handspring:3,tsukahara:4}
-  if(g.twistGoal*2<(halves[entry.id]??2)&&g.t>=.02+g.twistGoal*.18)tap('ArrowUp')
+  if(g.twistGoal<flight.twists&&g.t>=.02+g.twistGoal*.22)tap('ArrowUp')
 }
-export function replay(game,example){
-  const g=new Vault({athlete:game.athlete},game.inertia,game.clips)
-  const frames=[]
+function fresh(game){
+  return new Vault({athlete:game.athlete},game.inertia,game.clips)
+}
+function recording(inputs,approachOnly=false){
   let i=0
-  do{
-    if(example)demonstrate(g,example)
-    else while(game.inputs[i]?.tick===g.tick){
-      const e=game.inputs[i++]
-      g.input(e.key,e.down,e.cancel)
+  return g=>{
+    while(inputs[i]?.tick===g.tick){
+      const e=inputs[i++]
+      if(approachOnly&&e.down&&(e.key.startsWith('Key')||
+        e.key==='Space'&&g.canLift||e.key==='ArrowUp'&&!g.canTurn))continue
+      g.input(e.key,e.down,e.cancel,e.amount)
     }
+  }
+}
+
+// Practice only the flight from a board release the player actually
+// made. Keep the jump, direction and hand turn, including timing errors.
+// Leave out Lift, held shapes and twists queued for the second flight.
+export function fromBoard(game){
+  if(!game.done||game.boardQuality==null||!game.charge)return null
+  const g=fresh(game)
+  const play=recording(game.inputs,true)
+  while(g.tick<game.tick&&!g.done){
+    play(g)
+    if(g.phase==='preflight'&&g.boardQuality!=null){
+      g.clearKeys()
+      return g
+    }
+    g.step()
+  }
+  return null
+}
+
+export function replay(game,example){
+  const g=fresh(game)
+  const frames=[],times=[]
+  let seconds=0
+  const play=example?()=>demonstrate(g,example):recording(game.inputs)
+  do{
+    play(g)
     frames.push(frame(g))
+    times.push(seconds)
     if(g.done||g.phase==='ready')break
+    seconds+=g.stepSize/g.timeScale
     g.step()
   }while(g.tick<2400)
   const marks=g.inputs.filter(e=>e.action)
-  return {game:g,frames,marks}
+  return {game:g,frames,marks,times}
 }
 
-// Keep both held controls visible between the recorded edges. A quick
-// tap may have no held sample at all, so flash its instruction instead.
+// A player copying the example should get the same time to Jump, Lift
+// and open as in a live run. Keep the clock on the same timeline as the
+// controls, even in slow motion. Real uses fixed 5 ms physical intervals.
+export function advanceReplay(review,seconds,speed){
+  const {frames,game,times}=review
+  let i=review.index
+  while(i<frames.length-1&&seconds>0){
+    const tick=Math.floor(i)
+    const cost=speed==='real'?game.stepSize:(times[tick+1]-times[tick])/Number(speed)
+    const remaining=(tick+1-i)*cost
+    if(seconds<remaining-1e-10)return i+seconds/cost
+    i=tick+1
+    seconds-=remaining
+  }
+  return i
+}
+
+// The same pads light up during replays. Give short taps a readable
+// caption even when press and release occurred in the same 5 ms tick.
 export function instruction(s,mark){
   if(s.outcome)return ''
-  if(mark&&s.tick-mark.tick<45){
-    if(mark.key==='ArrowLeft')return '← Round-off'
-    if(mark.key==='ArrowRight')return '→ Forward'
-    if(mark.key==='ArrowUp')return mark.action==='½ twist'?s.notice||twistText(s.goal):'↑ Turn'
-    if(mark.action==='Block')return 'Release Block'
-    if(mark.action==='Hurdle')return 'Hold Hurdle'
-    if(mark.action==='Reset power')return 'Tap Hurdle'
-    if(mark.action?.startsWith('Release'))return mark.action
-    if(mark.action==='Run')return 'Run'
+  if(mark&&s.tick-mark.tick<40){
+    if(mark.action==='Cancel')return 'Cancel'
+    if(mark.key==='ArrowLeft'||mark.key==='ArrowRight'){
+      const action=mark.down?s.hand?'Hold ':'Tap ':'Release '
+      return action+(mark.key==='ArrowLeft'?'Back':'Front')
+    }
+    if(mark.key==='ArrowUp'&&s.notice)return s.notice
+    if(mark.key==='ArrowUp'&&s.goal)return twistText(s.goal)
+    return mark.action
   }
-  const shape={tuck:'Tuck',pike:'Pike',straight:'Layout'}[s.held]
-  const held=[s.keys.includes('Space')&&s.hurdle!=null?'Block':'',shape].filter(Boolean)
-  return held.length?'Hold '+held.join(' + '):''
+  if(s.held)return 'Hold '+(s.held==='straight'?'layout':s.held)
+  if(s.hand)return 'Hold '+(s.hand===1?'Back':'Front')
+  return ''
 }
 
 export function impact(previous,s){

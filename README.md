@@ -12,7 +12,7 @@ Open **Settings → Gymnast** to choose **Male** (the original default) or **Fem
 | --- | --- | --- |
 | [Trampoline · Web](#play-high-bounce) | Hold Space to build height, then link a flip into the next bounce. | Open `web/index.html` |
 | [Double Mini · DMT](web/dmt/README.md) | Time the hurdle, then dismount from the flat bed. | `npm run dmt` → `web/dmt/index.html` |
-| [Vault](web/vault/README.md) | Choose your mount on the run. Charge the block, shape the flip and add twists. | `npm run vault` → `web/vault/index.html` |
+| [Vault](web/vault/README.md) | Choose your mount on the run. Release on the board, lift off the table and shape the flip in flight. | `npm run vault` → `web/vault/index.html` |
 | [Trampoline · iOS](mobile/README.md) | Change shape with the left thumb and set rotation with the right. | [Build TrampedMetal](#trampoline-for-iphone) |
 
 For the web games, run `npm ci`, `npm run build` and `npm run play` from the repository root. Open [Trampoline](http://127.0.0.1:5280/), [Double Mini](http://127.0.0.1:5280/dmt/) or [Vault](http://127.0.0.1:5280/vault/). Each built game also opens offline.
@@ -61,7 +61,7 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 
 ## Vault
 
-Run `npm run vault` and open `web/vault/index.html`. Tap **Run** and choose **Round-off** for a Yurchenko. Hold **Hurdle** in the green, then release **Block** in the next band. To try a double pike, hold **Pike** before the block and release it in the last band. [Vault practice](web/vault/README.md) covers the nine entries, replays, controls and motion references.
+Run `npm run vault` and open `web/vault/index.html`. Use Double Mini’s **Run**, **Jump**, **Lift** rhythm on Space. For a Yurchenko, hold ← during the run, tap Jump on the stripe and release ← on the board. Hold D for pike, tap Lift at the table and release D to open for a double. **From board** lets you try another flight from that same approach. [Vault practice](web/vault/README.md) covers the nine entries, replays, controls and motion references.
 
 ## Trampoline for iPhone
 

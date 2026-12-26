@@ -1,24 +1,26 @@
-import {Flight,standing,poses,signed} from '../flight.js'
+import {Flight,standing,poses,signed,commands} from '../flight.js'
 import {releaseTick} from '../release-flight.js'
 import {fps} from '../../transition/motion.js'
 import {Fall} from '../fall.js'
 import {blend} from '../dmt/approach.js'
-import {twistShape} from '../dmt/rotation.js'
 import {clamp,smooth,matHeight} from '../dmt/course.js'
 import {firstContact,footProfile,landingFor,settleLanding} from '../dmt/landing-motion.js'
 import {entryFor,nextTurn,mix,rad,tableLength,matLength} from './course.js'
-import {planEntry,roundRunTime,runPose,hurdlePose,roundoffPose,boardPose,preflightPose,tablePose} from './entry.js'
+import {planEntry,jumpTime,roundRunTime,runPose,hurdlePose,roundoffPose,boardPose,preflightPose,tablePose} from './entry.js'
 
 const tau=2*Math.PI,dt=releaseTick
 const moves={hurdle:hurdlePose,roundoff:roundoffPose,board:boardPose,preflight:preflightPose,table:tablePose}
 const foldTime=.135
-const reserve=.32
-const quality=error=>1-clamp((Math.abs(error)-.036)/.124)**2
+// Like Double Mini, moderate the advantage of a compact fold relative
+// to the measured layout. Keep the same inertia model for every entry.
+const reserve=.27
+const quality=(error,center,limit)=>1-clamp((Math.abs(error)-center)/(limit-center))**2
 const mat=x=>x>=tableLength&&x<=tableLength+matLength?matHeight:0
 const terrain=hit=>({hit,top:matHeight,height:mat,low:0,stiffness:380,profile:()=>0,slope:()=>0})
-export const controls=['Space','KeyS','KeyD','KeyF','ArrowUp','ArrowLeft','ArrowRight']
+export const controls=commands
 export const chargeTime=.50
-const shapes={KeyS:'Tuck',KeyD:'Pike',KeyF:'Layout'}
+const shapes={KeyA:'Puck',KeyS:'Tuck',KeyD:'Pike',KeyF:'Layout'}
+const direction=k=>k==='ArrowLeft'?1:k==='ArrowRight'?-1:0
 
 export class Vault extends Flight{
   constructor({athlete='male'}={},meter,clips){
@@ -28,18 +30,22 @@ export class Vault extends Flight{
     this.profile=footProfile(this.inertia)
     this.mount(entryFor('handspring'))
     this.inputs=[]
-    this.tick=this.depth=this.matDent=this.footfalls=this.prepared=0
-    this.hurdleQuality=this.blockQuality=null
+    this.tick=this.depth=this.matDent=this.footfalls=this.prepared=this.openArms=0
+    this.hurdleQuality=this.boardQuality=this.jumpAt=this.releaseError=null
+    this.pendingTurns=[]
+    this.opened=false
+    this.missedRelease=''
     this.outcome=null
     this.stance=null
     runPose(this,0)
   }
   get stepSize(){return dt}
-  // Give the player time to hit the block and open. All dynamics,
-  // including the landing, still advance in 5 ms simulated seconds.
+  // Match the Double Mini approach in wall time. Slow the short
+  // contacts and the fold, without changing the 200 Hz motion.
   get timeScale(){
-    const approach=this.phase==='run'&&roundRunTime-this.t>.65
-    if(approach||this.outcome)return this.settings.speed
+    if(this.outcome)return this.settings.speed
+    if(this.approaching)return .692
+    if(this.canTurn&&this.phase!=='board')return .80
     return this.phase==='air'&&this.motionShape!=='straight'?.32:.48
   }
   get done(){
@@ -49,36 +55,52 @@ export class Vault extends Flight{
   }
   mount(entry){
     this.entry=entry
-    this.plan=planEntry(this)
-    this.duration=this.plan.runTime
+    const plan=planEntry(this)
+    if(this.phase!=='ready'&&this.phase!=='run'){
+      // Keep the hurdle we actually launched, even if the player
+      // turns just before the board. Only the reach can still change.
+      plan.hurdle=this.plan.hurdle
+    }else this.duration=plan.runTime
+    this.plan=plan
   }
-  get approaching(){return this.phase==='run'&&this.hurdleQuality==null}
-  get canRound(){return this.approaching&&this.t<roundRunTime}
-  get timing(){
-    if(this.outcome||this.phase==='ready'||this.phase==='air'||this.blockQuality!=null)return null
-    const left=this.duration-this.t
-    if(this.approaching)return {action:'Hurdle',error:.15-left}
+  get approaching(){return this.phase==='run'&&this.jumpAt==null}
+  get canTurn(){return ['run','hurdle','roundoff','board'].includes(this.phase)}
+  canCharge(key){
+    if(this.hand||this.boardQuality!=null||!this.canTurn)return false
+    // Jump and the other thumb can arrive a little apart. The two
+    // approaches still share the same stride until round-off toe-off.
+    return (key==='ArrowLeft')===!!this.entry.round||this.phase==='run'&&this.t<roundRunTime
+  }
+  get canLift(){return this.jumpAt!=null&&!this.powered&&this.phase!=='air'&&!this.outcome}
+  get jumpError(){return this.t-jumpTime}
+  // Aim a little past the initial foot contact, at peak compression.
+  get boardError(){
     const p=this.plan
-    const until={
-      run:p.hurdle+p.round+p.boardTime+p.preflight,hurdle:p.round+p.boardTime+p.preflight,
-      roundoff:p.boardTime+p.preflight,board:p.preflight,preflight:0,table:-this.duration
-    }[this.phase]+left
-    return {action:'Block',error:-.04-until}
+    switch(this.phase){
+      case 'run':return this.t-this.duration-p.hurdle-p.round-.055
+      case 'hurdle':return this.t-this.duration-p.round-.055
+      case 'roundoff':return this.t-this.duration-.055
+      case 'board':return this.t-.055
+      case 'preflight':return this.t+p.boardTime-.055
+    }
+    return Infinity
   }
-  // Space down plants the hurdle and starts charging the block. Lift
-  // and press again before the table to set a smaller impulse. Only an
-  // actual release near hand contact commits it. Lost focus cancels it.
-  input(key,down=true,cancel=false){
+  // The input clock may rewind a late arrow or twist by a few frames.
+  // Replace the log on each edge to leave older checkpoints untouched.
+  press(key,amount){return this.input(key,true,false,amount)}
+  release(key){return this.input(key,false)}
+  clearKeys(){for(const k of this.keys)this.input(k,false,true)}
+  input(key,down=true,cancel=false,amount=.5){
     if(this.outcome||!controls.includes(key)||this.keys.has(key)===down)return false
     if(down&&this.phase==='ready'&&key!=='Space')return false
-    const action=down?this.pressKey(key):this.releaseKey(key,cancel)
+    const action=down?this.pressKey(key,amount):this.releaseKey(key,cancel)
     if(action===false)return false
     if(down)this.keys.add(key)
     else this.keys.delete(key)
-    this.inputs.push({tick:this.tick,key,down,action,cancel})
+    this.inputs=[...this.inputs,{tick:this.tick,key,down,action,cancel,amount}]
     return true
   }
-  pressKey(key){
+  pressKey(key,amount){
     if(shapes[key])return shapes[key]
     if(key==='Space'){
       if(this.phase==='ready'){
@@ -86,36 +108,58 @@ export class Vault extends Flight{
         return 'Run'
       }
       if(this.approaching){
-        const error=this.timing.error
-        if(error<-.15)this.stop('Early hurdle','Wait for the green band before you jump.')
-        else this.hurdleQuality=quality(error)
-        return 'Hurdle'
+        if(this.jumpError<-.155)this.stop('Early jump','Wait for the runway stripe before tapping Jump.')
+        else{
+          this.jumpAt=this.t
+          this.hurdleQuality=quality(this.jumpError,.06,.155)
+        }
+        return 'Jump'
       }
-      if(this.timing)return 'Charge'
+      if(!this.canLift)return false
+      this.powered=true
+      return 'Lift'
     }
-    if(this.approaching){
-      if(key==='ArrowLeft'&&!this.canRound)return false
-      const entry=key==='ArrowLeft'?entryFor('yurchenko'):
-        key==='ArrowRight'?entryFor('handspring'):nextTurn(this.entry)
-      this.mount(entry)
-      return entry.name
+    if(key==='ArrowUp'){
+      if(this.canTurn){
+        this.mount(nextTurn(this.entry))
+        return this.entry.name
+      }
+      // Keep taps made just as the hands hit the table. The normal
+      // twist budget and shoulder preparation still apply at release.
+      if(this.phase==='air')this.requestTwist(amount)
+      else this.pendingTurns=[...this.pendingTurns,amount]
+      return amount===.25?'¼ twist':'½ twist'
     }
-    if(this.phase==='air'&&(key==='ArrowUp'||key==='Space')){
-      this.requestTwist()
-      return '½ twist'
-    }
-    return false
+    if(!this.canCharge(key))return false
+    const round=key==='ArrowLeft'
+    if(!!this.entry.round!==round)this.mount(entryFor(round?'yurchenko':'handspring'))
+    this.hand=direction(key)
+    this.charge=0
+    this.missedRelease=''
+    return round?'Round-off':'Forward'
   }
   releaseKey(key,cancel){
-    if(key==='Space'&&this.timing?.action==='Block'){
-      if(!cancel&&this.timing.error>=-.16){
-        this.blockQuality=quality(this.timing.error)
-        return 'Block'
-      }
-      this.charge=0
-      return 'Reset power'
+    if(shapes[key]){
+      if(this.phase==='air')this.opened=true
+      return 'Release '+shapes[key].toLowerCase()
     }
-    if(shapes[key])return 'Release '+shapes[key].toLowerCase()
+    if(!this.hand||direction(key)!==this.hand)return
+    this.hand=0
+    const error=this.boardError
+    if(!cancel&&this.jumpAt!=null&&error>=-.15&&error<.23){
+      this.releaseError=error
+      this.boardQuality=quality(error,.085,.24)
+      return 'Flip'
+    }
+    // A tap on the runway can change the entry without adding a flip.
+    // Losing a pointer or window focus must never launch a charge.
+    const tapped=this.jumpAt==null&&this.charge===0
+    this.charge=0
+    if(cancel)return 'Cancel'
+    // Record the key-up, but let the down mark show this as a single tap.
+    if(tapped)return
+    if(this.jumpAt!=null)this.missedRelease=error<0?'early':'late'
+    return 'Release'
   }
   stop(message,hint){
     this.phase='stop'
@@ -132,19 +176,18 @@ export class Vault extends Flight{
         this.rotation=-this.vx/this.landing.low
         this.stance=null
         this.matDent=0
-        this.miss('Lost balance','Try a stronger block or open earlier.')
+        this.miss('Lost balance')
       }else if(this.done)this.v=this.vx=this.rotation=0
       return
     }
     if(this.phase==='air')return this.fly()
-    if(this.hurdleQuality!=null&&this.blockQuality==null&&this.keys.has('Space'))
-      this.charge=clamp(this.charge+dt/chargeTime)
+    if(this.hand)this.charge=clamp(this.charge+dt/chargeTime)
     const p=this.plan
     const over=this.t>=this.duration-1e-9
     if(this.phase==='run'){
       runPose(this,Math.min(this.t,this.duration))
+      if(this.approaching&&this.t>=roundRunTime)return this.stop('Missed the jump','Tap Jump as you reach the runway stripe.')
       if(!over)return
-      if(this.hurdleQuality==null)return this.stop('Missed the hurdle','Press and hold Hurdle in the green band.')
       this.takeoff={x:this.x,y:this.airY,pose:this.pose,legs:this.legs}
       return this.begin('hurdle',p.hurdle)
     }
@@ -173,19 +216,25 @@ export class Vault extends Flight{
     this.startAngle=this.angle
     this.startYaw=this.yaw
     this.basePose=this.pose
-    if(this.blockQuality==null)this.blockQuality=this.charge=0
-    const {vx,vy}=this.family
-    const loss=.38*(1-this.hurdleQuality)+.62*(1-this.blockQuality)
-    // One impulse at hand release. A weak block carries the gymnast
-    // forward instead of up and leaves less time and momentum to turn.
-    this.vx=vx+.32*loss
-    this.v=vy-.88*loss-.66*(1-smooth((this.charge-.16)/.34))+(1.35-this.tableHeight)*.8
-    const speed=mix(this.entry.round?2.65:2.6,this.family.spin,this.charge)
-    this.spin=-speed*(1-.088*loss)
+    if(this.hand){
+      this.hand=this.charge=0
+      this.missedRelease='late'
+    }
+    // The springboard sets rotation. Without a flip, the momentum of
+    // the entry still carries the gymnast over to the feet. An active
+    // shoulder block redirects more of the approach speed into height.
+    const {vx,vy,passive,spin}=this.family
+    const loss=.42*(1-this.hurdleQuality)+.58*(1-(this.boardQuality??1))
+    const shortfall=this.powered?0:.18
+    this.vx=vx+.32*loss+.20*shortfall
+    this.v=vy-.88*loss-shortfall-.66*(1-smooth(this.charge/.41))+(1.35-this.tableHeight)*.8
+    this.spin=-mix(passive,spin,this.charge)*(1-.088*loss)
     this.origin={x:this.x,y:this.airY,v:this.v}
     const drop=this.airY-matHeight-1.01
     this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*drop))/this.gravity
     this.peak=this.airY+.5*this.v**2/this.gravity
+    for(const amount of this.pendingTurns)this.requestTwist(amount)
+    this.pendingTurns=[]
   }
   get motionShape(){return this.heldShape??'straight'}
   motionStep(step){
@@ -193,8 +242,6 @@ export class Vault extends Flight{
     return step*(clip.frames-offset)/fps/foldTime
   }
   twistPreparation(){return .075}
-  get followsPuckKeyDuringTwist(){return false}
-  get requestedTwistShape(){return twistShape(this)}
   get puckRecovery(){return foldTime}
   get twistDeadline(){return this.duration-.065}
   twistTiming(shape){
@@ -208,16 +255,19 @@ export class Vault extends Flight{
   }
   get opening(){
     const held=this.heldShape
-    if(this.phase!=='air'||!held||held==='straight'||this.turns.length)return null
+    if(this.phase!=='air'||!held||this.turns.length)return null
     const time=this.duration-this.t
+    if(held==='straight')return time-.24
     const speed=-this.spin,fast=speed*(1+reserve)/(reserve+this.inertia(poses[held]))
     const angle=-this.angle-(this.entry.round?tau:0)
     // Estimate how far the fold could carry us, leaving time to open
     // and brace. This only moves the cue, never the body or its spin.
-    const coast=angle+speed*time+(fast-speed)*foldTime*.5
+    // The saved opening clips spend about 50 ms at the folded rate.
+    // After that the outstretched arms slow the coast by roughly 7%.
+    const coast=angle+speed*time+(fast-speed)*.05-.07*speed*Math.max(0,time-.25)
     const reach=coast+(fast-speed)*Math.max(0,time-.24)
     const turns=clamp(Math.round(reach/tau),1,3)
-    return (turns*tau-.25-coast)/(fast-speed)
+    return clamp((turns*tau-.25-coast)/(fast-speed),.19-this.t,time-.17)
   }
   fly(){
     const o=this.origin,t=this.t,prev=this.twist
@@ -226,12 +276,20 @@ export class Vault extends Flight{
     this.v=o.v-this.gravity*t
     this.posture(dt)
     this.turnBody()
+    // F keeps the arms tight. Reaching out on release increases the
+    // measured inertia, so the flip slows without changing momentum.
+    const open=this.opened&&!this.heldShape&&!this.turns.length
+    this.openArms=clamp(this.openArms+(open?dt/foldTime:-dt/.075))
+    if(this.openArms){
+      const weight=smooth(this.openArms)
+      this.pose={...this.pose,shoulder:mix(this.pose.shoulder,80,weight),spread:mix(this.pose.spread,24,weight)}
+    }
     this.flex=1-smooth(t/foldTime)
     this.rotation=this.rotationStep()
     this.advanceRotation(dt,prev)
     // Reach the feet into the travel direction, without changing the
     // flip angle or trajectory. Keep the trunk free to absorb impact.
-    const clear=this.action==='straight'&&!this.turns.length&&!this.curve
+    const clear=this.action==='straight'&&!this.heldShape&&!this.turns.length&&!this.curve
     const aim=clear?smooth((t-this.duration+.20)/.17):0
     this.prepared+=clamp(aim-this.prepared,-dt/.065,dt/.09)
     if(this.prepared){
@@ -250,19 +308,18 @@ export class Vault extends Flight{
   land(contact){
     const tilt=signed(this.angle)/rad
     const flips=Math.round(-this.angle/tau)-Number(!!this.entry.round)-1
-    const shape=Math.max(this.tuckTime,this.pikeTime)<.12?'layout':this.tuckTime>this.pikeTime?'tuck':'pike'
-    this.result={flips,shape,twists:this.twist,tilt,duration:this.t,peak:this.peak}
+    const shape=this.landingShape==='straight'?'layout':this.landingShape
+    // The input clock can rewind a late release, never a judged landing.
+    this.lastLanding=this.result={flips,shape,twists:this.twist,tilt,duration:this.t,peak:this.peak}
     if(this.turns.length||this.twistRemainingAtLanding()>0)
       return this.miss('Twist unfinished','Turn earlier or try fewer twists.')
-    if(this.blockQuality<.12)return this.miss('Missed the block','Release the block in the green band.')
+    if(!Number.isInteger(2*this.twist))
+      return this.miss('Sideways landing','Finish the half turn with a second quarter twist.')
     if(this.prepared<.2||this.action!=='straight'||this.pose.hip>55)
-      return this.miss('Open earlier','Let go of your shape before touchdown.')
-    if(!contact.feet||flips<0||Math.abs(tilt)>32){
-      if(tilt<0)return this.miss('Over-rotated','Open earlier to slow the flip.')
-      const hint=this.charge<1?'Charge the block more or hold your shape longer.':
-        shape==='layout'?'Aim for the middle of the green bands.':'Hold your '+shape+' longer before opening.'
-      return this.miss('Under-rotated',hint)
-    }
+      return this.miss('Open earlier',this.heldShape?
+        'Let go of your shape before touchdown.':'Leave more time to straighten your legs.')
+    if(!contact.feet||flips<0||Math.abs(tilt)>32)
+      return this.miss(tilt<0?'Over-rotated':'Under-rotated')
     this.impact={pose:this.pose,angle:this.angle,tilt,spin:this.rotation,vx:this.vx,v:this.v,yaw:this.yaw}
     const p=this.landing=landingFor(this)
     this.matX=p.support
@@ -275,7 +332,7 @@ export class Vault extends Flight{
     const message=out?'Outside the mat':p.lost?'Lost balance':steps?steps+' recovery step'+(steps>1?'s':''):'Stuck it'
     this.outcome={ok:!out&&!p.lost,message,hint:''}
   }
-  miss(message,hint){
+  miss(message,hint=''){
     this.phase='miss'
     this.t=this.puckWeight=0
     this.support=''

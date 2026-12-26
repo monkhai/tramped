@@ -34,30 +34,35 @@ export const backward=e=>Math.cos(launchYaw(e))<0
 // Elite approach speeds are measured AT the board, after the round-off.
 // The three families have different angles into support and different
 // ratios of horizontal carry to lift (see README, Motion references).
-const handspring={speed:7.80,spin:9.46,pitch:116,release:171.5,contact:.15,vx:3.30,vy:3.91}
-const side={speed:7.45,spin:9.90,pitch:121,release:172,contact:.15,vx:3.60,vy:3.64}
-const roundoff={speed:5.61,spin:10.35,pitch:130,release:167,contact:.16,vx:3.84,vy:3.48}
+const handspring={speed:7.80,passive:3.45,spin:9.41,pitch:116,release:171.5,contact:.15,vx:3.30,vy:3.91}
+const side={speed:7.45,passive:3.69,spin:9.82,pitch:121,release:172,contact:.15,vx:3.60,vy:3.64}
+const roundoff={speed:5.61,passive:3.84,spin:10.14,pitch:130,release:167,contact:.16,vx:3.84,vy:3.48}
 export const family=e=>e.round?roundoff:Math.abs(e.on)===1||e.on===2?side:handspring
 
 // Watch examples only. These are instructions for the replay driver.
 // The live simulation receives key edges, never a desired skill.
 const flights=[
   {id:'layout',name:'Layout',flips:1},
-  {id:'tuck',name:'Tuck',flips:1,fold:'tuck',charge:.52},
-  {id:'pike',name:'Pike',flips:1,fold:'pike',charge:.59},
+  {id:'puck',name:'Puck',flips:1,fold:'puck',charge:.78},
+  {id:'tuck',name:'Tuck',flips:1,fold:'tuck',charge:.44},
+  {id:'pike',name:'Pike',flips:1,fold:'pike',charge:.52},
   {id:'double-tuck',name:'Double tuck',flips:2,fold:'tuck'},
   {id:'double-pike',name:'Double pike',flips:2,fold:'pike'},
-  {id:'repulsion',name:'No salto',flips:0,charge:.15},
+  {id:'repulsion',name:'No salto',flips:0,charge:0},
   {id:'yamashita',name:'Yamashita',flips:0,fold:'pike',charge:0}
 ]
-// The Kasamatsu example spends part of the flight twisting.
+// A Kasamatsu needs the additional full twist in second flight.
 export function flightsFor(e){
-  if(e.kas)return flights.filter(f=>f.flips===1).map(f=>
-    f.fold?{...f,charge:f.fold==='tuck'?.62:.73}:f)
-  return flights.filter(f=>{
+  if(e.kas)return flights.filter(f=>f.flips===1&&f.id!=='puck').map(f=>({
+    ...f,twists:1,charge:f.fold==='tuck'?.55:f.fold==='pike'?.68:1
+  }))
+  const choices=flights.filter(f=>{
     if(f.id==='yamashita')return e.id==='handspring'
     if(e.id==='roundoff-three-quarter')return f.flips===1
     if(e.on===4)return f.flips<=1
     return true
   })
+  const twists={handspring:1.5,tsukahara:2,yurchenko:2.5,'roundoff-half':1.5}
+  choices.push({id:'twisting-layout',name:'Twisting layout',flips:1,twists:twists[e.id]??1})
+  return choices
 }

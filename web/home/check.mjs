@@ -291,13 +291,14 @@ async function exercise(mobile) {
     assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
     const protocol = mobile ? await page.context().newCDPSession(page) : null
     const contacts = new Map()
+    let nextContact = 0
     const holdPad = async key => {
       if (!protocol) {
         await page.keyboard.down(key)
         return () => page.keyboard.up(key)
       }
       const box = await page.locator(pad(key)).boundingBox()
-      const point = {x:box.x + box.width/2, y:box.y + box.height/2, id:contacts.size+1}
+      const point = {x:box.x + box.width/2, y:box.y + box.height/2, id:++nextContact}
       contacts.set(key, point)
       await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[...contacts.values()]})
       return () => {
@@ -468,7 +469,7 @@ async function exercise(mobile) {
     await tap('#next')
     await page.waitForFunction(() => document.querySelector('#seek').value === '161')
     await tap('#exit')
-    await status('#action span', 'Run')
+    await status('#action', 'Run')
     // Play an entirely different skill from the one we just watched.
     // Freeze between frames to make the two overlapping holds repeatable
     // on slow renderers. Only read the same timing hints the player sees.
@@ -479,30 +480,41 @@ async function exercise(mobile) {
       await release()
       await advance(40)
     }
-    const aim = async (action, pad) => {
-      for (let i = 0; i < 70; i++) {
-        const position = await page.locator('#marker').evaluate(e => parseFloat(e.style.left))
-        if (position >= 72) {
-          assert.ok(await page.isVisible(pad + '.go'), action + ' is in the green')
+    // A player coming from Double Mini can use the same control row
+    // and the same Run, Jump, Lift rhythm. Only the highlighted pads
+    // inform these inputs, with a small reaction delay at each cue.
+    assert.deepEqual(await page.locator('.pads [data-key]').evaluateAll(keys => keys.map(k => k.dataset.key)),
+      ['KeyA','KeyS','KeyD','KeyF','Space','ArrowLeft','ArrowUp','ArrowRight'])
+    const waitForCue = async (key, cue, lead) => {
+      for (let remaining = lead; remaining > 0; remaining -= 400) await advance(Math.min(400, remaining))
+      for (let i = 0; i < 35; i++) {
+        if (await page.isVisible(pad(key) + '.go')) {
+          assert.match(await page.innerText('#cue'), cue)
+          await advance(180)
           return
         }
-        await advance(position < 16 ? 400 : position < 37 ? 135 : position < 56 ? 55 : 20)
+        await advance(40)
       }
-      assert.fail('No ' + action + ' window')
+      assert.fail('Missed ' + key + ' cue, last hint was ' + await page.innerText('#cue'))
     }
     await press('Space')
     assert.equal(await page.innerText('#mount'), 'Handspring')
-    await press('ArrowLeft')
+    assert.equal(await page.innerText('#action'), 'Jump')
+    const release = await holdPad('ArrowLeft')
+    await advance(200)
     assert.equal(await page.innerText('#mount'), 'Yurchenko')
-    await aim('Hurdle', '#action')
-    const block = await holdPad('Space')
-    await advance(400)
+    await waitForCue('Space', /Jump/, 3100)
+    assert.equal(await chargeOf('ArrowLeft'), 100)
+    await press('Space')
+    assert.equal(await page.innerText('#action'), 'Lift')
+    await waitForCue('ArrowLeft', /Release/, 720)
+    await release()
+    await advance(130)
     const open = await holdPad('KeyD')
-    await aim('Block', '#action')
-    await block()
-    await advance(400)
+    await waitForCue('Space', /Lift/, 40)
+    await press('Space')
     assert.equal(await page.getAttribute(pad('KeyD'), 'aria-pressed'), 'true')
-    await aim('Open', pad('KeyD'))
+    await waitForCue('KeyD', /Release Pike/, 2120)
     await snap(page, label + '-vault-pike')
     await open()
     for (let i = 0; i < 10 && !await page.isVisible('#result'); i++) await advance(400)
