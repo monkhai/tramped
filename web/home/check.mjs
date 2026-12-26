@@ -341,32 +341,39 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
+    const waitForBounce = async (minimum, key) => (await page.waitForFunction(({minimum, key}) => {
       const {bounce, phase} = document.querySelector('#stage canvas').dataset
-      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
-    }, minimum)).jsonValue()
-    const landTwist = async (minimum, shiftKey = false) => {
+      if (phase === 'miss') throw new Error('Missed landing on bounce ' + bounce)
+      if (phase !== 'air' || !(Number(bounce) >= minimum)) return false
+      // A separate browser round trip can cost most of a flight in software.
+      // Send the tap on the same frame that observes the new takeoff.
+      if (key) {
+        dispatchEvent(new KeyboardEvent('keydown', key))
+        dispatchEvent(new KeyboardEvent('keyup', key))
+      }
+      return Number(bounce)
+    }, {minimum, key})).jsonValue()
+    const landTwist = async (shiftKey = false) => {
       const rows = page.locator('#skillTally li')
       const before = await rows.count()
-      let bounce = await waitForBounce(minimum)
       for (let attempt = 0; attempt < 5; attempt++) {
-        await page.evaluate(shiftKey => {
-          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
-          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
-        }, shiftKey)
-        bounce = await waitForBounce(bounce + 1)
+        // Skip any flight already in progress, including the plain bounce
+        // between the two scored twists.
+        const current = Number(await canvas.getAttribute('data-bounce'))
+        const launch = await waitForBounce(current + 1, {code:'ArrowUp', shiftKey})
+        await waitForBounce(launch + 1)
         // A slow frame can miss a twist window. Try on the next takeoff.
-        if (await rows.count() > before) return bounce
+        if (await rows.count() > before) return
       }
       assert.fail('Expected a landed twist within five bounces')
     }
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    const nextBounce = await landTwist(1)
+    await landTwist()
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
-    await landTwist(nextBounce + 1, true)
+    await landTwist(true)
     await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
