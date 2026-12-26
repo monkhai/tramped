@@ -250,6 +250,12 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       const text=await download('#saveRun')
       const rows=text.trimEnd().split('\n').map(JSON.parse)
       assert.equal(rows[0].layout,mobile?'touch':'desktop')
+      if(web){
+        assert.equal(rows[0].athlete,athlete)
+        const samples=rows.filter(row=>row.type==='mountFrame')
+        assert.ok(samples.some(row=>row.phase==='air'&&row.leg==='Mount'))
+        assert.ok(samples.every(row=>[...row.hipMm,...row.hipPx].every(Number.isFinite)))
+      }
       assert.equal(rows[0].settings.flatBed,'worlds')
       assert.equal(rows[0].settings.auto,true)
       assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),

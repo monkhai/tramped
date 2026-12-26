@@ -29,12 +29,15 @@ const bed=bedPreview(meter,clips,frame,frames=>{
 },()=>{clock.reset();previous=null;dirty=true},true)
 let actionHeld=false
 let game=livePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
-let render
+let render,pausedInputs
+const mountFrames=[]
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
 // The two hosted routes share a bundle. Pick the same layout as Home
 // so a phone still gets its native share sheet for saved runs.
 const layout=matchMedia('(pointer: coarse)').matches?'touch':'desktop'
-const pressed=runSaver(layout,()=>review?.demo?null:game,()=>arenas.current.id)
+const pressed=runSaver(layout,()=>review?.demo?null:game,()=>arenas.current.id,()=>({
+  athlete:arenas.athlete,mountFrames,inputs:$('guide').open?pausedInputs:game.inputs
+}))
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
 const replayKeys=buttons.map(b=>{
   const key=b.querySelector('kbd').cloneNode(true)
@@ -168,6 +171,8 @@ function reset(){
   keyboard.clear()
   actionHeld=false
   review=null
+  mountFrames.length=0
+  pausedInputs=undefined
   game=livePass(bed.settings,meter,clips)
   showTrialControls()
   clock.reset()
@@ -222,6 +227,9 @@ function toggle(){
 }
 function guide(){
   if($('guide').open)return $('guide').close()
+  // Keep the immutable history from just before Pause cancels held controls.
+  pausedInputs=game.inputs
+  visible('savePaused',!review?.demo&&pausedInputs.length>0)
   cancelInputs()
   $('guide').showModal()
   clock.reset()
@@ -341,6 +349,7 @@ addEventListener('keyup',e=>{
   else if(keyboard.delete(e.code))send(e.code,false,e.timeStamp)
 })
 addEventListener('blur',()=>{
+  if($('guide').open)return
   if(game.phase==='run'&&!review)reset()
   else cancelInputs()
   if(review)review.play=false
@@ -375,7 +384,7 @@ function loop(now){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(picture(game,s,review),camera,review?.dip)
+  render(picture(game,s,review),camera,review?.dip,review?null:mountFrames)
   display(s)
   dirty=false
 }

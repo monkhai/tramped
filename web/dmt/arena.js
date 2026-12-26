@@ -48,7 +48,8 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
-  return (g,mode=0,detail=false)=>{
+  const point=new V()
+  return (g,mode=0,detail=false,mountFrames)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
@@ -120,5 +121,18 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     const topInset=embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0
     view(camera,g,mode,focusX,y,detail,topInset,arenas?.competing)
     renderer.render(scene,camera)
+    // A late input can change the replay. Keep the positions that were
+    // actually drawn, including the entry anchor and the moving camera.
+    if(mountFrames&&!g.ended&&(g.phase==='hurdle'||g.leg==='Mount'||g.leg==='Entry'||g.leg==='Spotter')){
+      const sample={shownMs:Math.round(g.total*100000)/100,phase:g.phase,leg:g.leg||undefined,
+        camera:mode,anchorMm:[Math.round(anchor*1000),Math.round(y*1000)]}
+      for(const name of ['hip','head','ankle']){
+        point.setFromMatrixPosition(rig.joints[name].matrixWorld)
+        sample[name+'Mm']=[Math.round(point.x*1000),Math.round(point.y*1000)]
+        point.project(camera)
+        sample[name+'Px']=[Math.round((1+point.x)*width/2),Math.round((1-point.y)*height/2)]
+      }
+      mountFrames.push(sample)
+    }
   }
 }

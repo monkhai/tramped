@@ -66,17 +66,24 @@ The top-right tally lists skills completed in the current pass and clears when y
 
 ## Share an attempt
 
-After a landing or miss, select **Save run** beside **Replay**. The download icon in your own replay saves the same full attempt, even when paused. Save before you reset or try again. Attach the `.jsonl` file to a message and say which skills you meant to connect. The game never uploads the file.
+In the browser, press **H** or tap **Pause** as soon as you see a shift. Choose **Download JSONL** to save through that moment, including the controls held just before pausing. After a landing or miss, choose **Save JSONL** beside **Replay**. The download icon in your own replay saves the original attempt. Save before you reset or retry, then attach the file to your message. The game never uploads it.
+
+The browser also records `mountFrame` rows during the hurdle and mount. Each row pairs the displayed time (`shownMs`) with the nearest simulation tick (`at`). Compare the body anchor and joint positions in millimetres (x forward, y up) with their positions in canvas pixels (x right, y down). The camera values 0, 1 and 2 mean Follow, Side and High. These positions come from the live view so you can check whether the body or the camera moved.
 
 The first line has the settings, arena, control layout and, when available, the build revision. Worlds saves its rotation model in `settings.rotationVersion`. Keep the header and the `type` field on each input so older files replay with their original rotation rates. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
 
-For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. New saves record automatic rebound in `settings.auto`. Each `takeoff` row reports whether the bed was powered. Older files without `auto` replay with manual Lift. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. The final row records the result.
+For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. New saves record automatic rebound in `settings.auto`. Each `takeoff` row reports whether the bed was powered. Older files without `auto` replay with manual Lift. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. A completed file ends with `result`. A partial file ends with `paused` and the held keys.
 
-To reconstruct the pass with the same build, body meter and transition clips, use the existing replay function in `replay.js` with the file contents as `text`.
+To reconstruct the recorded portion, use `visitPass` and `frame` from `replay.js` with the same build, body meter and transition clips.
 
 ```js
 const rows=text.trimEnd().split('\n').map(JSON.parse)
-const frames=replay(rows[0].settings,meter,rows.filter(row=>row.type==='input'),clips)
+const inputs=rows.filter(row=>row.type==='input')
+const frames=[]
+visitPass(rows[0].settings,meter,inputs,clips,(game,at)=>{
+  frames.push(frame(game))
+  return at<rows.at(-1).at
+})
 ```
 
 ## Reading a landing

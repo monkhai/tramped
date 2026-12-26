@@ -23,25 +23,26 @@ async function save(file,touch){
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 
-export function runSaver(layout,player,venue){
+export function runSaver(layout,player,venue,details=()=>({})){
   let arena,ignored=[]
   const button=document.getElementById('saveRun')
   const replay=document.getElementById('saveReplay')
   async function download(){
     this.blur()
     const game=player()
-    if(!game?.ended)return
+    if(!game?.inputs.length)return
     try{
-      const text=runLog(game,{layout,arena,ignored})
+      const text=runLog(game,{layout,arena,ignored,...details()})
       const date=new Date().toISOString().slice(0,19).replaceAll(':','-')
       const file=new File([text],'double-mini-'+date+'.jsonl',{type:'application/x-ndjson'})
       await save(file,layout==='touch')
     }catch{
-      alert('Could not save the run. Keep this result open and try again.')
+      alert('Could not save the run. Keep this attempt open and try again.')
     }
   }
   button.addEventListener('click',download)
   replay.addEventListener('click',download)
+  document.getElementById('savePaused')?.addEventListener('click',download)
   // Keep rejected presses separate from replay inputs. They are observations
   // at the UI tick, and must never turn into commands during reconstruction.
   return function pressed(key,accepted){

@@ -39,7 +39,7 @@
     <p id="recovery" hidden></p><p id="detail"></p>
     <div class="row">
       <button id="review">Replay</button>
-      <button id="saveRun" title="Download your run as JSONL"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save run</button>
+      <button id="saveRun" title="Download your run as JSONL"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save JSONL</button>
       <button id="retry" class="primary">Try again</button>
     </div>
   </div>
@@ -72,7 +72,9 @@
 </main>
 <dialog id="guide" aria-labelledby="guideTitle"><div class="sheet">
   <div class="titlebar"><h1 id="guideTitle">Paused</h1><button id="resume" class="primary">Resume</button></div>
-  <div class="panel"><p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
+  <div class="panel">
+  <button id="savePaused" hidden>Download JSONL</button>
+  <p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
   <dl>
     <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. The beds rebound automatically. You can use Space for both taps.</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. For a front flip, hold → through the hurdle and release on contact.</dd>

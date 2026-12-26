@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {bodyMeter,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
-import {Pass} from './pass.js'
-import {example,replay} from './replay.js'
+import {Pass,TrialPass} from './pass.js'
+import {example,replay,stepFrame,visitPass} from './replay.js'
 import {runLog} from './run-log.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
@@ -79,9 +79,53 @@ test('the saved quad records the two charges, both reversals and each kick-out a
   assert.equal(runLog(g,options),rows.map(r=>JSON.stringify(r)+'\n').join(''))
 })
 
+test('a paused mount stops at the live tick with both layout and pike still held',()=>{
+  const g=new TrialPass({routine:'rudy'},meter,clips)
+  for(let i=0;i<1200&&!g.keys.has('KeyD');i++){
+    example(g)
+    g.step()
+  }
+  assert.equal(g.leg,'Mount')
+  const inputs=g.inputs,at=Math.round(g.total/stepFrame),angle=g.angle
+  const mountFrames=[
+    {shownMs:at*5-9.7,hipMm:[257,1210],hipPx:[285,410]},
+    {shownMs:at*5-4.2,hipMm:[259,1217],hipPx:[286,409]}
+  ]
+  g.clearKeys()
+  assert.ok(g.inputs.at(-1).cancel)
+  const rows=runLog(g,{inputs,athlete:'female',mountFrames}).trim().split('\n').map(JSON.parse)
+  const paused=rows.at(-1)
+  assert.equal(rows[0].athlete,'female')
+  assert.equal(paused.type,'paused')
+  assert.equal(paused.at,at)
+  assert.deepEqual(paused.keys,['KeyF','KeyD'])
+  assert.ok(rows.every((r,i)=>!i||r.at>=(rows[i-1].at??0)&&r.at<=at&&r.ms===r.at*5))
+  assert.ok(!rows.some(r=>r.type==='result'||r.cancel))
+  assert.deepEqual(rows.filter(r=>r.type==='mountFrame').map(r=>r.hipPx),mountFrames.map(r=>r.hipPx))
+  const events=rows.filter(r=>r.type==='input')
+  assert.equal(events.length,inputs.length)
+  let last
+  visitPass(rows[0].settings,meter,events,clips,(pass,i)=>{
+    last=pass
+    return i<paused.at
+  })
+  assert.equal(last.total,g.total)
+  assert.equal(last.angle,angle)
+  assert.deepEqual([...last.keys],paused.keys)
+})
+
+test('a pause during the run does not invent a jump or a runway miss',()=>{
+  const g=new Pass(worlds,meter,clips)
+  g.press('Space')
+  const rows=runLog(g).trim().split('\n').map(JSON.parse)
+  assert.deepEqual(rows.map(r=>r.type),['run','input','paused'])
+  assert.equal(rows.at(-1).at,0)
+  assert.equal(rows.at(-1).phase,'run')
+})
+
 test('a missed hurdle exports the rejected button and focus cancellation without replaying the rejection',()=>{
   const g=new Pass(worlds,meter,clips)
-  assert.throws(()=>runLog(g),/Finish a run/)
+  assert.throws(()=>runLog(g),/Start a run/)
   g.press('Space')
   g.advance(.3)
   g.release('Space')

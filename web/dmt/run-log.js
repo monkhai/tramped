@@ -22,13 +22,14 @@ function posture(s,twist=s.twist){
 // Only serialize gameplay fields. A pass file never includes a URL, a
 // device identifier, wall-clock times or events from outside the controls.
 // "at" is the exact replay tick. All ms fields are on the simulation clock.
-export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
-  if(!game.ended||!game.inputs.length)throw Error('Finish a run before saving.')
+export function runLog(game,{arena='gym',layout='desktop',ignored=[],athlete,mountFrames=[],inputs=game.inputs}={}){
+  if(!inputs.length)throw Error('Start a run before saving.')
+  const pausedAt=game.ended?null:Math.round(game.total/stepFrame)
   const {flatBed='current',spotter=false,speed,strictness,jump,flip,twist,focus,unload,auto}=game.settings
   const settings={flatBed,spotter,speed,strictness,jump,flip,twist,focus,unload,auto}
   if(game.worlds)settings.rotationVersion=game.settings.rotationVersion
   const revision=typeof __DMT_REVISION__==='string'?__DMT_REVISION__:undefined
-  const rows=[{type:'run',format:'tramped.dmt',version:1,revision,tickMs,arena,layout,settings}]
+  const rows=[{type:'run',format:'tramped.dmt',version:1,revision,tickMs,arena,layout,athlete,settings}]
   const add=(type,at,fields)=>rows.push({type,at,ms:at*tickMs,...fields})
   function input(g,event){
     const s=frame(g,false)
@@ -42,8 +43,10 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
       ...(s.flight?posture(s):null)})
   }
 
-  let previous,missed=0
+  let previous,missed=0,shown=0
   function tick(g,at){
+    while(shown<mountFrames.length&&Math.round(mountFrames[shown].shownMs/tickMs)<=at)
+      add('mountFrame',at,mountFrames[shown++])
     while(ignored[missed]?.at===at)add('ignored',at,ignored[missed++])
     const s=frame(g,false)
     const leg=s.leg||undefined
@@ -75,10 +78,14 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[]}={}){
       if(turn&&previous.roll<turn*360-180)
         add('inversion',at,{leg,turn,...posture(s)})
     }
+    if(at===pausedAt){
+      add('paused',at,{phase:s.phase,leg,keys:[...s.keys],heldShape:s.shape,...posture(s)})
+      return false
+    }
     previous=s
   }
   // Reconstruct only on explicit export, never during a live frame. The
   // replay input list already accounts for late events and lost focus.
-  visitPass(settings,game.inertia,game.inputs,game.clips,tick,input)
+  visitPass(settings,game.inertia,inputs,game.clips,tick,input)
   return rows.map(row=>JSON.stringify(row)).join('\n')+'\n'
 }
