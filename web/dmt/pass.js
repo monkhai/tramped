@@ -1,6 +1,6 @@
 import {maxStats,highBounceLaunch,springDefaults} from '../spring-flight.js'
 import {WorldsFlight,TrialFlight} from './air.js'
-import {spinRates,loadedRates,takeoffSet} from './rotation.js'
+import {spinRates,loadedRates,takeoffPose} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter} from '../flight.js'
@@ -267,9 +267,16 @@ const onMiniBed=Flight=>class extends Flight{
   }
   posture(dt){
     super.posture(dt)
-    if(this.worlds&&this.v>0)takeoffSet(this)
+    if(this.worlds&&this.v>0&&!this.usesCadenceArms)this.pose=takeoffPose(this)
     if(this.leg==='Dismount'&&this.v<0)brace(this,dt)
     else if(this.worlds&&this.v<0)prepareReturn(this,dt)
+  }
+  turnBody(){
+    super.turnBody()
+    // The trial can change the puck and arm reach on this very tick.
+    // Set the chest after that blend. While wrapping, the last layer
+    // is the visible arm sweep in frame(), so it finishes the set there.
+    if(this.usesCadenceArms&&this.v>0&&!this.turns.length)this.pose=takeoffPose(this)
   }
   step(dt=releaseTick){
     if(this.ended){
@@ -432,7 +439,7 @@ const onMiniBed=Flight=>class extends Flight{
       this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)+this.blockAngle
       this.jointAngle=this.angle
       this.contactPose()
-      if(this.worlds)takeoffSet(this)
+      if(this.worlds)this.pose=takeoffPose(this)
       const rolling=this.flatStroke&&this.worlds
       const sole=rolling?rollingSole(this):this.sole
       this.x=(rolling?this.footAnchor:this.plant)-sole.dx

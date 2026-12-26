@@ -1,4 +1,5 @@
-import {bed,along,smooth} from './course.js'
+import {bed,along,fromBed,smooth} from './course.js'
+import {hem,railLevel} from './dimensions.js'
 import {offsetAt} from './apparatus.js'
 
 const mix=(a,b,t)=>a+(b-a)*t
@@ -7,6 +8,9 @@ const mix=(a,b,t)=>a+(b-a)*t
 // under the heel or the ball. Use the fitted soles, including the knitted
 // toe, to place the display rig. The collision body is never moved here.
 function heightAtPlant(g,rig,x,patch,cos,sin){
+  // The front hem extends past the first marker. A pointed toe can
+  // finish there even when none of the sock remains over the stripe.
+  const edge=g.worlds?fromBed(-hem):0
   let height=-Infinity
   for(const side of rig.sides)side.ankle.traverse(mesh=>{
     if(mesh.material?.name!=='Rib knit socks')return
@@ -18,12 +22,13 @@ function heightAtPlant(g,rig,x,patch,cos,sin){
       const u=x+cos*dx-sin*dy
       const y=sin*dx+cos*dy
       const z=m[14]+m[2]*a+m[6]*b+m[10]*c
-      if(u<0)continue
+      if(u<edge)continue
+      const sample=Math.max(0,u)
       // Invert the lateral draw of the loaded sheet once.
       const v=z/(1-.10*g.depth)
-      const offset=patch.strength===1&&Math.abs(u-g.plant)<=.18&&Math.abs(v)<=.20?
-        patch.level:offsetAt(g,along(u),u,v,patch)
-      height=Math.max(height,bed(u)+offset-y)
+      const offset=patch.strength===1&&Math.abs(sample-g.plant)<=.18&&Math.abs(v)<=.20?
+        patch.level:offsetAt(g,along(sample),sample,v,patch)
+      height=Math.max(height,(u<0?railLevel(u):bed(u))+offset-y)
     }
   })
   if(!Number.isFinite(height))throw Error('Missing sock support at entry')

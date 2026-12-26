@@ -237,17 +237,26 @@ test('a jump outside the green band keeps both feet planted as the mount loads',
   }
 })
 
-test('Worlds fitted ankles descend into the bed and rise continuously through toe-off',()=>{
-  const rig=displayRig()
-  function ankleY(f){
-    const legs=stride(f)
-    rig.applyPose(legs?.pose??f.pose,false,f.puckWeight??0,legs?.placement?.contact?null:legs)
-    const {center}=measure(rig,'center')
-    const y=legs?.placement?entryAnchor(f,rig,center,legs.placement).y:f.airY
-    const m=rig.sides[0].ankle.matrixWorld.elements
-    return y+Math.sin(f.angle)*(m[12]-center.x)+Math.cos(f.angle)*(m[13]-center.y)
+// The entry has no yaw yet. Use the actual fitted sock geometry and
+// the same pivot as the renderer, including fractional replay ticks.
+function mountPosition(rig,f){
+  const legs=stride(f),pose=legs?.pose??f.pose
+  assert.ok(Object.values(pose).every(Number.isFinite),'invalid pose at '+f.total)
+  rig.applyPose(pose,false,f.puckWeight??0,legs?.placement?.contact?null:legs)
+  const {center}=measure(rig,'center')
+  const at=legs?.placement?entryAnchor(f,rig,center,legs.placement):{x:f.x,y:f.airY}
+  const sin=Math.sin(f.angle),cos=Math.cos(f.angle)
+  const point=joint=>{
+    const m=joint.matrixWorld.elements,x=m[12]-center.x,y=m[13]-center.y
+    return {x:at.x+cos*x-sin*y,y:at.y+sin*x+cos*y}
   }
-  for(let tick=541;tick<=573;tick++){
+  return {ankle:point(rig.sides[0].ankle),head:point(rig.joints.head),hip:point(rig.joints.hip)}
+}
+
+test('Worlds fitted ankles descend and rise continuously at all 67 accepted jump ticks',()=>{
+  const rig=displayRig()
+  const ankleY=f=>mountPosition(rig,f).ankle.y
+  for(let tick=529;tick<=595;tick++){
     const g=new Pass({flatBed:'worlds'},meter)
     g.press('Space')
     for(let i=0;i<tick;i++)g.step()
@@ -258,7 +267,9 @@ test('Worlds fitted ankles descend into the bed and rise continuously through to
       g.step()
     }
     assert.equal(g.phase,'bed')
-    const drop=ankleY(last)-ankleY(frame(g,false))
+    const contact=frame(g,false),at=ankleY(contact)
+    near(ankleY(between(last,contact,.99999)),at,.0025)
+    const drop=ankleY(last)-at
     assert.ok(drop>.015&&drop<.030,`release ${tick}, contact drop ${drop}`)
     let previous
     while(g.phase==='bed'){
@@ -272,5 +283,45 @@ test('Worlds fitted ankles descend into the bed and rise continuously through to
     }
     assert.equal(g.phase,'air')
     near(ankleY(frame(g,false))-previous,.041,.018)
+  }
+})
+
+test('the free edge supports a charged mount through the whole stroke, including a queued puck twist',()=>{
+  const rig=displayRig()
+  for(const [tick,arrow,release,twist] of [
+    [529,'ArrowRight',40,false],[529,'ArrowLeft',110,true],
+    [532,'ArrowRight',65,true],[555,'ArrowLeft',65,true],[592,'ArrowRight',40,false]
+  ]){
+    const g=new TrialPass({},meter)
+    g.press('Space')
+    g.press(arrow)
+    for(let i=0;i<tick;i++)g.step()
+    g.release('Space')
+    g.press(twist?'KeyA':'KeyD')
+    while(g.phase==='hurdle')g.step()
+    assert.equal(g.phase,'bed')
+    let previous,last
+    while(g.phase==='bed'){
+      const ms=Math.round(g.t*1000)
+      if(ms===release)g.release(arrow)
+      if(twist&&ms===50)g.press('ArrowUp')
+      last=frame(g)
+      const here=mountPosition(rig,last)
+      if(last.extension>0&&previous)assert.ok(here.ankle.y>=previous.ankle.y-.002,
+        'second dip at jump '+tick+', '+ms+' ms')
+      previous=here
+      g.step()
+    }
+    const air=frame(g)
+    assert.ok(air.flight&&air.flipped)
+    assert.equal(air.turning,twist)
+    if(twist)assert.equal(g.turns[0].shape,'puck')
+    const first=mountPosition(rig,air)
+    assert.ok(Math.abs(first.head.x-previous.head.x)<.055,'head snapped at '+tick)
+    const limit=mountPosition(rig,between(last,air,.99999))
+    for(const joint of ['ankle','hip','head']){
+      near(limit[joint].x,first[joint].x,.001)
+      near(limit[joint].y,first[joint].y,.001)
+    }
   }
 })

@@ -1,6 +1,7 @@
 import {Pass,TrialPass,usesTrial} from './pass.js'
 import {frame,stepFrame} from './replay.js'
 import {blend,hurdleSpeed} from './approach.js'
+import {smooth} from './course.js'
 
 // Use the same adjacent 5 ms samples for live play and slow motion.
 // Inputs, audio and scoring always read the current simulation tick.
@@ -63,6 +64,9 @@ export function between(a,b,u){
     s.vx=a.vx
   }
   if(a.phase==='bed'){
+    // At the free edge, toe-off can precede the sheet's return to
+    // rest. End support at the airborne sample even on those strokes.
+    if(b.flight&&!a.flatStroke)s.supportWeight=1-smooth(u)
     s.hullY=mix(a.hullY,b.flight?a.hullY+b.v*stepFrame:b.hullY)
     s.extension=mix(a.extension,b.flight?1:b.extension)
     if(a.flatStroke)s.footLevel=mix(a.footLevel,b.flight?a.footLevel+b.v*stepFrame:b.footLevel)

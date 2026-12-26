@@ -221,6 +221,37 @@ test('puck is explicit, live during a turn and straight-armed for a quarter',()=
   assert.equal(g.twist,.75)
 })
 
+test('changing puck during an early twist preserves the chest set across taps and lift-off',()=>{
+  for(const amount of [.25,.5])for(const queued of [false,true])for(const puck of [false,true]){
+    const g=new TrialPass({},meter,clips)
+    g.press('Space')
+    g.press('ArrowLeft')
+    for(let i=0;i<555;i++)g.step()
+    g.release('Space')
+    g.press(puck?'KeyA':'KeyD')
+    until(g,g=>g.phase==='bed'&&ms(g)===65)
+    g.release('ArrowLeft')
+    if(queued)g.press('ArrowUp',amount)
+    let previous=frame(g,false).pose
+    until(g,g=>g.phase==='air'&&ms(g)>=180,g=>{
+      if(g.phase==='air'&&ms(g)===20&&!queued){
+        const before=frame(g,false).pose
+        g.press('ArrowUp',amount)
+        assert.equal(frame(g,false).pose.lean,before.lean)
+      }
+      if(g.phase==='air'&&ms(g)===25){
+        if(puck)g.release('KeyA')
+        else g.press('KeyA')
+      }
+      const {pose}=frame(g,false)
+      for(const key of ['lean','lumbar','middle','neck'])
+        assert.ok(Math.abs(pose[key]-previous[key])<1.5,key+' snapped at '+ms(g)+' ms')
+      previous=pose
+    })
+    assert.equal(g.twistGoal,amount)
+  }
+})
+
 test('early twist taps retain their spacing across the plant and toe-off',()=>{
   // The arm choice depends on real button spacing, including in earlier 1× saves.
   for(const speed of [springDefaults.speed,1])for(const [gap,bent] of [[170,true],[175,false]]){

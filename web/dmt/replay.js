@@ -1,4 +1,5 @@
 import {Pass,TrialPass,usesTrial} from './pass.js'
+import {takeoffPose} from './rotation.js'
 import {twistArms} from '../visuals/spring-frame.js'
 import {worldsExample} from './routines.js'
 import {releaseTick} from '../release-flight.js'
@@ -53,7 +54,16 @@ const degrees=180/Math.PI
 export function frame(g,copy=true){
   const flight=g.phase==='air',run=g.phase==='run'
   const live=g.fall??g
-  const pose=g.usesCadenceArms&&g.turns.length?twistArms(g,g.pose):g.pose
+  let pose=g.pose
+  if(g.usesCadenceArms&&g.turns.length){
+    // A tap between ticks can start a turn while the previous pose
+    // still includes the block. Begin from the unmodified shape until
+    // the arm or puck blend supplies its own intermediate pose.
+    const rise=flight&&g.v>0
+    const body=rise&&!g.armFold&&!g.twistPoseChange?g.basePose:pose
+    pose=twistArms(g,body)
+    if(rise)pose=takeoffPose(g,pose,1-g.armFold)
+  }
   const stage=g.phase==='bed'?g.nextLeg:g.leg
   const roll=g.phase==='bed'?g.steps.at(-1)?.flip*360||0:Math.abs(g.angle-g.startAngle)*degrees
   return {

@@ -80,13 +80,12 @@ export function kickRate(g){
 // Keep the chest leading through toe-off. On a back takeoff the hips
 // drive up under a slight arch. On a front the arms start sweeping down.
 // The direction is relative to the athlete after any previous half-out.
-export function takeoffSet(g){
-  if(!g.blockAngle)return
+export function takeoffPose(g,p=g.pose,strength=1){
+  if(!g.blockAngle)return p
   const weight=g.phase==='bed'?g.extension:1-smooth((g.t-.045)/.15)
-  if(!weight)return
-  const pitch=clamp(g.blockAngle*Math.cos(g.startYaw)/.22,-1,1)*weight
+  if(!weight)return p
+  const pitch=clamp(g.blockAngle*Math.cos(g.startYaw)/.22,-1,1)*weight*strength
   const back=Math.max(0,pitch),front=Math.max(0,-pitch)
-  const p=g.pose
-  g.pose={...p,lean:p.lean+5*front-4*back,lumbar:p.lumbar-6*back,
+  return {...p,lean:p.lean+5*front-4*back,lumbar:p.lumbar-6*back,
     middle:p.middle-4*back,neck:p.neck-5*back,shoulder:p.shoulder-14*front+4*back}
 }
