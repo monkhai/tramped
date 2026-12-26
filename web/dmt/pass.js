@@ -1,4 +1,4 @@
-import {maxStats,highBounceLaunch} from '../spring-flight.js'
+import {maxStats,highBounceLaunch,springDefaults} from '../spring-flight.js'
 import {WorldsFlight,TrialFlight} from './air.js'
 import {spinRates,loadedRates,takeoffSet} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
@@ -55,7 +55,7 @@ export const usesTrial=settings=>settings?.flatBed===trialSettings.flatBed&&
 
 const onMiniBed=Flight=>class extends Flight{
   constructor(options={},meter=bodyMeter(),clips){
-    // Run the whole Worlds pass in real time, including the runway.
+    // Regular Worlds runs at real time. Trials and replays supply their own speed.
     if(options.flatBed==='worlds')options={speed:1,rotationVersion:2,...options}
     // Pass.step keeps Run and Jump manual. Once on the apparatus, use
     // the spring's regular powered stroke on every return to the bed.
@@ -531,5 +531,8 @@ const onMiniBed=Flight=>class extends Flight{
 
 export const Pass=onMiniBed(WorldsFlight)
 export class TrialPass extends onMiniBed(TrialFlight){
-  constructor(settings,...args){super({...settings,...trialSettings},...args)}
+  constructor(settings,...args){
+    // New trials share Trampoline's clock. A saved pass keeps its recorded pace.
+    super({speed:springDefaults.speed,...settings,...trialSettings},...args)
+  }
 }

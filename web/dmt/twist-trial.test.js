@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bodyMeter,poses} from '../flight.js'
+import {springDefaults} from '../spring-flight.js'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {Pass,TrialPass,trialSettings} from './pass.js'
 import {between,livePass} from './presentation.js'
-import {example,frame,visitPass} from './replay.js'
+import {example,frame,replayIndex,visitPass} from './replay.js'
 import {runLog} from './run-log.js'
 import {pads} from './pads.js'
 import {routines} from './routines.js'
@@ -31,7 +32,8 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
   const original=livePass(worlds,meter,clips),trial=livePass(trialSettings,meter,clips)
   assert.equal(original.settings.rotationVersion,2)
   assert.equal(trial.settings.rotationVersion,3)
-  assert.equal(trial.timeScale,1)
+  assert.equal(original.timeScale,1)
+  assert.equal(trial.timeScale,springDefaults.speed)
   for(let i=0;i<900&&trial.phase!=='air';i++){
     for(const g of [original,trial]){
       if(g.phase==='bed'){
@@ -47,6 +49,21 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
   assert.deepEqual(trial.contacts,original.contacts)
   assert.ok(Math.abs(trial.spin-original.spin)<1e-5)
   for(const flatBed of ['current','deep'])assert.ok(!livePass({...trialSettings,flatBed},meter,clips).trial)
+})
+
+test('live Trial and replay use the Trampoline clock while older saves keep real time',()=>{
+  for(const settings of [trialSettings,{...trialSettings,speed:1}]){
+    const g=livePass(settings,meter,clips)
+    const pace=settings.speed??springDefaults.speed
+    const review={frames:{length:2000},i:0,speed:1}
+    g.press('Space')
+    for(let i=0;i<60;i++){
+      g.advance(1/60)
+      review.i=replayIndex(review,1/60,g.timeScale)
+    }
+    assert.equal(Math.round(g.total/g.stepSize),Math.floor(pace/g.stepSize))
+    assert.equal(Math.floor(review.i),Math.round(g.total/g.stepSize))
+  }
 })
 
 test('finishing a held shape before releasing the arrow keeps the gradual loss of power',()=>{
@@ -123,12 +140,13 @@ test('puck is explicit, live during a turn and straight-armed for a quarter',()=
 })
 
 test('early twist taps retain their spacing across the plant and toe-off',()=>{
-  for(const [gap,bent] of [[170,true],[175,false]]){
-    const g=new TrialPass({},meter,clips)
+  // The arm choice depends on real button spacing, including in earlier 1× saves.
+  for(const speed of [springDefaults.speed,1])for(const [gap,bent] of [[170,true],[175,false]]){
+    const g=new TrialPass({speed},meter,clips)
     until(g,g=>g.settingUp,example)
     g.press('ArrowUp')
     g.release('ArrowUp')
-    const second=g.total+gap/1000
+    const second=g.total+gap/1000*g.timeScale
     until(g,g=>g.total+1e-9>=second)
     g.press('ArrowUp')
     g.release('ArrowUp')
@@ -157,6 +175,7 @@ test('all trial examples land by input alone, including Rudy out with F under D'
     if(routine!=='puck'&&routine!=='rudy')continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
     assert.equal(header.settings.rotationVersion,3)
+    assert.equal(header.settings.speed,springDefaults.speed)
     const inputs=rows.filter(r=>r.type==='input')
     if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))
     let previous

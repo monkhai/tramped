@@ -24,13 +24,13 @@ npm run play
 
 [Play Trial](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) · [Watch a triple pike Rudy out into a quad tuck](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist&routine=rudy&watch=1)
 
-The trial keeps the Worlds run, chest setup, charge window and automatic rebound. Switch between **Trial** and **Worlds** in the bed menu between passes. The normal Double Mini link still opens Worlds.
+Trial uses Trampoline’s 0.732× clock for the entire pass, including the run and replay. Worlds stays at 1×. Both use the same chest setup, charge window and automatic rebound. Switch between **Trial** and **Worlds** in the bed menu between passes. The normal Double Mini link still opens Worlds.
 
-- Keep **F** down through takeoff, add **D** for pike, then tap **↑** three times. Release **D** during the twist to return to layout. Release **F** to open. After the 100 ms opening the flip slows over 150 ms to 1.25% of its wrapped speed.
+- Keep **F** down through takeoff, add **D** for pike, then tap **↑** three times. Release **D** during the twist to return to layout. Release **F** to open. In game time, the 100 ms opening leads into 150 ms of braking to 1.25% of the wrapped flip speed.
 - **S** and **D** both open to a straight twist. Hold **A** for puck. In Trial, press **H** to reach the sound control.
-- Layout uses Trampoline’s speed ratio to pike, so a fully charged layout turns faster than in Worlds. The quad example releases **S** later, 1,465 ms after takeoff in Trial versus 1,230 ms in Worlds. Your timing depends on the mount and charge.
+- Layout uses Trampoline’s speed ratio to pike, so a fully charged layout turns faster than in Worlds. The quad example releases **S** about 2 seconds after takeoff on screen in Trial (1,465 ms of game time), versus 1.23 seconds in Worlds. Your timing depends on the mount and charge.
 
-Trial runs save `settings.rotationVersion` as `3`. The controls below describe regular Worlds.
+Trial runs save `settings.rotationVersion` as `3`. Replays use the saved speed, including 1× runs from the first trial. The controls below describe regular Worlds.
 
 ## Half-outs from the incline
 
