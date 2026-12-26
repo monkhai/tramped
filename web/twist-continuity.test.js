@@ -46,8 +46,9 @@ test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>
 })
 
 test('rapid taps pull in the arms even for a single full twist',()=>{
-  for(const [interval,taps] of [[8,2],[36,2],[36,4],[0,1]]){
+  for(const [gap,taps,wrap] of [[55,2,true],[220,2,true],[250,2,true],[330,2,false],[330,4,false],[0,1,false]]){
     const g=setup('air',taps===4?3:1)
+    const interval=Math.round(gap*g.timeScale/(1000*g.stepSize))
     advance(g,25)
     tap(g)
     let peakElbow=0,peakRate=0,finish
@@ -62,9 +63,9 @@ test('rapid taps pull in the arms even for a single full twist',()=>{
       peakElbow=Math.max(peakElbow,g.pose.elbow)
       if(g.twist===taps/2)finish=i
     }
-    if(interval===8){
+    if(wrap){
       assert.ok(peakElbow>130)
-      assert.ok(peakRate>3.8)
+      assert.ok(peakRate>3.5)
     }else{
       assert.ok(peakElbow<10)
       assert.ok(peakRate<2.4)

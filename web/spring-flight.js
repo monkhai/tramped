@@ -187,9 +187,9 @@ export class SpringFlight extends TimedFlight {
     const fromRate=chain?this.twistRate:0
     const origin=this.twist
     const target=this.twistGoal+amount
-    // At default playback speed the boost fades between roughly 60 and
-    // 145 ms between taps. The first tap always uses the relaxed pace.
-    const burst=chain?ease((.105-(this.t-last.tap))/.06):0
+    // At default playback speed the boost fades between roughly 220 and
+    // 320 ms between taps. The first tap always uses the relaxed pace.
+    const burst=chain?ease((.235-(this.t-last.tap))/.075):0
     const {cruise}=this.twistTiming()
     const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
     // Continue from the angle and angular speed already on screen. Solve
