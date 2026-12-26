@@ -67,3 +67,12 @@ body:not([data-view=ready]) #routine{display:none}
   #result .row button{font-size:13px;padding-inline:8px}
   #transport button{padding-inline:6px}
 }
+
+/* The trial has one more shape key. Let short screens stack the
+   existing arrow labels just as portrait does. */
+@media(max-width:820px) and (orientation:landscape){
+  .pads:has(#puck:not([hidden])) button{flex-direction:column;gap:2px;padding:2px 1px}
+}
+@media(max-width:380px){
+  .pads:has(#puck:not([hidden])) button[data-flip]{flex-grow:1.2}
+}

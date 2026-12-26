@@ -119,6 +119,7 @@ export class TimedFlight extends ReleaseFlight {
     // The pose and collision shape always get the full pike movement.
     advanceBlend(this,desired,turn,dt,true)
   }
+  shapeBoost(to){return this.fullSpin*boost[to]}
   changeSpin(from,to,state=this){
     if(to==='open'){
       state.spin*=.2
@@ -131,7 +132,7 @@ export class TimedFlight extends ReleaseFlight {
         const direction=Math.sign(state.pendingSpin||state.spin)
         if(!direction)return
         const remaining=3-state.kicks
-        state.pendingSpin+=direction*this.fullSpin*boost[to]*(remaining/3)**2
+        state.pendingSpin+=direction*this.shapeBoost(to,state)*(remaining/3)**2
         if(remaining)state.kicks=Math.min(3,state.kicks+1)
       }
     }

@@ -1,8 +1,9 @@
 import {replay,stepFrame} from './replay.js'
 import {tunedBed} from './flat-bed.js'
+import {trialSettings} from './pass.js'
 import {routines} from './routines.js'
 
-const profiles={
+const beds={
   current:['Current','The live game’s spring tension, arm swing and flight.'],
   deep:['Deeper','Softer bed and an earlier arm swing. Keeps the familiar flight and flip timing.'],
   worlds:['Worlds','A deep, fast rebound with a longer flight at real-time speed.']
@@ -32,13 +33,18 @@ export function stroke(frames){
     start:Math.max(0,start-Math.round(.18/stepFrame))}
 }
 
-export function bedPreview(meter,clips,capture,apply,pause){
+export function bedPreview(meter,clips,capture,apply,pause,allowTrial=false){
   const url=new URL(location.href)
   const mode=url.searchParams.get('bed')
   const hosted=location.protocol==='https:'||location.protocol==='http:'
-  const settings={flatBed:mode==='current'||tunedBed(mode)?mode:hosted?'worlds':'current'}
-  // Keep native file bundles on their shipping settings during the web trial.
-  if(!hosted&&!mode)return {settings}
+  // Only the opt-in web link adds a second flight model to the Worlds
+  // bed. Each choice gets its own replay, even at the same stiffness.
+  const trial=allowTrial&&url.searchParams.get('lab')==='twist'
+  const profiles=trial?{...beds,trial:['Trial','Worlds rebound with Trampoline twists and shape timing. Hold A to twist in puck.']}:beds
+  const profile=key=>key==='trial'?trialSettings:{flatBed:key}
+  let current=mode==='current'||tunedBed(mode)?mode:hosted||trial?'worlds':'current'
+  if(trial&&current==='worlds')current='trial'
+  if(!hosted&&!mode&&!trial)return {settings:profile(current)}
   // The selector only changes Watch pass. Run always takes live inputs.
   const routine=document.createElement('select')
   routine.id='routine'
@@ -47,9 +53,12 @@ export function bedPreview(meter,clips,capture,apply,pause){
   group.label='After a triple pike ½ out'
   for(const [key,{title}] of Object.entries(routines))group.append(new Option(title,key))
   routine.append(group)
+  const rudy=trial&&new Option('Rudy out · Quad tuck','rudy')
+  if(rudy)routine.add(rudy)
   const lesson=document.getElementById('lessonName')
   if(lesson)routine.add(new Option(lesson.textContent,'lesson'))
-  if(Object.hasOwn(routines,url.searchParams.get('routine')))routine.value=url.searchParams.get('routine')
+  const requested=url.searchParams.get('routine')
+  if(Object.hasOwn(routines,requested)||trial&&requested==='rudy')routine.value=requested
   routine.onchange=()=>routine.blur()
   document.getElementById('watch').before(routine)
   const button=document.createElement('button')
@@ -88,15 +97,19 @@ export function bedPreview(meter,clips,capture,apply,pause){
   const cache=new Map()
   let selected
   function label(){
-    const name=profiles[settings.flatBed][0]
-    routine.hidden=settings.flatBed!=='worlds'
+    const name=profiles[current][0]
+    routine.hidden=profile(current).flatBed!=='worlds'
+    if(rudy){
+      rudy.hidden=rudy.disabled=current!=='trial'
+      if(rudy.hidden&&routine.value==='rudy')routine.value='quad'
+    }
     if(lesson)lesson.hidden=!routine.hidden
     button.querySelector('span').textContent=name
     button.setAttribute('aria-label','Flat bed settings, '+name)
   }
   function sample(key){
     if(!cache.has(key)){
-      const pass=replay({flatBed:key},meter,null,clips,capture)
+      const pass=replay(profile(key),meter,null,clips,capture)
       const {bed,depth,duration,flight,peak,start}=stroke(pass)
       const xy=s=>[320*s.t/.25,6+s.depth*112]
       const path='M'+bed.map(xy).join(' L')+' L320,6'
@@ -129,9 +142,16 @@ export function bedPreview(meter,clips,capture,apply,pause){
     pause()
   }
   function commit(watch){
-    settings.flatBed=selected
+    current=selected
     label()
-    url.searchParams.set('bed',selected)
+    // Preserve arena and athlete selections made since the page opened.
+    const url=new URL(location.href)
+    url.searchParams.set('bed',profile(current).flatBed)
+    if(trial){
+      if(current==='trial')url.searchParams.set('lab','twist')
+      else url.searchParams.delete('lab')
+      if(current!=='trial'&&url.searchParams.get('routine')==='rudy')url.searchParams.delete('routine')
+    }
     if(watch)url.searchParams.set('contact','1')
     else url.searchParams.delete('contact')
     if(hosted)history.replaceState(history.state,'',url)
@@ -142,7 +162,7 @@ export function bedPreview(meter,clips,capture,apply,pause){
   button.onclick=()=>{
     button.blur()
     pause()
-    choose(settings.flatBed)
+    choose(current)
     dialog.showModal()
     options.find(b=>b.dataset.bed===selected).focus({preventScroll:true})
   }
@@ -151,7 +171,7 @@ export function bedPreview(meter,clips,capture,apply,pause){
   dialog.oncancel=e=>{e.preventDefault();closePanel()}
   find('#watchDip').onclick=()=>commit(true)
   find('#playBed').onclick=()=>commit(false)
-  return {settings,get open(){return dialog.open},
+  return {get settings(){return profile(current)},get open(){return dialog.open},
     get routine(){return routine.hidden?undefined:routine.value},
-    start(){if(url.searchParams.get('contact')==='1')apply(sample(settings.flatBed).frames)}}
+    start(){if(url.searchParams.get('contact')==='1')apply(sample(current).frames)}}
 }

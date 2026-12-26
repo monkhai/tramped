@@ -29,7 +29,7 @@ export function prepareReturn(g,dt){
   // Once the legs have straightened and the player has let go, the
   // last part of the twist can overlap the reach. The arms still follow
   // the turn, and touchdown still checks the actual remaining yaw.
-  const opening=!g.heldShape&&g.lineRate&&g.activeShape==='twist'&&g.turns[0]?.shape==='straight'
+  const opening=!g.heldShape&&(g.lineRate||g.trial)&&g.activeShape==='twist'&&g.turns[0]?.shape==='straight'
   const lead=free ? .215 : opening ? .165 : 0
   const ready=lead?smooth((lead-(g.duration-g.t))/lead):0
   g.prepared+=clamp(ready-g.prepared,-dt/.12,dt/.13)

@@ -11,10 +11,23 @@ export const routines={
 }
 const mount={shape:'KeyD',out:1115,open:1160}
 
+// The trial shares the course and the approach. The airborne controller
+// has different opening times and uses a dedicated key for puck.
+const trialMount={shape:'KeyD',out:1130,open:1175}
+const rudyMount={shape:'KeyF',fold:110,out:815,open:1315}
+const trialExits={
+  quad:{shape:'KeyS',open:1465},
+  split:{shape:'KeyD',entry:1,out:1250,open:1295},
+  full:{shape:'KeyD',entry:2,open:1465},
+  puck:{shape:'KeyA',entry:2,open:1170},
+  single:{shape:'KeyA',entry:2,open:1100,chargeAt:1585}
+}
 export function worldsExample(g){
   const dismount=g.nextLeg==='Dismount'
-  const exit=routines[g.settings.routine]??routines.quad
-  const skill=dismount?exit:mount
+  const exits=g.trial?trialExits:routines
+  const exit=exits[g.settings.routine]??exits.quad
+  const first=g.trial?(g.settings.routine==='rudy'?rudyMount:trialMount):mount
+  const skill=dismount?exit:first
   const t=Math.round(g.t*1000)
   if(g.phase==='ready')g.press('Space')
   else if(g.phase==='run'&&g.x>=-3.85)g.release('Space')
@@ -30,6 +43,14 @@ export function worldsExample(g){
     if(!dismount&&t===(exit.chargeAt??1195))g.press('ArrowRight')
     if(skill.entry===2&&t===75)g.press('ArrowUp')
     if(skill.entry===2&&t===130)g.release('ArrowUp')
+    if(skill.fold){
+      // Keep F held through the pike, three half turns and the return
+      // to layout. Only the last release opens for the second bed.
+      if(t===skill.fold)g.press('KeyD')
+      if(t===skill.out+240)g.release('KeyD')
+      if(t===skill.out+100||t===skill.out+200)g.press('ArrowUp')
+      if(t===skill.out+155||t===skill.out+255)g.release('ArrowUp')
+    }
     if(t===skill.out)g.press('ArrowUp')
     if(t===skill.open)g.release(skill.shape)
     if(skill.out&&t===skill.out+55)g.release('ArrowUp')

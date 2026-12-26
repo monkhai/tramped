@@ -24,6 +24,7 @@ body:is([data-view=load],[data-view=loading],[data-view=live]) #bedToggle{displa
 #bedPanel [data-close]{font:400 25px/1 system-ui;width:44px;border-radius:50%}
 .bed-options{padding:4px;margin-top:17px;background:#08162b;border-radius:14px;gap:3px}
 #bedPanel .bed-options button{background:none;flex:1;color:#c9d6e7}
+#bedPanel .bed-options:has([data-bed=trial]) button{padding-inline:3px}
 #bedPanel .bed-options button[aria-pressed=true]{background:#314a66;color:#fff;box-shadow:0 1px 5px #0004}
 #bedInfo{min-height:2.8em;margin:13px 1px 12px;font-size:14px;line-height:1.4;color:#dae4f1}
 .bed-graph{padding:14px 15px 10px;background:#08162b;border-radius:14px}

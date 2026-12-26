@@ -103,7 +103,7 @@ Hold **A** for puck. Arms stay down when flipping in puck, bend for a half twist
 
 The faster you flip when you start the first twist from layout, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
 
-[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and Double Mini keep their previous timing.
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and regular Double Mini keep their previous timing.
 
 ### Rotation lab
 
@@ -114,6 +114,8 @@ Start with **Twist**, pin B as A, then shorten B’s middle hold by 50 ms. Scrub
 ## Double Mini
 
 Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` in a WebGL 2 browser. Tap **Run**, then tap **Jump** on the green runway stripe. Pressing Space twice works too. [Double Mini practice](web/dmt/README.md) covers the flat bed and replays. The [iPhone review build](mobile/dmt/README.md) adds two-thumb controls and a double pike example.
+
+[Try the Trampoline flight rules on the Worlds bed](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) with `npm run play`. In the browser trial, use the bed menu to compare **Trial** and **Worlds** between passes. [Controls and examples](web/dmt/README.md#trampoline-flight-trial).
 
 ## Trampoline for iPhone
 

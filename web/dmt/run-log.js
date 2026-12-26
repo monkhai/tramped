@@ -4,7 +4,7 @@ import {skillName} from './routines.js'
 const tickMs=1000*stepFrame
 const degrees=180/Math.PI
 const round=n=>Math.round(n*100)/100
-const controls={KeyD:'Pike',KeyS:'Tuck',KeyF:'Layout',ArrowUp:'Half twist'}
+const controls={KeyA:'Puck',KeyD:'Pike',KeyS:'Tuck',KeyF:'Layout',ArrowUp:'Half twist'}
 
 function control(s,{key,down,cancel,twist}){
   if(cancel)return 'Cancel holds'

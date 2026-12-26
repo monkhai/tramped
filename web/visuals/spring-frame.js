@@ -13,7 +13,7 @@ const {clamp,lerp,smoothstep}=MathUtils
 // across the chest is fitted on the rig, separately from finger curl.
 const lowArms={shoulder:-42,shoulderTwist:-25,elbow:130,elbowSide:0,
   wrist:60,wristSide:3,wristTwist:60}
-function twistArms(game,pose){
+export function twistArms(game,pose){
   const turn=game.turns[0],pull=game.armFold
   const age=game.t-turn.start+turn.delay
   const overhead=turn.entry.shoulder>90&&age<.20

@@ -1,10 +1,10 @@
-import {Pass} from './pass.js'
+import {Pass,TrialPass,usesTrial} from './pass.js'
 import {frame,stepFrame} from './replay.js'
 import {blend,hurdleSpeed} from './approach.js'
 
 // Use the same adjacent 5 ms samples for live play and slow motion.
 // Inputs, audio and scoring always read the current simulation tick.
-export class LivePass extends Pass{
+const live=Base=>class extends Base{
   reset(){
     super.reset()
     this.previousFrame=null
@@ -13,6 +13,13 @@ export class LivePass extends Pass{
     if(this.worlds&&!this.fall)this.previousFrame=frame(this)
     super.step(dt)
   }
+}
+
+export const LivePass=live(Pass)
+const LiveTrialPass=live(TrialPass)
+export function livePass(options,meter,clips){
+  const Game=usesTrial(options)?LiveTrialPass:LivePass
+  return new Game(options,meter,clips)
 }
 
 // The collision step stops at the sheet or mat. If touchdown happened
@@ -34,6 +41,9 @@ export function between(a,b,u){
   if(u===1)return sample(b)
   const mix=(x,y)=>x+(y-x)*u
   const pose=a.pose===b.pose?a.pose:blend(a.pose,b.pose,u)
+  // The timed arm overlay only supplies this channel during a wrap.
+  if(a.pose!==b.pose&&(a.pose.twistPull!==undefined||b.pose.twistPull!==undefined))
+    pose.twistPull=mix(a.pose.twistPull??0,b.pose.twistPull??0)
   const s={...a,pose,t:a.t+u*stepFrame,airY:mix(height(a),height(b))}
   for(const key of ['x','v','vx','angle','depth','matDent','puckWeight','ring','total'])
     s[key]=mix(a[key],b[key])

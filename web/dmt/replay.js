@@ -1,4 +1,5 @@
-import {Pass} from './pass.js'
+import {Pass,TrialPass,usesTrial} from './pass.js'
+import {twistArms} from '../visuals/spring-frame.js'
 import {worldsExample} from './routines.js'
 import {releaseTick} from '../release-flight.js'
 import {contactPlane} from './rebound.js'
@@ -20,7 +21,7 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 // tracking, endpoint correction or use of the landing signal before contact.
 const examples={
   mount:[{shape:'KeyS',half:975},{shape:'KeyD',half:600}],
-  spotter:[{shape:'KeyD',half:605,worlds:1155},{shape:'KeyS',half:950,worlds:730}]
+  spotter:[{shape:'KeyD',half:605,worlds:1155,trial:1175},{shape:'KeyS',half:950,worlds:730,trial:895}]
 }
 export function example(g){
   const time=Math.round(g.t*1000)
@@ -42,7 +43,7 @@ export function example(g){
   const chargeAt=g.worlds&&g.leg==='Entry'?1345:0
   if(g.leg!=='Dismount'&&g.v<0&&!g.hand&&time>=chargeAt)g.press('ArrowRight')
   if(g.leg==='Entry')return
-  const half=g.worlds?trick.worlds:trick.half
+  const half=g.trial?trick.trial:g.worlds?trick.worlds:trick.half
   if(time===half)g.press('ArrowUp')
   if(time===half+45)g.release(trick.shape)
   if(time===half+65)g.release('ArrowUp')
@@ -52,11 +53,12 @@ const degrees=180/Math.PI
 export function frame(g,copy=true){
   const flight=g.phase==='air',run=g.phase==='run'
   const live=g.fall??g
+  const pose=g.usesCadenceArms&&g.turns.length?twistArms(g,g.pose):g.pose
   const stage=g.phase==='bed'?g.nextLeg:g.leg
   const roll=g.phase==='bed'?g.steps.at(-1)?.flip*360||0:Math.abs(g.angle-g.startAngle)*degrees
   return {
     phase:g.phase,stage:g.stage,leg:stage,spotter:g.settings.spotter,x:g.x,vx:g.vx,v:g.v,
-    t:g.t,total:g.total,airY:g.airY,pose:g.pose,yaw:g.yaw,angle:g.angle,
+    t:g.t,total:g.total,airY:g.airY,pose,yaw:g.yaw,angle:g.angle,
     fall:g.fall&&{x:live.x,y:live.y,pose:live.pose,angle:live.angle,yaw:live.yaw,
       depth:live.depth,terrain:live.terrain},
     window:g.window,releaseX:g.releaseX,ring:g.ring,depth:g.depth,plant:g.plant,matDent:g.matDent,matX:g.matX,
@@ -91,7 +93,8 @@ export function visitPass(options,meter,events,clips,onTick,beforeInput){
   // Fill in only the settings absent from older JSONL headers. Live
   // input arrays have no row type and follow the current defaults.
   if(events?.[0]?.type==='input')options={auto:false,rotationVersion:1,...options}
-  const g=new Pass(options,meter,clips)
+  const Game=usesTrial(options)?TrialPass:Pass
+  const g=new Game(options,meter,clips)
   g.recording=false
   let index=0
   for(let i=0;i<=3300;i++){

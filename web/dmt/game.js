@@ -1,6 +1,6 @@
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
-import {LivePass,picture} from './presentation.js'
+import {livePass,picture} from './presentation.js'
 import {bedPreview,dipReading} from './bed-preview.js'
 import {runSaver} from './save-run.js'
 import {gymSound} from './sound.js'
@@ -22,13 +22,13 @@ const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
 const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
-const controller=pads(send)
+const controller=pads(send,()=>game.trial)
 const bed=bedPreview(meter,clips,frame,frames=>{
   reset()
   if(frames)startReplay(frames,true,true)
-},()=>{clock.reset();previous=null;dirty=true})
+},()=>{clock.reset();previous=null;dirty=true},true)
 let actionHeld=false
-let game=new LivePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=livePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
 // The two hosted routes share a bundle. Pick the same layout as Home
@@ -42,6 +42,14 @@ const replayKeys=buttons.map(b=>{
   $('replayKeys').append(key)
   return key
 })
+function showTrialControls(){
+  const trial=!!game.trial
+  visible('puck',trial)
+  for(const key of replayKeys)if(key.dataset.replayKey==='KeyA')key.hidden=!trial
+  for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
+  for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
+}
+showTrialControls()
 function describe(s){
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
@@ -52,7 +60,7 @@ function describe(s){
     case 'Feet first':return 'Open your shape before contact and land feet first.'
     case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
     case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
-    case 'Release the shape before landing':return 'Let go of S, D or F before touchdown.'
+    case 'Release the shape before landing':return game.trial?'Release all shape keys before touchdown.':'Let go of S, D or F before touchdown.'
     default:return s.reason||'Land with both feet on the bed.'
   }
 }
@@ -160,7 +168,8 @@ function reset(){
   keyboard.clear()
   actionHeld=false
   review=null
-  game=new LivePass(bed.settings,meter,clips)
+  game=livePass(bed.settings,meter,clips)
+  showTrialControls()
   clock.reset()
   dirty=true
   previous=null
@@ -309,7 +318,7 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(key==='KeyR')return reset()
   if(key==='KeyC')return switchCamera()
-  if(key==='KeyA')return switchSound()
+  if(key==='KeyA'&&!game.trial)return switchSound()
   if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
     if(key==='Space')toggle()

@@ -10,7 +10,9 @@ const chart={freeTurns:1.5,slowdown:.08}
 const layoutRate=552*Math.PI/180
 const extraTime=(turns,{freeTurns,slowdown})=>slowdown*Math.max(0,turns-freeTurns)**2
 
-export class TwistTrial extends PlayableSpring {
+// Both apparatuses use the same flight rules. The base controller
+// supplies takeoff strength and the contact on either side of the flight.
+const withTwists=Base=>class extends Base {
   resetShapes(){
     super.resetShapes()
     this.flipCost=null
@@ -141,13 +143,14 @@ export class TwistTrial extends PlayableSpring {
   }
 }
 
+export const TwistTrial=withTwists(PlayableSpring)
 export class ChartTwistTrial extends TwistTrial {
   get twistCurve(){return chart}
 }
 
 // Let a partially completed straight takeoff earn part of the advantage
 // of going straight first. The visible fold still takes a full blend.
-export class TakeoffTrial extends TwistTrial {
+const withTakeoff=Base=>class extends Base {
   resetShapes(){
     super.resetShapes()
     this.straightLead=0
@@ -198,7 +201,7 @@ function easeOpening(t){
   return MathUtils.lerp(main,tail,.15)
 }
 
-export class CoastTrial extends TakeoffTrial {
+const withCoast=Base=>class extends Base {
   resetShapes(){
     super.resetShapes()
     this.brake=null
@@ -278,3 +281,7 @@ export class CoastTrial extends TakeoffTrial {
     return this.spin
   }
 }
+
+export const TakeoffTrial=withTakeoff(TwistTrial)
+export const CoastTrial=withCoast(TakeoffTrial)
+export const withTrialFlight=Base=>withCoast(withTakeoff(withTwists(Base)))

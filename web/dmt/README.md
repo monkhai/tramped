@@ -20,6 +20,18 @@ npm run play
 
 **Watch pass** uses ordinary inputs. In Worlds the selector changes the example dismount. Your own run is always free play. Both browser layouts share the Trampoline control row. The [iPhone review build](../../mobile/dmt/README.md) also has a double pike lesson.
 
+## Trampoline flight trial
+
+[Play Trial](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) · [Watch a triple pike Rudy out into a quad tuck](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist&routine=rudy&watch=1)
+
+The trial keeps the Worlds run, chest setup, charge window and automatic rebound. Switch between **Trial** and **Worlds** in the bed menu between passes. The normal Double Mini link still opens Worlds.
+
+- Keep **F** down through takeoff, add **D** for pike, then tap **↑** three times. Release **D** during the twist to return to layout. Release **F** to open. After the 100 ms opening the flip slows over 150 ms to 1.25% of its wrapped speed.
+- **S** and **D** both open to a straight twist. Hold **A** for puck. In Trial, press **H** to reach the sound control.
+- Layout uses Trampoline’s speed ratio to pike, so a fully charged layout turns faster than in Worlds. The quad example releases **S** later, 1,465 ms after takeoff in Trial versus 1,230 ms in Worlds. Your timing depends on the mount and charge.
+
+Trial runs save `settings.rotationVersion` as `3`. The controls below describe regular Worlds.
+
 ## Half-outs from the incline
 
 1. In Worlds, start the run and hold **→**. Jump on the runway stripe and hold **D** during the hurdle. Let go of **→** as the feet load the incline. Keep holding **D**.
