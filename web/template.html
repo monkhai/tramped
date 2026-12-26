@@ -26,7 +26,7 @@
     <button id="pause" aria-label="Pause and options" title="Menu (Esc)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
 </header>
-<section id="stage" aria-label="Practice hall">
+<section id="stage" class="practice-stage" aria-label="Practice hall">
   <canvas aria-label="3D gymnast on the trampoline"></canvas>
   <div class="stage-status">
     <div class="stage-pill" id="timer" hidden>
@@ -35,7 +35,7 @@
     <div class="stage-pill" id="playback" hidden>
       <span id="mode"></span><button id="rate" aria-label="Half-speed demo" aria-pressed="false">1×</button>
     </div>
-    <ol id="skillTally" role="list" aria-label="Recent skills, newest first" tabindex="0" hidden></ol>
+    <ol id="skillTally" class="skill-tally" role="list" aria-label="Recent skills and difficulty, oldest first" hidden></ol>
   </div>
   <div class="stage-corner">
     <div id="loader" role="status">Loading gym…</div>
@@ -67,6 +67,7 @@
     </div>
     <div class="panel" id="play">
       <p id="sessionScore" hidden></p>
+      <ol id="pausedSkillTally" class="skill-tally" role="list" aria-label="Skill history and difficulty, oldest first" tabindex="0" hidden></ol>
       <h2>Session length</h2>
       <div id="lengths" role="group" aria-label="Session length">
         <button data-minutes="0" aria-pressed="true">Forever</button>
@@ -74,13 +75,12 @@
       </div>
       <p id="sessionSummary"></p>
       <button id="new" class="primary">Start new session</button>
-      <h2>Watch a run</h2>
-      <div class="examples"><button id="showHeightRun">Height run</button><button id="showTripleTuck">Triple tuck</button><button id="showFullTwist">Full twist</button><button id="showSeat">Seat drop</button></div>
-      <p><a href="turntable.html?pose=seat" target="_blank" rel="noopener">Inspect the 3D athlete and reference art ↗</a></p>
-      <h2>How to play</h2>
-      <p id="help"></p>
-      <p id="dropHelp"></p>
-      <p>Land skills to earn difficulty. Recenter to try again without restarting the clock.</p>
+      <details>
+        <summary>How to play</summary>
+        <p id="help"></p>
+        <p id="dropHelp"></p>
+        <p>Land skills to earn difficulty. Recenter to try again without restarting the clock.</p>
+      </details>
     </div>
     <div class="panel" id="keys" hidden>
       <p id="remapMessage" role="status">Select a key, then press a letter, number, arrow or Space. Occupied keys swap places.</p>

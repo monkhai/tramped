@@ -430,8 +430,10 @@ async function exercise(mobile) {
       }
     }
     await tap('#pause')
+    assert.equal(await page.isVisible('#pausedSkillTally'), false)
     assert.deepEqual(await page.locator('#menu .tabs button').allTextContents(), ['Free play', 'Keys'])
     assert.equal(await page.locator('#menu input').count(), 0)
+    assert.doesNotMatch(await page.locator('#menu').innerText(), /Watch a run|Inspect the 3D athlete/)
     await tap('[data-page=keys]')
     await tap('[data-edit=KeyC]')
     await page.keyboard.press('KeyV')
@@ -442,27 +444,42 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
+    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
+      const {bounce, phase} = document.querySelector('#stage canvas').dataset
+      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
+    }, minimum)).jsonValue()
+    const landTwist = async (minimum, shiftKey = false) => {
+      const rows = page.locator('#skillTally li')
+      const before = await rows.count()
+      let bounce = await waitForBounce(minimum)
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await page.evaluate(shiftKey => {
+          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
+          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
+        }, shiftKey)
+        bounce = await waitForBounce(bounce + 1)
+        // A slow frame can miss a twist window. Try on the next takeoff.
+        if (await rows.count() > before) return bounce
+      }
+      assert.fail('Expected a landed twist within five bounces')
+    }
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    // A slow first paint can put the gymnast near landing by the time
-    // the button checks finish. Send the twist on a fresh takeoff.
-    const bounce = Number(await canvas.getAttribute('data-bounce'))
-    await page.waitForFunction(previous => {
-      const {phase,bounce} = document.querySelector('#stage canvas').dataset
-      return phase==='air' && Number(bounce)>previous
-    },bounce)
-    await page.keyboard.press('ArrowUp')
+    const nextBounce = await landTwist(1)
     await status('#skillTally li:first-child .skill-name', 'Half twist')
-    assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '+0.1')
-    await page.waitForFunction(() => Number(document.querySelector('#stage canvas').dataset.bounce) >= 3)
+    assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
+    await landTwist(nextBounce + 1, true)
+    await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
     assert.equal(await color(pad('Space')), idleColor)
-    assert.equal(await page.isVisible('#skillTally'), true, 'The tally survives the next plain bounce')
-    assert.equal(await page.textContent('#skillTally li:first-child .skill-name'), 'Half twist')
+    assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(),
+      ['Half twist', 'Quarter twist'], 'The tally survives the plain bounce between skills')
+    assert.deepEqual(await page.locator('#skillTally .skill-number').allTextContents(), ['1', '2'])
+    assert.deepEqual(await page.locator('#skillTally .skill-difficulty').allTextContents(), ['0.1', '0.0'])
     const tallyFits = async other => {
-      const award = await page.locator('#skillTally').boundingBox()
+      const award = await page.locator('.stage-status > .skill-tally').boundingBox()
       const stage = await page.locator('#stage').boundingBox()
       const pill = await page.locator(other).boundingBox()
       assert.ok(Math.abs(stage.x + stage.width - award.x - award.width) <= 15 && award.y - stage.y <= 15,
@@ -470,16 +487,25 @@ async function exercise(mobile) {
       assert.ok(pill.x + pill.width < award.x, 'The skill tally leaves room for the other status')
     }
     await tallyFits('#timer')
+    await snap(page, label + '-live-tally')
     await tap('#pause')
     const liveTally = await page.locator('#skillTally li').allTextContents()
-    assert.ok(liveTally.length > 0)
+    assert.ok(await page.isVisible('#pausedSkillTally'))
+    assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally)
+    assert.equal(await page.isVisible('#help'), false)
+    await tap('#play summary')
+    assert.equal(await page.isVisible('#help'), true)
+    await tap('#play summary')
+    await snap(page, label + '-paused-tally')
 
-    await tap('#showSeat')
-    await status('#mode', 'Seat drop')
+    await tap('#resume')
+    await tap('#demo')
+    await status('#mode', 'Height run')
     await tap('#rate')
     await status('#rate', '0.5×')
     assert.equal(await page.getAttribute('#rate', 'aria-pressed'), 'true')
-    await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
+    await tap('#rate')
+    await status('#skillTally li:first-child .skill-name', 'Full twist')
     assert.equal(await page.isVisible('#gameStatus'), false)
     if (mobile) await page.setViewportSize({width:320,height:568})
     await tallyFits('#playback')
@@ -499,8 +525,12 @@ async function exercise(mobile) {
     assert.ok(await page.isVisible('#timer'))
     await tap('#pause')
     assert.match(await page.textContent('#sessionScore'), /^Difficulty 0\.1 · Best 0\.1$/)
+    assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally,
+      'The pause history survives a recenter')
     await tap('#new')
     await page.waitForSelector('#skillTally', {state:'hidden'})
+    await tap('#pause')
+    assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
@@ -560,6 +590,7 @@ async function exercise(mobile) {
       await page.goto(origin + '/' + suffix)
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
+      await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }
     console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
   } finally {

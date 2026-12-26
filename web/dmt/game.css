@@ -4,6 +4,18 @@ body[data-view=load] .deck{visibility:hidden}
 #primary:active:not([aria-disabled=true]){background:var(--sun);border-color:var(--sun);color:var(--ink)}
 #progress{font-size:13px}
 #progress b{color:var(--fog);white-space:nowrap}
+#skillTally{
+  grid-column:3;grid-row:1;justify-self:end;width:max-content;max-width:min(250px,100%);
+  max-height:min(48dvh,330px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  margin:0;padding:3px 10px;list-style:none;pointer-events:auto;
+  background:#0e1c2deb;border-radius:16px;color:white;font-size:12px
+}
+#skillTally:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+#skillTally li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0}
+#skillTally li+li{border-top:1px solid #ffffff26}
+@media(max-width:670px){
+  #skillTally{grid-column:2}
+}
 #runup,#transport,#result{
   position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
   background:#0e1c2deb;border:1px solid #e9edf344;border-radius:18px

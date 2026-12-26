@@ -27,6 +27,21 @@ const wait = async name => {
   await heading(name).waitFor({timeout:12000})
   await page.waitForTimeout(350)
 }
+async function postedBoard(nickname,points) {
+  await button('View leaderboard').click()
+  const board = page.locator('#leaderboard[open]')
+  await board.getByText(nickname,{exact:true}).waitFor()
+  // The data can arrive before the first frame of the entrance animation.
+  const opacity = await board.evaluate(async dialog => {
+    await Promise.all([
+      ...dialog.getAnimations({subtree:true}).map(animation=>animation.finished),
+      ...Array.from(dialog.querySelectorAll('img'),image=>image.decode())
+    ])
+    return getComputedStyle(dialog).opacity
+  })
+  assert.equal(opacity,'1')
+  assert.deepEqual(await board.locator('tbody td').allTextContents(),['1',nickname,points])
+}
 async function routine() {
   await button('Start routine').click()
   await page.locator('body[data-ranked=trampoline]').waitFor()
@@ -40,7 +55,9 @@ async function routine() {
     },i,{timeout:7000})
     await page.waitForTimeout(380)
     await page.keyboard.press('ArrowUp',{delay:90})
-    if (i===6) await snap('routine-live')
+    // Reading a WebGL frame can stall a busy renderer past the live clock
+    // limit. Check progress in the DOM and take screenshots at rest.
+    if (i===6) assert.equal(await page.locator('#skillTally li').count(),5)
   }
   await wait('Routine complete')
   await page.keyboard.up('Space')
@@ -51,20 +68,22 @@ async function completePass({skip=false}={}) {
   await button(skip?'Try again':'Start pass').click()
   await page.locator('body[data-ranked=dmt]').waitFor()
   await page.waitForTimeout(550)
-  // The green stripe is only 225 ms wide. A headless software renderer
-  // can spend longer than that painting a frame. Time the two physical
-  // presses from the first keydown instead of polling rendered CSS.
-  const run = page.keyboard.press('Space')
-  await page.waitForTimeout(3800)
-  await run
+  // A slow paint can outlast the hurdle window or delay the visible tally.
+  // Use real key presses timed from Run, independently of the UI assertions.
+  const start = performance.now()
+  const pressAt = async (ms,key) => {
+    await page.waitForTimeout(Math.max(0,start+ms-performance.now()))
+    await page.keyboard.press(key)
+  }
   await page.keyboard.press('Space')
-  await button('Lift').waitFor({timeout:3500})
-  await page.waitForTimeout(425)
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('Space')
-  await page.locator('#skillTally li').first().waitFor({timeout:4500})
-  await page.waitForTimeout(740)
-  await page.keyboard.press('ArrowUp')
+  await pressAt(3800,'Space')
+  await Promise.all([
+    button('Lift').waitFor({timeout:4000}),
+    page.locator('#skillTally li').first().waitFor({timeout:6000}),
+    pressAt(5500,'ArrowUp'),
+    pressAt(5750,'Space'),
+    pressAt(7750,'ArrowUp')
+  ])
   await wait('Pass complete')
   const field = page.getByLabel('Public nickname')
   assert.equal(await field.inputValue(),'')
@@ -84,8 +103,7 @@ async function completePass({skip=false}={}) {
   await snap('pass-result')
   await button('Post score').click()
   await wait('Score posted')
-  await button('View leaderboard').click()
-  await page.getByText('TwistJet',{exact:true}).waitFor()
+  await postedBoard('TwistJet','10.20')
   assert.equal(await page.getByText('FlightFox',{exact:true}).count(),0)
   await snap('pass-board')
   await page.reload()
@@ -144,8 +162,12 @@ try {
   await page.waitForTimeout(360)
   await snap('empty')
   await routine()
-  assert.equal(await page.locator('#skillTally li').count(),10)
-  assert.match(await page.locator('#skillTally li').first().textContent(),/Half twist\+0\.0/)
+  const tally = page.locator('#skillTally li')
+  assert.deepEqual(await tally.locator('.skill-number').allTextContents(),
+    Array.from({length:10},(_,i)=>String(i+1)))
+  assert.deepEqual(await tally.locator('.skill-name').allTextContents(),Array(10).fill('Half twist'))
+  assert.deepEqual(await tally.locator('.skill-difficulty').allTextContents(),
+    ['0.1',...Array(9).fill('0.0')],'Only the first half twist receives difficulty credit')
   const nickname = page.getByLabel('Public nickname')
   assert.equal(await nickname.inputValue(),'')
   assert.doesNotMatch(await page.locator('.scorecard').innerText(),/passkey|sign in|24 hours/i)
@@ -165,12 +187,9 @@ try {
   await wait('Score posted')
   assert.ok(dropped,'recovered after losing the response to publish')
   await snap('receipt')
-  await button('View leaderboard').click()
-  await page.getByText('FlightFox',{exact:true}).waitFor()
-  await page.waitForTimeout(350)
+  await postedBoard('FlightFox','29.51')
   await snap('ranked-board')
   assert.doesNotMatch(await page.locator('#leaderboard').innerText(),/Sign in|Your best|View private|\(you\)/i)
-  assert.equal(await page.locator('#leaderboard tbody tr').count(),1)
   await page.goBack()
   await button('Start routine').waitFor()
   assert.equal(await page.getByLabel('Public nickname').count(),0)

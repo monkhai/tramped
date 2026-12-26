@@ -7,7 +7,7 @@ import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
-import {twistDemo,strongHeightRun,strongTripleTuck,seatDrop} from './spring-demo.js'
+import {strongHeightRun,seatDrop} from './spring-demo.js'
 import {session} from '../transition/session.js'
 import {Score,formatDifficulty} from './score.js'
 import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
@@ -33,7 +33,6 @@ let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
-const demos={height:strongHeightRun,tripleTuck:strongTripleTuck,seat:seatDrop}
 
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:null})){
   // The demo uses its own controller and score so the live session can resume.
@@ -65,8 +64,7 @@ function change(next){
   $('timer').hidden=!run.board.minutes
   clock.reset()
 }
-function startDemo(which){
-  const example=which==='fullTwist'?twistDemo(player.game.settings):demos[which]
+function startDemo(example){
   change(createRun(0,example))
   closeMenu()
 }
@@ -99,11 +97,7 @@ $('rate').onclick=()=>{
 $('reset').onclick=()=>recenter()
 $('retry').onclick=()=>recenter(true)
 $('camera').onclick=camera
-$('demo').onclick=()=>run.example?change(player):startDemo('height')
-$('showHeightRun').onclick=()=>startDemo('height')
-$('showFullTwist').onclick=()=>startDemo('fullTwist')
-$('showSeat').onclick=()=>startDemo('seat')
-$('showTripleTuck').onclick=()=>startDemo('tripleTuck')
+$('demo').onclick=()=>run.example?change(player):startDemo(strongHeightRun)
 
 function chooseMinutes(v){
   selectedMinutes=v
@@ -117,7 +111,7 @@ function tab(id){
   setCapture(null)
   for(const section of maps)section.hidden=section.id!==id
   for(const button of all('[data-page]'))button.setAttribute('aria-pressed',String(button.dataset.page===id))
-  menu.scrollTop=0
+  $(id).scrollTop=0
 }
 function openMenu(){
   if(!ready||menu.open||ranked?.active||ranked?.open)return
@@ -128,8 +122,11 @@ function openMenu(){
   $('sessionScore').textContent='Difficulty '+formatDifficulty(score)+' · Best '+formatDifficulty(best)
   $('title').textContent=run.example?'Demo paused':run.board.ended?'Time’s up':'Paused'
   $('resume').textContent=run.board.ended?'Close':'Resume'
-  tab('play')
   menu.showModal()
+  tab('play')
+  const history=$('pausedSkillTally')
+  showSkills(history,run.board.skillHistory)
+  history.scrollTop=history.scrollHeight
 }
 function closeMenu(){
   if(menu.open)menu.close()
@@ -255,8 +252,6 @@ addEventListener('keydown',e=>{
     saveKeys(assign(map,capturing,e.code),msg)
     return
   }
-  if(e.target===tally&&tally.scrollHeight>tally.clientHeight&&
-    ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.code))return
   const action=lookup(map,e.code)
   if(!action)return
   e.preventDefault()
@@ -279,6 +274,24 @@ addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
 
 const timeString=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
+function showSkills(list,skills){
+  const rows=skills.map(({number,label,difficulty})=>{
+    const row=document.createElement('li')
+    const index=document.createElement('span')
+    index.className='skill-number'
+    index.textContent=number
+    const skill=document.createElement('strong')
+    skill.className='skill-name'
+    skill.textContent=label
+    const value=document.createElement('b')
+    value.className='skill-difficulty'
+    value.textContent=formatDifficulty(difficulty)
+    row.append(index,skill,value)
+    return row
+  })
+  list.replaceChildren(...rows)
+  list.hidden=rows.length===0
+}
 function display(stats){
   const {game:s,board}=run
   const miss=s.phase==='miss'
@@ -293,27 +306,7 @@ function display(stats){
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
   if(board.recentSkills!==displayedSkills){
     displayedSkills=board.recentSkills
-    const rows=displayedSkills.map(({label,difficulty,chain})=>{
-      const row=document.createElement('li')
-      const skill=document.createElement('strong')
-      skill.className='skill-name'
-      skill.textContent=label
-      const gain=document.createElement('b')
-      gain.className='skill-difficulty'
-      gain.textContent='+'+formatDifficulty(difficulty)
-      if(chain>1){
-        const link=document.createElement('span')
-        link.className='skill-link'
-        link.textContent='×'+chain
-        link.setAttribute('aria-label',chain+' linked skills')
-        gain.append(link)
-      }
-      row.append(skill,gain)
-      return row
-    })
-    tally.replaceChildren(...rows)
-    tally.hidden=rows.length===0
-    tally.scrollTop=0
+    showSkills(tally,displayedSkills)
   }
   for(const b of pads){
     const held=s.keys.has(b.dataset.key)
@@ -391,8 +384,8 @@ async function init(){
     },
     progress(attempt){
       run.board.recentSkills=attempt.landings.map(({label,difficulty},i)=>({
-        label,difficulty:difficulty/10,chain:i+1
-      })).reverse()
+        number:i+1,label,difficulty:difficulty/10
+      }))
       updated=true
     },
     leave(){
@@ -400,7 +393,7 @@ async function init(){
       change(player)
     }
   })
-  if(demoLink==='seat'&&!ranked?.pending)startDemo('seat')
+  if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   frame(performance.now())
 }
 init().catch(error=>{
