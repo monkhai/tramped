@@ -56,8 +56,8 @@ test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>
   }
 })
 
-test('rapid taps pull in the arms even for a single full twist',()=>{
-  for(const [gap,taps,wrap] of [[55,2,true],[150,2,true],[250,2,false],[280,4,false],[0,1,false]]){
+test('tap spacing controls spin speed independently of the arm pose and twist count',()=>{
+  for(const [gap,taps,fast,wrap] of [[55,2,true,false],[150,2,true,false],[250,2,false,true],[280,4,false,true],[0,1,false,false]]){
     const g=setup('air',taps===4?3:1)
     const interval=Math.round(gap*g.timeScale/(1000*g.stepSize))
     advance(g,25)
@@ -73,13 +73,8 @@ test('rapid taps pull in the arms even for a single full twist',()=>{
       peakRate=Math.max(peakRate,rate)
       peakElbow=Math.max(peakElbow,g.pose.elbow)
     }
-    if(wrap){
-      assert.ok(peakElbow>130)
-      assert.ok(peakRate>3.5)
-    }else{
-      assert.ok(peakElbow<10)
-      assert.ok(peakRate<2.4)
-    }
+    assert.ok(wrap?peakElbow>130:peakElbow<10)
+    assert.ok(fast?peakRate>3.5:peakRate<2.4)
     assert.equal(g.pose.elbow,poses.straight.elbow)
   }
 })
@@ -105,34 +100,26 @@ test('the arms lower from takeoff without delaying the first quarter turn',()=>{
   assert.equal(g.twist,.25)
 })
 
-test('another rapid tap keeps the hands moving through the pull',()=>{
+test('another tap with the same target keeps the hands moving through the pull',()=>{
   const g=setup()
   advance(g,25)
   tap(g)
-  advance(g,15)
+  g.advance(.18)
   tap(g)
-  advance(g,14)
+  advance(g,25)
   const before=g.pose.elbow
   advance(g,1)
   const atTap=g.pose.elbow
   tap(g)
   advance(g,1)
   const after=g.pose.elbow
-  assert.ok(atTap-before>5)
+  assert.ok(atTap-before>2)
   assert.ok(Math.abs((after-atTap)-(atTap-before))<1)
 })
 
-test('wrists rise gradually, pass from waist to chest over 10 ms of tap spacing, then ease up to the shoulder',()=>{
+test('the wrists stay down or travel all the way to the shoulder without jumping',()=>{
   for(const key of ['KeyF','KeyA']){
-    for(const [gap,minY,maxY] of [
-      [275,-.41,-.36], // down
-      [215,-.36,-.32],
-      [200,-.20,-.15], // waist
-      [195,-.09,-.04],
-      [190,-.03,.01], // chest
-      [170,.04,.08],
-      [150,.09,.12] // shoulder
-    ]){
+    for(const gap of [150,174,175,176,190,200,275]){
       const g=setup()
       g.press(key)
       advance(g,25)
@@ -149,16 +136,55 @@ test('wrists rise gradually, pass from waist to chest over 10 ms of tap spacing,
           if(key==='KeyF')assert.ok(Math.abs(elbow.z)<.21)
           if(key==='KeyA'&&wrist.y<-.26)assert.ok(Math.abs(wrist.z)>.19,'wrist inside thigh')
           if(previous[i]){
-            const limit=gap>=200?.025:.065
+            const limit=gap<175?.025:.065
             assert.ok(wrist.distanceTo(previous[i])<limit,'wrist jumped in one tick')
           }
           previous[i]=wrist
         }
       }
-      assert.ok(peak>minY&&peak<maxY,`${key} at ${gap} ms reached ${peak}`)
+      assert.ok(gap<175?peak<-.36:peak>.09,`${key} at ${gap} ms reached ${peak}`)
       assert.equal(g.twist,1)
     }
   }
+})
+
+test('linked quarters reach the full pose and ease back to straight before finishing',()=>{
+  const g=setup()
+  advance(g,25)
+  tap(g,'ArrowUp',.25)
+  g.advance(.18)
+  tap(g,'ArrowUp',.25)
+  let peak=0
+  while(g.turns.length){
+    const before=g.armFold
+    advance(g,1)
+    assert.ok(Math.abs(g.armFold-before)<.08)
+    peak=Math.max(peak,g.armFold)
+  }
+  assert.ok(peak>.99)
+  assert.equal(g.armFold,0)
+  assert.equal(g.twist,.5)
+})
+
+test('crossing the cutoff during a pull eases back from the current pose',()=>{
+  const g=setup()
+  advance(g,25)
+  tap(g)
+  g.advance(.18)
+  tap(g)
+  g.advance(.1)
+  const before=g.armFold
+  assert.ok(before>.4&&before<.6)
+  tap(g)
+  assert.equal(g.armFold,before)
+  assert.equal(g.turns[0].armReach.to,0)
+  while(g.turns.length){
+    const previous=g.armFold
+    advance(g,1)
+    assert.ok(g.armFold<=previous&&previous-g.armFold<.03)
+  }
+  assert.equal(g.armFold,0)
+  assert.equal(g.twist,1.5)
 })
 
 test('mixed taps carry yaw speed through a retap during braking',()=>{

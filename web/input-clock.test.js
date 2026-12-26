@@ -223,7 +223,7 @@ test('delayed airborne keydowns each keep their original timing and rotation',()
   }
 })
 
-test('the same twist gap gives the same reach between ticks and after a late keydown',()=>{
+test('the 175 ms arm cutoff holds between ticks and after a late keydown',()=>{
   function reach(start,gap,late){
     const game=new SpringFlight({...maxStats,unload:true},()=>1)
     game.press('Space')
@@ -240,10 +240,9 @@ test('the same twist gap gives the same reach between ticks and after a late key
     assert.equal(game.twistGoal,1)
     return game.turns[0].armReach.to
   }
-  for(const gap of [190,195,200]){
-    const expected=reach(200,gap,false)
-    for(const start of [202,206]){
-      for(const late of [false,true])assert.ok(Math.abs(reach(start,gap,late)-expected)<1e-9)
+  for(const [gap,expected] of [[174.9,0],[175,1],[175.1,1]]){
+    for(const start of [200,202,206]){
+      for(const late of [false,true])assert.equal(reach(start,gap,late),expected)
     }
   }
 })
