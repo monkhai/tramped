@@ -856,7 +856,6 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private let arenaButton=UIButton(type:.system)
     private let routineButton=UIButton(type:.system)
     private let ranking=NativeRanking()
-    private var pendingRoutine=false
     private var arenas=[NativeArena]()
     private var selectedArena:NativeArena?
     private var selectedLeotard:NativeArena?
@@ -1032,7 +1031,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         showHome()
     }
     @objc private func showHome(){
-        pendingRoutine=false
+        ranking.openingGym=false
         showingHome=true
         home.isHidden=false
         for child in subviews where child !== home {child.accessibilityElementsHidden=true}
@@ -1044,13 +1043,13 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         home.isHidden=true
         for child in subviews where child !== home {child.accessibilityElementsHidden=false}
         homeButton.isHidden=false
-        if pendingRoutine {
-            pendingRoutine=false
-            ranking.start()
+        if ranking.openingGym {
+            ranking.openingGym=false
+            closeLeaderboard(start:true)
         }
     }
     private func play(){
-        guard picker==nil,showingHome else{return}
+        guard showingHome,picker==nil || ranking.openingGym else{return}
         showingHome=false
         ready=false
         resumeGame()
@@ -1137,20 +1136,27 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         let sheet=UIHostingController(rootView:NativeLeaderboard(ranking:ranking,
             close:{ [weak self] in self?.closeLeaderboard(start:false) },
             play:{ [weak self] in self?.closeLeaderboard(start:true) }))
-        sheet.modalPresentationStyle = .fullScreen
+        // Keep Metal attached so it can draw its first frame beneath the board.
+        sheet.modalPresentationStyle = .overFullScreen
+        sheet.modalTransitionStyle = .crossDissolve
         sheet.overrideUserInterfaceStyle = .dark
         picker=sheet
         presenter.present(sheet,animated:true)
     }
     private func closeLeaderboard(start:Bool) {
+        guard !ranking.openingGym else{return}
+        if start && showingHome {
+            // revealGame dismisses the board once the court is ready.
+            ranking.openingGym=true
+            play()
+            return
+        }
         picker?.dismiss(animated:true) { [weak self] in
             guard let self else{return}
             self.picker=nil
             self.ranking.dismissScore()
             self.routineTitle(nil)
-            if self.showingHome {
-                if start { self.pendingRoutine=true; self.play() }
-            } else {
+            if !self.showingHome {
                 self.resumeGame()
                 if start { self.ranking.start() }
             }
@@ -1222,7 +1228,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         engine.inputs.put(9,0)
     }
     @objc private func resumeGame(){
-        guard picker==nil,!showingHome else{return}
+        guard !showingHome,picker==nil || ranking.openingGym else{return}
         engine.inputs.put(10,0)
         screen.isPaused=false
     }
@@ -1242,6 +1248,10 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                 if !error.isEmpty {
                     self.started=false
                     self.arenaButton.isHidden=true
+                    if self.ranking.openingGym {
+                        self.showHome()
+                        self.closeLeaderboard(start:false)
+                    }
                     self.onStatus(["error":error])
                     print(error);fflush(stdout)
                 } else if let hud=hud {

@@ -21,7 +21,7 @@ struct NativeLeaderboard: View {
                 Button(action: close) {
                     Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
                         .background(.white.opacity(0.09), in: Circle())
-                }.accessibilityLabel("Close leaderboard").disabled(ranking.busy)
+                }.accessibilityLabel("Close leaderboard").disabled(ranking.busy || ranking.openingGym)
             }.padding(.horizontal, 20).padding(.vertical, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -40,7 +40,7 @@ struct NativeLeaderboard: View {
                     if ranking.busy { ProgressView().frame(maxWidth: .infinity) }
                 }.frame(maxWidth: 520, alignment: .leading).padding(20)
                     .frame(maxWidth: .infinity)
-                    .disabled(ranking.busy)
+                    .disabled(ranking.busy || ranking.openingGym)
                     .animation(reduce ? nil : .easeInOut(duration: 0.3), value: ranking.result?.state)
             }.scrollDismissesKeyboard(.interactively)
         }
@@ -93,7 +93,7 @@ struct NativeLeaderboard: View {
                     Text(board.enabled ? "This device can practice offline." : "iOS posting is paused. You can still practice.")
                         .font(.subheadline).foregroundStyle(chalk.opacity(0.8))
                 }
-                action(ranking.startLabel, perform: play)
+                action(ranking.openingGym ? "Opening gym…" : ranking.startLabel, perform: play)
             }
         }
     }

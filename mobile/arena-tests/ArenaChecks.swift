@@ -123,6 +123,23 @@ final class ArenaChecks: XCTestCase {
         original.tap()
     }
 
+    func testRoutineFromStandings() throws {
+        try XCTSkipUnless(app.launchArguments.contains("--local-leaderboard"), "Requires the local standings service")
+        app.buttons["Leaderboard"].tap()
+        let start = app.buttons["Practice routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let end = app.buttons["End routine"]
+        XCTAssertTrue(end.waitForExistence(timeout: 15))
+        XCTAssertTrue(end.isHittable)
+        XCTAssertFalse(app.buttons["Close leaderboard"].exists)
+        XCTAssertFalse(app.buttons["Play Trampoline"].exists)
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        capture("Routine started from standings")
+        end.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+    }
+
     func testLeaderboard() {
         let trophy = app.buttons["Leaderboard"]
         let gear = app.buttons["Settings"]

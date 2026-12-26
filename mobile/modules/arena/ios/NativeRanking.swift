@@ -63,6 +63,7 @@ final class NativeRanking: ObservableObject {
     @Published private(set) var result: PersonalScore?
     @Published private(set) var message: String?
     @Published private(set) var busy = false
+    @Published var openingGym = false
     var clock: ((Bool) -> Void)?
     var progress: ((String?) -> Void)?
     var present: (() -> Void)?
