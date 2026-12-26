@@ -5,7 +5,7 @@ import {savedClips} from '../transition/saved-clips.mjs'
 import {bodyMeter,poses} from './flight.js'
 import {strongHeightRun} from './spring-demo.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
-import {ChartTwistTrial,TwistTrial} from './twist-trial.js'
+import {ChartTwistTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
 const together=n=>Array.from({length:n*2},(_,i)=>100+i*100)
@@ -154,5 +154,38 @@ test('plain layouts, pikes, half-outs and puck twists match regular High Bounce 
     const trial=fly(options)
     assert.deepEqual(trial.trace,original.trace)
     assert.deepEqual(trial.result,original.result)
+  }
+})
+
+test('holding F and adding D builds pike speed smoothly across the first layout',()=>{
+  const run=(delay,Game=TakeoffTrial,arrow='ArrowRight')=>fly({Game,arrow,jump:5,taps:[1205,1305,1405],act(g,ms){
+    if(ms===delay)g.press('KeyD')
+    if(ms===1445)g.release('KeyD')
+  }}).trace
+  const rate=trace=>Math.abs(trace[300/5][1])*180/Math.PI
+  const angle=trace=>Math.abs(trace[1205/5][0])*180/Math.PI
+  const direct=run(0),full=run(95)
+  assert.deepEqual(direct,run(0,TwistTrial))
+  assert.deepEqual(full,run(95,TwistTrial))
+  assert.equal(Math.round(rate(direct)),645)
+  assert.equal(Math.round(rate(full)),709)
+  let previous=direct
+  for(let ms=5;ms<=95;ms+=5){
+    const next=run(ms)
+    assert.ok(rate(next)>rate(previous)&&rate(next)-rate(previous)<5.2)
+    assert.ok(Math.abs(angle(next)-angle(previous))<5)
+    previous=next
+  }
+  assert.equal(Math.round(rate(run(50,TakeoffTrial,'ArrowLeft'))),679)
+  assert.ok(angle(run(150))<angle(full))
+})
+
+test('the takeoff trial leaves the earlier curve, later folds and other shapes alone',()=>{
+  for(const setup of [{shape:'KeyD'},{shape:'KeyS'},{taps:separate},
+    {act(g,ms){if(ms===50)g.press('KeyS')}},
+    {act(g,ms){if(ms===150)g.press('KeyD')}}]){
+    const a=fly(setup),b=fly({...setup,Game:TakeoffTrial})
+    assert.deepEqual(b.trace,a.trace)
+    assert.deepEqual(b.result,a.result)
   }
 })

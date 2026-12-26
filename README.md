@@ -83,6 +83,8 @@ Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studi
 
 [Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial keeps the same controls and HUD.
 
+For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms after toe-off gradually build the extra rotation. At full charge, folding immediately gives about 645°/s, folding at 50 ms gives 679°/s and completing the straight takeoff gives 709°/s. Waiting longer leaves less time in pike. [Compare the previous takeoff](http://127.0.0.1:5280/?lab=twist&curve=gentle) with the same twist timing.
+
 Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
 
 The faster you flip when you start the first straight twist, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.

@@ -57,7 +57,7 @@ export class TwistTrial extends PlayableSpring {
     this.twist=freeTurns+2*seconds/(period+Math.sqrt(period**2+4*slowdown*seconds))
     this.yaw=this.startYaw+2*Math.PI*this.twist
   }
-  changeSpin(from,to){
+  changeSpin(from,to,state=this){
     if(this.flipped&&from==='straight'&&to==='twist'&&this.turns[0]?.shape==='straight'){
       // One short boost per completed wrap, regardless of taps in the queue.
       this.wrapStart=this.t
@@ -71,7 +71,7 @@ export class TwistTrial extends PlayableSpring {
       // Returning to layout simply removes the temporary boost.
       if(to==='straight'||(to==='open'&&this.wrapOpened))return
     }
-    super.changeSpin(from,to)
+    super.changeSpin(from,to,state)
   }
   rotationStep(dt){
     // Releasing layout starts the normal opening even while yaw continues.
@@ -96,4 +96,44 @@ export class TwistTrial extends PlayableSpring {
 
 export class ChartTwistTrial extends TwistTrial {
   get twistCurve(){return chart}
+}
+
+// Let a partially completed straight takeoff earn part of the advantage
+// of going straight first. The visible fold still takes a full blend.
+export class TakeoffTrial extends TwistTrial {
+  resetShapes(){
+    super.resetShapes()
+    this.straightLead=0
+  }
+  updateShape(dt){
+    const before=this.spinBlend
+    if(this.impulseShape!=='pike')this.straightLead=0
+    else if(this.flipped&&before.activeShape==='open'&&before.nextShape==='straight'&&
+        Math.abs(this.t-dt-before.blendElapsed)<1e-9){
+      // The first sampled tick belongs to toe-off itself.
+      this.straightLead=MathUtils.smoothstep(before.blendElapsed,dt,blendTime)
+    }
+    super.updateShape(dt)
+    if(this.straightLead&&this.activeShape==='pike'){
+      // Only the completed part of the straight setup gets a second
+      // impulse. Spend the same fraction of the remaining shape budget.
+      const {spin,pendingSpin,kicks}=this
+      const folded={spin,pendingSpin,kicks}
+      super.changeSpin('straight','pike',folded)
+      this.pendingSpin=MathUtils.lerp(pendingSpin,folded.pendingSpin,this.straightLead)
+      this.kicks=MathUtils.lerp(kicks,folded.kicks,this.straightLead)
+      this.straightLead=0
+    }
+  }
+  changeSpin(from,to){
+    if(this.straightLead&&from==='open'&&to==='pike'){
+      const {spin,pendingSpin,kicks}=this
+      const layout={spin,pendingSpin,kicks}
+      super.changeSpin(from,'straight',layout)
+      super.changeSpin(from,to)
+      this.pendingSpin=MathUtils.lerp(this.pendingSpin,layout.pendingSpin,this.straightLead)
+      return
+    }
+    super.changeSpin(from,to)
+  }
 }
