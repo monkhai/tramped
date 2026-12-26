@@ -1,3 +1,5 @@
+import {stepLabel} from './skills.js'
+
 // Times in ms from the start of each contact or flight. Like the player,
 // these examples only have access to the buttons and the pass clock.
 export const routines={
@@ -37,6 +39,7 @@ export function worldsExample(g){
 // Position within the somersault matters. Two half turns in the first
 // flip and a half on either end have the same total yaw.
 export function skillName(s,compact=false){
+  if(Math.round(s.twist*4)%2)return stepLabel(s)
   const n=Math.round(s.flip),half=Math.round(2*s.twist)
   const plain=half===1?'½ twist':half?half/2+' twist':''
   if(!n)return plain||(compact?'Straight':'Straight jump')

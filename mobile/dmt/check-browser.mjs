@@ -30,21 +30,21 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,tapLift=false,athlete='male'}={}){
+async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,tapLift=false,athlete='male',web=!mobile}={}){
   const errors=[]
-  const page=await browser.newPage({deviceScaleFactor:1,hasTouch:true,isMobile:mobile,
+  const page=await browser.newPage({deviceScaleFactor:1,hasTouch:!keyboard,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
   try{
     const protocol=await page.context().newCDPSession(page)
     page.on('pageerror',e=>errors.push(e.message))
     await page.addInitScript(clock)
-    const url=new URL(mobile?'build/DoubleMini.html':'../../web/dmt/index.html',import.meta.url)
+    const url=new URL(web?'../../web/dmt/index.html':'build/DoubleMini.html',import.meta.url)
     if(athlete==='female')url.searchParams.set('athlete',athlete)
     if(worlds)url.searchParams.set('bed','worlds')
     if(combo==='quad')url.searchParams.set('arena','pamplona-2025')
     await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
-    const primary=mobile?'[data-key=Space]':'#action'
+    const primary=web?'#primary':'[data-key=Space]'
     const tick=at=>page.evaluate(at=>window.renderTick(at),at)
     const centre=async(selector,id=0)=>{
       const box=await page.locator(selector).boundingBox()
@@ -53,11 +53,11 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(athlete==='female'?'female-':'')+(worlds?'worlds-':'')+(combo?combo+'-':'')+(mobile?'phone':'desktop')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(athlete==='female'?'female-':'')+(worlds?'worlds-':'')+(combo?combo+'-':'')+(web?(mobile?'web-phone':'desktop'):'ios')+'-'+n+'.png'})
     }
-    const actionName=()=>page.locator(primary).innerText().then(x=>x.trim())
-    const liftLit=(replay=false)=>page.locator(mobile?
-      '[data-key=Space][aria-pressed=true]':(replay?'#replayKeys':'#live')+' [data-key=Space].active').count()
+    const actionName=()=>page.locator(web?'#action':primary).innerText().then(x=>x.trim())
+    const liftLit=(replay=false)=>page.locator(web&&replay?
+      '#replayKeys [data-replay-key=Space].active':'[data-key=Space][aria-pressed=true]').count()
     const scrub=at=>page.locator('#seek').evaluate((el,i)=>{
       el.value=i
       el.dispatchEvent(new Event('input'))
@@ -110,7 +110,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       assert.equal(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible(),false)
       if(keyboard){
         await page.setViewportSize({width:320,height:568})
-        assert.ok(await page.locator('#live kbd').evaluateAll(keys=>keys.every(k=>k.scrollWidth<=k.clientWidth+1)))
+        assert.ok(await page.locator('.pads button').evaluateAll(keys=>keys.length===7&&keys.every(k=>k.scrollWidth<=k.clientWidth+1)))
         await page.setViewportSize({width:1180,height:720})
       }
     }
@@ -131,7 +131,9 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       }
       if(combo==='quad'){
         await tick(release+4)
-        assert.equal(await page.locator(mobile?'#rightCharge':'#live [data-key=ArrowRight] span').innerText(),'100%')
+        const charge=web?await page.locator('[data-key=ArrowRight]').evaluate(el=>el.style.getPropertyValue('--charge')):
+          await page.locator('#rightCharge').innerText()
+        assert.equal(charge,'100%')
         await checkFlight(twist-2,'half-out')
       }
       await tick(twist)
@@ -147,6 +149,14 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     else if(mobile){
       await tick(worlds?613:566)
       await touch(await centre('[data-key=ArrowRight]',1))
+      if(web){
+        await tick(605)
+        const charge=key=>page.locator('[data-key='+key+']').evaluate(el=>parseFloat(el.style.getPropertyValue('--charge')))
+        const partial=await charge('ArrowRight')
+        assert.ok(partial>0&&partial<100)
+        assert.equal(await charge('ArrowLeft'),0)
+        await snap('partial-charge')
+      }
       await tick(684)
       await snap('charge')
       await tick(690)
@@ -164,8 +174,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       await touch()
     }
     await tick(combo?945:worlds?942:859)
-    if(keyboard)assert.equal(await page.locator(primary).isVisible(),false)
-    else assert.equal(await actionName(),'Lift')
+    assert.equal(await actionName(),'Lift')
     if(tapLift){
       await press()
       await release()
@@ -186,7 +195,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
         await page.keyboard.up('ArrowRight')
         await page.keyboard.down(key)
       }else{
-        assert.equal(await page.locator('#rightFlip').innerText(),'Back')
+        if(!web)assert.equal(await page.locator('#rightFlip').innerText(),'Back')
         await touch()
         await touch(hold)
       }
@@ -221,12 +230,12 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     const result=await page.locator('#result').innerText()
     assert.match(result,/Zone A/i)
     assert.match(result,/Stuck it/i)
+    const skills=web?await page.locator('#skillTally').innerText():result
     if(combo){
-      assert.match(result,/3× front pike ½ out/i)
-      assert.match(result,{quad:/4× back tuck/i,full:/3× back pike full in/i,
-        split:/3× back pike ½ in ½ out/i,puck:/3× back puck full in/i,single:/back puck full twist/i}[combo])
-    }
-    else if(mobile)assert.match(result,/2× front pike ½ out/i)
+      assert.match(skills,/Triff half out pike/i)
+      assert.match(skills,{quad:/Quad back tuck/i,full:/Full in triple pike/i,
+        split:/Triff half in half out pike/i,puck:/Full in triple puck/i,single:/Full puck/i}[combo])
+    }else if(mobile)assert.match(skills,/Half out pike/i)
     if(combo==='quad'){
       assert.ok(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible())
       // Exercise the file fallback even on systems with a native share sheet.
@@ -272,13 +281,26 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       assert.ok(badge.x+badge.width<140,'replay badge covers the dismount')
       await snap('portrait')
     }
-    console.log(athlete,worlds?'Worlds':'Current',mobile?'iPhone touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    if(web&&combo!=='quad'){
+      assert.ok(await page.locator('#skillTally li').count())
+      await page.locator('#review').evaluate(button=>button.click())
+      await tick(1671)
+      assert.ok(await page.locator('#transport').isVisible())
+      await page.locator('#closeReplay').evaluate(button=>button.click())
+      await tick(1672)
+      await page.locator('#retry').evaluate(button=>button.click())
+      await tick(1673)
+      assert.equal(await actionName(),'Run')
+      assert.equal(await page.locator('#skillTally li').count(),0)
+    }
+    console.log(athlete,worlds?'Worlds':'Current',!web?'iOS offline':mobile?'Web touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
 try{
   await exercise({mobile:true})
   await exercise({mobile:true,athlete:'female'})
+  await exercise({mobile:true,athlete:'female',web:true})
   await exercise()
   await exercise({keyboard:true})
   await exercise({mobile:true,worlds:true})
@@ -289,5 +311,6 @@ try{
   }
   await exercise({mobile:true,worlds:true,combo:'quad',tapLift:true})
   await exercise({keyboard:true,worlds:true,combo:'quad',tapLift:true})
+  await exercise({mobile:true,worlds:true,combo:'quad',web:true})
   await exercise({mobile:true,worlds:true,combo:'quad',athlete:'female'})
 }finally{await browser.close()}

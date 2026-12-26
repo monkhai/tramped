@@ -25,11 +25,11 @@ test('the Fast trial demo reproduces the video at normal and half playback speed
     assert.equal(jump,6)
     assert.equal(twist,1)
     near(flip*360,360.62,.01)
-    assert.equal(board.score,250)
+    assert.equal(board.score,7)
   }
 })
 
-test('a full twist can also be queued on the bed while F is held',()=>{
+test('a layout can take two airborne twist taps after the bed inputs are discarded',()=>{
   const game=new FastFlight({},meter)
   fastDemo.warmUp(game)
   let cue
@@ -43,7 +43,14 @@ test('a full twist can also be queued on the bed while F is held',()=>{
       if(tick===30||tick===65)game.release('ArrowUp')
     }
     if(game.count===6){
-      if(tick===0)assert.equal(game.twistGoal,1)
+      if(tick===0){
+        assert.equal(game.twistGoal,0)
+        for(let n=0;n<2;n++){
+          game.press('ArrowUp')
+          game.release('ArrowUp')
+        }
+        assert.equal(game.twistGoal,1)
+      }
       if(game.openNow)cue??=game.t
       if(tick===117)game.release('KeyF')
     }
@@ -127,9 +134,9 @@ test('actual yaw adds flip in either direction and only during the turn',()=>{
 test('same body and turn have the same rate, even when D stays held through a twist',()=>{
   for(const direction of ['ArrowLeft','ArrowRight']){
     const play=shape=>jump(FastFlight,{shape,direction,open:1000})
-    const layout=play('KeyF'),pike=play('KeyD'),tuck=play('KeyS')
+    const layout=play('KeyF'),pike=play('KeyD'),puck=play('KeyA')
     for(let i=56;i<146;i++){
-      const a=layout.rows[i],b=pike.rows[i],c=tuck.rows[i]
+      const a=layout.rows[i],b=pike.rows[i],c=puck.rows[i]
       assert.equal(b.shape,'straight')
       assert.equal(c.shape,'puck')
       near(a.spin,b.spin)
@@ -202,7 +209,7 @@ for(const [example,turns] of [[doublePikeDemo,2],[triplePikeDemo,3]]){
       assert.equal(twist,0)
       assert.equal(to,'feet')
       assert.equal(board.last.label,turns===2?'Double back pike':'Triple back pike')
-      assert.equal(board.score,100*turns+25)
+      assert.equal(board.score,turns===2?13:21)
     }
   })
 }

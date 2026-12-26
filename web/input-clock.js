@@ -29,85 +29,113 @@ function remember(frame,game,time,now){
   return f
 }
 
-function applyButton(game,{key,down,allowed}){
+function applyButton(game,{key,down,allowed,amount}){
   if(!down){game.release(key);return true}
   if(allowed&&!allowed(game,key))return false
-  game.press(key)
+  game.press(key,amount)
   return game.keys.has(key)
 }
 
 export function inputClock(advance, liveGame = () => null) {
   let previous = null
+  let flight = null
   const recent = [],available=[]
   function recycle(frame){if(available.length<32)available.push(frame)}
   function truncate(length){
     while(recent.length>length)recycle(recent.pop())
   }
   const historyMs = 100
+  function replayInput(game,event){
+    const {time,key}=event
+    if(!(time<previous&&previous-time<=historyMs)||liveGame()!==game)return
+    const index=recent.findLastIndex(frame=>frame.time<=time&&frame.game===game&&
+      (game.worlds||key==='ArrowUp'||frame.state.hand))
+    if(index<0)return
+    // Deliver every recorded edge in timestamp order from the same checkpoint.
+    const match=recent[index]
+    const events=recent.slice(index).flatMap(frame=>frame.events)
+    events.push(event)
+    events.sort((a,b)=>a.time-b.time)
+    const replay=Object.assign(Object.create(Object.getPrototypeOf(game)),snapshot(match.state))
+    if(match.restore)replay.dynamics=match.restore()
+    let cursor=match.time
+    for(const input of events){
+      replay.advance((input.time-cursor)/1000)
+      if(input.jump!==undefined){
+        if(replay.count===input.jump&&replay.canStartTwist)replay.press(input.key,input.amount)
+      }else if(!applyButton(replay,input)&&input===event)return false
+      cursor=input.time
+    }
+    replay.advance((previous-cursor)/1000)
+    // Only a flip-arrow release can cross a scored touchdown, and only
+    // when the replay reproduces that landing. The session clock stays live.
+    const {lastLanding}=game
+    const sameLanding=match.state.phase==='air'&&events.every(e=>e.key==='ArrowLeft'||e.key==='ArrowRight')&&
+      lastLanding&&Object.keys(lastLanding).every(k=>lastLanding[k]===replay.lastLanding?.[k])
+    if(replay.lastLanding!==lastLanding&&!sameLanding||event.jump!==undefined&&replay.count!==event.jump)return
+    Object.assign(game,replay,{lastLanding})
+    truncate(index+1)
+    match.events=events
+    match.end=previous
+    return true
+  }
   return {
-    reset() { previous = null; recent.length = available.length = 0 },
+    reset() { previous = flight = null; recent.length = available.length = 0 },
     at(timestamp, input = false) {
       if (input) truncate(0)
       if (!Number.isFinite(timestamp)) return false
       const now = localTime(timestamp)
       if (previous !== null && now < previous) return false
       const elapsed = previous === null ? 0 : (now - previous) / 1000
-      // Worlds also needs the timestamp of Jump, twist and fold presses
-      // between holds. Pauses and resets remain hard replay boundaries.
       const game = liveGame()
-      // A release can be inside the replay window even when the last
-      // frame *before* that release started outside it.
+      // Keep a checkpoint before a frame that can race a flip release or
+      // an airborne twist. A frame can straddle the start of the window.
       while (recent.length && recent[0].end < now-historyMs) recycle(recent.shift())
-      if (!input && elapsed > 0 && elapsed <= 1 && game && !game.fall &&
-          (game.hand || (game.worlds && game.phase!=='ready' && !game.ended))) {
+      const twistFlight=game?.canStartTwist||game?.phase==='bed'&&typeof game.requestTwist==='function'
+      const worldsPass=game?.worlds&&game.phase!=='ready'&&!game.ended
+      if (!input && (game?.hand||twistFlight||worldsPass) && !game.fall && elapsed > 0 && elapsed <= 1) {
         recent.push(remember(available.pop(),game,previous,now))
       }
       previous = now
-      return advance(elapsed)
+      const result=advance(elapsed)
+      const current=liveGame()
+      if(!current?.canStartTwist)flight=null
+      else if(flight?.game!==current||flight.jump!==current.count)flight={game:current,jump:current.count,time:now}
+      return result
+    },
+    twist(game,timestamp,amount){
+      const time=localTime(timestamp)
+      if(time<previous){
+        if(!game.canStartTwist||liveGame()!==game)return
+        if(replayInput(game,{time,key:'ArrowUp',down:true,amount,jump:game.count}))return
+        // Another key can clear the checkpoints. A fallback press still
+        // needs to belong to the flight observed at its timestamp.
+        if(flight?.game!==game||flight.jump!==game.count||time<flight.time)return
+      }
+      this.at(timestamp,true)
+      if(liveGame()===game&&game.canStartTwist)game.press('ArrowUp',amount)
     },
     release(game,key,timestamp){this.button(game,key,timestamp,false)},
-    press(game,key,timestamp,allowed){return this.button(game,key,timestamp,true,allowed)},
-    button(game,key,timestamp,down,allowed) {
-      const time = localTime(timestamp)
-      const input={time,key,down,allowed}
-      if ((!down||game.worlds) && time < previous && previous-time <= historyMs && liveGame() === game) {
-        const index = recent.findLastIndex(frame => frame.time <= time && frame.game === game)
-        if (index >= 0) {
-          // A batch can contain both the end of a charge and the start of
-          // the fold. Resolve each button at its own timestamp, in order.
-          const match = recent[index]
-          const events = recent.slice(index).flatMap(frame=>frame.events)
-          events.push(input)
-          events.sort((a,b)=>a.time-b.time)
-          const replay = Object.assign(Object.create(Object.getPrototypeOf(game)),snapshot(match.state))
-          if(match.restore)replay.dynamics=match.restore()
-          let cursor = match.time
-          for (const event of events) {
-            replay.advance((event.time-cursor)/1000)
-            if(!applyButton(replay,event)&&event===input)return false
-            cursor = event.time
-          }
-          replay.advance((previous-cursor)/1000)
-          // Only an arrow may cross an already scored touchdown, and only
-          // when it reproduces that landing. Never replay the session clock.
-          const {lastLanding} = game
-          if (replay.lastLanding === lastLanding || (match.state.phase === 'air' &&
-              events.every(e=>!e.down&&(e.key==='ArrowLeft'||e.key==='ArrowRight')) &&
-              lastLanding && Object.keys(lastLanding).every(k=>lastLanding[k]===replay.lastLanding?.[k]))) {
-            Object.assign(game,replay,{lastLanding})
-            truncate(index+1)
-            match.events = events
-            match.end = previous
-            return true
-          }
-        }
+    press(game,key,timestamp,allowed,amount){
+      if(key==='ArrowUp'&&!game.worlds){
+        if(allowed&&!allowed(game,key))return false
+        this.twist(game,timestamp,amount)
+        return game.keys.has(key)
+      }
+      return this.button(game,key,timestamp,true,allowed,amount)
+    },
+    button(game,key,timestamp,down,allowed,amount){
+      const event={time:localTime(timestamp),key,down,allowed,amount}
+      if(!down||game.worlds){
+        const replayed=replayInput(game,event)
+        if(replayed!==undefined)return replayed
       }
       if(allowed){
         this.at(timestamp)
         if(!allowed(game,key))return false
       }
       this.at(timestamp,true)
-      return applyButton(game,{key,down})
+      return applyButton(game,{key,down,amount})
     }
   }
 }
@@ -125,8 +153,7 @@ export function advanceSession(run, seconds) {
   const budget = example ? Math.min(demoLimit, dt, (example.seconds - game.total)/game.settings.speed) : Math.min(1, dt)
   for (let elapsed = 0; elapsed < budget && !game.fall?.settled; elapsed += slice) {
     game.advance(Math.min(slice, budget - elapsed), example?.input)
-    const award = board.land(game.lastLanding)
-    if (award?.points) run.awardUntil = game.total + 1.06
+    board.land(game.lastLanding)
   }
   // The session clock counts unpaused wall time, including long stalls.
   if (run.started) {

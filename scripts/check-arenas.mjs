@@ -91,10 +91,14 @@ try{
   await page.keyboard.press('Escape')
   await verify(gym)
   assert.equal(await page.locator('#menu').isVisible(),false)
+  const controls=page.getByRole('group',{name:'Arenas',exact:true})
+  const {width}=await controls.boundingBox()
+  assert.equal(await toggle.locator(':scope > svg').count(),0)
   const next=page.getByRole('button',{name:'Next arena'})
   for(const entry of [...championships,gym]){
     await next.click()
     await verify(entry)
+    assert.equal((await controls.boundingBox()).width,width,'Selector resized in '+entry.id)
   }
   await page.getByRole('button',{name:'Previous arena'}).click()
   await verify(arenas.at(-1))
@@ -153,7 +157,7 @@ try{
     el.dispatchEvent(new Event('input',{bubbles:true}))
     return el.value
   })
-  await checkPrint('body > canvas',championships[3])
+  await checkPrint('#stage canvas',championships[3])
   assert.equal(await progress.inputValue(),index)
   await page.keyboard.press('c')
   await verify(championships[4])

@@ -1,10 +1,12 @@
 import {TimedFlight} from './timed-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
-import {poses,signed} from './flight.js'
+import {poses,rampArea,signed} from './flight.js'
+import {puckWithStraightArms} from './puck.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
 import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
+import {noSomersaults,saltoName} from './skills.js'
 
 export const springDefaults=Object.freeze({...releaseDefaults,strictness:.0980392})
 export const maxStats=Object.freeze({jump:1,flip:1,twist:1})
@@ -12,9 +14,12 @@ export const maxJumpHeight=6
 const rad=Math.PI/180
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
+const twistRamp=.09
+const twistArmTime=.15
+const twistArmGap=.175
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
-const closed=s=>s==='straight'||s==='twist'||s==='tuck'
+const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
 const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
@@ -96,6 +101,7 @@ export class SpringFlight extends TimedFlight {
   }
   reset(){
     super.reset()
+    this.bedTwists=null
     this.dynamics=this.createDynamics(this.settings.progressive?{...loadFit,progressive:true}:
       this.settings.unload?loadFit:undefined)
     this.status='ready'
@@ -169,14 +175,91 @@ export class SpringFlight extends TimedFlight {
     this.starting=true
     this.touching=false
   }
-  requestTwist(){
-    // The practice drop has no airborne controls. Count taps here just
-    // like taps on the bed, and start the first turn at actual takeoff.
-    if(this.phase==='air'&&!this.count){
-      this.twistGoal+=.5
+  // Airborne twists start after the first takeoff, once the practice drop ends.
+  get canStartTwist(){return this.count>0&&super.canStartTwist}
+  // Only the Worlds setup and the twist trial buffer a tap for toe-off.
+  // Store each amount separately to preserve mixed quarter and half turns.
+  get bufferBedTwists(){return false}
+  get twistQueued(){return this.bedTwists?.length??super.twistQueued}
+  requestTwist(amount=.5){
+    if(this.bufferBedTwists&&this.phase==='bed'){
+      this.bedTwists=[...(this.bedTwists??[]),amount]
       return true
     }
-    return super.requestTwist()
+    return super.requestTwist(amount)
+  }
+  get usesCadenceTwist(){return true}
+  planTwist(amount,last){
+    if(!this.usesCadenceTwist)return super.planTwist(amount,last)
+    const chain=!!last
+    const shape=last?.shape??this.requestedTwistShape
+    const goal=shape==='puck'?puckWithStraightArms:poses.straight
+    const delay=last?.delay??this.twistPreparation(shape,goal)
+    const start=last?.start??this.t+delay
+    const segmentStart=Math.max(this.t,start)
+    const fromRate=chain?this.twistRate:0
+    const origin=this.twist
+    const target=this.twistGoal+amount
+    // Include the fraction of a tick at each input. Rounding both taps
+    // to physics steps can shift the measured gap by almost 7 ms.
+    const tap=this.t+this.buffer
+    const gap=chain?(tap-last.tap)/springDefaults.speed:Infinity
+    const burst=ease((.270-gap)/.100)
+    const {cruise}=this.twistTiming()
+    const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
+    // Continue from the angle and angular speed already on screen. Solve
+    // the plateau length after accounting for the area under both ramps.
+    const ramp=Math.min(twistRamp,(target-origin)/(rate+fromRate/2))
+    const rampDistance=ramp*(rate+fromRate/2)
+    const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
+    // Only linked taps under 175 ms pull in. Allow for clock roundoff
+    // so a tap right at the cutoff still keeps the arms straight.
+    const fold=gap+1e-9<twistArmGap?1:0
+    // Leave enough time to get all the way in and back out on short quarters.
+    const armTime=Math.min(twistArmTime,(end-segmentStart)/2)
+    // Continue an ongoing reach unless the target changes or release began.
+    const armReach=chain&&last.end-this.t>=last.armTime&&last.armReach.to===fold?
+      last.armReach:{start:segmentStart,from:this.armFold,to:fold,duration:armTime}
+    const turn={start,end,shape,goal,delay,straightArms:true,
+      from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
+      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap,
+      armTime,armReach}
+    return {turn,chain}
+  }
+  sampleTwist(turn){
+    if(!this.usesCadenceTwist)return super.sampleTwist(turn)
+    const {segmentStart,end,origin,target,fromRate,rate,ramp}=turn
+    const elapsed=this.t-segmentStart,left=end-this.t
+    if(elapsed<ramp){
+      const progress=clamp(elapsed/ramp)
+      this.twistRate=fromRate+(rate-fromRate)*ease(progress)
+      return origin+fromRate*elapsed+(rate-fromRate)*ramp*rampArea(progress)
+    }
+    if(left<ramp){
+      this.twistRate=rate*ease(left/ramp)
+      return target-rate*ramp*rampArea(left/ramp)
+    }
+    this.twistRate=rate
+    return origin+rate*elapsed+(fromRate-rate)*ramp/2
+  }
+  turnBody(){
+    this.twistRate=0
+    super.turnBody()
+  }
+  poseTwistArms(){
+    if(!this.usesCadenceTwist)return super.poseTwistArms()
+    const turn=this.turns[0]
+    if(!turn){this.armFold=0;return}
+    // Ease both ends of the reach and release before the last degree of yaw.
+    const {armTime,end,armReach}=turn
+    const close=ease((this.t-armReach.start)/armReach.duration)
+    const hold=ease((end-this.t)/armTime)
+    const pull=this.armFold=(armReach.from+(armReach.to-armReach.from)*close)*hold
+    if(!pull)return
+    if(this.twistShape==='puck'){
+      this.pose=mixPose(this.basePose,poses.puck,pull)
+      this.puckWeight=pull
+    }else this.wrapArms(pull,0,0)
   }
   power(){
     if(this.phase!=='bed'||this.powered)return
@@ -225,11 +308,11 @@ export class SpringFlight extends TimedFlight {
   result(to,reason=''){
     const turns=(this.angle-this.startAngle)/(2*Math.PI)
     const direction=Math.abs(turns)<.01?'':(turns>0)===(this.facing==='right')?'back':'front'
-    const shape=Math.max(this.tuckTime,this.pikeTime)<.04?(this.twistShape||'straight'):
-      this.tuckTime>=this.pikeTime?'tuck':'pike'
-    return Object.freeze({jump:this.count,from:this.liftoffSupport,to,ok:!reason,reason,peak:this.peak,
+    const shape=this.landingShape
+    const landing={jump:this.count,from:this.liftoffSupport,to,ok:!reason,reason,peak:this.peak,
       flip:Math.abs(turns),direction,twist:this.twist,shape,twistShape:this.twistShape,
-      facing:Math.cos(this.yaw)>0?'right':'left'})
+      facing:Math.cos(this.yaw)>0?'right':'left'}
+    return Object.freeze({...landing,skill:saltoName(landing,this.somersaultTwists)})
   }
   crash(reason){
     this.lastLanding=this.result('feet',reason)
@@ -240,13 +323,9 @@ export class SpringFlight extends TimedFlight {
   }
   touchdown(){
     const a=signed(this.jointAngle)/rad
-    let face=(this.yaw/rad)%360
-    if(face>300)face-=360
-    const orientation=face>45?180:0
-    // Include a turn still in preparation. On the final yaw tick posture
-    // can lag one step behind a completed straight twist. Apply the usual
-    // 15° cutoff without requiring a nonexistent shape key to be released.
-    const remaining=this.turns.length?(this.twistGoal-this.twist)*360:0
+    const orientation=Math.round(this.yaw/(90*rad))%4*90
+    const remaining=this.twistRemainingAtLanding()
+    // Posture can lag the last yaw sample by one tick.
     const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
       this.twistShape==='straight'&&!this.heldShape
     const arrived=this.phase==='air'
@@ -281,11 +360,10 @@ export class SpringFlight extends TimedFlight {
       (!this.quietContact||Math.abs(this.x)>=.05||Math.abs(this.incomingVX)>=.03)
     this.balancing=!this.flipped&&this.support==='feet'&&
       (this.settings.recover||!this.quietContact)
-    this.facing=orientation?'left':'right'
     this.yaw=this.startYaw=orientation*rad
+    this.facing=Math.cos(this.yaw)>0?'right':'left'
     this.turns.length=0
-    if(arrived&&this.count)this.twistGoal=0
-    this.twist=0
+    this.twistGoal=this.twist=0
     this.twistShape=''
     this.touch=this.pose
     this.t=0
@@ -297,6 +375,7 @@ export class SpringFlight extends TimedFlight {
     this.pushWork=0
     this.spin=this.rotation=0
     this.puckWeight=0
+    this.twistPoseChange=null
     this.curve=null
     this.plantX=this.x
     this.starting=false
@@ -346,12 +425,13 @@ export class SpringFlight extends TimedFlight {
     this.liftoffSupport=this.support
     this.phase='air'
     this.count++
+    this.somersaultTwists=noSomersaults
     this.t=0
     this.startAngle=this.angle
     this.takeoffSpeed=this.v
     this.reversals=0
     this.peak=0
-    this.tuckTime=this.pikeTime=0
+    this.tuckTime=this.pikeTime=this.puckTime=0
     this.action=this.support==='feet'?'takeoff':'drop'
     this.basePose=this.pose=this.support==='feet'?poses.takeoff:impactPose(this.support)
     this.curve=null
@@ -360,9 +440,11 @@ export class SpringFlight extends TimedFlight {
     // A forecast is used only for rendering and the opening cue.
     const dy=this.bodyHeight-standingPlane
     this.duration=Math.max(releaseTick,(this.v+Math.sqrt(Math.max(0,this.v*this.v+2*this.gravity*dy)))/this.gravity)
-    const queued=this.twistQueued
-    this.twistGoal=0
-    for(let n=0;n<queued;n++)this.requestTwist()
+    if(this.bedTwists){
+      const taps=this.bedTwists
+      this.bedTwists=null
+      for(const amount of taps)this.requestTwist(amount)
+    }
     this.notice=''
   }
   bedPose(){
@@ -409,7 +491,7 @@ export class SpringFlight extends TimedFlight {
       this.formTime=Math.max(0,this.formTime-dt)
     }
   }
-  integrate(dt){
+  integrate(dt,previousTwist){
     this.updateForm(dt)
     const bed=this.phase==='bed'
     // Small off-axis impulses accumulate during contact confirmation.
@@ -442,7 +524,8 @@ export class SpringFlight extends TimedFlight {
     this.v=b.vel[1]
     this.vx=b.vel[0]
     this.rotation=this.spin=b.omega[2]
-    this.angle+=this.rotation*dt
+    if(bed)this.angle+=this.rotation*dt
+    else this.advanceRotation(dt,previousTwist)
     this.airY=this.bodyHeight-matTop
     const {low,x,clearance}=this.dynamics.gap
     // Publish the bottom of the collision shape separately from the gap.
@@ -473,12 +556,13 @@ export class SpringFlight extends TimedFlight {
     this.observe()
     if(this.phase==='miss')return
     this.t+=dt
+    const previousTwist=this.twist
     if(this.phase==='bed')this.bedPose()
     else if(this.count){
       this.posture(dt)
       this.turnBody()
       this.spin=this.rotationStep(dt)
     }
-    this.integrate(dt)
+    this.integrate(dt,previousTwist)
   }
 }

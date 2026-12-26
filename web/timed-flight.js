@@ -71,34 +71,29 @@ export class TimedFlight extends ReleaseFlight {
     this.flipped=true
     this.pendingSpin=request*this.fullSpin
   }
-  // A late tap can cause an unfinished twist on landing. Extend an active
-  // turn all the way to its final tick without a second pose transition.
+  // A twist that starts late can be unfinished on landing. Extend an active
+  // turn with the same arm position all the way to its final tick.
   get twistDeadline(){return Infinity}
   get extendThroughBraking(){return true}
-  twistPreparation(shape){
+  get twistArmRecovery(){return Math.max(super.twistArmRecovery,blendTime*this.armFold)}
+  twistPreparation(shape,goal=poses[shape]){
     // A fresh tap can reverse a fold, including a recovery from the last
     // twist. Budget enough time to travel back from the pose on screen.
     // A full knee fold sets the reference joint travel for one blend.
-    const goal=poses[shape],from=this.basePose
+    const from=this.basePose
     let distance=0
     for(const key in goal)distance=Math.max(distance,Math.abs(goal[key]-from[key]))
     const travel=blendTime*Math.min(1,distance/(poses.tuck.knee-poses.straight.knee))
     const remaining=this.activeShape==='twist'?0:blendTime-this.blendElapsed
     return Math.max(remaining,travel)
   }
-  requestTwist(){
-    const turn=this.turns[0]
-    if(!turn||!this.extendThroughBraking)return super.requestTwist()
-    turn.halves++
-    turn.end+=turn.cruise
-    this.twistGoal+=.5
-    return true
-  }
+  canLinkTwist(turn){return this.extendThroughBraking||super.canLinkTwist(turn)}
   poseTwistArms(){
     // Draw the arms in during preparation, keep them wrapped through the
     // last degree, then unwind over one pose transition. A new tap reverses
     // the same continuous motion. A puck has its own authored arm pose.
-    const closing=this.turns[0]?.shape==='straight'
+    const turn=this.turns[0]
+    const closing=turn?.shape==='straight'&&!turn.straightArms
     const delta=this.stepSize/(closing?.12:blendTime)
     this.armFold=closing?Math.min(1,this.armFold+delta):Math.max(0,this.armFold-delta)
     const pull=this.armFold**2*(3-2*this.armFold)

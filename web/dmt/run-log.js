@@ -6,9 +6,10 @@ const degrees=180/Math.PI
 const round=n=>Math.round(n*100)/100
 const controls={KeyD:'Pike',KeyS:'Tuck',KeyF:'Layout',ArrowUp:'Half twist'}
 
-function control(s,{key,down,cancel}){
+function control(s,{key,down,cancel,twist}){
   if(cancel)return 'Cancel holds'
   if(key==='Space')return !down?'Jump':s.ready?'Run':'Lift'
+  if(key==='ArrowUp'&&twist===.25)return 'Quarter twist'
   if(controls[key])return controls[key]
   return (key==='ArrowRight')!==!!s.reversed?'Front':'Back'
 }

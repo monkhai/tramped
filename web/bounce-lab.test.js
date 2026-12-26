@@ -49,7 +49,7 @@ test('the lab link round trips all eight settings, including a zero carry, and t
     {...defaults,layout:420,carry:0,fold:1.7})
 })
 
-test('Original matches High Bounce, including the second-bounce five-twist triple. Tuned falls short',()=>{
+test('Original follows Free Play tap timing on a second-bounce five-twist attempt',()=>{
   const events=[[0,'Space',1],[300,'ArrowRight',1],[450,'ArrowRight',0],[507,'KeyF',1]]
   for(let t=562;t<782;t+=22)events.push([t,'ArrowUp',1],[t+7,'ArrowUp',0])
   events.push([857,'KeyF',0])
@@ -58,9 +58,10 @@ test('Original matches High Bounce, including the second-bounce five-twist tripl
   const tuned=play(create(),events,950)
   assert.deepEqual(original.lastLanding,plain.lastLanding)
   for(const key of ['x','v','angle','yaw','count','peak','phase'])assert.equal(original[key],plain[key])
-  const result=footfall(original,2)
-  assert.equal(result.to,'feet')
-  near(result.flip,3,.06)
+  const result=original.rows.find(e=>e.type==='miss'&&e.jump===2)
+  assert.equal(result.jump,2)
+  assert.equal(result.reason,'Rotation unfinished')
+  near(result.flip,2.931,.001)
   assert.equal(result.twist,5)
   assert.ok(result.peakSpin>600)
   assert.equal(tuned.lastLanding.jump,2)

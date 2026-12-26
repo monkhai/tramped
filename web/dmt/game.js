@@ -1,16 +1,17 @@
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
 import {LivePass,picture} from './presentation.js'
+import {bedPreview,dipReading} from './bed-preview.js'
+import {runSaver} from './save-run.js'
 import {gymSound} from './sound.js'
-import {clamp} from './course.js'
+import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,replayIndex} from './replay.js'
-import {passDetails} from './routines.js'
-import {activate,activeKey,chargeLabel,onPress,primaryAction} from './action.js'
-import {bedPreview,dipReading} from './bed-preview.js'
-import {runSaver} from './save-run.js'
+import {activate,activeKey,onPress,primaryAction} from './action.js'
+import {completedSkills} from './skills.js'
+import {pads} from './pads.js'
 
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -19,22 +20,42 @@ const current=(id,on)=>$(id).setAttribute('aria-pressed',String(on))
 const meter=bodyMeter(),sound=gymSound(),clips=session(poses,__CLIPS__).clips
 const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
-const badges=[...document.querySelectorAll('#live kbd')]
+const buttons=[...document.querySelectorAll('.pads button')]
+const keyboard=new Set()
+const controller=pads(send)
 const bed=bedPreview(meter,clips,frame,frames=>{
   reset()
   if(frames)startReplay(frames,true,true)
 },()=>{clock.reset();previous=null;dirty=true})
+let actionHeld=false
 let game=new LivePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
-let render,keyboardHurdle=false
-const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true})
-const pressed=runSaver('desktop',()=>review?.demo?null:game,()=>arenas.current.id)
+let render
+const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
+// The two hosted routes share a bundle. Pick the same layout as Home
+// so a phone still gets its native share sheet for saved runs.
+const layout=matchMedia('(pointer: coarse)').matches?'touch':'desktop'
+const pressed=runSaver(layout,()=>review?.demo?null:game,()=>arenas.current.id)
 const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
-const replayKeys=badges.map(b=>{
-  const key=b.cloneNode(true)
+const replayKeys=buttons.map(b=>{
+  const key=b.querySelector('kbd').cloneNode(true)
+  key.dataset.replayKey=b.dataset.key
   $('replayKeys').append(key)
   return key
 })
-const count=v=>Number(v.toFixed(1))
+function describe(s){
+  switch(s.reason){
+    case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
+    case 'Hurdle too early':return 'Keep running until you reach the green stripe.'
+    case 'Twist unfinished':return 'Start the twist sooner or tap ↑ fewer times.'
+    case 'Lost balance':return 'Your feet touched down, but the landing carried you beyond reach.'
+    case 'No room to step':return 'Your next step would have gone beyond the edge of the mat.'
+    case 'Feet first':return 'Open your shape before contact and land feet first.'
+    case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
+    case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
+    case 'Release the shape before landing':return 'Let go of S, D or F before touchdown.'
+    default:return s.reason||'Land with both feet on the bed.'
+  }
+}
 function horizontal(x,label){return x<0?'← '+label:label+' →'}
 const distanceText=x=>horizontal(x,Math.round(Math.abs(x)*100)+' cm')
 function landingInfo(s,done){
@@ -51,62 +72,93 @@ function recovery({travel,tilt,spin}){
   if(!angle||Math.abs(spin)<.01)return distance
   return distance+'  ·  '+angle+'° '+(spin*tilt>0?'past':'short of')+' upright'
 }
-function showKeys(keys,s){
-  for(const b of keys){
-    const key=b.dataset.key
-    b.classList.toggle('active',activeKey(s,key))
-    const value=b.firstElementChild
-    if(value){
-      const label=chargeLabel(s,key)
-      if(value.textContent!==label)value.textContent=label
-    }
-  }
+let shownSteps
+function showSkills(steps){
+  if(steps===shownSteps)return
+  shownSteps=steps
+  const list=$('skillTally')
+  const rows=completedSkills(steps).reverse().map(label=>{
+    const row=document.createElement('li')
+    const name=document.createElement('strong')
+    name.className='skill-name'
+    name.textContent=label
+    row.append(name)
+    return row
+  })
+  list.replaceChildren(...rows)
+  list.hidden=!rows.length
 }
 function display(s){
   const done=s.ended&&s.t>(s.result.readyAt??.31)
   const view=review?'replay':s.ready?'ready':done?'result':'live'
   if(document.body.dataset.view!==view)document.body.dataset.view=view
-  visible('load',false)
-  visible('intro',view==='ready')
+  visible('loader',false)
   visible('result',view==='result')
-  visible('live',view==='live'&&!s.ended)
-  visible('progress',view==='live'||view==='replay')
+  visible('runup',s.run&&!review)
+  visible('progress',!!review)
   visible('transport',!!review)
+  showSkills(s.steps)
   const action=primaryAction(s)
-  const showAction=!review&&!s.ended&&(s.ready||s.run||!keyboardHurdle)
-  visible('action',showAction)
-  if(showAction){
-    text('action',action??(s.phase==='hurdle'?'Jump':'Lift'))
-    $('action').setAttribute('aria-disabled',String(!action))
+  text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Lift'))
+  $('primary').setAttribute('aria-label',$('action').textContent)
+  $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
+  const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
+  for(const b of buttons){
+    const key=b.dataset.key,held=activeKey(s,key)||(key==='Space'&&!review&&actionHeld)
+    b.classList.toggle('held',held)
+    b.setAttribute('aria-pressed',String(held))
+    if(key!=='Space')b.setAttribute('aria-disabled',String(!!review||s.ready||s.ended))
+    if(b.dataset.flip){
+      const charge=Math.max(0,power*Number(b.dataset.flip))
+      b.style.setProperty('--charge',charge*100+'%')
+      b.classList.toggle('full-charge',charge>=1)
+    }
   }
-  if(view==='ready')return
+  if(s.run&&!review){
+    // Zoom the last few metres into a wider timing band.
+    const position=x=>100*(1-Math.sqrt(clamp((-x-2.7)/(-start-2.7))))
+    $('green').style.left=position(s.window.early)+'%'
+    $('green').style.width=position(s.window.late)-position(s.window.early)+'%'
+    $('runner').style.left=position(s.x)+'%'
+  }
   if(view==='result'){
-    $('result').dataset.ok=s.result.ok
-    text('label',s.result.ok?'Zone '+s.result.zone+'  /  Mount pass':s.leg||'Run-up')
+    text('label',s.result.ok?'Zone '+s.result.zone:s.leg||'Run-up')
     text('verdict',s.result.message)
     visible('recovery',!!s.result.count)
     if(s.result.count)text('recovery',recovery(s.result))
-    text('detail',passDetails(s))
-    return
+    text('detail',s.result.ok?'':describe(s))
   }
-  const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
-  const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
-    Math.round(s.roll)+'°  ·  '+count(s.twist)+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
-  const dip=review?.dip&&dipReading(s)
-  text('stage',dip?dip.action:part)
-  text('metrics',dip?dip.motion+'  ·  '+dip.time:info)
   if(review){
+    const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
+    const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
+      Math.round(s.roll)+'°  ·  '+Number(s.twist.toFixed(2))+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
+    const dip=review.dip&&dipReading(s)
+    text('leg',dip?dip.action:part)
+    text('metrics',dip?dip.motion+'  ·  '+dip.time:info)
     const i=Math.floor(review.i)
     $('seek').value=i
     text('play',review.play?'Ⅱ':'▶')
     $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
-    text('source',review.dip?'Flat bed':review.demo?'Example':'Your pass')
-    text('time',review.dip?'Game time · Frame '+i:(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
-    showKeys(replayKeys,s)
-  }else if(!s.ended)showKeys(badges,s)
+    text('source',review.dip?'Watch dip':review.demo?'Example':'Your pass')
+    text('time',(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
+    for(const b of replayKeys)b.classList.toggle('active',activeKey(s,b.dataset.replayKey))
+  }
+}
+function cancelInputs(){
+  controller.clear()
+  keyboard.clear()
+  actionHeld=false
+  if(!review){
+    game.clearKeys()
+    if(game.phase==='run')game.press('Space')
+  }
+  dirty=true
 }
 function reset(){
+  controller.clear()
+  keyboard.clear()
+  actionHeld=false
   review=null
   game=new LivePass(bed.settings,meter,clips)
   clock.reset()
@@ -125,13 +177,13 @@ const views=['Follow','Side','High']
 function switchCamera(){
   camera=(camera+1)%views.length
   const view=views[camera]
-  text('view',view)
   text('replayCamera',view)
   $('camera').setAttribute('aria-label','Change camera, current view '+view)
   dirty=true
 }
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
+  cancelInputs()
   const frames=replay({...game.settings,routine:bed.routine},meter,demo?null:game.inputs,clips)
   startReplay(frames,demo)
 }
@@ -161,6 +213,7 @@ function toggle(){
 }
 function guide(){
   if($('guide').open)return $('guide').close()
+  cancelInputs()
   $('guide').showModal()
   clock.reset()
 }
@@ -170,25 +223,70 @@ function bind(id,fn){
     if(ready)fn()
   })
 }
-function primary(time,keyboard=false){
-  if(!ready||review||$('guide').open)return
+function primary(time){
+  if(!ready||review||arenas.open||$('guide').open)return
   if(game.ended)reset()
   if(pressed('Space',activate(game,clock,time))){
-    if(game.phase==='hurdle'){
-      keyboardHurdle=keyboard
-      arenas.earn()
-    }
+    if(game.phase==='hurdle')arenas.earn()
     dirty=true
   }
 }
-onPress($('action'),primary)
+function send(key,down,at,twist){
+  if(!ready||review||game.ended)return false
+  if(down){
+    if(game.phase==='ready'||game.keys.has(key)||arenas.open||$('guide').open)return false
+    if(!pressed(key,clock.press(game,key,at,null,twist)))return false
+  }else if(arenas.open||$('guide').open)game.release(key)
+  else clock.release(game,key,at)
+  dirty=true
+}
+const primaryButton=$('primary')
+onPress(primaryButton,time=>{
+  primary(time)
+  actionHeld=true
+  dirty=true
+})
+for(const event of ['pointerup','pointercancel','lostpointercapture'])
+  primaryButton.addEventListener(event,()=>{actionHeld=false;dirty=true})
+primaryButton.addEventListener('click',e=>{
+  if(e.detail===0){actionHeld=false;dirty=true}
+})
+for(const b of buttons){
+  const key=b.dataset.key
+  if(key==='Space')continue
+  b.onpointerdown=e=>{
+    if(e.button!==0||b.getAttribute('aria-disabled')==='true')return
+    e.preventDefault()
+    b.setPointerCapture(e.pointerId)
+    controller.down(e.pointerId,key,e.timeStamp)
+  }
+  b.onpointermove=e=>{
+    if(!controller.owns(e.pointerId))return
+    const next=document.elementFromPoint(e.clientX,e.clientY)?.closest('.pads button')
+    if(next)controller.slide(e.pointerId,next.dataset.key,e.timeStamp)
+  }
+  b.onpointerup=e=>controller.up(e.pointerId,e.timeStamp)
+  b.onlostpointercapture=b.onpointercancel=e=>{
+    if(controller.owns(e.pointerId))cancelInputs()
+  }
+  b.onclick=e=>{
+    if(e.detail||b.getAttribute('aria-disabled')==='true')return
+    if(game.keys.has(key)){
+      if(controller.owns('assist:'+key))controller.up('assist:'+key,e.timeStamp)
+      return
+    }
+    controller.down('assist:'+key,key,e.timeStamp)
+    if(key==='ArrowUp')controller.up('assist:'+key,e.timeStamp)
+  }
+}
 bind('camera',switchCamera)
 bind('sound',switchSound)
 bind('replayCamera',switchCamera)
 bind('help',guide)
-bind('dismiss',guide)
-bind('watch',()=>showReplay(true))
-bind('again',()=>reset())
+bind('resume',guide)
+bind('watch',()=>review?endReplay():showReplay(true))
+bind('again',reset)
+bind('retry',reset)
 bind('review',()=>showReplay(false))
 bind('play',toggle)
 bind('previous',()=>seek(Math.floor(review.i)-1))
@@ -198,22 +296,21 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
-  if(e.target.tagName==='SELECT')return
-  if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(bed.open||e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
-  if(!ready||bed.open||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
+  if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
-    if(!e.repeat&&(key==='KeyH'||key==='Slash'))guide()
+    if(!e.repeat&&(key==='KeyH'||key==='Slash'||key==='Escape'))guide()
     return
   }
-  if(key==='Space'&&e.target.tagName==='BUTTON'&&e.target!==$('action'))return
+  if(key==='Space'&&e.target.tagName==='BUTTON'&&e.target!==primaryButton)return
   e.preventDefault()
   if(review&&['ArrowLeft','ArrowRight'].includes(key))return seek(Math.floor(review.i)+(key==='ArrowLeft'?-1:1))
   if(e.repeat)return
   if(key==='KeyR')return reset()
   if(key==='KeyC')return switchCamera()
   if(key==='KeyA')return switchSound()
-  if(key==='KeyH'||key==='Slash')return guide()
+  if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
     if(key==='Space')toggle()
     if(key==='Escape'||key==='KeyP')endReplay()
@@ -222,21 +319,21 @@ addEventListener('keydown',e=>{
   if(key==='KeyV'&&game.phase==='ready')return showReplay(true)
   if(key==='KeyP'&&game.ended)return showReplay(false)
   if(!simKeys.has(key))return
-  if(key==='Space')return primary(e.timeStamp,true)
-  pressed(key,clock.press(game,key,e.timeStamp))
-  dirty=true
+  if(key==='Space'){
+    primary(e.timeStamp)
+    actionHeld=true
+    dirty=true
+    return
+  }
+  if(send(key,true,e.timeStamp,key==='ArrowUp'&&e.shiftKey?.25:undefined)!==false)keyboard.add(key)
 })
 addEventListener('keyup',e=>{
-  if(!ready||review||e.code==='Space'||!simKeys.has(e.code))return
-  // A help overlay freezes simulation time. Apply any releases during the
-  // pause at exactly that frozen tick, keeping all other fingers held.
-  if(arenas.open||$('guide').open)return game.release(e.code)
-  clock.release(game,e.code,e.timeStamp)
-  dirty=true
+  if(e.code==='Space'){actionHeld=false;dirty=true}
+  else if(keyboard.delete(e.code))send(e.code,false,e.timeStamp)
 })
 addEventListener('blur',()=>{
-  if(!review)game.clearKeys()
-  if(game.phase==='run')reset()
+  if(game.phase==='run'&&!review)reset()
+  else cancelInputs()
   if(review)review.play=false
   previous=null
   dirty=true
@@ -250,7 +347,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||$('guide').open||bed.open||document.hidden)return
+  if(arenas.open||bed.open||$('guide').open||document.hidden)return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -273,12 +370,13 @@ function loop(now){
   display(s)
   dirty=false
 }
-arena(document.querySelector('canvas'),game.window,{arenas}).then(draw=>{
+arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
   render=draw
   ready=true
-  bed.start?.()
+  if(new URLSearchParams(location.search).has('watch'))showReplay(true)
+  else bed.start?.()
   requestAnimationFrame(loop)
 }).catch(error=>{
-  text('load','Could not start 3D. Reload with WebGL 2 enabled.')
+  text('loader','Could not load the gym. WebGL 2 required.')
   console.error(error)
 })

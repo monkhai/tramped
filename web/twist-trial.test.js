@@ -88,9 +88,17 @@ test('a full per flip earns three brief boosts, queuing the same three fulls ear
   assert.equal(Math.round(linked.result.flip*360),1058)
 })
 
+// Reproduce the fixed-rate Free Play used to record the original chart.
+// Today's Free Play uses tap spacing and a separate puck control.
+class FixedRateSpring extends PlayableSpring {
+  get usesCadenceTwist(){return false}
+  get requestedTwistShape(){return this.heldShape==='tuck'?'puck':'straight'}
+  get followsPuckKeyDuringTwist(){return false}
+}
+
 test('the original five-twist triple on bounce two runs out of airtime in the trial',()=>{
   const inputs={jump:2,taps:together(5).map(t=>t+115),open:1700}
-  const original=fly({...inputs,Game:PlayableSpring}).result
+  const original=fly({...inputs,Game:FixedRateSpring}).result
   assert.ok(original.ok&&original.to==='feet'&&Math.round(original.flip)===3)
   assert.equal(original.twist,5)
   const trial=fly(inputs).result
@@ -147,13 +155,28 @@ test('twist timing starts fresh on the next bounce, including turns queued on th
   assert.equal(g.spin,0)
 })
 
-test('plain layouts, pikes, half-outs and puck twists match regular High Bounce tick for tick',()=>{
+test('plain shapes match Free Play and folded twists keep the pre-cadence timing',()=>{
   for(const options of [{},{shape:'KeyD'},{shape:'KeyD',open:1330,taps:[1330]},
     {shape:'KeyS',taps:together(3)},{shape:'KeyS'}]){
-    const original=fly({...options,Game:PlayableSpring})
+    const original=fly({...options,Game:options.taps?FixedRateSpring:PlayableSpring})
     const trial=fly(options)
     assert.deepEqual(trial.trace,original.trace)
     assert.deepEqual(trial.result,original.result)
+  }
+})
+
+test('the twist trial accepts quarter and half taps with either layout or the puck key',()=>{
+  for(const shape of ['KeyF','KeyA']){
+    let pose
+    const {trace,result}=fly({jump:5,Game:CoastTrial,shape,act(g,ms){
+      if(ms===300)g.press('ArrowUp',.25)
+      if(ms===400)g.press('ArrowUp',.5)
+      if(ms===340||ms===440)g.release('ArrowUp')
+      if(ms===425)pose=g.twistShape
+    }})
+    assert.equal(pose,shape==='KeyF'?'straight':'puck')
+    assert.equal(result.twist,.75)
+    for(let i=1;i<trace.length;i++)assert.ok(trace[i][2]>=trace[i-1][2]-1e-9)
   }
 })
 

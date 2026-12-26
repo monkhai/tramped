@@ -6,13 +6,14 @@ export const controls=[...shapes,...flips,'ArrowUp']
 // overlapping opposite arrows would otherwise commit an unwanted flip.
 export function pads(send){
   const fingers=new Map()
-  function down(id,key,time){
+  function down(id,key,time,twist){
     if(!controls.includes(key)||fingers.has(id))return
     for(const other of fingers.values()){
       if(other===key||shapes.includes(other)&&shapes.includes(key)||
           flips.includes(other)&&flips.includes(key))return
     }
-    if(send(key,true,time)!==false)fingers.set(id,key)
+    const accepted=twist===undefined?send(key,true,time):send(key,true,time,twist)
+    if(accepted!==false)fingers.set(id,key)
   }
   function up(id,time){
     const key=fingers.get(id)

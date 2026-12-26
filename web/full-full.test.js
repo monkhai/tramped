@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Flight, poses, tick } from './flight.js'
 import { fullFull, settings, jumpNumber } from './full-full.js'
+import { Score } from './score.js'
 
 test('full in, full out turns once per back somersault in puck and lands fully open', () => {
   const s = new Flight(settings)
@@ -35,6 +36,7 @@ test('full in, full out turns once per back somersault in puck and lands fully o
   assert.equal(landing.direction, 'back')
   assert.equal(landing.twistShape, 'puck')
   assert.equal(landing.twist, 2)
+  assert.deepEqual(new Score({storage:null}).land(landing), {label:'Full full puck',difficulty:15})
   assert.ok(Math.abs(landing.flip - 2) * 360 < 1)
   assert.deepEqual(s.pose, poses.straight)
   assert.equal(s.keys.size, 0)

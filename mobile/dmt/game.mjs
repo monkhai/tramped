@@ -7,11 +7,12 @@ import {clamp} from '../../web/dmt/course.js'
 import {bodyMeter,poses} from '../../web/flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../../web/input-clock.js'
-import {pads,controls} from './pads.mjs'
+import {pads,controls} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
 import {bedPreview,dipReading} from '../../web/dmt/bed-preview.js'
 import {runSaver} from '../../web/dmt/save-run.js'
 import {passDetails} from '../../web/dmt/routines.js'
+import {passSkills} from '../../web/dmt/skills.js'
 import {available,stages} from './feedback.mjs'
 
 const $=id=>document.getElementById(id)
@@ -69,11 +70,11 @@ function primary(at){
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
 const allowed=(g,key)=>available(frame(g,false),key)
-function send(key,down,at){
+function send(key,down,at,twist){
   if(!draw||review||game.ended)return false
   if(down){
     if(arenas.open||help.open)return false
-    if(!pressed(key,clock.press(game,key,at,allowed)))return false
+    if(!pressed(key,clock.press(game,key,at,allowed,twist)))return false
     haptic('press')
   }else if(arenas.open||help.open)game.release(key)
   else clock.release(game,key,at)
@@ -143,7 +144,7 @@ function display(s){
     if(view==='result'){
       text('outcome',s.result.message)
       text('place',s.result.ok?'Zone '+s.result.zone+'   /   Mount':'Try again   /   '+(s.leg||'Run-up'))
-      text('details',passDetails(s,true))
+      text('details',s.result.ok?passSkills(s.steps):passDetails(s,true))
     }
   }
   text('leftFlip',s.reversed?'Front':'Back')
@@ -246,7 +247,7 @@ addEventListener('keydown',e=>{
   }
   if(e.code==='KeyV'&&game.phase==='ready')return watch(true)
   if(e.code==='Space')return primary(e.timeStamp)
-  if(controls.includes(e.code))controller.down(e.code,e.code,e.timeStamp)
+  if(controls.includes(e.code))controller.down(e.code,e.code,e.timeStamp,e.code==='ArrowUp'&&e.shiftKey?.25:undefined)
 })
 addEventListener('keyup',e=>controller.up(e.code,e.timeStamp))
 addEventListener('blur',cancel)

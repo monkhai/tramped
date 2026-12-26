@@ -16,8 +16,23 @@ async function load(path){
   return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound}
 }
 const fields=['phase','stage','count','t','total','angle','spin','yaw','twist','x','v','vx',
-  'airY','h','depth','peak','support','shape','twisting','turns','pendingLanding','lastLanding',
+  'airY','h','depth','peak','support','shape','twisting',
   'pose','touching','outcome','hand','puckWeight','charge','armed','keys','buffer','facing']
+
+// Skill names were added after this archive. Compare the landing data they describe.
+function archivedLanding(landing){
+  if(!landing)return landing
+  const {skill,...fields}=landing
+  return fields
+}
+
+// The release demo recorded fixed-rate half turns. Run it with that
+// clock so arm positions, yaw and contact can still be compared exactly.
+// Live Free Play links taps by spacing, checked separately below.
+class FixedRateReplay extends PlayableSpring {
+  get usesCadenceTwist(){return false}
+}
+const twistDemos=['heightRun','strongHeightRun','twistDemo']
 
 function simulate(a,b,backend){
   useEngine(backend)
@@ -28,12 +43,20 @@ function simulate(a,b,backend){
     if(y instanceof PlayableSpring)springFrame(y)
     for(const name of fields)if(!Object.is(x[name],y[name]))
       assert.deepEqual(y[name],x[name],'different '+name+' at step '+count)
+    for(const name of ['pendingLanding','lastLanding'])if(!Object.is(x[name],y[name]))
+      assert.deepEqual(archivedLanding(y[name]),x[name],'different '+name+' at step '+count)
+    // The archive stores linked half turns as a count. Each one is a
+    // separate yaw target with the same folded-arm profile today.
+    const turns=x.turns.map(({halves,...turn})=>({...turn,straightArms:false,
+      goal:a.flight.poses[turn.shape],targets:Array.from({length:halves},(_,i)=>turn.from+(i+1)/2)}))
+    assert.deepEqual(y.turns,turns,'different turns at step '+count)
     compareBeds(x.dynamics,y.dynamics,count++)
   }
   for(const key of ['springDemo','tripleTuck','heightRun','strongHeightRun','strongTripleTuck','seatDrop','twistDemo']){
     const demo=key==='twistDemo'?a.demo.twistDemo({...a.spring.springDefaults,...a.spring.maxStats,
       unload:true,progressive:true,recover:true}):a.demo[key]
-    const x=new a.spring.SpringFlight(demo.settings),y=new PlayableSpring(demo.settings)
+    const Controller=twistDemos.includes(key)?FixedRateReplay:PlayableSpring
+    const x=new a.spring.SpringFlight(demo.settings),y=new Controller(demo.settings)
     assert.equal(!!y.dynamics.solver,!!backend)
     const ticks=Math.ceil(demo.seconds/a.timing.releaseTick)
     assert.ok(ticks>0)
@@ -55,7 +78,8 @@ function simulate(a,b,backend){
       // prompts and compare the contact coordinate with the archived body.
       const {halfOut,open,reminder,...archived}=a.dReplay.frame(x)
       const hullY=x.phase==='bed'?x.bodyHeight-a.rebound.contactPlane:0
-      assert.deepEqual(b.dReplay.frame(y),{...archived,hullY})
+      const frame=b.dReplay.frame(y)
+      assert.deepEqual({...frame,steps:frame.steps.map(archivedLanding)},{...archived,hullY})
     }
     assert.ok(x.outcome?.ok)
   }
@@ -63,7 +87,11 @@ function simulate(a,b,backend){
     const x=a.tReplay.example(mode,a.flight.bodyMeter()),y=b.tReplay.example(mode,b.flight.bodyMeter())
     assert.ok(x.frames.at(-1).outcome?.ok)
     assert.equal(x.frames.length,y.frames.length)
-    for(let j=0;j<x.frames.length;j++)assert.deepEqual(y.frames[j],x.frames[j],mode+' frame '+j)
+    for(let j=0;j<x.frames.length;j++){
+      const frame=x.frames[j]
+      const history=frame.history.map(step=>step.name==='2× Tuck'?{...step,name:'Double back tuck'}:step)
+      assert.deepEqual(y.frames[j],{...frame,history},mode+' frame '+j)
+    }
     assert.deepEqual(x.inputs,y.inputs)
     count+=x.frames.length
   }
@@ -96,8 +124,36 @@ function simulate(a,b,backend){
   console.log((backend?'WebAssembly':'JavaScript')+' matched '+release.slice(0,7)+' across '+count+
     ' game states, including delayed releases at nine display rates.')
 }
+function compareCadence(current,backend){
+  const compared=[...fields,'turns','armFold','twistRate','pendingLanding','lastLanding']
+  let count=0
+  for(const key of twistDemos){
+    const demo=key==='twistDemo'?current.demo.twistDemo(current.demo.strongHeightRun.settings):current.demo[key]
+    const games=[null,backend].map(api=>{
+      useEngine(api)
+      const game=new PlayableSpring(demo.settings)
+      assert.equal(!!game.dynamics.solver,!!api)
+      return game
+    })
+    // Each bed keeps the solver it was constructed with.
+    useEngine(null)
+    const ticks=Math.ceil(demo.seconds/current.timing.releaseTick)
+    for(let i=0;i<ticks;i++){
+      for(const g of games){demo.input(g);g.step();springFrame(g)}
+      const [js,wasm]=games
+      for(const field of compared)
+        assert.deepEqual(wasm[field],js[field],key+' '+field+' at step '+i)
+      compareBeds(js.dynamics,wasm.dynamics,count++)
+    }
+    assert.ok(games[0].lastLanding?.ok,key)
+  }
+  console.log('Free Play twist timing matched across both bed solvers for '+count+' game states.')
+}
+
 await withRelease(async path=>{
   const reference=await load(path),current=await load(root)
-  simulate(reference,current,createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url))))
+  const backend=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+  simulate(reference,current,backend)
   simulate(reference,current,null)
+  compareCadence(current,backend)
 })

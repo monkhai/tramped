@@ -34,7 +34,11 @@ function saved(g,options){
   assert.equal(result.type,'result')
   assert.equal(result.message,g.outcome.message)
   const events=rows.filter(row=>row.type==='input')
-  assert.deepEqual(events.map(({at,key,down,cancel})=>cancel?{at,cancel}:{at,key,down}),g.inputs)
+  const inputs=events.map(({at,key,down,cancel,twist})=>{
+    if(cancel)return {at,cancel}
+    return twist===undefined?{at,key,down}:{at,key,down,twist}
+  })
+  assert.deepEqual(inputs,g.inputs)
   const frames=replay(header.settings,meter,events,clips)
   assert.equal(frames.findIndex(f=>f.ended),result.at)
   assert.deepEqual(frames.at(-1).result,g.outcome)
@@ -173,4 +177,20 @@ test('input rows alone reproduce other bed settings, a spotter entry and both ha
     assert.equal(rows.filter(r=>r.type==='takeoff').length,options.spotter?3:2)
     if(options.routine==='split')assert.equal(rows.at(-1).skills[1].name,'3× Back pike ½ in ½ out')
   }
+})
+
+test('Worlds records and replays quarter taps queued on the bed alongside a half twist',()=>{
+  const g=play({...worlds,routine:'split'},game=>{
+    const t=Math.round(game.t*1000)
+    if(game.phase==='bed'&&game.nextLeg==='Dismount'){
+      if(t===115||t===140)game.press('ArrowUp',.25)
+      if(t===130||t===155)game.release('ArrowUp')
+      if(t===115||t===165)return
+    }
+    example(game)
+  })
+  const rows=saved(g)
+  const turns=rows.filter(row=>row.type==='input'&&row.key==='ArrowUp'&&row.down)
+  assert.deepEqual(turns.map(row=>row.control),['Half twist','Quarter twist','Quarter twist','Half twist'])
+  assert.equal(rows.at(-1).skills.at(-1).twistDeg,360)
 })

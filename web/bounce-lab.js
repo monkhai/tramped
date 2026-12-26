@@ -142,10 +142,10 @@ export class LabFlight extends PlayableSpring {
     if(Object.keys(settings).some(k=>this.settings[k]!==settings[k]))
       this.record('settings',{settings:{...settings}})
   }
-  press(key){
+  press(key,twist){
     if(this.keys.has(key))return
-    super.press(key)
-    if(this.keys.has(key))this.record('input',{key,down:true})
+    super.press(key,twist)
+    if(this.keys.has(key))this.record('input',{key,down:true,...(twist===undefined?{}:{twist})})
   }
   release(key){
     if(this.keys.has(key))this.record('input',{key,down:false})
@@ -236,13 +236,17 @@ export class LabFlight extends PlayableSpring {
   startSpin(request){
     super.startSpin(this.setFlip(request))
   }
+  get usesCadenceTwist(){return !this.bedTune}
+  get requestedTwistShape(){
+    return this.bedTune&&this.heldShape==='tuck'?'puck':super.requestedTwistShape
+  }
   get extendThroughBraking(){return !this.bedTune}
-  twistPreparation(shape){
-    if(this.tune?.model!=='timing')return super.twistPreparation(shape)
+  twistPreparation(shape,goal){
+    if(this.tune?.model!=='timing')return super.twistPreparation(shape,goal)
     // Time spent folding is not time spent wrapping. Only a return
     // from a previous twist can already have the arms in position.
     if(this.activeShape!=='twist'||this.spinBlend.activeShape!=='twist')return blendTime
-    return Math.max(this.spinBlend.blendElapsed,this.blendElapsed,super.twistPreparation(shape))
+    return Math.max(this.spinBlend.blendElapsed,this.blendElapsed,super.twistPreparation(shape,goal))
   }
   twistTiming(shape){
     const normal=super.twistTiming(shape)

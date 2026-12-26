@@ -13,6 +13,11 @@ function play(routine){
   assert.equal(g.outcome?.ok,true,g.notice)
   return g
 }
+test('saved quarter twists keep the same amount as the skill tally',()=>{
+  assert.equal(skillName({flip:0,twist:.25}),'¼ twist')
+  assert.equal(skillName({flip:1,direction:'front',shape:'pike',twist:.75}),'Front pike ¾ twist')
+})
+
 const passes={
   quad:'4× Back tuck',full:'3× Back pike full in',
   split:'3× Back pike ½ in ½ out',puck:'3× Back puck full in',single:'Back puck full twist'

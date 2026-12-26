@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Flight} from './flight.js'
 import {ReleaseFlight} from './release-flight.js'
+import {SpringFlight,maxStats} from './spring-flight.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {Score} from './score.js'
 
@@ -139,7 +140,7 @@ test('a late Space keyup cannot push the arrow release past the first shape chan
   assert.deepEqual(expected.start.keys,['KeyF'])
   assert.ok(expected.start.spin>0)
   assert.equal(expected.landing.ok,true)
-  assert.equal(expected.score,100)
+  assert.equal(expected.score,6)
   assert.deepEqual(takeoffBatch(events,true),expected)
   assert.deepEqual(takeoffBatch(events,true,true),expected)
 })
@@ -186,4 +187,77 @@ test('a delayed shape release cannot turn an already scored miss into a landing'
   assert.deepEqual([...game.keys],['Space','ArrowLeft'])
   assert.equal(run.board.last,last)
   assert.equal(run.board.remaining,remaining)
+})
+
+function fiveTaps(Controller,taps,lateCount){
+  const game=new Controller({...maxStats,speed:1,unload:true,recover:true,progressive:true},()=>1)
+  game.press('Space')
+  for(let i=0;i<400&&!game.count;i++)game.step()
+  assert.equal(game.count,1)
+  const run={game,board:new Score({storage:null}),started:true,elapsed:0}
+  const clock=inputClock(dt=>advanceSession(run,dt),()=>game)
+  clock.at(game.t*1000)
+  const firstDelayed=taps.length-lateCount
+  for(const [i,time] of taps.entries()){
+    if(i===firstDelayed){
+      clock.at(time-10)
+      clock.at(time+55)
+    }
+    clock.twist(game,time)
+    clock.release(game,'ArrowUp',time+5)
+  }
+  const planned=game.twistGoal
+  clock.at(Controller===SpringFlight?1770:1170)
+  return {planned,twist:game.lastLanding?.twist,ok:game.lastLanding?.ok,score:run.board.score}
+}
+
+test('delayed airborne keydowns each keep their original timing and rotation',()=>{
+  const expected={planned:2.5,twist:2.5,ok:true,score:5}
+  for(const [Controller,taps,lateCount] of [
+    [ReleaseFlight,[100,195,300,410,795],1],
+    [ReleaseFlight,[100,195,300,645,665],2],
+    [SpringFlight,[300,340,380,420,1060],1]
+  ]){
+    assert.deepEqual(fiveTaps(Controller,taps,0),expected)
+    assert.deepEqual(fiveTaps(Controller,taps,lateCount),expected)
+  }
+})
+
+test('the 175 ms arm cutoff holds between ticks and after a late keydown',()=>{
+  function reach(start,gap,late){
+    const game=new SpringFlight({...maxStats,unload:true},()=>1)
+    game.press('Space')
+    for(let i=0;i<400&&!game.count;i++)game.step()
+    const clock=inputClock(dt=>game.advance(dt),()=>game)
+    clock.at(0)
+    clock.twist(game,start)
+    clock.release(game,'ArrowUp',start+10)
+    const second=start+gap
+    clock.at(second-12)
+    if(late)clock.at(second+30)
+    clock.twist(game,second)
+    clock.at(second+30)
+    assert.equal(game.twistGoal,1)
+    return game.turns[0].armReach.to
+  }
+  for(const [gap,expected] of [[174.9,1],[175,0],[175.1,0]]){
+    for(const start of [200,202,206]){
+      for(const late of [false,true])assert.equal(reach(start,gap,late),expected)
+    }
+  }
+})
+
+test('a delayed Up from the bed cannot become a tap on the new flight',()=>{
+  const game=new ReleaseFlight({speed:1},()=>1)
+  const clock=inputClock(dt=>game.advance(dt),()=>game)
+  let now=0
+  clock.at(now)
+  game.press('Space')
+  while(!game.count&&now<1000)clock.at(now+=5)
+  assert.equal(game.count,1)
+  clock.twist(game,now-10)
+  clock.release(game,'ArrowUp',now-5)
+  assert.equal(game.twistGoal,0)
+  clock.twist(game,now+5)
+  assert.equal(game.twistGoal,.5)
 })

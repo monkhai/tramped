@@ -66,7 +66,7 @@ export function frame(g,copy=true){
     ...(g.worlds?{worlds:true,extension:g.extension,settingUp:g.settingUp,clearance:g.clearance,
       canCharge:g.canCharge,
       reversed:Math.cos(flight&&g.v<0&&g.leg!=='Dismount'?g.yawGoal:g.startYaw)<0,
-      queued:g.setup?.halves??(g.phase==='bed'?g.twistQueued:0)}:null),
+      queued:g.setup?.twists?.length??(g.phase==='bed'?g.twistQueued:0)}:null),
     ...(g.flatStroke?{flatStroke:true,footLevel:g.footLevel}:null),
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.usableCharge(g.charge),armed:g.setup?.flip??g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
@@ -99,9 +99,9 @@ export function visitPass(options,meter,events,clips,onTick,beforeInput){
       while(index<events.length&&events[index].at===i){
         const event=events[index++]
         beforeInput?.(g,event)
-        const {key,down,cancel}=event
+        const {key,down,cancel,twist}=event
         if(cancel)g.clearKeys()
-        else if(down)g.press(key)
+        else if(down)g.press(key,twist)
         else g.release(key)
       }
     }else example(g)

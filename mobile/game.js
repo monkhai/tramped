@@ -58,6 +58,7 @@ function control(code,on,time){
   }
   if(game.phase==='miss')return
   if(!on){clock.release(game,code,time);return}
+  if(code==='ArrowUp'){clock.twist(game,time);return}
   clock.at(time,true)
   if(game.phase!=='miss')game.press(code)
 }

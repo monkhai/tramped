@@ -1,53 +1,50 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101b2b">
 <title>Double Mini · Tramped</title>
 <style>/* STYLE */</style>
+</head>
 <body data-view="load">
-<canvas aria-label="Double mini trampoline training hall"></canvas>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="camera-icon" viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M4 11A8.5 8.5 0 1 1 6 18M4 4v7h7"/></symbol>
+  <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="play-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z" fill="currentColor"/></symbol>
+</svg>
+<main>
 <header>
-  <div class="brand"><i></i>TRAMPED <span>Double Mini</span></div>
-  <nav>
-    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow">
-      <svg viewBox="0 0 24 24"><path d="M3 6.5h4l1.8-3h6.4l1.8 3h4q1 0 1 1V19q0 1-1 1H3q-1 0-1-1V7.5q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><span id="view">Follow</span>
-    </button>
-    <button id="sound" title="Sound (A)" aria-label="Sound" aria-pressed="false">
-      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg>
-    </button>
-    <button id="help" title="Controls (H)" aria-label="Controls">
-      <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.5M9.5 9h.5M14 9h.5M18.5 9h.5M5 12.3h.5M9.5 12.3h.5M14 12.3h.5M18.5 12.3h.5M8.5 16h7"/></svg>
-    </button>
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
+  <nav aria-label="Game">
+    <button id="watch" aria-label="Watch example pass" title="Watch example pass"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
+    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="again" aria-label="Restart pass" title="Restart (R)"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
+    <button id="help" aria-label="Pause and controls" title="Pause and controls (H)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
-  <div id="progress" hidden><span id="stage"></span><b id="metrics"></b></div>
 </header>
-<div id="load">Setting up the gym…</div>
-<button id="action" title="Run, jump or lift (Space)" aria-keyshortcuts="Space" hidden>Run</button>
-<section id="intro" hidden>
-  <button id="watch"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3 21 12 6 21Z"/></svg>Watch pass</button>
-</section>
-<section id="live" class="keys" aria-label="Controls" hidden>
-  <kbd data-key="Space">Space</kbd><kbd data-key="KeyS">S</kbd><kbd data-key="KeyD">D</kbd>
-  <kbd data-key="KeyF">F</kbd><kbd data-key="ArrowUp">↑</kbd>
-  <kbd data-key="ArrowLeft">←<span></span></kbd><kbd data-key="ArrowRight">→<span></span></kbd>
-</section>
-<section id="result" hidden>
-  <small id="label"></small>
-  <h2 id="verdict"></h2>
-  <p id="recovery" hidden></p>
-  <p id="detail"></p>
-  <p id="retry">Tap Space to run again.</p>
-  <div class="row">
-    <button id="again"><kbd>R</kbd> Reset</button>
-    <button id="review"><kbd>P</kbd> Replay</button>
-    <button id="saveRun" title="Download your run as JSONL"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save run</button>
+<section id="stage" aria-label="Double Mini practice hall">
+  <canvas aria-label="Double Mini approach and landing zone"></canvas>
+  <div class="stage-status">
+    <div id="progress" class="stage-pill" hidden><span id="leg"></span><b id="metrics"></b></div>
+    <ol id="skillTally" role="list" aria-label="Skills in this pass, newest first" tabindex="0" hidden></ol>
   </div>
-</section>
-<section id="transport" hidden>
-  <div id="description">
-    <b id="source"></b><span id="time"></span><div class="keys" id="replayKeys"></div>
-    <button id="saveReplay" title="Download your run as JSONL" aria-label="Save run" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+  <div class="stage-corner"><div id="loader" role="status">Loading gym…</div></div>
+  <div id="runup" hidden>
+    <div class="track" role="img" aria-label="Runway position and green jump zone"><i id="green"></i><b id="runner"></b></div>
   </div>
+  <div id="result" hidden>
+    <div id="label"></div><h2 id="verdict" role="status"></h2>
+    <p id="recovery" hidden></p><p id="detail"></p>
+    <div class="row">
+      <button id="review">Replay</button>
+      <button id="saveRun" title="Download your run as JSONL"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save run</button>
+      <button id="retry" class="primary">Try again</button>
+    </div>
+  </div>
+<div id="transport" hidden>
+  <div id="description"><b id="source"></b><span id="time"></span><div class="keys" id="replayKeys"></div></div>
   <div class="row">
     <button id="play" aria-label="Pause replay">Ⅱ</button>
     <button id="previous" aria-label="Previous frame">‹</button>
@@ -55,22 +52,36 @@
     <button id="next" aria-label="Next frame">›</button>
     <button id="replayCamera" title="Change camera (C)">Follow</button>
     <button id="speed">1×</button>
+    <button id="saveReplay" title="Download your run as JSONL" aria-label="Save run" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
     <button id="closeReplay">Exit</button>
   </div>
+</div>
 </section>
-<dialog id="guide">
-  <div class="line"><h2>Controls</h2><button id="dismiss" aria-label="Close controls">×</button></div>
-  <p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
+<section class="deck" aria-label="Game controls">
+  <div class="pads">
+    <button data-key="KeyS"><kbd data-bind="KeyS">S</kbd><span>Tuck</span></button>
+    <button data-key="KeyD"><kbd data-bind="KeyD">D</kbd><span>Pike</span></button>
+    <button data-key="KeyF"><kbd data-bind="KeyF">F</kbd><span>Layout</span></button>
+    <button id="primary" data-key="Space" aria-keyshortcuts="Space"><kbd>Space</kbd><span id="action">Run</span></button>
+    <button data-key="ArrowLeft" data-flip="1" aria-label="Charge counterclockwise flip"><kbd data-bind="ArrowLeft">←</kbd><span>Flip left</span></button>
+    <button data-key="ArrowUp" aria-label="Add a half twist"><kbd data-bind="ArrowUp">↑</kbd><span>Twist</span></button>
+    <button data-key="ArrowRight" data-flip="-1" aria-label="Charge clockwise flip"><kbd data-bind="ArrowRight">→</kbd><span>Flip right</span></button>
+  </div>
+</section>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="sheet">
+  <div class="titlebar"><h1 id="guideTitle">Paused</h1><button id="resume" class="primary">Resume</button></div>
+  <div class="panel"><p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
   <dl>
-    <dt><kbd>Space</kbd></dt><dd>Run, Jump and Lift share one button. Each press triggers one action. The stripe on the runway marks the jump area.</dd>
-    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Hold a direction to charge a flip. Release to commit. The percentage on the key shows the available charge.</dd>
-    <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold for tuck, pike or layout. Release to open.</dd>
-    <dt><kbd>↑</kbd></dt><dd>Each tap adds a half twist. A tuck twists in puck. A pike straightens for the twist.</dd>
+    <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. The beds rebound automatically. You can use Space for both taps.</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. For a front flip, hold → through the hurdle and release on contact.</dd>
+    <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
+    <dt><kbd>↑</kbd></dt><dd>Tap for a half twist, or hold Shift and tap for a quarter twist with straight arms. A tuck twists in puck. A pike straightens for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
     <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
     <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
-    <dt>Save run</dt><dd>After a landing or miss, save a JSONL file of your inputs, timing and result. Attach it to a message for feedback.</dd>
   </dl>
-</dialog>
+  <p><button id="sound" aria-pressed="false">Sound</button></p>
+</div></div></dialog>
 <!-- /* LICENSE */ -->
 <script>/* GAME */</script>
 </body></html>

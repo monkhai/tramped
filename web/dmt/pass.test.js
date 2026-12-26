@@ -8,6 +8,7 @@ import {inputClock} from '../input-clock.js'
 import {along,fromBed,barHeight,bed,bedWidth,bedLength,mat,flatHeight,hinge,corner,zone,mountArea,returnArea} from './course.js'
 import {MiniBed,block,transfer,displacement} from './rebound.js'
 import {example,frame,replay,stepFrame} from './replay.js'
+import {passSkills} from './skills.js'
 import {impact,sample as soundSample} from './sound.js'
 import {stride} from './stride.js'
 import {createAthlete} from '../../pose/athlete.js'
@@ -86,6 +87,25 @@ test('hurdle, flat bed and landing use distinct contacts with no horizontal targ
   assert.ok(b.contacts[0].x-a.contacts[0].x>.5)
   assert.ok(b.contacts[1].x-a.contacts[1].x>.25)
   assert.ok(b.plant-a.plant>.08)
+})
+test('late mount taps and taps on the flat bed leave the dismount untwisted',()=>{
+  const g=power(hurdle())
+  until(g,s=>s.leg==='Mount'&&s.phase==='air'&&s.t>=1.42-1e-9)
+  g.press('ArrowUp',.25)
+  g.release('ArrowUp')
+  bedContact(g)
+  assert.equal(g.steps[0].twist,0)
+  g.press('ArrowUp')
+  g.release('ArrowUp')
+  assert.equal(g.twistGoal,0)
+  until(g,s=>s.leg==='Dismount'&&s.phase==='air'&&s.t>=1.55-1e-9)
+  assert.equal(g.twist,0)
+  g.press('ArrowUp',.25)
+  g.release('ArrowUp')
+  complete(g)
+  assert.equal(g.outcome.ok,true)
+  assert.equal(g.lastLanding.twist,0)
+  assert.equal(g.twistQueued,0)
 })
 test('the actual spring graph drives both stroke and release and remains above the floor',()=>{
   const g=bedContact(hurdle())
@@ -389,8 +409,11 @@ test('two and a half twists still fit into a double layout with ordinary key tap
   near(g.steps[0].twist,2.5)
   assert.equal(g.steps[0].shape,'straight')
 })
-test('Free Play and DMT share the release impulse, pose clock, twist and in-flight gravity',()=>{
-  const reference=new SpringFlight({...maxStats,unload:true,progressive:true,recover:true},meter)
+test('Free Play and DMT share airborne dynamics with matched twist timing',()=>{
+  class ReleaseTimingReference extends SpringFlight{
+    get usesCadenceTwist(){return false}
+  }
+  const reference=new ReleaseTimingReference({...maxStats,unload:true,progressive:true,recover:true},meter)
   const d=hurdle()
   reference.press('Space')
   until(reference,g=>g.phase==='bed')
@@ -409,9 +432,13 @@ test('Free Play and DMT share the release impulse, pose clock, twist and in-flig
   const dv=reference.v-d.v
   for(let i=1;i<=177;i++){
     for(const g of [reference,d]){
+      if(i===32){
+        g.release('KeyS')
+        g.press('KeyF')
+      }
       if(i===32||i===44)g.press('ArrowUp')
       if(i===38||i===48)g.release('ArrowUp')
-      if(i===88)g.release('KeyS')
+      if(i===88)g.release('KeyF')
       if(i===103)g.press('KeyD')
       if(i===145)g.release('KeyD')
       g.step()
@@ -439,6 +466,8 @@ test('the practice mount and both spotter demos land a tucked triple and a piked
     const [a,b]=g.steps.slice(-2)
     assert.equal(a.direction,'front')
     assert.equal(b.direction,'back')
+    assert.deepEqual([a.skill,b.skill],spotter?['Half out','Triple back half out']:
+      ['Triff half out','Double back half out'])
     const [triple,double]=spotter?[b,a]:[a,b]
     // The block on the bed and the airborne rotation form one skill.
     for(const step of [triple,double]){
@@ -508,6 +537,18 @@ test('the recorded keys reproduce the same landing, including on a retry after a
   assert.ok(play.some(f=>f.phase==='bed'&&f.depth>.23))
   assert.ok(play.some(f=>f.puckWeight>.8))
   assert.ok(play.every(f=>Number.isFinite(f.airY)&&Number.isFinite(f.x)))
+})
+test('replay preserves the quarter twist amount from a recorded tap',()=>{
+  const g=until(hurdle(),s=>s.leg==='Mount'&&s.phase==='air')
+  g.press('ArrowUp',.25)
+  g.release('ArrowUp')
+  complete(g)
+  assert.ok(g.outcome.ok)
+  assert.equal(g.steps[0].twist,.25)
+  assert.match(passSkills(g.steps),/^¼ twist\s+\//)
+  const frames=replay(g.settings,meter,g.inputs)
+  assert.deepEqual(frames.at(-1).steps,g.steps)
+  assert.deepEqual(frames.at(-1).result,g.outcome)
 })
 test('the running rig alternates planted feet and airborne strides',()=>{
   const g=make(),rig=createAthlete()

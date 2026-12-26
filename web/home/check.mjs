@@ -267,23 +267,167 @@ async function exercise(mobile) {
       await page.keyboard.press('Enter')
     }
     await page.waitForURL(origin + '/trampoline.html' + arenaSearch)
-    await page.waitForFunction(() => document.querySelector('#hint')?.textContent.includes('Hold'))
-    assert.equal(await page.textContent('#controlName'), 'High bounce')
-    assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
-    await snap(page, label + '-free-play')
-    if (mobile) {
-      const protocol = await page.context().newCDPSession(page)
-      const box = await page.locator('[data-key=Space]').boundingBox()
+    await page.waitForSelector('#stage canvas[data-phase=ready]')
+    assert.equal(await page.isVisible('#gameStatus'), false)
+    const canvas = page.locator('#stage canvas')
+    assert.equal(await canvas.getAttribute('data-feel'), 'spring')
+    assert.match(await canvas.getAttribute('aria-label'), /^Female gymnast/)
+    assert.equal(await page.locator('#controlName, .scoreboard, .flight, .telemetry').count(), 0)
+    for (const id of ['loader', 'timer', 'playback', 'skillTally']) assert.equal(await page.isVisible('#' + id), false)
+    assert.equal(await page.locator('#charge').count(), 0)
+    const pad = key => `[data-key=${key}]`
+    const color = selector => page.locator(selector).evaluate(button => getComputedStyle(button).backgroundColor)
+    const idleColor = await color(pad('KeyS'))
+    assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
+    const protocol = mobile ? await page.context().newCDPSession(page) : null
+    const holdPad = async key => {
+      if (!protocol) {
+        await page.keyboard.down(key)
+        return () => page.keyboard.up(key)
+      }
+      const box = await page.locator(pad(key)).boundingBox()
       await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
         x:box.x + box.width/2, y:box.y + box.height/2
       }]})
-      await page.waitForFunction(() => Number(document.querySelector('#jumpNo').textContent) >= 2)
-      await protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
-    } else {
-      await page.keyboard.down('Space')
-      await page.waitForFunction(() => Number(document.querySelector('#jumpNo').textContent) >= 2)
-      await page.keyboard.up('Space')
+      return () => protocol.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
     }
+    const chargeOf = key => page.locator(pad(key)).evaluate(button => parseFloat(button.style.getPropertyValue('--charge')))
+    for (const [key, other] of [['ArrowLeft','ArrowRight'], ['ArrowRight','ArrowLeft']]) {
+      const release = await holdPad(key)
+      await page.waitForFunction(selector => {
+        const percent = parseFloat(document.querySelector(selector).style.getPropertyValue('--charge'))
+        return percent > 0
+      }, pad(key))
+      assert.equal(await chargeOf(other), 0, 'Only the held direction fills')
+      await page.waitForSelector(pad(key) + '.full-charge')
+      assert.equal(await chargeOf(key), 100)
+      await release()
+      await page.waitForFunction(selector => document.querySelector(selector).style.getPropertyValue('--charge') === '0%', pad(key))
+      assert.equal(await page.isVisible('#gameStatus'), false)
+    }
+    const checkGameControls = async () => {
+      assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
+        const {left,right,top,bottom,height} = button.getBoundingClientRect()
+        return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
+          document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
+      })), 'Game controls fit inside the viewport and can be pressed')
+    }
+    await checkGameControls()
+    await snap(page, label + '-free-play')
+    if (mobile) {
+      for (const [width,height] of [[320,568], [568,320], [852,393], [393,852]]) {
+        await page.setViewportSize({width,height})
+        await checkGameControls()
+        if (width === 852) await snap(page, 'landscape-free-play')
+      }
+    }
+    await tap('#pause')
+    assert.equal(await page.isVisible('#pausedSkillTally'), false)
+    assert.deepEqual(await page.locator('#menu .tabs button').allTextContents(), ['Free play', 'Keys'])
+    assert.equal(await page.locator('#menu input').count(), 0)
+    assert.doesNotMatch(await page.locator('#menu').innerText(), /Watch a run|Inspect the 3D athlete/)
+    await tap('[data-page=keys]')
+    await tap('[data-edit=KeyC]')
+    await page.keyboard.press('KeyV')
+    assert.match(await page.textContent('#remapMessage'), /Camera uses V/)
+    await tap('#restoreKeys')
+    await tap('[data-page=play]')
+    await tap('[data-minutes="1"]')
+    await tap('#new')
+    await page.waitForSelector('#timer')
+    await status('#clock', '1:00')
+    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
+      const {bounce, phase} = document.querySelector('#stage canvas').dataset
+      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
+    }, minimum)).jsonValue()
+    const landTwist = async (minimum, shiftKey = false) => {
+      const rows = page.locator('#skillTally li')
+      const before = await rows.count()
+      let bounce = await waitForBounce(minimum)
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await page.evaluate(shiftKey => {
+          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
+          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
+        }, shiftKey)
+        bounce = await waitForBounce(bounce + 1)
+        // A slow frame can miss a twist window. Try on the next takeoff.
+        if (await rows.count() > before) return bounce
+      }
+      assert.fail('Expected a landed twist within five bounces')
+    }
+    const releaseJump = await holdPad('Space')
+    await page.waitForSelector(pad('Space') + '.held')
+    assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
+    const nextBounce = await landTwist(1)
+    await status('#skillTally li:first-child .skill-name', 'Half twist')
+    assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
+    await landTwist(nextBounce + 1, true)
+    await status('#skillTally li:last-child .skill-name', 'Quarter twist')
+    await releaseJump()
+    await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
+    assert.equal(await color(pad('Space')), idleColor)
+    assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(),
+      ['Half twist', 'Quarter twist'], 'The tally survives the plain bounce between skills')
+    assert.deepEqual(await page.locator('#skillTally .skill-number').allTextContents(), ['1', '2'])
+    assert.deepEqual(await page.locator('#skillTally .skill-difficulty').allTextContents(), ['0.1', '0.0'])
+    const tallyFits = async other => {
+      const award = await page.locator('.stage-status > .skill-tally').boundingBox()
+      const stage = await page.locator('#stage').boundingBox()
+      const pill = await page.locator(other).boundingBox()
+      assert.ok(Math.abs(stage.x + stage.width - award.x - award.width) <= 15 && award.y - stage.y <= 15,
+        'The skill tally sits in the top right')
+      assert.ok(pill.x + pill.width < award.x, 'The skill tally leaves room for the other status')
+    }
+    await tallyFits('#timer')
+    await snap(page, label + '-live-tally')
+    await tap('#pause')
+    const liveTally = await page.locator('#skillTally li').allTextContents()
+    assert.ok(await page.isVisible('#pausedSkillTally'))
+    assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally)
+    assert.equal(await page.isVisible('#help'), false)
+    await tap('#play summary')
+    assert.equal(await page.isVisible('#help'), true)
+    await tap('#play summary')
+    await snap(page, label + '-paused-tally')
+
+    await tap('#resume')
+    await tap('#demo')
+    await status('#mode', 'Height run')
+    await tap('#rate')
+    await status('#rate', '0.5×')
+    assert.equal(await page.getAttribute('#rate', 'aria-pressed'), 'true')
+    await tap('#rate')
+    await status('#skillTally li:first-child .skill-name', 'Full twist')
+    assert.equal(await page.isVisible('#gameStatus'), false)
+    if (mobile) await page.setViewportSize({width:320,height:568})
+    await tallyFits('#playback')
+    await snap(page, label + '-skill-tally')
+    if (mobile) await page.setViewportSize(viewport)
+    await page.locator('#demo').evaluate(button => {
+      if (button.getAttribute('aria-label') === 'End demo') button.click()
+    })
+    await page.waitForSelector('#playback', {state:'hidden'})
+    await page.waitForFunction(expected => {
+      const tally = [...document.querySelectorAll('#skillTally li')]
+      return tally.length === expected.length && tally.every((item, i) => item.textContent === expected[i])
+    }, liveTally)
+    await tap('#reset')
+    await page.waitForSelector('#skillTally', {state:'hidden'})
+    assert.equal(await page.locator('#skillTally li').count(), 0)
+    assert.ok(await page.isVisible('#timer'))
+    await tap('#pause')
+    assert.match(await page.textContent('#sessionScore'), /^Difficulty 0\.1 · Best 0\.1$/)
+    assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally,
+      'The pause history survives a recenter')
+    await tap('#new')
+    await page.waitForSelector('#skillTally', {state:'hidden'})
+    await tap('#pause')
+    assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
+    await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
+    await page.waitForSelector('#stage canvas[data-phase=ready]')
+    assert.equal(await canvas.getAttribute('data-feel'), 'spring')
+    assert.equal(await canvas.getAttribute('data-controls'), 'release')
+    assert.equal(await page.isVisible('#timer'), false)
     await tap('.games-link')
     await page.waitForSelector('.mini')
     assert.equal(new URL(page.url()).pathname, '/')
@@ -293,11 +437,16 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
+    assert.equal(await page.locator('.pads > button').count(), 7)
+    assert.equal(await page.locator('#advice, #flip, #chargeValue').count(), 0)
+    assert.equal(await color('#primary'), await color(pad('KeyS')))
+    await checkGameControls()
     assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
     await snap(page, label + '-double-mini')
     if (mobile) await tap('[data-key=Space]')
     else await page.keyboard.press('Space')
     await status('#action', 'Jump')
+    assert.ok(await page.isVisible('#runup'))
     if (mobile) {
       await page.setViewportSize({width:852, height:393})
       await snap(page, 'landscape-run')
@@ -333,6 +482,7 @@ async function exercise(mobile) {
       await page.goto(origin + '/' + suffix)
       await page.waitForURL(origin + '/trampoline.html' + suffix)
       await status('#mode', 'Seat drop')
+      await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }
     console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
   } finally {

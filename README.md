@@ -22,37 +22,37 @@ On the split poster, open **Settings → Choose arena**. Swipe or use the arrows
 
 Open **Choose leotard** in Settings or the in-game arena picker. Pick a men's individual trampoline champion's design, then press **Use**. Any design works in any venue and in either game. Choose **Tramped** to return to the original kit.
 
-Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and both Double Mini input layouts share the same collection in this browser.
+Jump in a championship arena to earn its badge. Open **Badges** in the picker to see your collection. Trampoline and Double Mini share the same collection in this browser.
 
 Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=birmingham-2011&leotard=sofia-2022) or [Guimarães 2024](http://127.0.0.1:5280/dmt/?arena=guimaraes-2024). Share the current URL to open that combination directly. See [arena and leotard references](web/arenas/README.md) and [download and memory measurements](web/arenas/size.md).
 
 ## Play High Bounce
 
-Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play starts in **High Bounce** with jump, flip and twist power at **100%**. The bundled HTML includes the game assets and works offline.
+Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play uses **High Bounce** with jump, flip and twist power fixed at **100%**. The bundled HTML includes the game assets and works offline.
 
-To try the original settings, choose **Menu → Physics → Open standard Release**.
-
-To start the same mode directly on a local server, run the following command from the repository root.
+To start a local server, run the following command from the repository root.
 
 ```sh
 npm run play
 ```
 
-[Open High Bounce with max stats](http://127.0.0.1:5280/)
+[Open High Bounce](http://127.0.0.1:5280/)
 
 | Key | Action |
 | --- | --- |
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
-| S, D, F | Hold tuck, pike or layout. Release to open |
-| ↑ | Add half a twist. A tuck moves into puck, a pike opens to straight |
+| A, S, D, F | Hold puck, tuck, pike or layout. Release to open |
+| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Hold A to twist in puck, and release A to straighten during the twist. Tuck and pike open to straight |
 | C | Cycle cameras |
 | R | Recenter after a miss |
-| Esc | Pause, reassign keys or tune the physics |
+| Esc | Pause, watch a demo or reassign keys |
+
+Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
 **Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
 
-**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?start=1&feel=spring&bed=return&stats=max&demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
+**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
 ### Bounce lab
 
@@ -81,7 +81,7 @@ Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studi
 
 ### Straight twists
 
-[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial keeps the same controls and HUD.
+[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial keeps the Free Play controls and HUD. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist and **A** for puck.
 
 For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms after toe-off gradually build the extra rotation. At full charge, folding immediately gives about 645°/s, folding at 50 ms gives 679°/s and completing the straight takeoff gives 709°/s. Waiting longer leaves less time in pike. [Compare the previous takeoff](http://127.0.0.1:5280/?lab=twist&curve=gentle) with the same twist timing.
 

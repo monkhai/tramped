@@ -18,7 +18,7 @@ npm run play
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
 3. The bed powers each rebound automatically. For a straight dismount, leave the controls alone and aim for the red target, Zone A. An extra **Lift** tap adds no height.
 
-**Watch pass** uses ordinary inputs. In Worlds the selector changes the example dismount. Your own run is always free play. The [touch version](../../mobile/dmt/README.md) also has a double pike lesson.
+**Watch pass** uses ordinary inputs. In Worlds the selector changes the example dismount. Your own run is always free play. Both browser layouts share the Trampoline control row. The [iPhone review build](../../mobile/dmt/README.md) also has a double pike lesson.
 
 ## Half-outs from the incline
 
@@ -37,12 +37,14 @@ For a **full puck** with one somersault, start charging later and release at abo
 
 Live play shows your inputs, charge and rotation. The direction key shows how much charge you have built, then keeps the committed value through push-off. In Worlds you can use the whole charge during compression and the first part of the rebound. The available amount tapers as you leave the bed. Opening earlier costs rotation. Waiting too long can carry the gymnast past upright.
 
+The top-right tally lists skills completed in the current pass and clears when you restart.
+
 | Key | Action |
 | --- | --- |
 | Space | Press once to run and again to jump. The bed handles each rebound. Press after a result to start a new run. |
 | ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a Worlds mount. Release as the bed loads. Worlds can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
-| ↑ | Tap once per half twist. Tuck goes to puck. Pike opens to straight. |
+| ↑ or Shift + ↑ | Tap in flight for a half twist or hold Shift for a quarter twist with straight arms. Worlds also queues taps on the bed. Tuck goes to puck. Pike opens to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |

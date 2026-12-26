@@ -7,7 +7,46 @@ import {armReach,feetPose,flatPose} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
 
-const {clamp,lerp}=MathUtils
+const {clamp,lerp,smoothstep}=MathUtils
+
+// Draw the elbows back as the hands pass the waist. The final reach
+// across the chest is fitted on the rig, separately from finger curl.
+const lowArms={shoulder:-42,shoulderTwist:-25,elbow:130,elbowSide:0,
+  wrist:60,wristSide:3,wristTwist:60}
+function twistArms(game,pose){
+  const turn=game.turns[0],pull=game.armFold
+  const age=game.t-turn.start+turn.delay
+  const overhead=turn.entry.shoulder>90&&age<.20
+  const puck=turn.shape==='puck'||game.twistPoseChange?clamp(pose.hip/poses.puck.hip,0,1):0
+  if(!overhead&&!pull&&!puck)return pose
+  const p={...pose}
+  const low=1-(1-pull)**2
+  if(pull){
+    for(const key in lowArms)p[key]=lerp(poses.straight[key],lowArms[key],low)
+    p.spread=lerp(poses.puck.spread*puck,4,low)
+  }
+  if(overhead){
+    // Lead with the elbows so the hands drop near the face instead of
+    // sweeping a full arm's length forward. Yaw can start on schedule.
+    const down=smoothstep(age,0,.13),follow=smoothstep(age,.07,.20)
+    const lift=armReach(game)
+    const lag=turn.entry.shoulder*lift*(down-follow)*(1-low)
+    p.shoulder=lerp(turn.entry.shoulder*lift,pull?p.shoulder:turn.goal.shoulder,down)-.18*lag
+    p.spread=lerp(turn.entry.spread*lift,pull?p.spread:poses.puck.spread*puck,down)
+    p.elbow+=lag
+    p.wrist+=.18*lag
+  }
+  p.twistPull=pull
+  if(puck){
+    // Follow the actual hip bend when the puck key changes mid-turn.
+    // Sweep around the raised thighs before rotating the forearms in.
+    const folded=puck*smoothstep(age,0,blendTime)*smoothstep(turn.end-game.t,0,blendTime)
+    const clear=puck*smoothstep(pull,0,.3)*(1-smoothstep(pull,.3,.56))
+    p.spread=lerp(p.spread,4,folded)+3*clear
+    p.shoulderTwist+=19*clear
+  }
+  return p
+}
 
 // Only visual channels cross a display interval. Keyboard/touch state,
 // landing verdicts, the session clock and energy all stay on the live tick.
@@ -17,6 +56,7 @@ function geometry(game){
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
+  if(game.usesCadenceTwist&&game.turns.length)pose=twistArms(game,pose)
   // The final tick of a shape blend can be reassigned to a different
   // collision shape on impact. A shorter collision radius is not lift.
   const sin=Math.sin(angle)

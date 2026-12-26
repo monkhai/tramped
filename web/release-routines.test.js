@@ -16,7 +16,7 @@ function replay(input,seconds,rate=1,fps=60){
       assert.equal(s.pose.knee,0)
       jumps.push(s.lastLanding)
     }
-    if(s.twisting&&s.twist>0){
+    if(s.twisting&&s.twist>0&&!s.twistPoseChange){
       if(s.twistShape==='puck')assert.deepEqual(s.pose,poses.puck)
       else{
         assert.equal(s.twistShape,'straight')
@@ -45,10 +45,10 @@ test('Release shapes demo lands the tuck and pike in opposite directions',()=>{
   assert.deepEqual(replay(releaseShapes,releaseShapeSeconds,.5,24),jumps)
 })
 
-test('Release twists demo shows both automatic entries and two twisting back flips',()=>{
+test('Release twists demo shows both twist shapes and two twisting back flips',()=>{
   const jumps=replay(releaseTwists,releaseTwistSeconds)
   assert.deepEqual(jumps.map(j=>j.twist),[0,.5,0,1,.5,.5,0,.5,.5,.5,.5])
-  assert.deepEqual(jumps.slice(4,6).map(j=>[j.shape,j.twistShape]),[['tuck','puck'],['pike','straight']])
+  assert.deepEqual(jumps.slice(4,6).map(j=>[j.shape,j.twistShape]),[['puck','puck'],['pike','straight']])
   for(const jump of jumps.slice(7,9)){
     assert.equal(jump.direction,'back')
     assert.equal(jump.twistShape,'puck')

@@ -5,7 +5,8 @@ import {replay} from '../../web/dmt/replay.js'
 import {primaryAction,chargeLabel} from '../../web/dmt/action.js'
 import {passDetails} from '../../web/dmt/routines.js'
 import {missFeedback} from '../../web/practice-controls.js'
-import {pads} from './pads.mjs'
+import {passSkills} from '../../web/dmt/skills.js'
+import {pads} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
 import {available} from './feedback.mjs'
 
@@ -57,6 +58,7 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   assert.equal(last.result.message,'Stuck it')
   assert.equal(last.result.zone,'A')
   assert.match(passDetails(last,true),/^2× front pike ½ out\s+\/\s+Straight$/)
+  assert.equal(passSkills(last.steps),'Half out pike  /  Straight jump')
   assert.equal(last.steps[0].twist,.5)
   assert.ok(Math.abs(last.steps[0].flip-2)<.05)
 })

@@ -56,6 +56,9 @@ export class Pass extends SpringFlight{
     super({...maxStats,unload:true,auto:true,...options,recover:false,progressive:false},meter,clips)
   }
   createDynamics(){return new MiniBed()}
+  // Half-outs on Double Mini use the existing release window and timing.
+  get usesCadenceTwist(){return false}
+  get bufferBedTwists(){return this.worlds}
   reset(){
     super.reset()
     this.x=start
@@ -135,7 +138,7 @@ export class Pass extends SpringFlight{
     this.setup=null
     super.clearKeys()
   }
-  press(key){
+  press(key,twist){
     if(this.ended&&key!=='KeyR')return
     if(this.worlds){
       if(this.phase==='ready'&&key!=='Space'&&key!=='KeyR')return
@@ -148,10 +151,15 @@ export class Pass extends SpringFlight{
     }
     if(this.worlds&&key==='ArrowUp'&&this.phase!=='air'&&this.phase!=='bed'&&!this.settingUp)return
     if(!this.keys.has(key)){
-      this.record({key,down:true})
+      this.record({key,down:true,...(twist===undefined?{}:{twist})})
       if(shapeKeys[key]&&this.settingUp)this.setup={...this.setup,[key]:true}
     }
-    super.press(key)
+    super.press(key,twist)
+  }
+  get followsPuckKeyDuringTwist(){return false}
+  get requestedTwistShape(){
+    const held=this.heldShape
+    return (held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve))?'puck':'straight'
   }
   get heldShape(){
     if(this.leg==='Entry'&&this.phase==='air')return undefined
@@ -228,14 +236,14 @@ export class Pass extends SpringFlight{
   // Once a turn is braking, link a new ramp instead of rewriting the
   // previous half turn at cruise speed. Preserve both taps on the bed.
   get extendThroughBraking(){return !this.worlds}
-  requestTwist(){
+  requestTwist(amount=.5){
     // A half-out still in progress owns the twist button. Only queue
     // a fresh half-in in the last 80 ms before the next contact.
     if(this.settingUp&&(this.phase!=='air'||this.duration-this.t<=.08)){
-      this.setup={...this.setup,halves:(this.setup?.halves??0)+1}
+      this.setup={...this.setup,twists:[...(this.setup?.twists??[]),amount]}
       return true
     }
-    return super.requestTwist()
+    return super.requestTwist(amount)
   }
   advanceYaw(){
     super.advanceYaw()
@@ -335,7 +343,7 @@ export class Pass extends SpringFlight{
   wrapArms(pull,lead){
     // The last few degrees of arm recovery overlap the reach for the
     // next bed. Keep that reach in the pose without baking it into the clip.
-    super.wrapArms(pull,lead,this.worlds?this.pose:this.basePose)
+    super.wrapArms(pull,lead,18,this.worlds?this.pose:this.basePose)
   }
   rotationStep(dt){
     this.spin=this.momentum
@@ -427,10 +435,10 @@ export class Pass extends SpringFlight{
     }
     this.nextLeg=initial?(this.entry?'Entry':'Mount'):this.leg==='Entry'?'Spotter':'Dismount'
     if(this.setup){
-      const {flip,halves}=this.setup
+      const {flip,twists}=this.setup
       this.setup=null
       if(flip)this.commitFlip(flip)
-      if(halves)this.twistGoal+=halves/2
+      if(twists)this.bedTwists=twists
     }
     if(initial)this.v=block(this.incomingVX,this.v,reboundFor(this.worlds).redirect)
     this.entrySpeed=this.v
@@ -485,7 +493,7 @@ export class Pass extends SpringFlight{
     }
     this.basePose=this.pose
   }
-  integrate(dt){
+  integrate(dt,previousTwist){
     if(this.phase==='bed'){
       this.touching=this.dynamics.load(dt,this.status==='rebound')
       this.v=this.dynamics.athlete.vel[1]
@@ -531,7 +539,7 @@ export class Pass extends SpringFlight{
     this.v=a.vel[1]
     this.vx=a.vel[0]
     this.rotation=this.spin=a.omega[2]
-    this.angle+=this.rotation*dt
+    this.advanceRotation(dt,previousTwist)
     this.h=Math.max(0,this.airY-centerHeight-this.takeoffY)
     this.peak=Math.max(this.peak,this.h)
     this.clearance=this.airY-centerHeight-this.destination

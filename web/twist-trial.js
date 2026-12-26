@@ -26,25 +26,34 @@ export class TwistTrial extends PlayableSpring {
     return activeShape==='pike'||nextShape==='pike'||this.heldShape==='pike'?chart:gentle
   }
   turnCurve(shape){return shape==='straight'?this.twistCurve:null}
-  requestTwist(){
-    const accepted=super.requestTwist()
+  // The comparison uses the trial's flip-speed clock. Free Play uses
+  // tap cadence. Both accept Shift + Up and the dedicated puck key.
+  get usesCadenceTwist(){return false}
+  get bufferBedTwists(){return true}
+  get requestedTwistShape(){
     const turn=this.turns[0]
-    if(!accepted||!turn)return accepted
-    if(turn.halves===1){
+    if(turn?.tuckEntry||!turn&&this.heldShape==='tuck')return 'puck'
+    return super.requestedTwistShape
+  }
+  planTwist(amount,last){
+    const plan=super.planTwist(amount,last)
+    const {turn,chain}=plan
+    if(!chain){
+      turn.tuckEntry=this.heldShape==='tuck'
       turn.curve=this.turnCurve(turn.shape)
       if(turn.curve===gentle){
         // Sample before the wrap adds its temporary flip boost. Reopening
         // the arms or releasing F can't buy a faster clock on this bounce.
         this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(this))/layoutRate)**2
         turn.cruise+=this.flipCost/2
-        turn.end+=this.flipCost/2
+        turn.end+=this.flipCost*amount
       }
     }
-    if(!turn.curve)return accepted
-    // The controller already added the half at cruise speed. Queue only
+    if(!turn.curve)return plan
+    // The controller already added the tap at cruise speed. Queue only
     // the additional time, without moving the athlete at the tap.
-    turn.end+=extraTime(this.twistGoal,turn.curve)-extraTime(this.twistGoal-.5,turn.curve)
-    return accepted
+    turn.end+=extraTime(this.twistGoal+amount,turn.curve)-extraTime(this.twistGoal,turn.curve)
+    return plan
   }
   advanceYaw(){
     super.advanceYaw()
