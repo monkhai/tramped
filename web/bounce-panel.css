@@ -220,3 +220,44 @@ body.lab-page{display:flex;height:100vh;height:100dvh;overflow:hidden}
   .lab-page .pads button[data-key] span{font-size:9px}
   .lab-tuning{gap:12px}
 }
+
+/* A two-setting layout comparison uses the same panel and game viewport. */
+.lab-straight fieldset p,.lab-source{color:#b1c3d9;font-size:12px;line-height:1.4}
+.lab-straight .lab-range{margin-top:16px}
+.lab-straight .lab-range label,.lab-straight .lab-range output{font-size:14px}
+.lab-straight .lab-range input{height:29px}
+.lab-compare{border-top:1px solid #364a60;margin-top:22px;padding-top:18px}
+.lab-source{margin:4px 0 14px}
+.lab-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin:12px 0;color:#dce6f2}
+.lab-bar:last-child{color:var(--mint)}
+.lab-bar b{font-size:15px}
+.lab-bar i{grid-column:1/-1;background:currentColor;height:5px;border-radius:4px}
+@media(max-height:600px),(max-width:650px) and (orientation:portrait),(max-width:470px){
+  .lab-straight .lab-range{margin-top:6px}
+  .lab-straight fieldset p,.lab-source{font-size:11px}
+  .lab-compare{margin-top:10px;padding-top:10px}
+  .lab-source,.lab-bar{margin:4px 0}
+  .lab-bar b{font-size:13px}
+}
+@media(max-height:520px) and (min-width:471px) and (orientation:landscape){
+  .lab-straight fieldset p{display:none}
+  .lab-straight .lab-range input{height:19px}
+  .lab-straight .lab-range :is(label,output){font-size:12px}
+  .lab-straight .lab-compare{display:grid;grid-template-columns:1fr auto;align-items:center;margin-top:6px;padding-top:6px}
+  .lab-straight .lab-source{margin:0}
+  .lab-straight .lab-bar{grid-column:1/-1;gap:3px;margin:3px 0}
+}
+@media(max-height:350px) and (min-width:471px) and (orientation:landscape){
+  #bounce-lab.lab-straight .lab-head{min-height:34px;padding-block:0}
+  .lab-straight #lab-body{padding-block:4px}
+  .lab-straight .lab-range{margin-top:3px}
+  .lab-straight .lab-tuning{padding-bottom:4px}
+}
+@media(max-width:650px) and (orientation:portrait),(max-width:470px){
+  #bounce-lab.lab-straight:not(.folded){height:calc(198px + env(safe-area-inset-bottom))}
+  .lab-straight .lab-compare{border:0;margin:0;padding:0}
+  .lab-straight fieldset p{display:none}
+  .lab-straight .lab-range input{height:20px}
+  .lab-straight .lab-range label,.lab-straight .lab-range output,.lab-straight .lab-bar{font-size:11px}
+  .lab-straight .lab-bar b{font-size:12px}
+}

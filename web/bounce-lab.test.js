@@ -6,7 +6,8 @@ import {bodyMeter,poses} from './flight.js'
 import {strongHeightRun} from './spring-demo.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {inputClock} from './input-clock.js'
-import {alignment,defaults,flightTune,LabFlight,labLog,readTune,setStrength,transfer} from './bounce-lab.js'
+import {alignment,defaults,flightTune,LabFlight,labLog,readTune,setStrength,transfer,
+  straightControls,straightDefaults,straightRates} from './bounce-lab.js'
 import {tuneUrl} from './bounce-panel.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
@@ -356,4 +357,101 @@ test('Timing keeps the connected triple pike half-out to quad after building hei
   assert.ok(b.carry>0&&b.carry<=timing.carry)
   const back=play(create(timing),events.map(([t,k,d])=>[t,t>=1950&&k==='ArrowRight'?'ArrowLeft':k,d]),2250)
   near(back.lastSet.carry,-b.carry)
+})
+
+const straight=flightTune(straightDefaults,'straight')
+// Release on the second low point. After the arming tick each step
+// of arrow hold earns one percent. Toe-off is tick 507.
+function layout(charge,key='KeyF',arrow='ArrowRight'){
+  return [[0,'Space',1],[475-charge,arrow,1],[476,arrow,0],[476,key,1]]
+}
+
+test('the straight trial scales only the layout bonus below the chosen arrow charge',()=>{
+  for(const charge of [0,1,25,50,59,60,100]){
+    const keys=layout(charge)
+    const original=play(create(null),keys,526)
+    const trial=play(create(straight),keys,526)
+    assert.equal(trial.takeoffSpeed,original.takeoffSpeed)
+    if(!charge){
+      assert.equal(trial.lastStraight,null)
+      assert.equal(trial.spin,original.spin)
+      continue
+    }
+    const sample=trial.lastStraight
+    assert.equal(sample.charge,charge)
+    assert.deepEqual(sample,original.lastStraight)
+    const deg=g=>Math.round(Math.abs(g.spin)*180/Math.PI)
+    assert.deepEqual(straightRates(sample,straight),[deg(original),deg(trial)])
+    near(trial.spin,sample.base+sample.bonus*Math.min(1,charge/60),.0001)
+    if(charge>=60)assert.equal(trial.spin,original.spin)
+    if(charge===1)assert.deepEqual([deg(original),deg(trial)],[264,7])
+    if(charge===50)assert.deepEqual([deg(original),deg(trial)],[407,363])
+  }
+})
+
+test('the straight speed slider leaves the bed, direct pike, tuck and twist alone',()=>{
+  const lower=flightTune({fullAt:0,straightSpeed:97},'straight')
+  for(const key of ['KeyD','KeyS','ArrowUp','KeyF']){
+    const events=layout(100,key,'ArrowLeft')
+    const trial=play(create(lower),events,707)
+    const normal=play(new PlayableSpring(settings,meter,clips),events,707)
+    for(const k of ['count','t','v','h','takeoffSpeed','twist','yaw'])assert.equal(trial[k],normal[k])
+    if(key==='KeyF'){
+      near(trial.spin/normal.spin,.97,.00001)
+      near(trial.spin*180/Math.PI,535,.02)
+    }else{
+      assert.equal(trial.lastStraight,null)
+      assert.equal(trial.spin,normal.spin)
+      assert.equal(trial.angle,normal.angle)
+    }
+  }
+})
+
+test('a late arrow and a layout on the same tick keep the entire arrow impulse',()=>{
+  const events=[[0,'Space',1],[474,'ArrowLeft',1],[506,'KeyF',1],[525,'ArrowLeft',0]]
+  const sample=play(create(straight),events,527)
+  const ref=play(create(null),events,527)
+  assert.equal(sample.lastStraight.charge,50)
+  assert.deepEqual(sample.lastStraight,ref.lastStraight)
+  assert.equal(sample.kicks,1)
+  const {base,bonus}=sample.lastStraight
+  near(sample.spin,base+bonus*50/60,.0001)
+})
+
+test('opening and pressing layout again keeps the usual discount on the second boost',()=>{
+  const keys=[...layout(30),[550,'KeyF',0],[590,'KeyF',1]]
+  const first=play(create(straight),keys,530)
+  const second=play(create(straight),keys,610)
+  near(second.lastStraight.bonus,first.lastStraight.bonus*4/9)
+  near(second.spin,second.lastStraight.base+second.lastStraight.bonus/2,.0001)
+  assert.equal(second.kicks,2)
+  assert.equal(second.rows.filter(row=>row.type==='layout').length,2)
+  const fixed=play(create({...straight,fullAt:0}),keys,650)
+  const plain=play(new PlayableSpring(settings,meter,clips),keys,650)
+  for(const k of ['angle','spin','x','v','h'])assert.equal(fixed[k],plain[k])
+})
+
+test('straight comparisons round trip apart from Tuned and latch at takeoff',()=>{
+  const href='https://example.org/trampoline.html?arena=pamplona-2025'
+  const settings=readTune(new URLSearchParams('fullAt=0&straightSpeed=97&build=0'),straightControls)
+  const link=new URL(tuneUrl(href,settings,'original'))
+  assert.equal(link.searchParams.get('lab'),'straight')
+  assert.equal(link.searchParams.get('model'),'original')
+  assert.deepEqual(readTune(link.searchParams,straightControls),{fullAt:0,straightSpeed:97})
+  assert.equal(tuneUrl(link,straightDefaults,'straight'),href+'&lab=straight')
+  const next=flightTune(settings,'straight')
+  const g=play(create(straight),layout(50),510)
+  g.nextTune=next
+  play(g,[],20)
+  near(Math.abs(g.spin)*180/Math.PI,363,.1)
+  const [info,...rows]=labLog(g).trim().split('\n').map(JSON.parse)
+  assert.deepEqual(rows.find(row=>row.type==='takeoff'&&row.jump===2).tune,straight)
+  assert.deepEqual(info.nextTune,next)
+  assert.deepEqual(rows.find(row=>row.type==='layout'),{
+    type:'layout',at:526,jump:2,charge:50,originalDegPerSec:407,trialDegPerSec:363
+  })
+  g.reset()
+  assert.equal(g.lastStraight,null)
+  play(g,layout(100),707)
+  near(Math.abs(g.spin)*180/Math.PI,535,.02)
 })

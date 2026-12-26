@@ -1,8 +1,9 @@
 // The lab is opt-in. Null runs regular High Bounce. Timing keeps that
 // controller's somersaults, with the same takeoff and twist as Tuned.
+// Straight uses the regular controller with a single adjusted layout impulse.
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {poses} from './flight.js'
-import {blendTime,releaseTick} from './release-flight.js'
+import {blendTime,boost,releaseTick} from './release-flight.js'
 import {impulseRate} from './timed-flight.js'
 
 const clamp=(x,lo=0,hi=1)=>Math.min(hi,Math.max(lo,x))
@@ -27,18 +28,46 @@ export const controls={
   fold:{label:'Fold speed',min:.6,max:1.7,step:.05,value:1,unit:'×',help:'How quickly the hips and knees close into pike or tuck.'},
   twist:{label:'Twist',min:1,max:4,step:.05,value:2.45,unit:' turns/s',help:'Twist speed in a straight wrap at full height.'}
 }
-export const defaults=Object.freeze(Object.fromEntries(Object.entries(controls).map(([k,c])=>[k,c.value])))
+// A separate comparison against Free Play. The two controls affect
+// only the extra spin earned by completing a layout from open.
+export const straightControls={
+  fullAt:{label:'Full boost at',min:0,max:100,step:5,value:60,unit:'%',help:'Arrow charge needed for the full layout boost. Zero keeps the boost fixed.'},
+  straightSpeed:{label:'Full speed',min:80,max:105,step:1,value:100,unit:'%',help:'Straight flip speed at full charge, relative to Free Play.'}
+}
+const initial=ranges=>Object.freeze(Object.fromEntries(Object.entries(ranges).map(([k,c])=>[k,c.value])))
+export const defaults=initial(controls)
+export const straightDefaults=initial(straightControls)
+
+// Scale the bonus, never the arrow itself. At full charge the total
+// speed is one arrow plus one layout bonus. 100% keeps both exact.
+function straightScale(charge,{fullAt,straightSpeed}){
+  const fraction=fullAt?clamp(charge/fullAt):1
+  return fraction*(1+(straightSpeed/100-1)*(1+boost.straight)/boost.straight)
+}
+export function straightRates({charge,base,bonus},tune){
+  return [base+bonus,base+bonus*straightScale(charge,tune)].map(v=>Math.round(Math.abs(v)*degrees))
+}
+// Before the first layout, show a clearly labelled half-charge example.
+export function exampleStraight(fullSpin){
+  const unit=impulseRate({spin:0,pendingSpin:fullSpin})
+  return {charge:50,base:.5*unit,bonus:boost.straight*unit}
+}
+// Only Timing and Tuned override the bed, carry and twist controller.
+const bedTune=tune=>tune?.model==='straight'?null:tune
+
 // Keep the inactive slider positions in the panel and shared link. Only
 // record the parameters that actually drove this takeoff in the run log.
 export function flightTune(tune,model){
   if(model==='original')return null
+  if(model==='straight')return Object.freeze({model,fullAt:tune.fullAt,straightSpeed:tune.straightSpeed})
   if(model!=='timing')return tune
   const {build,window,carry,twist}=tune
   return Object.freeze({model,build,window,carry,twist})
 }
-export function readTune(params){
-  const tune={...defaults}
-  for(const [k,{min,max,step}] of Object.entries(controls)){
+export function readTune(params,ranges=controls){
+  const tune={}
+  for(const [k,{min,max,step,value}] of Object.entries(ranges)){
+    tune[k]=value
     const v=params.get(k)
     if(v?.trim()&&Number.isFinite(+v))tune[k]=round(clamp(Math.round(+v/step)*step,min,max))
   }
@@ -91,8 +120,8 @@ export class LabFlight extends PlayableSpring {
   }
   reset(){
     super.reset()
-    this.tune=null
-    this.lastSet=this.lastTwist=this.early=this.releaseAt=null
+    this.tune=this.bedTune=null
+    this.lastSet=this.lastTwist=this.lastStraight=this.early=this.releaseAt=null
     this.history=null
     this.initialSettings={...this.settings}
     this.topRate=this.lastRate=0
@@ -128,7 +157,7 @@ export class LabFlight extends PlayableSpring {
     super.clearKeys()
   }
   commitFlip(request){
-    if(request&&this.nextTune&&this.phase==='air'&&this.stage==='fall'){
+    if(request&&bedTune(this.nextTune)&&this.phase==='air'&&this.stage==='fall'){
       this.early={request,at:this.total}
       return
     }
@@ -145,7 +174,7 @@ export class LabFlight extends PlayableSpring {
     this.link=flipping&&this.liftoffSupport==='feet'&&this.support==='feet'
     if(this.count)this.record('landing',{...this.pendingLanding,tilt:round(this.contactTilt),
       x:round(this.contactX),spin:round(this.incomingSpin*degrees),peakSpin:round(this.topRate)})
-    if(this.early&&this.total-this.early.at<=.1&&this.nextTune&&this.support==='feet'){
+    if(this.early&&this.total-this.early.at<=.1&&bedTune(this.nextTune)&&this.support==='feet'){
       this.releaseAt=this.early.at
       super.commitFlip(this.early.request)
     }
@@ -158,8 +187,9 @@ export class LabFlight extends PlayableSpring {
   takeoff(){
     // Latch the controls for a whole flight, even if a slider is moving.
     this.tune=this.nextTune
+    this.bedTune=bedTune(this.tune)
     this.quality=alignment(this.contactTilt,this.contactX,this.incomingVX,this.touch)
-    if(this.tune&&this.powered&&this.support==='feet'){
+    if(this.bedTune&&this.powered&&this.support==='feet'){
       const build=mix(this.tune.build/100,1,smooth(this.peak/5))
       this.pushWork*=build*(.7+.3*this.quality)
       this.peak*=.84+.16*this.quality
@@ -177,7 +207,7 @@ export class LabFlight extends PlayableSpring {
   }
   setFlip(request){
     const offset=(this.releaseAt??this.total)-this.turnaround
-    const tuning=this.tune
+    const tuning=this.bedTune
     const strength=tuning?setStrength(offset,tuning.window):1
     const carry=tuning&&this.link&&this.powered?transfer(this.incomingSpin,this.contactTilt,
       Math.sign(request),this.quality,tuning.carry):0
@@ -197,7 +227,7 @@ export class LabFlight extends PlayableSpring {
     return request*strength*(1+carry)
   }
   get fullSpin(){return super.fullSpin*this.setScale}
-  get tunedShapes(){return !!this.tune&&this.tune.model!=='timing'}
+  get tunedShapes(){return !!this.bedTune&&this.tune.model!=='timing'}
   launchRotation(){
     this.lift=.74+.26*smooth((this.takeoffSpeed-5)/5)
     if(this.armed)this.armed=this.setFlip(this.armed)
@@ -206,7 +236,7 @@ export class LabFlight extends PlayableSpring {
   startSpin(request){
     super.startSpin(this.setFlip(request))
   }
-  get extendThroughBraking(){return !this.tune}
+  get extendThroughBraking(){return !this.bedTune}
   twistPreparation(shape){
     if(this.tune?.model!=='timing')return super.twistPreparation(shape)
     // Time spent folding is not time spent wrapping. Only a return
@@ -216,7 +246,7 @@ export class LabFlight extends PlayableSpring {
   }
   twistTiming(shape){
     const normal=super.twistTiming(shape)
-    if(!this.tune)return normal
+    if(!this.bedTune)return normal
     const wrap=shape==='puck'?.86:1
     const pace=this.tune.twist*this.lift*wrap*(.8+.2*this.timing)
     const cruise=normal.cruise*fullTwists/pace
@@ -298,8 +328,22 @@ export class LabFlight extends PlayableSpring {
     const actual=impulseRate(this)
     this.recentShape=actual?{at:this.t,ratio:rate/actual,kicks}:null
   }
+  enterLayout(){
+    // Change only the new impulse. A late arrow can land on this same
+    // tick, and the controller already discounts repeat layout entries.
+    const pending=this.pendingSpin,base=impulseRate(this)
+    super.changeSpin('open','straight')
+    const {charge,jump}=this.lastSet
+    this.lastStraight={jump,charge,base,bonus:impulseRate(this)-base}
+    if(!this.tune)return
+    const scale=straightScale(charge,this.tune)
+    if(scale!==1)this.pendingSpin=pending+(this.pendingSpin-pending)*scale
+    const [originalDegPerSec,trialDegPerSec]=straightRates(this.lastStraight,this.tune)
+    this.record('layout',{jump,charge,originalDegPerSec,trialDegPerSec})
+  }
   changeSpin(from,to){
     if(this.tunedShapes)return
+    if(!this.bedTune&&this.flipped&&from==='open'&&to==='straight')return this.enterLayout()
     if(this.tune?.model!=='timing'||!this.flipped)return super.changeSpin(from,to)
     if(to==='twist'){
       const turn=this.turns[0]
@@ -313,7 +357,7 @@ export class LabFlight extends PlayableSpring {
   rotationStep(dt){
     // Undo only the previous pose multiplier. Preserve any torque the
     // bed applied as the soles began loading it, plus ordinary air drag.
-    if(this.tune&&!this.flipped)return 0
+    if(this.bedTune&&!this.flipped)return 0
     if(this.tunedShapes)this.spin/=this.rateScale
     const impulse=super.rotationStep(dt)
     if(!this.flipped||!impulse)return impulse

@@ -68,6 +68,17 @@ In **Timing**, **Last twist** shows the start of rotation after takeoff, prepara
 
 **Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
 
+### Straight rotation
+
+[Compare straight flips](http://127.0.0.1:5280/?lab=straight) with `npm run play`, or open `/trampoline.html?lab=straight` on the hosted site. Try a short arrow hold and press **F** (Layout) as you release it. The two bars compare flip speed at the same layout entry. Switch between **Original** and **Trial** before takeoff to feel the difference.
+
+- **Full boost at** sets how much arrow charge earns the entire layout boost. At the default 60%, a 30% charge earns half. Set it to 0% for the original fixed boost.
+- **Full speed** adjusts the first full-charge layout relative to Free Play. Leave it at 100% to isolate the charge change.
+
+**Save run** includes both speeds in each trial `layout` row, in degrees per game second. Direct pikes, tucks, takeoff and twist use Free Play physics.
+
+Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studies/rotation/straight.mjs). The charge table samples the same low point on bounce two, then reads flip speed 95 ms after toe-off. The quad pike ½ out comparison uses bounce 25, nine layout-to-pike timings (95–135 ms) and 25 half-out timings (1,800–1,920 ms). It counts feet-first quads with a complete half twist within that timing range.
+
 ### Rotation lab
 
 [Compare two movements](http://127.0.0.1:5280/rotation.html) after `npm run build:site` and `npm run preview`. To use it offline, run `npm run rotation` and open `dist/rotation.html`. This separate study leaves the playable games, their HUD and saved runs unchanged.

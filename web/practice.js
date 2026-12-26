@@ -31,7 +31,7 @@ const pads=all('[data-key]')
 const name='tramped.controls.v1'
 const params=new URLSearchParams(location.search)
 const {trial,timed,spring,recover,progressive,unload,defaults:initialSettings,settings}=practiceMode(params)
-const lab=progressive&&params.get('lab')==='1'?bouncePanel(params,tune=>{
+const lab=progressive&&['1','straight'].includes(params.get('lab'))?bouncePanel(params,tune=>{
   // A tuning change is an input boundary for a delayed key release.
   clock.at(performance.now(),true)
   player.game.nextTune=tune
