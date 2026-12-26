@@ -1,11 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {existsSync, readFileSync} from 'node:fs'
+import {existsSync, readdirSync, readFileSync} from 'node:fs'
+import {inflateSync} from 'node:zlib'
+import sharp from 'sharp'
 import {gameServer} from './serve.mjs'
-import {games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
+import {gameAsset, games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
 import {athleteKey, readAthlete, athleteUrl} from './home/options.js'
 import {arenas} from './arenas/catalog.js'
+import {packRows} from './home/pages.mjs'
+import {meshRows} from './home/mesh.js'
+
+test('the browser decodes every body and pelvis coordinate, weight and face exactly', () => {
+  for (const file of ['body', 'pelvis']) {
+    const mesh = JSON.parse(readFileSync(new URL('../pose/assets/' + file + '.json', import.meta.url), 'utf8'))
+    for (const rows of Object.values(mesh).filter(Array.isArray)) {
+      const packed = packRows(rows)
+      assert.ok(packed[0].length < JSON.stringify(rows).length / 2)
+      assert.deepStrictEqual(meshRows(...packed), rows)
+    }
+  }
+  assert.throws(() => packRows([[.0000001]]), /Inexact/)
+})
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -55,7 +71,7 @@ test('the hosted header replaces only the brand in each standalone game', () => 
   for (const [path, template] of Object.entries({
     'trampoline.html':'template.html',
     'dmt/index.html':'dmt/template.html',
-    'dmt/touch.html':'../mobile/dmt/template.html'
+    'dmt/touch.html':'dmt/template.html'
   })) {
     assert.ok(path in games)
     const standalone = read(template)
@@ -74,7 +90,8 @@ test('the site server exposes only the release pages and their assets', async t 
   await once(server, 'listening')
   t.after(() => server.close())
   const request = (path, method = 'HEAD') => fetch('http://127.0.0.1:' + server.address().port + path, {method})
-  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js']) {
+  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js',
+    '/game/', '/game/trampoline.js', '/game/missing-AAAAAAAA.bin', '/game/nested/a-ABCD1234.js']) {
     assert.equal((await request(path)).status, 404, path)
   }
   assert.equal((await request('/', 'POST')).status, 405)
@@ -88,19 +105,55 @@ test('the site server exposes only the release pages and their assets', async t 
   assert.equal((await request('/arenas/gym-trampoline-landscape.webp')).headers.get('content-type'), 'image/webp')
   assert.equal((await request('/arenas/gym-trampoline-female.webp')).headers.get('content-type'), 'image/webp')
   assert.equal((await request('/game/assets.js')).status,404)
-  const shared = new Set()
-  for (const path of Object.keys(games)) {
-    const page = await (await request('/'+path,'GET')).text()
-    assert.ok(page.length<125000,'hosted pages must not include the offline renderer or both athlete kits')
-    assert.match(page,/<script type="module" src="\/game\/(trampoline|dmt)-[A-Z0-9]{8}\.js">/)
-    const urls = new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.(?:png|bin|js)/g))
-    assert.ok(urls.size>=7)
-    for (const url of urls) {
-      const response = await request(url)
-      assert.equal(response.status,200,url)
-      assert.match(response.headers.get('Cache-Control'),/immutable/)
-      if (url.startsWith('/game/shared-')) shared.add(url)
+  assert.equal((await request('/trampoline.html')).headers.get('cache-control'), 'no-store')
+  const types = {js:'text/javascript', png:'image/png', webp:'image/webp', bin:'application/octet-stream'}
+  for (const name of readdirSync(new URL('../dist/game/', import.meta.url))) {
+    assert.match(name, gameAsset)
+    const response = await request('/game/' + name)
+    assert.equal(response.status, 200, name)
+    assert.equal(response.headers.get('content-type'), types[name.split('.').at(-1)])
+    assert.match(response.headers.get('cache-control'), /immutable/)
+  }
+})
+
+test('hosted pages share the renderer and serve the original artwork losslessly', async t => {
+  const directory = new URL('../dist/game/', import.meta.url)
+  if (!existsSync(directory)) return t.skip('Run npm run build:site first')
+  const files = readdirSync(directory)
+  const worker = files.find(name => name.startsWith('court-'))
+  assert.ok(worker && readFileSync(new URL(worker, directory)).length < 10_000, 'small court worker')
+  const modules = []
+  for (const route of [...Object.keys(games), 'turntable.html']) {
+    const html = read('../dist/' + route)
+    assert.ok(Buffer.byteLength(html) < 50_000, route)
+    assert.doesNotMatch(html, /data:image\/|\/\* (?:GAME|BUNDLE) \*\//)
+    const src = html.match(/<script type="module" src="\/game\/([^"]+)"/)?.[1]
+    const preload = [...html.matchAll(/rel="modulepreload" href="\/game\/([^"]+)"/g)].map(m => m[1])
+    assert.ok(preload.includes(src) && preload.every(file => files.includes(file)), route)
+    modules.push(preload)
+  }
+  assert.ok(modules[0].some(file => modules.every(list => list.includes(file))), 'shared renderer')
+  assert.deepEqual(modules[1], modules[2], 'both input modes share Double Mini')
+  const paint = new URL('../design/reference-turns/', import.meta.url)
+  const pictures = readdirSync(paint).filter(file => file.endsWith('.png'))
+  const maps = ['shading.bin','female-shading.bin','weave.png','fiber.png','female-fiber.png']
+  for (const source of [...maps, ...pictures]) {
+    const expected = source.replace(/\.png$/, '.webp')
+    const matches = files.filter(file => file.replace(/-[A-Z0-9]{8}\./, '.') === expected)
+    assert.equal(matches.length, 1, source)
+    const packed = readFileSync(new URL(matches[0], directory))
+    const original = readFileSync(new URL(source, maps.includes(source) ? new URL('visuals/', import.meta.url) : paint))
+    assert.ok(packed.length < original.length, source)
+    if (source.endsWith('.bin')) {
+      const data = inflateSync(packed)
+      for (let i=1; i<data.length; i++) data[i] += data[i-1]
+      assert.deepEqual(data, original)
+    } else {
+      const rgba = bytes => sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+      const [before, after] = await Promise.all([rgba(original), rgba(packed)])
+      assert.equal(after.info.width, before.info.width, source)
+      assert.equal(after.info.height, before.info.height, source)
+      assert.ok(after.data.equals(before.data), source + ' changed pixels')
     }
   }
-  assert.equal(shared.size,1,'both sports must share the renderer')
 })

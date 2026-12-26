@@ -118,7 +118,11 @@ const venues={
   get competing(){return selectedArena!==gym},
   mount(createGym){
     training=createGym
-    if(!arenaRoom.children.length)arenaRoom.add(training())
+    if(!arenaRoom.children.length){
+      const initial=arenaById(globalThis.initialArena)
+      if(initial===gym)arenaRoom.add(training())
+      else globalThis.selectArena(initial.id)
+    }
     return arenaRoom
   }
 }
@@ -245,7 +249,9 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
   hud[0]=game.phase==='bed'?-game.depth:game.h
   hud[1]=p;hud[2]=result?.flip??(game.angle-game.startAngle)/(2*Math.PI)
-  hud[3]=result?.twist??game.twist;hud[4]=Number(game.phase==='miss')
+  hud[3]=result?.twist??game.twist
+  // Keep drawing the fall through its final pose, then sleep until Restart.
+  hud[4]=game.phase!=='miss'?0:game.fall?.settled&&!benchmark&&!ranked?2:1
   if(costs){
     costs[3]=Date.now()
     costs[4]=game.phase==='miss'?-1:game.phase==='bed'?1:0

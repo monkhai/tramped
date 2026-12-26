@@ -1,5 +1,6 @@
 import {rankedSocket} from './api.js'
-import {readArena,readAthlete} from '../home/options.js'
+import '../home/preload.js'
+import {readArena} from '../home/options.js'
 
 // The same venue still used on Home can stand in for the first frame
 // while the 3D renderer loads. No second full-screen loading page.
@@ -9,16 +10,6 @@ const requested = params.get('arena') ?? readArena()
 const arena = __VENUES__.includes(requested) ? requested : 'gym'
 const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
 document.documentElement.style.setProperty('--venue-still',`url(/arenas/${arena}-${event}-${view}.webp)`)
-
-// Fetch the three assets this gymnast will need alongside the renderer.
-for (const href of [__ART__.weave,...__ART__[readAthlete()]]) {
-  const link = document.createElement('link')
-  link.rel = 'preload'
-  link.as = href.endsWith('.png') ? 'image' : 'fetch'
-  link.crossOrigin = 'anonymous'
-  link.href = href
-  document.head.append(link)
-}
 
 // Start the one socket alongside the download for explicit ranked links.
 // Hand the renderer the first message if it arrived before the gym did.

@@ -128,6 +128,7 @@ export function createSuspension(detail){
   }
   function stretch(heightAt){
     if(!nativeStretch?.(heightAt))updateMatrices(heightAt)
+    coils.boundingBox=null
     // Scale just the radial axes from 29 to 39 mm. Both hooks stay fixed.
     const matrices=coils.instanceMatrix.array
     for(let i=corners;i<anchors.length;i++){

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {samePose} from '../visuals/positions.js'
 import {createGym,bayWidth} from '../gym.js'
 import {performanceAthlete,lighting} from '../visuals/athlete.js'
 import {measure} from '../anatomy.js'
@@ -10,9 +11,9 @@ import {launchHeight} from './approach.js'
 import {smooth,trackHeight,floor,mat} from './course.js'
 
 const lerp=T.MathUtils.lerp
-function training(){
+function training({finishes}={}){
   const scene=new T.Group()
-  const gym=createGym({lane:true})
+  const gym=createGym({lane:true,finishes})
   gym.position.y=1.15
   scene.add(gym)
   for(const x of [-bayWidth,bayWidth]){
@@ -78,7 +79,10 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     camera.far=entry?110:65
     update=apparatus(group,materials(entry,shadowTexture),window,entry)
   }
-  if(arenas)scene.add(arenas.mount(training,install))
+  if(arenas){
+    await arenas.prepare()
+    scene.add(arenas.mount(training,install))
+  }
   else{
     scene.add(training())
     install(scene)
@@ -114,7 +118,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     const wrap=motion.puckWeight??0
     // A held shape only changes the world pivot. Strides and recovery
     // override the paired legs, even when the base pose is unchanged.
-    if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
+    if(legs!==lastLegs||!samePose(pose,lastPose)||wrap!==lastWrap){
       // After the feet gather, use the normal overhead hand and shoulder fit.
       rig.applyPose(legs?.pose??pose,false,wrap,legs?.placement?.contact?null:legs)
       body=measure(rig,g.phase==='run'?undefined:'center')

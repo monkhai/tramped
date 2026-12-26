@@ -8,6 +8,19 @@ import {missFeedback} from '../practice-controls.js'
 // at any screen refresh rate, and manual stepping never skips a key tap.
 export const stepFrame=releaseTick
 
+// At quarter speed a display can visit the same physics tick several times.
+// Keep the fractional time, but redraw a held tick only for a UI change.
+export function reviewFrame(review,elapsed,timeScale,dirty){
+  const before=Math.floor(review.i)
+  if(review.play){
+    const end=review.frames.length-1
+    review.i=Math.min(end,review.i+elapsed*timeScale*review.speed/stepFrame)
+    if(review.i===end)review.play=false
+  }
+  const index=Math.floor(review.i)
+  if(dirty||index!==before)return review.frames[index]
+}
+
 // The example is a player, not an animation. No state edits, waypoint
 // tracking, endpoint correction or use of the landing signal before contact.
 const examples={

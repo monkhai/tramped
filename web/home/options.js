@@ -31,6 +31,18 @@ export function readAthlete(search = location.search) {
   return value === 'female' ? 'female' : 'male'
 }
 
+export function posterUrl(pose, athlete) {
+  return '/assets/' + pose + (athlete === 'female' ? '-female' : '') + '.webp'
+}
+
+export function viewerOptions(params, athlete, poses) {
+  const pose = params.get('pose')
+  return {
+    name:Object.hasOwn(poses, pose) ? pose : 'seat',
+    compare:params.has('compare') ? params.get('compare') !== '0' : athlete !== 'female'
+  }
+}
+
 export function athleteUrl(url, athlete) {
   const next = new URL(url)
   if (athlete === 'female' || readAthlete('') === 'female') next.searchParams.set('athlete', athlete)

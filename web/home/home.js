@@ -1,5 +1,5 @@
 import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
-  athleteKey, readAthlete, athleteUrl} from './options.js'
+  athleteKey, readAthlete, athleteUrl, posterUrl} from './options.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
 import {leaderboard} from './leaderboard.js'
@@ -44,7 +44,7 @@ function updateGames() {
   if (mini.ariaDisabled !== 'true') mini.href = doubleMiniPath() + suffix
   for (const poster of posters) {
     const img = poster.querySelector('.athlete')
-    const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
+    const src = posterUrl(img.dataset.pose, athlete)
     if (img.getAttribute('src') !== src) img.src = src
   }
   athletes.value = athlete

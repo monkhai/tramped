@@ -1,3 +1,5 @@
+import '../../engine/browser.js'
+import {frameLoop} from '../frames.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
@@ -7,11 +9,12 @@ import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
-import {frame,replay,stepFrame} from './replay.js'
+import {frame,replay,reviewFrame} from './replay.js'
 import {activate,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
 
+const {start:startFrames,invalidate}=frameLoop()
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const visible=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
@@ -23,9 +26,9 @@ const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
 const controller=pads(send)
 let actionHeld=false
-let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=new Pass({},meter,clips),review=null,camera=0,previous=null,ready=false
 let render
-const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
+const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;invalidate()},{onOpen:cancelInputs})
 const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
 let clock=practiceClock,ranked
 const replayKeys=buttons.map(b=>{
@@ -147,7 +150,7 @@ function cancelInputs(){
     game.clearKeys()
     if(game.phase==='run')game.press('Space')
   }
-  dirty=true
+  invalidate()
 }
 function reset(){
   controller.clear()
@@ -156,7 +159,7 @@ function reset(){
   review=null
   game=new Pass({},meter,clips)
   clock.reset()
-  dirty=true
+  invalidate()
   previous=null
 }
 function switchSound(){
@@ -173,7 +176,7 @@ function switchCamera(){
   const view=views[camera]
   text('replayCamera',view)
   $('camera').setAttribute('aria-label','Change camera, current view '+view)
-  dirty=true
+  invalidate()
 }
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
@@ -183,23 +186,24 @@ function showReplay(demo){
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
-  dirty=true
+  invalidate()
 }
 function endReplay(){
   review=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function seek(i){
   if(!review)return
   review.play=false
   review.i=clamp(Math.round(i),0,review.frames.length-1)
-  dirty=true
+  invalidate()
 }
 function toggle(){
   if(review.i>=review.frames.length-1)review.i=0
   review.play=!review.play
-  dirty=true
+  previous=null
+  invalidate()
 }
 function guide(){
   if($('guide').open)return $('guide').close()
@@ -218,7 +222,7 @@ function primary(time){
   if(game.ended){if(ranked?.active)return;reset()}
   if(activate(game,clock,time)){
     if(game.phase==='hurdle')arenas.earn()
-    dirty=true
+    invalidate()
   }
 }
 function send(key,down,at,twist){
@@ -230,18 +234,18 @@ function send(key,down,at,twist){
     if(!game.keys.has(key))return false
   }else if(arenas.open||$('guide').open)game.release(key)
   else clock.release(game,key,at)
-  dirty=true
+  invalidate()
 }
 const primaryButton=$('primary')
 onPress(primaryButton,time=>{
   primary(time)
   actionHeld=true
-  dirty=true
+  invalidate()
 })
 for(const event of ['pointerup','pointercancel','lostpointercapture'])
-  primaryButton.addEventListener(event,()=>{actionHeld=false;dirty=true})
+  primaryButton.addEventListener(event,()=>{actionHeld=false;invalidate()})
 primaryButton.addEventListener('click',e=>{
-  if(e.detail===0){actionHeld=false;dirty=true}
+  if(e.detail===0){actionHeld=false;invalidate()}
 })
 for(const b of buttons){
   const key=b.dataset.key
@@ -284,9 +288,9 @@ bind('play',toggle)
 bind('previous',()=>seek(Math.floor(review.i)-1))
 bind('next',()=>seek(Math.floor(review.i)+1))
 bind('closeReplay',endReplay)
-bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty=true})
+bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;invalidate()})
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
-$('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
+$('guide').addEventListener('close',()=>{clock.reset();previous=null;invalidate()})
 addEventListener('keydown',e=>{
   if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
@@ -314,13 +318,13 @@ addEventListener('keydown',e=>{
   if(key==='Space'){
     primary(e.timeStamp)
     actionHeld=true
-    dirty=true
+    invalidate()
     return
   }
   if(send(key,true,e.timeStamp,key==='ArrowUp'&&e.shiftKey?.25:undefined)!==false)keyboard.add(key)
 })
 addEventListener('keyup',e=>{
-  if(e.code==='Space'){actionHeld=false;dirty=true}
+  if(e.code==='Space'){actionHeld=false;invalidate()}
   else if(keyboard.delete(e.code))send(e.code,false,e.timeStamp)
 })
 addEventListener('blur',()=>{
@@ -329,50 +333,50 @@ addEventListener('blur',()=>{
   else cancelInputs()
   if(review)review.play=false
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 })
 document.addEventListener('visibilitychange',()=>{
   previous=null
   clock.reset()
-  dirty=true
+  invalidate()
 })
-addEventListener('resize',()=>{dirty=true})
-function loop(now){
-  requestAnimationFrame(loop)
+addEventListener('resize',()=>{invalidate()})
+let lastTick
+function loop(now,dirty){
   if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
   if(review){
-    if(!review.play&&!dirty)return
-    const end=review.frames.length-1
-    const was=Math.floor(review.i)
-    if(review.play)review.i=Math.min(end,review.i+dt*game.timeScale*review.speed/stepFrame)
-    if(review.i===end)review.play=false
-    if(was===Math.floor(review.i)&&!dirty&&review.play)return
-    s=review.frames[Math.floor(review.i)]
+    s=reviewFrame(review,dt,game.timeScale,dirty)
+    if(!s)return review.play
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
     if(!dirty&&(game.phase==='ready'||settled))return
     if(!ranked?.waiting)clock.at(now)
+    if(!dirty&&lastTick===game.total)return !ranked?.active||clock.running
+    lastTick=game.total
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
   render(s,camera)
   display(s)
-  dirty=false
   ranked?.painted()
+  if(ranked?.waiting)return
+  if(ranked?.active)return clock.running
+  return review?review.play:game.phase!=='ready'
 }
 arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
   render=draw
   ready=true
   ranked=rankedGame('dmt',{
+    invalidate,
     start(next){ reset();clock=next;return game },
     leave(){ clock=practiceClock;reset() }
   })
   if(new URLSearchParams(location.search).has('watch')&&!ranked?.pending)showReplay(true)
-  requestAnimationFrame(loop)
+  startFrames(loop)
 }).catch(error=>{
   text('loader','Could not load the gym. WebGL 2 required.')
   console.error(error)

@@ -2,6 +2,7 @@
 // controls. This tests the shipped asset file as well as the native kernels.
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#include <CommonCrypto/CommonDigest.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <zlib.h>
 
 #include "../engine/tramped.h"
+extern "C" int arenaDecode(uint8_t*,size_t,const uint8_t*,size_t,int);
 
 static void require(bool ok,const char* message){
   if(!ok){fprintf(stderr,"%s\n",message);exit(1);}
@@ -18,11 +20,12 @@ static void* bytes(JSValue* v,size_t& n){
   auto obj=JSValueToObject(ctx,v.JSValueRef,nullptr);
   require(obj!=nullptr,"Missing typed array");
   n=JSObjectGetTypedArrayByteLength(ctx,obj,nullptr);
+  auto offset=JSObjectGetTypedArrayByteOffset(ctx,obj,nullptr);
   auto p=JSObjectGetTypedArrayBytesPtr(ctx,obj,nullptr);
   require(p!=nullptr&&n>0,"Invalid buffer");
-  return p;
+  return (uint8_t*)p+offset;
 }
-static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male"){
+static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male",NSString* arena=@"gym"){
   auto vm=[JSContext new];
   vm.exceptionHandler=^(JSContext*,JSValue* ex){
     fprintf(stderr,"%s %s\n",ex.toString.UTF8String,[ex[@"stack"] toString].UTF8String);
@@ -43,16 +46,16 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
     memcpy(p,(const char*)data.bytes+size_t(offset),n);
     return YES;
   };
-  vm[@"arenaInflate"]=^BOOL(size_t offset,size_t length,JSValue* v){
+  vm[@"arenaInflate"]=^BOOL(size_t offset,size_t length,JSValue* v,int filter){
     size_t n;auto p=(Bytef*)bytes(v,n);
     if(offset>data.length||length>data.length-offset)return NO;
-    uLongf count=n;
-    return uncompress(p,&count,(const Bytef*)data.bytes+offset,length)==Z_OK&&count==n;
+    return arenaDecode(p,n,(const Bytef*)data.bytes+offset,length,filter);
   };
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
                      "globalThis.arenaBake={legs:[],feet:[]};"];
   vm[@"athlete"]=athlete;
+  vm[@"initialArena"]=arena;
   [vm evaluateScript:source];
   require(![vm[@"tick"] isUndefined],"Game failed to initialise");
   return vm;
@@ -279,6 +282,19 @@ static void checkMotion(JSContext* ref,JSContext* fast){
     for(int i=0;i<22;i++){
       auto left=x[i],right=y[i];
       require([left[@"mode"] toInt32]==[right[@"mode"] toInt32],"Material order changed");
+      if(!frame){
+        // Frozen material attributes are compared with the original JS
+        // inspection pose in check.mjs and verified after decode below.
+        for(NSString* stream in @[@"rgb",@"index",@"texture"]){
+          size_t a,b;
+          auto p=bytes(left[stream],a);
+          NSData* copy=[NSData dataWithBytes:p length:a];
+          auto q=bytes(right[stream],b);
+          require(a==b&&!memcmp(copy.bytes,q,b),"Material, UV cut or topology changed");
+        }
+        if(![left[@"dynamic"] toBool])
+          require(difference(left[@"norm"],right[@"norm"])<1.e-5,"Static normals changed");
+      }
       require(difference(left[@"world"],right[@"world"],16)<1.e-5,"Mesh placement changed");
       require(difference(left[@"instances"],right[@"instances"])<1.e-6,"Spring placement changed");
       if(!frame||[left[@"dynamic"] toBool]){
@@ -312,24 +328,63 @@ static void checkAthletes(JSContext* ctx){
   printf("Gymnast swaps preserve the paused run and competition venue\n");
 }
 
+// Check every stream, including the rooms and both fits, against a digest
+// of the original bytes taken before any compression. No float tolerance.
+static void checkStreams(NSDictionary* checks,NSData* data){
+  require(checks.count>0,"Missing stream references");
+  for(NSString* key in checks)@autoreleasepool{
+    NSDictionary* record=checks[key];
+    const int size=[record[@"bytes"] intValue],filter=[record[@"filter"] intValue];
+    const size_t offset=key.integerValue,length=[record[@"length"] unsignedIntegerValue];
+    require(size>0&&offset<=data.length&&(length?length:size)<=data.length-offset,"Invalid stream range");
+    const Bytef* src=(const Bytef*)data.bytes+offset;
+    std::vector<Bytef> out(size);
+    if(length){
+      require(arenaDecode(out.data(),size,src,length,filter),"Bad stream encoding");
+      src=out.data();
+    }
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(src,size,digest);
+    NSMutableString* actual=[NSMutableString string];
+    for(auto byte:digest)[actual appendFormat:@"%02x",byte];
+    require([actual isEqualToString:record[@"hash"]],"Decoded bytes differ from original");
+  }
+  printf("%lu unique Metal streams match their uncompressed inputs byte for byte\n",(unsigned long)checks.count);
+}
+
 int main(){@autoreleasepool{
   auto file=[](NSString* path){
     NSString* s=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     require(s!=nil,"Run node pack.mjs before the renderer test");
     return s;
   };
-  auto js=[file(@"game.generated.js") substringFromIndex:15];
-  NSString* release=[NSJSONSerialization JSONObjectWithData:[js dataUsingEncoding:NSUTF8StringEncoding]
-                                    options:NSJSONReadingFragmentsAllowed error:nil];
-  require([release isKindOfClass:NSString.class],"Invalid packed game source");
+  auto json=file(@"game.generated.json");
+  NSDictionary* index=[NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
   auto data=[NSData dataWithContentsOfFile:@"game.generated.bin" options:NSDataReadingMappedIfSafe error:nil];
+  const size_t start=[index[@"source"][0] unsignedIntegerValue],length=[index[@"source"][1] unsignedIntegerValue];
+  uLongf size=[index[@"sourceBytes"] unsignedIntegerValue];
+  NSMutableData* code=[NSMutableData dataWithLength:size];
+  require(start<=data.length&&length==data.length-start&&size>0&&
+          uncompress((Bytef*)code.mutableBytes,&size,(const Bytef*)data.bytes+start,length)==Z_OK&&size==code.length,
+          "Invalid packed game source");
+  NSString* release=[[NSString alloc] initWithData:code encoding:NSUTF8StringEncoding];
+  NSDictionary* cache=[NSJSONSerialization JSONObjectWithData:[file(@".expo/cache.json") dataUsingEncoding:NSUTF8StringEncoding]
+                                                       options:0 error:nil];
+  checkStreams(cache[@"checks"],data);
+  @autoreleasepool {
+    auto ctx=context(release,data,@"female",@"pamplona-2025");
+    tick(ctx,0,nullptr,0);
+    require([ctx[@"arenaPad"][3] toBool]&&[ctx[@"roomCount"] toInt32]>5,"Saved venue was lost at launch");
+    require(![[ctx[@"selectArena"] callWithArguments:@[@"pamplona-2025"]] toBool],"Rebuilt the initial venue");
+    require([[ctx[@"selectArena"] callWithArguments:@[@"gym"]] toBool],"Could not return to training");
+    tick(ctx,0,nullptr,0);
+    require([ctx[@"roomCount"] toInt32]==5,"Training gym did not load on demand");
+  }
   for(NSString* id in @[@"male",@"female"])@autoreleasepool{
     printf("%s gymnast: ",id.UTF8String);
     checkMotion(context(file(@".expo/reference.js"),data,id),context(release,data,id));
   }
   checkAthletes(context(release,data));
-  NSDictionary* cache=[NSJSONSerialization JSONObjectWithData:[file(@".expo/cache.json") dataUsingEncoding:NSUTF8StringEncoding]
-                                                       options:0 error:nil];
   checkRooms(context(release,data),[cache[@"rooms"] allKeys]);
   checkLanding(context(release,data));
   for(int keyup:{1280,1295,1312})@autoreleasepool{

@@ -2,7 +2,13 @@
 
 There are 21 venue choices and 21 leotard choices including the originals. Each gymnast can use all 441 combinations in either sport. This matters twice, when downloading the game and when decoding art in memory.
 
-## Files on disk
+## Current delivery
+
+The site shares hashed JavaScript and artwork across Trampoline, Double Mini and the viewer. A first visit needs one gymnast’s lighting table and detail map alongside the shared weave. Repeat visits reuse unchanged files. Compare the cold and repeat transfers with `npm run check:load` after `npm run build:site`.
+
+The iPhone [release target](../../mobile/README.md) bundles a single indexed archive. It omits the initial vertex streams that the first pose replaces and groups similar bytes before lossless compression. Both gymnasts reference the same arm and hand coefficients wherever they agree. Selecting a gymnast reconstructs the original row order in the active model’s buffer. The native check compares the decoded values with hashes of the original arrays before packing.
+
+## Previous builds
 
 Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB is 1,048,576 bytes. The iOS rows cover the generated game assets, excluding the app executable, system libraries, Expo, and the Home posters.
 
@@ -50,7 +56,7 @@ The unsigned Release app on an iPhone 17e simulator running iOS 27 had a largest
 
 ### Reproduce
 
-1. Run `npm run build:site` and `npm --prefix mobile test` with dependencies installed. Compare `mobile/game.generated.{bin,js}`, `mobile/arenas.generated.js` and the sum of the files under `mobile/modules/arena/ios/ArenaPreviews/`. For example, `node -p "require('node:zlib').gzipSync(require('node:fs').readFileSync('dist/trampoline.html')).length"` prints the compressed HTML size.
+1. Run `npm run build:site` and `npm --prefix mobile test` with dependencies installed. Measure `mobile/game.generated.bin`, `mobile/game.generated.json` and the sum of the files under `mobile/modules/arena/ios/ArenaPreviews/`. Run `npm run check:load` to measure complete browser transfers, including the selected gymnast’s shared assets.
 2. With [Chromium available](../../README.md#develop), run `npm run check:site` and `node scripts/check-arenas.mjs` for navigation, preview loading, controls and rendering. Regenerate changed art with `node mobile/arena-preview.mjs` before building the site.
 3. Run `node scripts/profile-arenas.mjs` for two tours of the Settings previews and two full tours of all 21 venues and leotards per game. It samples the same training scene after garbage collection, checks that live WebGL counts return to the same values, and prints JavaScript heap and backing storage separately. Double Mini uses a paused replay so the athlete stays visible. Set `CHROMIUM_PATH` for a local Chromium executable and optionally `ARENA_RSS=1` on macOS or Linux to sample resident memory of the isolated browser's processes.
 

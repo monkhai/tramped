@@ -3,7 +3,7 @@ import source from './athlete.metal'
 // Metal keeps the registered light studies in three packed uchar4s per
 // vertex. Only their twelve blend weights change with the athlete's shape.
 globalThis.artRevision=__ART_REV__
-globalThis.arenaSource=source
+if(!__PACKED__)globalThis.arenaSource=source
 export const lighting=globalThis.metalLight=new Float32Array(32+30*4)
 export function surface(mesh){
   const a=mesh.geometry.attributes,mat=mesh.material

@@ -1,9 +1,11 @@
+#if canImport(ExpoModulesCore)
 import ExpoModulesCore
+#endif
+import UIKit
 import MetalKit
 import simd
 import JavaScriptCore
 import SwiftUI
-import zlib
 
 @_silgen_name("arenaStep")
 private func stepBed(_ data: UnsafeMutableRawPointer,_ count: Int32)
@@ -21,13 +23,17 @@ private func normals(_ p:UnsafeMutableRawPointer,_ n:UnsafeMutableRawPointer,_ i
 private func renderMesh(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaSmooth")
 private func smoothShoulders(_ p:UnsafeMutableRawPointer,_ n:Int32)
+@_silgen_name("arenaDecode")
+private func decodeStream(_ p:UnsafeMutableRawPointer,_ n:Int,_ source:UnsafeRawPointer,_ length:Int,_ filter:Int32)->Int32
 
 // Copy JavaScriptCore typed arrays before making another VM call.
 private func bytes(_ v: JSValue, _ f: (UnsafeMutableRawPointer,Int)->Void) {
     let ctx=v.context.jsGlobalContextRef
     let obj=JSValueToObject(ctx,v.jsValueRef,nil)
     let count=JSObjectGetTypedArrayByteLength(ctx,obj,nil)
-    if count>0, let p=JSObjectGetTypedArrayBytesPtr(ctx,obj,nil){f(p,count)}
+    // A bind packet can be a view partway through a shared pose buffer.
+    let offset=JSObjectGetTypedArrayByteOffset(ctx,obj,nil)
+    if count>0,let p=JSObjectGetTypedArrayBytesPtr(ctx,obj,nil){f(p.advanced(by:offset),count)}
 }
 // A page can still be referenced by any outstanding submission. Use
 // the same capacity for the resource rings and the command queue fence.
@@ -41,6 +47,7 @@ private final class Mesh {
     let mode:Int32
     private var boundsCenter=SIMD4<Float>(repeating:0)
     private var boundsExtent=SIMD4<Float>(repeating:0)
+    private(set) var clipped=false
     private var indexed=true
     private var indexType:MTLIndexType = .uint32
     // Immutable geometry is shared. Reuse a dynamic page only after all the
@@ -56,6 +63,12 @@ private final class Mesh {
         count=Int(o.forProperty("index").forProperty("length").toInt32())
         instances=Int(o.forProperty("instances").forProperty("length").toInt32())/16
         for k in ["pos","norm","rgb","uv","instances","world","index","extra"] {
+            if k=="norm" && dynamic {
+                // The first upload computes normals from the actual pose.
+                streams.append(nil)
+                buffers.append(device.makeBuffer(length:buffers[0].length,options:.storageModeShared)!)
+                continue
+            }
             let value=o.forProperty(k)!
             let active=k=="world" || (k=="pos" && dynamic) || (k=="uv" && mode==4) || (k=="instances" && instances>1)
             streams.append(active ? value:nil)
@@ -82,10 +95,10 @@ private final class Mesh {
             // Release CPU copies of immutable scene attributes after upload.
             if !active {o.setValue(NSNull(),forProperty:k)}
         }
-        // Cache world bounds only for fixed meshes. Check the frame and
-        // pads against the bottom of the viewport as the camera climbs.
-        if (mode==0 || mode==5) && !dynamic && instances==1 {
-            let model=buffers[5].contents().load(as:simd_float4x4.self)
+        // Fixed frames and pads use world bounds. Keep one local box for
+        // the wound wire so each moving spring can use its own transform.
+        if (mode==0 || mode==5) && !dynamic {
+            let model=instances>1 ? matrix_identity_float4x4 : buffers[5].contents().load(as:simd_float4x4.self)
             let p=buffers[0].contents().assumingMemoryBound(to:Float.self)
             var low=SIMD4<Float>(repeating:.infinity),high = -low
             for i in stride(from:0,to:buffers[0].length/4,by:3) {
@@ -116,19 +129,49 @@ private final class Mesh {
         o.setValue(NSNull(),forProperty:"texture")
         if w>1 {blit.generateMipmaps(for:texture)}
     }
-    func belowScreen(_ plane:SIMD4<Float>,_ extent:SIMD4<Float>)->Bool{
-        // A box is fully clipped if its highest corner in homogeneous
-        // coordinates satisfies clip.y < -clip.w. Leave a rounding margin.
-        return boundsCenter.w != 0 && simd_dot(plane,boundsCenter)+simd_dot(extent,boundsExtent) < -0.001
+    // Bottom clipping plane, clip.y + clip.w, with a rounding margin.
+    // Test live vertices and instances before copying or rebuilding normals.
+    private func belowScreen(_ bottom:SIMD4<Float>)->Bool{
+        if mode==2, let positions=streams[0] {
+            let plane=buffers[5].contents().load(as:simd_float4x4.self).transpose * bottom
+            var outside=false
+            bytes(positions){p,n in
+                let v=p.assumingMemoryBound(to:Float.self)
+                for i in stride(from:0,to:n/4,by:3) {
+                    if simd_dot(plane,SIMD4(v[i],v[i+1],v[i+2],1)) >= -0.001 {return}
+                }
+                outside=true
+            }
+            return outside
+        }
+        guard boundsCenter.w != 0 else{return false}
+        func below(_ plane:SIMD4<Float>)->Bool{
+            simd_dot(plane,boundsCenter)+simd_dot(simd_abs(plane),boundsExtent) < -0.001
+        }
+        guard instances>1,let transforms=streams[4] else{return below(bottom)}
+        let plane=buffers[5].contents().load(as:simd_float4x4.self).transpose * bottom
+        var outside=false
+        bytes(transforms){p,n in
+            for offset in stride(from:0,to:n,by:64) {
+                let instance=p.loadUnaligned(fromByteOffset:offset,as:simd_float4x4.self)
+                if !below(instance.transpose * plane){return}
+            }
+            outside=true
+        }
+        return outside
     }
     private func update(_ index:Int){
         guard let stream=streams[index] else{return}
         bytes(stream){p,n in memcpy(self.buffers[index].contents(),p,min(n,self.buffers[index].length))}
     }
-    func upload()->Bool {
+    func upload(_ bottom:SIMD4<Float>)->Bool {
         // The room and frame have fixed transforms. All nine athlete parts
         // move, including the rigid parts which need no fresh vertex data.
         if dynamic || mode==6 {update(5)}
+        clipped=belowScreen(bottom)
+        // Leave the old revision untouched. The first visible frame must
+        // upload every change made while this mesh was offscreen.
+        if clipped {return false}
         let version=buffers[5].contents().assumingMemoryBound(to:Float.self)[16]
         guard (dynamic && version != revision) || instances>1 else{return false}
         page=(page+1)%pages.count
@@ -188,11 +231,11 @@ private final class Inputs {
 }
 
 private struct Reading {
-    var charge=0.0, missed=false
+    var charge=0.0, missed=false, resting=false
 }
 private let navy=UIColor(red:0.07,green:0.14,blue:0.23,alpha:0.95)
 private let orange=UIColor(red:1,green:0.61,blue:0.24,alpha:1)
-private let names=["ArrowLeft","ArrowRight","ArrowUp","KeyD","KeyS","KeyF"]
+private let titles=["Left","Right","½ Twist","Pike","Tuck","Straight"]
 private func label(_ parent:UIView,_ frame:CGRect,_ text:String,_ size:CGFloat)->UILabel{
     let l=UILabel(frame:frame)
     l.text=text
@@ -257,6 +300,7 @@ private final class Pad:UIView {
         title.font = .systemFont(ofSize:index==2 || index==5 ? 16:14,weight:.semibold)
         title.adjustsFontSizeToFitWidth=true
         title.minimumScaleFactor=0.7
+        title.text=titles[index]
         addSubview(title)
         let cfg=UIImage.SymbolConfiguration(pointSize:20,weight:.semibold)
         icon.image=index>=3 ? poseSymbol(index):
@@ -266,10 +310,6 @@ private final class Pad:UIView {
         addSubview(icon)
     }
     required init?(coder:NSCoder){fatalError()}
-    func configure(_ text:String){
-        title.text=text
-        setNeedsLayout()
-    }
     func press(_ down:Bool){
         guard lit != down else{return}
         lit=down
@@ -416,7 +456,7 @@ private final class Simulation {
     private var costs:JSValue?
     var fabric:MTLTexture!
     var fiber:MTLTexture!
-    var femaleFiber:MTLTexture!
+    private var artMaps=[Data]()
     private var leotard:MTLTexture?
     let gpu:MTLDevice
     let queue:MTLCommandQueue
@@ -443,10 +483,64 @@ private final class Simulation {
         z.isDepthWriteEnabled=true
         depth=device.makeDepthStencilState(descriptor:z)!
     }
-    func load(_ game:[String:String],athlete:Gymnast,allowProfile:Bool=true){
+    // Compile while the poster is visible. A quick tap on Play can load
+    // the scene and textures concurrently. Only the compiler queue touches
+    // this cache, and a changed shader on Fast Refresh gets a fresh library.
+    private let compiler=DispatchQueue(label:"Tramped.materials",qos:.userInitiated)
+    private var compiled:(source:Data,states:[MTLRenderPipelineState])?
+    func prepareMaterials(_ source:Data){
+        compiler.async { [self] in _=try? materials(source) }
+    }
+    private func materials(_ source:Data) throws -> [MTLRenderPipelineState] {
+        if let compiled,compiled.source==source {return compiled.states}
+        guard let shader=String(data:source,encoding:.utf8) else{throw CocoaError(.fileReadCorruptFile)}
+        let lib=try gpu.makeLibrary(source:shader,options:nil)
+        let spec=MTLRenderPipelineDescriptor()
+        spec.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
+        // Opaque geometry can use tile-based hidden surface removal.
+        // Only the open weave needs alpha blending.
+        spec.depthAttachmentPixelFormat = .depth32Float
+        spec.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        spec.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        var materials=[MTLRenderPipelineState]()
+        let values=MTLFunctionConstantValues()
+        for mode in 0..<10 {
+            var id=Int32(mode)
+            values.setConstantValue(&id,type:.int,index:0)
+            spec.vertexFunction=try lib.makeFunction(name:"project",constantValues:values)
+            spec.fragmentFunction=try lib.makeFunction(name:"shade",constantValues:values)
+            spec.colorAttachments[0].isBlendingEnabled=(mode==2)
+            materials.append(try gpu.makeRenderPipelineState(descriptor:spec))
+        }
+        compiled=(source,materials)
+        return materials
+    }
+    // Decoding independent art can overlap the simulation's JSCore setup.
+    // Only start on Play, and only for the selected uniform and gymnast.
+    private final class Texture {
+        private let complete=DispatchGroup()
+        private var result:Result<MTLTexture,Error>!
+        init(_ gpu:MTLDevice,_ data:Data){
+            complete.enter()
+            MTKTextureLoader(device:gpu).newTexture(data:data,options:[
+                .SRGB:false,.generateMipmaps:true,.origin:MTKTextureLoader.Origin.topLeft
+            ]) { [self] texture,error in
+                if let texture { result = .success(texture) }
+                else { result = .failure(error ?? CocoaError(.fileReadCorruptFile)) }
+                complete.leave()
+            }
+        }
+        func get() throws -> MTLTexture {
+            complete.wait()
+            return try result.get()
+        }
+    }
+    func load(_ game:GameArchive,athlete:Gymnast,arena:String?,allowProfile:Bool=true){
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
+        artMaps=game.index.maps
+        let weave=Texture(gpu,artMaps[0]),detail=Texture(gpu,artMaps[athlete == .female ? 2:1])
         slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
         context=JSContext()
         leotard=nil
@@ -473,16 +567,9 @@ private final class Simulation {
         context.setObject(mass,forKeyedSubscript:"arenaMass" as NSString)
         let soften: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in smoothShoulders(p,Int32(n/4)) } }
         context.setObject(soften,forKeyedSubscript:"arenaSmooth" as NSString)
-        guard let source=game["source"] else{error="Missing game code";return}
-        #if DEBUG
-        guard let uri=game["asset"],let url=URL(string:uri) else{error="Missing game assets";return}
-        #else
-        // Metro places static assets beside main.jsbundle. Resolve inside
-        // the signed bundle, avoiding the /var and /private/var URL aliases.
-        let url=Bundle.main.bundleURL.appendingPathComponent("assets/game.generated.bin")
-        #endif
-        let data:Data
-        do {data=try Data(contentsOf:url,options:.mappedIfSafe)}catch{self.error="Gym data: "+error.localizedDescription;return}
+        let data=game.bytes
+        let source:String
+        do {source=try game.program()}catch{self.error="Game code: "+error.localizedDescription;return}
         let read: @convention(block) (Int,JSValue) -> Bool = { offset,v in
             var copied=false
             bytes(v){ p,n in
@@ -492,14 +579,12 @@ private final class Simulation {
             }
             return copied
         }
-        let inflateStream: @convention(block) (Int,Int,JSValue) -> Bool = { offset,length,value in
+        let inflateStream: @convention(block) (Int,Int,JSValue,Int32) -> Bool = { offset,length,value,filter in
             guard offset>=0,offset<=data.count,length>0,length<=data.count-offset else{return false}
             var valid=false
             bytes(value){ dest,n in
-                var count=uLongf(n)
                 valid=data.withUnsafeBytes { raw in
-                    let source=raw.baseAddress!.advanced(by:offset).assumingMemoryBound(to:Bytef.self)
-                    return uncompress(dest.assumingMemoryBound(to:Bytef.self),&count,source,uLong(length))==Z_OK && count==n
+                    decodeStream(dest,n,raw.baseAddress!.advanced(by:offset),length,filter)==1
                 }
             }
             return valid
@@ -525,6 +610,7 @@ private final class Simulation {
         let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
         if trace {context.evaluateScript("globalThis.traceCosts=true")}
         context.setObject(athlete.rawValue,forKeyedSubscript:"athlete" as NSString)
+        if let arena {context.setObject(arena,forKeyedSubscript:"initialArena" as NSString)}
         context.evaluateScript(source)
         costs=trace ? context.objectForKeyedSubscript("frameCosts"):nil
         if !error.isEmpty{return}
@@ -534,48 +620,22 @@ private final class Simulation {
         vp=context.objectForKeyedSubscript("viewProjection")
         light=context.objectForKeyedSubscript("metalLight")
         let revision=context.objectForKeyedSubscript("artRevision")?.toString() ?? "missing"
-        guard let shader=context.objectForKeyedSubscript("arenaSource")?.toString(),
-              let maps=context.objectForKeyedSubscript("artMaps"), !maps.isUndefined,
-              !light.isUndefined, !tick.isUndefined else {error="Missing Metal scene";return}
+        guard !light.isUndefined, !tick.isUndefined else {error="Missing Metal scene";return}
         do {
-            let loader=MTKTextureLoader(device:gpu)
-            func texture(_ value:JSValue) throws -> MTLTexture {
-                var data=Data()
-                bytes(value){p,n in data=Data(bytes:p,count:n)}
-                return try loader.newTexture(data:data,options:[.SRGB:false,.generateMipmaps:true,.origin:MTKTextureLoader.Origin.topLeft])
-            }
-            fabric=try texture(maps.atIndex(0))
-            fiber=try texture(maps.atIndex(1))
-            femaleFiber=try texture(maps.atIndex(2))
-            context.setObject(NSNull(),forKeyedSubscript:"artMaps" as NSString)
+            fabric=try weave.get()
+            fiber=try detail.get()
             if verify {
                 print("Graphics",revision,"fabric",fabric.width,fabric.height,"fiber",fiber.width,fiber.height)
+                print("Metal atlas bytes",fabric.allocatedSize+fiber.allocatedSize,"formats",fabric.pixelFormat.rawValue,fiber.pixelFormat.rawValue)
                 fflush(stdout)
             }
-            let lib=try gpu.makeLibrary(source:shader,options:nil)
-            let spec=MTLRenderPipelineDescriptor()
-            spec.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
-            // Opaque geometry can use tile-based hidden surface removal.
-            // Only the open weave needs alpha blending.
-            spec.depthAttachmentPixelFormat = .depth32Float
-            spec.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
-            spec.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-            var materials=[MTLRenderPipelineState]()
-            let values=MTLFunctionConstantValues()
-            for mode in 0..<10 {
-                var id=Int32(mode)
-                values.setConstantValue(&id,type:.int,index:0)
-                spec.vertexFunction=try lib.makeFunction(name:"project",constantValues:values)
-                spec.fragmentFunction=try lib.makeFunction(name:"shade",constantValues:values)
-                spec.colorAttachments[0].isBlendingEnabled=(mode==2)
-                materials.append(try gpu.makeRenderPipelineState(descriptor:spec))
-            }
-            pipelines=materials
+            pipelines=try compiler.sync {try self.materials(game.index.shader)}
             if verify {print("Scene and Metal ready ms",Int((CACurrentMediaTime()-begin)*1000));fflush(stdout)}
         }catch{self.error=error.localizedDescription}
     }
     func selectAthlete(_ choice:Gymnast){
         guard error.isEmpty,context.objectForKeyedSubscript("selectAthlete")?.call(withArguments:[choice.rawValue])?.toBool()==true else{return}
+        do {fiber=try Texture(gpu,artMaps[choice == .female ? 2:1]).get()}catch{self.error=error.localizedDescription}
         meshes.removeAll()
     }
     // The torso normally uses a white texel. Replace just that binding, on
@@ -590,7 +650,8 @@ private final class Simulation {
         }catch{self.error=error.localizedDescription}
     }
     func selectArena(_ id:String){
-        guard error.isEmpty,context.objectForKeyedSubscript("selectArena")?.call(withArguments:[id])?.toBool()==true else{return}
+        guard error.isEmpty,let changed=context.objectForKeyedSubscript("selectArena")?.call(withArguments:[id])?.toBool(),
+              changed || roomMeshes.isEmpty else{return}
         bytes(context.objectForKeyedSubscript("arenaPad")){ p,n in
             if n==16 {padTint=p.loadUnaligned(as:SIMD4<Float>.self)}
         }
@@ -603,29 +664,25 @@ private final class Simulation {
     private var tickTotal=0.0,encodeTotal=0.0,syncTotal=0.0
     private func render(_ cmd:MTLCommandBuffer,_ pass:MTLRenderPassDescriptor,
                         _ mask:Int = allMaterials,_ update:Bool = true){
+        var projection=matrix_identity_float4x4
+        bytes(vp){p,_ in projection=p.loadUnaligned(as:simd_float4x4.self)}
         if update {
+            let rows=projection.transpose
+            let bottom=rows.columns.1+rows.columns.3
             dirty.removeAll(keepingCapacity:true)
-            for mesh in meshes where mesh.upload() {dirty.append(mesh)}
+            for mesh in meshes where mesh.upload(bottom) {dirty.append(mesh)}
             if dirty.count>1 {
                 DispatchQueue.concurrentPerform(iterations:dirty.count){i in self.dirty[i].updateNormals()}
             }else{dirty.first?.updateNormals()}
         }
         let encoder=cmd.makeRenderCommandEncoder(descriptor:pass)!
         encoder.setDepthStencilState(depth)
-        var bottom=SIMD4<Float>(repeating:0)
-        bytes(vp){p,n in
-            encoder.setVertexBytes(p,length:n,index:6)
-            let rows=p.loadUnaligned(as:simd_float4x4.self).transpose
-            bottom=rows.columns.1+rows.columns.3
-        }
-        let extent=simd_abs(bottom)
+        encoder.setVertexBytes(&projection,length:64,index:6)
         bytes(light){p,n in
             encoder.setVertexBytes(p,length:n,index:9)
             encoder.setFragmentBytes(p,length:n,index:1)
-            // Use the same selector as Light.eye.w, including a mid-run swap.
-            let female=p.load(fromByteOffset:31*MemoryLayout<Float>.stride,as:Float.self)>0.5
-            encoder.setFragmentTexture(female ? femaleFiber : fiber,index:2)
         }
+        encoder.setFragmentTexture(fiber,index:2)
         encoder.setFragmentBytes(&padTint,length:16,index:2)
         encoder.setFragmentTexture(fabric,index:1)
 
@@ -634,7 +691,7 @@ private final class Simulation {
         var material:Int32 = -1
         for list in [roomMeshes,meshes] {
             for m in list where m.mode != 2 && mask & (1 << m.mode) != 0 {
-                if m.belowScreen(bottom,extent){continue}
+                if m.clipped {continue}
                 if material != m.mode {
                     material=m.mode
                     encoder.setRenderPipelineState(pipelines[Int(material)])
@@ -645,7 +702,7 @@ private final class Simulation {
         if mask & 4 != 0 {
             encoder.setCullMode(.none)
             encoder.setRenderPipelineState(pipelines[2])
-            for m in meshes where m.mode == 2 {m.draw(encoder)}
+            for m in meshes where m.mode == 2 && !m.clipped {m.draw(encoder)}
         }
         encoder.endEncoding()
     }
@@ -822,24 +879,36 @@ private final class Simulation {
         if installingScene,surface != nil {cmd.waitUntilCompleted()}
         guard time-lastHUD>32 else{return nil}
         lastHUD=time
-        return Reading(charge:stats[1],missed:stats[4]>0)
+        return Reading(charge:stats[1],missed:stats[4]>0,resting:stats[4]>1)
     }
 }
 
+#if canImport(ExpoModulesCore)
 public class ArenaModule: Module {
     public func definition() -> ModuleDefinition {
         Name("Arena")
-        View(ArenaView.self){
+        View(ArenaHost.self){
             Events("onStatus")
-            Prop("game"){ (view:ArenaView, game:[String:String]) in view.load(game) }
-            Prop("titles"){ (view:ArenaView, titles:[String:String]) in view.titles=titles }
-            Prop("zones"){ (view:ArenaView, rects:[String:[Double]]) in view.zones=rects }
+            Prop("game"){ (view:ArenaHost, game:[String:String]) in view.arena.load(game) }
         }
     }
 }
 
-final class ArenaView: ExpoView, MTKViewDelegate {
+final class ArenaHost: ExpoView {
     private let onStatus=EventDispatcher()
+    let arena=ArenaView(frame:.zero)
+    required init(appContext:AppContext? = nil){
+        super.init(appContext:appContext)
+        arena.onStatus={ [weak self] event in self?.onStatus(event) }
+        arena.autoresizingMask=[.flexibleWidth,.flexibleHeight]
+        arena.frame=bounds
+        addSubview(arena)
+    }
+}
+#endif
+
+final class ArenaView: UIView, MTKViewDelegate {
+    var onStatus:([String:Any])->Void = {_ in}
     private let screen:MTKView
     private let engine:Simulation
     private let worker=DispatchQueue(label:"tramped.game",qos:.userInteractive)
@@ -866,7 +935,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         openSettings:{[weak self] in self?.showArenaPicker(settings:true)},
         leaderboard:{[weak self] in self?.ranking.showBoard()})
     private var showingHome=false
-    private var pendingGame:[String:String]?
+    private var pendingGame:GameArchive?
     private let previews=ArenaPreviewImages()
     private let homeButton=UIButton(type:.system)
     private let zoomPanel=UIView()
@@ -919,24 +988,34 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private let impact=UIImpactFeedbackGenerator(style:.medium)
     private var ready=false
     private var compactZoom:Bool { countingRoutine && !expanded && bounds.width<452 }
-    var zones=[String:[Double]](){ didSet{arrange()} }
-    var titles=[String:String](){ didSet{arrange()} }
-    func arrange(){
-        guard caps.count==6 else{return}
-        for i in 0..<6 {
-            let key=names[i]
-            guard let r=zones[key],r.count==4 else{continue}
-            rects[i]=CGRect(x:r[0],y:r[1],width:r[2],height:r[3])
+    // Hit zones and key caps use the same bounds as the Metal surface,
+    // including the intermediate sizes delivered during rotation.
+    private func arrangePads(row:CGFloat){
+        let w=bounds.width,h=bounds.height
+        guard w>38,h>42,caps.count==6 else{return}
+        let portrait=h>w,unit=min(w/844,h/390)
+        let column=portrait ? (w-38)/4 : 78*unit
+        let height=portrait ? row : 64*unit
+        let left:CGFloat=portrait ? 12 : 50*unit
+        let right=w-left-2*column
+        let bottom=portrait ? h-42-height : h-105*unit
+        func zone(_ i:Int,_ x:CGFloat,_ y:CGFloat,_ span:CGFloat=1){
+            rects[i]=CGRect(x:x,y:y,width:column*span,height:height)
             caps[i].frame=rects[i].insetBy(dx:4,dy:4)
-            caps[i].configure(titles[key] ?? "")
         }
-        setNeedsLayout()
+        zone(0,right,bottom)
+        zone(1,right+column,bottom)
+        zone(2,right,bottom-height,2)
+        zone(3,left,bottom-height)
+        zone(4,left+column,bottom-height)
+        zone(5,left,bottom,2)
     }
-    required init(appContext:AppContext? = nil) {
+    required init?(coder:NSCoder){fatalError("Use init(frame:)")}
+    override init(frame:CGRect) {
         let gpu=MTLCreateSystemDefaultDevice()!
         screen=MTKView(frame:.zero,device:gpu)
         engine=Simulation(gpu)
-        super.init(appContext:appContext)
+        super.init(frame:frame)
         isMultipleTouchEnabled=true
         screen.isUserInteractionEnabled=false
         screen.colorPixelFormat = .bgra8Unorm_srgb
@@ -1020,6 +1099,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
             routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:174,height:44)
         }
         let row=min(70,(bounds.height*0.09).rounded())
+        arrangePads(row:row)
         let panelTop=bounds.height-42-2*row-42
         backgroundColor=portrait ? panel:.clear
         screen.frame=portrait ? CGRect(x:0,y:0,width:bounds.width,height:max(1,panelTop)):bounds
@@ -1035,9 +1115,25 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     }
     private var generation=0
     func load(_ game:[String:String]){
+        generation+=1
+        let current=generation
+        started=false
+        worker.async { [weak self] in
+            let result=Result {try GameArchive(game)}
+            DispatchQueue.main.async {
+                guard let self,self.generation==current else{return}
+                switch result {
+                case .success(let archive): self.showPoster(archive)
+                case .failure(let error): self.onStatus(["error":"Gym data: "+error.localizedDescription])
+                }
+            }
+        }
+    }
+    private func showPoster(_ game:GameArchive){
         pendingGame=game
+        engine.prepareMaterials(game.index.shader)
         arenaButton.isHidden=true
-        arenas=game["arenaCatalog"].flatMap {try? JSONDecoder().decode([NativeArena].self,from:Data($0.utf8))} ?? []
+        arenas=game.index.catalog
         let savedID=UserDefaults.standard.string(forKey:NativeArena.selectionKey)
         let savedLeotard=UserDefaults.standard.string(forKey:NativeArena.leotardKey)
         selectedLeotard=arenas.first {$0.id==savedLeotard} ?? arenas.first
@@ -1091,10 +1187,11 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         generation+=1
         let current=generation
         worker.async { [weak self,engine] in
-            engine.load(game,athlete:athlete)
-            if engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render"){
+            let benchmark=engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render")
+            engine.load(game,athlete:athlete,arena:benchmark ? nil : initial?.id)
+            if benchmark {
                 engine.runBenchmark()
-                engine.load(game,athlete:athlete,allowProfile:false)
+                engine.load(game,athlete:athlete,arena:initial?.id,allowProfile:false)
             }
             if let id=initial?.id {engine.selectArena(id)}
             engine.selectLeotard(initialLeotard)
@@ -1308,6 +1405,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         restart.isEnabled=false
         impact.impactOccurred()
         engine.inputs.put(8,CACurrentMediaTime()*1000)
+        wakeRenderer()
     }
     private func setMissed(_ value:Bool){
         guard missed != value else{return}
@@ -1335,9 +1433,17 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     @objc private func resumeGame(){
         guard !showingHome,picker==nil || (ranking.openingGym && !ready && !ranking.active) else{return}
         engine.inputs.put(10,0)
+        wakeRenderer()
+    }
+    private func wakeRenderer(){
+        // A frame submitted before a restart, resize or scene change may
+        // still be returning its resting HUD. Don't let it pause the new one.
+        if started {generation+=1}
         screen.isPaused=false
     }
-    func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize){}
+    func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize){
+        if started, picker==nil, !showingHome, UIApplication.shared.applicationState == .active {wakeRenderer()}
+    }
     func draw(in view:MTKView){
         guard started,inFlight<2,window != nil,let pass=view.currentRenderPassDescriptor,let drawable=view.currentDrawable else{return}
         inFlight+=1
@@ -1362,6 +1468,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                 } else if let hud=hud {
                     self.meter.show(hud)
                     self.setMissed(hud.missed)
+                    if hud.resting && !self.ranking.active {self.screen.isPaused=true}
                     self.arenaButton.isHidden=self.countingRoutine || self.arenas.isEmpty
                     if self.arenaButton.accessibilityValue==nil,self.selectedArena?.earned==true {
                         self.updateBadge(earned:true)

@@ -1,4 +1,4 @@
-import {Uint8BufferAttribute,Vector4,MathUtils} from 'three'
+import {BufferAttribute,Vector4,MathUtils} from 'three'
 import profile from './shading.json' with {type:'json'}
 import femaleProfile from './female-shading.json' with {type:'json'}
 import {names,stillPose} from './stills.js'
@@ -94,7 +94,7 @@ export function shadeAthlete(rig,data,texture,fiber){
         }
         panelOffset+=n
       }
-      g.setAttribute(id,new Uint8BufferAttribute(a,size,true))
+      g.setAttribute(id,new BufferAttribute(a,size,true))
     }
     start+=n
     const cache=m.customProgramCacheKey()

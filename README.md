@@ -68,7 +68,7 @@ Run `npm run dmt` after installing dependencies, then open `web/dmt/index.html` 
 
 ## Trampoline for iPhone
 
-Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
+Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile` and `npm test`. With XcodeGen installed, `npm run ios:release` generates the standalone Xcode project. The [iOS guide](mobile/README.md) also covers Expo development, signing, device installation and performance checks.
 
 ## Athlete study
 
@@ -94,7 +94,9 @@ npm run build
 
 Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate both pages after cloning.
 
-For the hosted site, `npm run build:site` splits the two games into shared, content-hashed files under `dist/game/`. The browser loads the selected gymnast's artwork first and can reuse the renderer and assets when switching events. The standalone pages still work offline.
+For the hosted site run `npm run build:site` and `npm run preview`. Deploy the whole `dist/` directory together. The games share JavaScript modules and load the selected gymnast’s artwork from `/game/`. Only content-hashed files receive a long-lived immutable cache header. The standalone pages still include all the files they need offline.
+
+After building the site, run `npm run check:site`, `npm run check:load` and `npm run check:play` with Playwright and Chromium installed. The load check measures cold and repeat transfers over a local 20 Mbps connection with 30 ms latency. It covers both games and the viewer with comparison on and off. The play check drives timed inputs, verifies the renderer sleeps while charging before takeoff and after a completed fall, and counts triangles and buffer updates. To compare the rendered pixels and workload with another checkout, build its site first and set `BASELINE_ROOT` to that checkout’s absolute path for the load and play checks.
 
 The games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
 

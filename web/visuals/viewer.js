@@ -1,5 +1,5 @@
 import {names,turntable} from './turntable.js'
-import {readAthlete,athleteUrl} from '../home/options.js'
+import {readAthlete,athleteUrl,viewerOptions} from '../home/options.js'
 import {degrees,angles} from './stills.js'
 import registration from './registration.json' with {type:'json'}
 import tuck from '../../design/reference-turns/tuck.png'
@@ -24,9 +24,8 @@ const gameLink=document.querySelector('.brand')
 gameLink.href=athleteUrl(gameLink.href,athlete)
 canvas.setAttribute('aria-label',gymnast+'. Drag to rotate.')
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
-let name=Object.hasOwn(names,params.get('pose'))?params.get('pose'):'seat'
+let {name,compare}=viewerOptions(params,athlete,names)
 let angle=degrees(Number(params.get('angle'))||0),pitch=0,zoom=1,offset=0
-let compare=params.has('compare')?params.get('compare')!=='0':athlete!=='female'
 let playing=false,start=0,origin=0,drag=null,queued=false,view
 let previous=''
 const images={}
@@ -105,6 +104,11 @@ function remember(){
   history.replaceState(null,'',url)
 }
 function layout(){
+  if(compare&&!images[name]){
+    const img=images[name]=new Image()
+    img.onload=request
+    img.src=art[name]
+  }
   el('views').classList.toggle('tall',tall.includes(name))
   el('views').classList.toggle('single',!compare)
   el('painted').hidden=!compare
@@ -116,11 +120,6 @@ function choose(id){
   name=id;zoom=1;pitch=offset=0
   for(const key of order)chips[key].setAttribute('aria-pressed',key===id)
   chips[id].scrollIntoView({block:'nearest',inline:'nearest'})
-  if(!images[id]){
-    const img=images[id]=new Image()
-    img.onload=request
-    img.src=art[id]
-  }
   reference.getContext('2d',{alpha:false}).clearRect(0,0,reference.width,reference.height)
   previous=''
   layout()

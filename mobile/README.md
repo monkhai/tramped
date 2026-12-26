@@ -1,14 +1,14 @@
 # Tramped Metal
 
-Expo provides the shell and Fast Refresh. The iOS view handles multitouch, haptics and Metal. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. The Arena pod compiles the [shared C++ math library](../engine/README.md) directly. The Metal game uses this native solver for play.
+The standalone app and Expo development build share the same iOS view, controls, haptics and Metal renderer. SpringFlight and the timestamped input clock run inside JavaScriptCore on a serial worker. Both targets compile the [shared C++ math library](../engine/README.md) directly.
 
 ## Run
 
-From the repository root run `npm ci`, then `cd mobile && npm ci`. With your development team configured in Xcode, connect the phone and run `npm run ios`. For a standalone installation use the TrampedMetal scheme with the Release configuration. The game code and graphics ship in the app bundle.
+Run `npm ci` from the repository root, then `cd mobile`. For the smallest offline installation, install XcodeGen and run `npm run ios:release`. Open `release/TrampedMetal.xcodeproj`, select the TrampedMetal scheme and choose a simulator or a signed device. The scheme runs in Release. This target launches directly into the native poster and bundles the game and artwork without Metro, CocoaPods or the React Native runtime. Regenerate the project after changing the game, art or source file list.
 
-Start Metro with `npm start` for development. Changes to layout and labels in App.js refresh over Metro. Run `node pack.mjs` after changing game logic or the imported scene. Repacking restarts the simulation. Changes to Swift or C++ require a native rebuild.
+For Expo development, run `npm ci` in this folder as well. Configure signing in Xcode, connect the phone and run `npm run ios`. Start Metro with `npm start` for Fast Refresh. Run `node pack.mjs` after changing game logic or the imported scene. Repacking restarts the simulation. Control layout and labels live with the Metal surface in Swift. Changes to Swift or C++ require a native rebuild.
 
-For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside `mobile/`, then open `ios/TrampedMetal.xcworkspace` and run the TrampedMetal scheme in Release. Use a physical phone for haptics and screen presentation measurements. The simulator omits the device-only Metal presentation callback.
+To check the Expo simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside `mobile/`, then open `ios/TrampedMetal.xcworkspace` and run the TrampedMetal scheme in Release. Both targets use the same bundle identifier and saved preferences. Use a physical phone for haptics and screen presentation measurements. The simulator omits the device-only Metal presentation callback.
 
 ## Graphics
 
@@ -16,11 +16,13 @@ For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside
 
 The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Both gymnast fits, heads and light studies come from the web build, along with the trampoline, floor shadows and camera. The packer stores separate model tables and shares identical compressed streams across them. Only the equipped mesh is decoded.
 
-The packer evaluates the complete reference scene on the Mac and records the gym, fabric maps, mesh attributes, cloth patterns and calf-grip calibration in `game.generated.bin`. It generates a separate JavaScriptCore program with the live skeleton, input clock and simulation. Metro includes both generated files in Release builds. Leave them out of Git.
+The packer evaluates the reference scene on the Mac and writes `game.generated.bin` and its small index, `game.generated.json`. The binary contains the gym, fabric maps, mesh attributes, cloth patterns, calf-grip calibration, catalogue, Metal shader and compressed JavaScriptCore program. Keep both files out of Git. The app maps the archive at launch and prepares pipelines while the poster is visible. Play starts the simulation and decodes the two active texture maps concurrently. The renderer reuses unchanged poses, draws a missed landing through its last moving frame and wakes on restart or a view change.
+
+The court and walls use the same seeded grain as [the web gym](../web/gym.js). When a surface matches a known pixel hash, the packer stores a one-byte recipe. [GameStreams.cpp](modules/arena/ios/GameStreams.cpp) rebuilds the surface directly in its destination buffer. Edited artwork automatically uses lossless compression until a matching recipe is available. The native renderer check compares every decoded stream with the corresponding uncompressed bytes.
 
 The measuring rig uses its original bones and sole coordinates. The male display rig has 133,303 vertices and the female rig has 113,712, including the pointed socks. The Metal renderer adapts the web lighting and materials. It blends only the trampoline weave. The two legs and upper body use disjoint reusable buffers. Each half of the [fitted pelvis](../pose/assets/SOURCES.md#female-pelvis-and-upper-thighs) reads both hip rotations and writes only its own leg buffer. A pose update finishes before the scene is submitted. Whole-body rotation alone reuses the previous deformation.
 
-Metal can keep up to three commands in flight. Only dynamic streams get multiple pages. A mesh keeps its last page until it changes, then rotates to a free one. The CPU copies the model transform into the command. Independent meshes recompute normals in parallel after the game worker finishes reading the JavaScriptCore arrays. The Metal functions specialize by material, keeping the same textures and resolution. The fixed frame and pads skip their draws only when their entire bounding boxes are below the image.
+Metal can keep up to three commands in flight. Only dynamic streams get multiple pages. A mesh keeps its last page until it changes, then rotates to a free one. The CPU copies the model transform into the command. Independent meshes recompute normals in parallel after the game worker finishes reading the JavaScriptCore arrays. The Metal functions specialize by material, keeping the same textures and resolution. The renderer checks the frame, pads, moving bed and spring instances against the bottom of the camera view. When an entire mesh is below the image, it skips the draw and any per-frame uploads for that mesh.
 
 ## Controls
 

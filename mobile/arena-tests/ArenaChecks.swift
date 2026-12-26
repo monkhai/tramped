@@ -250,6 +250,34 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 3))
     }
 
+    func testGameplayLayoutFollowsRotation() throws {
+        app.buttons["Play Trampoline"].tap()
+        XCTAssertTrue(app.buttons["chooseArena"].waitForExistence(timeout: 15))
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            let labels = ["Pike", "Tuck", "Straight", "Left", "Right", "½ Twist"]
+            let keys = labels.map { app.staticTexts[$0] }
+            // XCUI reports the labels in screen coordinates. The iPhone
+            // window can be offset from the screen origin on an iPad.
+            let window = app.windows.firstMatch
+            for key in keys {
+                XCTAssertTrue(key.waitForExistence(timeout: 3))
+                XCTAssertTrue(window.frame.contains(key.frame), key.label)
+                XCTAssertTrue(key.isHittable, key.label)
+            }
+            let points = keys.map(\.frame)
+            XCTAssertLessThan(points[0].midX, points[1].midX)
+            XCTAssertLessThan(points[1].midX, points[3].midX)
+            XCTAssertLessThan(points[3].midX, points[4].midX)
+            XCTAssertLessThan(points[0].midY, points[2].midY)
+            XCTAssertLessThan(points[5].midY, points[3].midY)
+            XCTAssertEqual(points[2].midY, points[5].midY + points[2].height + 8, accuracy: 2)
+        }
+        let frame = try court()
+        capture("Playing after rotation")
+        XCTAssertNotEqual(try court(), frame, "Metal stopped submitting frames after rotation")
+    }
+
     // Sample the court and gymnast, excluding labels and the device clock.
     private func court() throws -> Data {
         let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)

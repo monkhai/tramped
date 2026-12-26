@@ -1,0 +1,52 @@
+name: TrampedMetal
+options:
+  deploymentTarget:
+    iOS: '16.4'
+targets:
+  TrampedMetal:
+    type: application
+    platform: iOS
+    entitlements:
+      path: TrampedMetal.entitlements
+      properties:
+        com.apple.developer.devicecheck.appattest-environment: production
+    sources:
+      - AppDelegate.swift
+      - Images.xcassets
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: ../modules/arena/ios
+        excludes: [Arena.podspec, HomePosters, ArenaPreviews]
+      - path: ../modules/arena/ios/HomePosters
+        buildPhase: resources
+      - path: ../modules/arena/ios/ArenaPreviews
+        buildPhase: resources
+      - path: ../game.generated.bin
+        buildPhase: resources
+      - path: ../game.generated.json
+        buildPhase: resources
+    dependencies:
+      - sdk: libz.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.monkhai.tramped.metal
+        DEVELOPMENT_TEAM: GLLM38Y5T6
+        TARGETED_DEVICE_FAMILY: '1'
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Tramped Metal
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        SWIFT_VERSION: '5.9'
+      configs:
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
+          GCC_OPTIMIZATION_LEVEL: '3'
+    scheme:
+      run:
+        config: Release

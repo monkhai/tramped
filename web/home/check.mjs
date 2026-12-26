@@ -178,6 +178,9 @@ async function exercise(mobile) {
     const initialBytes = await page.evaluate(() => performance.getEntriesByType('resource').reduce((a, r) => a + r.decodedBodySize, 0))
     assert.ok(initialBytes < 900000, 'Home should not download a game bundle')
     await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('img[src]'), image => image.decode())))
+    const posters = await page.evaluate(() => performance.getEntriesByType('resource')
+      .map(r => new URL(r.name).pathname).filter(path => path.endsWith('.webp')).sort())
+    assert.deepEqual(posters, ['/assets/entry.webp','/assets/tuck.webp'])
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
       .some(r => new URL(r.name).pathname.startsWith('/arenas/'))), false, 'Wait for Settings to load arena artwork')
     await snap(page, label + '-home')
@@ -431,7 +434,8 @@ async function exercise(mobile) {
       assert.equal(await page.isVisible('#gameStatus'), false)
     }
     const checkGameControls = async () => {
-      assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
+      assert.equal(await page.isVisible('nav > .ranked-end'), false, 'Only ranked attempts have an end button')
+      assert.ok(await page.locator('nav > button:not(.ranked-end), .pads button').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
         return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
@@ -596,6 +600,15 @@ async function exercise(mobile) {
       await page.getByRole('button', {name:'Pike', exact:true}).click()
       await page.locator('#more').click()
       await status('#angle', '061°')
+      const paintings = () => page.evaluate(() => performance.getEntriesByType('resource')
+        .map(r => new URL(r.name).pathname).filter(path => /\/(pike|standing)-.*\.webp$/.test(path)))
+      assert.deepEqual(await paintings(), [], 'Compare is off')
+      await page.locator('#compare').click()
+      await page.waitForFunction(() => document.querySelector('#painting').width > 300)
+      const art = await paintings()
+      assert.equal(art.length, 1)
+      assert.match(art[0], /\/pike-/)
+      await page.locator('#compare').click()
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Pike at 61 degrees/)
       assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
       assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')

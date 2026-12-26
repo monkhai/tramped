@@ -2,6 +2,7 @@ import * as T from 'three'
 import {performanceAthlete,lighting} from './visuals/athlete.js'
 import {contactSheet,soleSupport,springPlacement} from './visuals/contact.js'
 import {springFrame} from './visuals/spring-frame.js'
+import {samePose} from './visuals/positions.js'
 import {springCamera} from './visuals/camera.js'
 import {seatView} from './visuals/seat.js'
 import {contactLight} from './visuals/contact-light.js'
@@ -21,6 +22,7 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
   // Let texture loading overlap construction of the court and apparatus.
   const gymnast=performanceAthlete(athlete)
   const trampoline=createTrampoline()
+  if(arenas)await arenas.prepare()
   const gym=arenas?arenas.mount(createGym,(_,entry)=>{
     setPadColor(trampoline.pads,entry?.pad)
   }):createGym()
@@ -88,7 +90,8 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     const wrap=motion.puckWeight??0
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.
-    if(pose!==lastPose||wrap!==lastWrap||fitted?.sit){
+    const changed=!samePose(pose,lastPose)||wrap!==lastWrap||fitted?.sit
+    if(changed){
       fitted=rig.applyPose(pose,false,wrap)
       body=measure(rig,'center')
       lastPose=pose;lastWrap=wrap
@@ -133,7 +136,6 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
       const y=trampoline.heightAt(bedX,.10)-minY
       person.position.set(bedX-dx,incoming?Math.max(y,land-state.depth):y,0)
     }
-    aim(person.position)
     person.updateMatrixWorld(true)
     shadows()
     const x=person.position.x
@@ -142,6 +144,7 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     camera.zoom=arenas?.competing&&zoom<=1?(zoom<1?.66:.85):1
     if(!shot&&state.cameraDrop!=null)springCamera(camera,state,azimuth,zoom,canvas.magnification)
     else frameStudy(state,motion,pose,x,azimuth,zoom,shot)
+    aim(person.position,camera,trampoline.root,person,changed)
     renderer.render(scene,camera)
     return {com:person.position.y,depth:-trampoline.heightAt(bedX??x,0),x,footX:x+dx,bedX,angle:motion.angle}
   }

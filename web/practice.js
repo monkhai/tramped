@@ -1,3 +1,5 @@
+import '../engine/browser.js'
+import {frameLoop} from './frames.js'
 import {rankedGame} from './ranked/game.js'
 import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
@@ -12,11 +14,13 @@ import {session} from '../transition/session.js'
 import {Score,formatDifficulty} from './score.js'
 import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
 
+const {start:startFrames,invalidate}=frameLoop()
 const $=id=>document.getElementById(id)
 const all=s=>[...document.querySelectorAll(s)]
 const canvas=document.querySelector('canvas'),menu=$('menu'),tally=$('skillTally')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
+const flipPads=pads.filter(button=>button.dataset.flip)
 const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
 let map=restoreBindings()
@@ -27,9 +31,9 @@ const arenas=arenaPicker('trampoline',()=>{
   clock.reset()
   player.game.setSafetyPlatforms(arenas.competing)
   if(run!==player)run.game.setSafetyPlatforms(arenas.competing)
-  updated=true
+  invalidate()
 })
-let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
+let view=0,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
@@ -46,7 +50,7 @@ let player=createRun(0),run=player,displayedSkills=null
 function clear(keepJump=false){
   const jumpHeld=clearControls(physical,pointers,keepJump)
   if(!run.example)run.game.clearKeys()
-  updated=true
+  invalidate()
   return jumpHeld
 }
 function change(next){
@@ -85,7 +89,7 @@ function recenter(retry=false){
   run.board.recenter()
   clock.reset()
 }
-function camera(){view=(view+1)%cameras.length;updated=true}
+function camera(){view=(view+1)%cameras.length;invalidate()}
 $('rate').onclick=()=>{
   if(!run.example)return
   const normal=run.example.speed
@@ -131,10 +135,10 @@ function openMenu(){
 function closeMenu(){
   if(menu.open)menu.close()
   clock.reset()
-  updated=true
+  invalidate()
 }
 menu.addEventListener('cancel',e=>{e.preventDefault();capturing?setCapture(null):closeMenu()})
-menu.addEventListener('close',()=>{setCapture(null);clock.reset()})
+menu.addEventListener('close',()=>{setCapture(null);clock.reset();invalidate()})
 for(const b of all('[data-page]'))b.onclick=()=>tab(b.dataset.page)
 $('pause').onclick=openMenu
 $('resume').onclick=closeMenu
@@ -195,7 +199,7 @@ function press(action,timestamp,twist){
   if(run.example)change(player)
   if(action==='ArrowUp'&&!run.board.ended&&run.game.canStartTwist){
     clock.twist(run.game,timestamp,twist)
-    updated=true
+    invalidate()
     return
   }
   clock.at(timestamp,true)
@@ -204,13 +208,13 @@ function press(action,timestamp,twist){
   if(action==='Space')run.jumpArena=arenas.current
   if(ranked?.active)clock.press(run.game,action)
   else run.game.press(action,twist)
-  updated=true
+  invalidate()
 }
 function release(action,timestamp){
   if(!action||[...physical.values(),...pointers.values()].includes(action))return
   if(!run.example&&!menu.open&&!arenas.open&&!document.hidden)clock.release(run.game,action,timestamp)
   else run.game.release(action)
-  updated=true
+  invalidate()
 }
 for(const b of pads){
   b.onpointerdown=e=>{
@@ -271,7 +275,7 @@ function interrupt(){
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
 }
 addEventListener('blur',interrupt)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();else invalidate();clock.reset()})
 
 const timeString=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
 function showSkills(list,skills){
@@ -292,16 +296,29 @@ function showSkills(list,skills){
   list.replaceChildren(...rows)
   list.hidden=rows.length===0
 }
-function display(stats){
-  const {game:s,board}=run
-  const miss=s.phase==='miss'
+function showTime(board){
   if(board.minutes){
     const time=timeString(Math.ceil(board.remaining))
     if($('clock').textContent!==time)$('clock').textContent=time
   }
-  const power=miss||board.ended?0:s.hand?s.charge*s.hand:s.armed
-  $('retry').hidden=!miss&&!board.ended
-  $('retry').textContent=board.ended?'Play again':'Try again'
+}
+function showCharge(power){
+  for(const button of flipPads){
+    const charge=Math.max(0,power*Number(button.dataset.flip))
+    const fill=charge*100+'%'
+    if(button.style.getPropertyValue('--charge')===fill)continue
+    button.style.setProperty('--charge',fill)
+    button.classList.toggle('full-charge',charge>=1)
+  }
+}
+function display(stats){
+  const {game:s,board}=run
+  const miss=s.phase==='miss'
+  showTime(board)
+  showCharge(miss||board.ended?0:s.hand?s.charge*s.hand:s.armed)
+  const retry=$('retry'),label=board.ended?'Play again':'Try again'
+  if(retry.hidden!==(!miss&&!board.ended))retry.hidden=!miss&&!board.ended
+  if(retry.textContent!==label)retry.textContent=label
   const message=board.ended?'Time’s up · Difficulty '+formatDifficulty(board.score):miss?'Missed landing':''
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
   if(board.recentSkills!==displayedSkills){
@@ -311,12 +328,7 @@ function display(stats){
   for(const b of pads){
     const held=s.keys.has(b.dataset.key)
     b.classList.toggle('held',held)
-    b.setAttribute('aria-pressed',String(held))
-    if(b.dataset.flip){
-      const charge=Math.max(0,power*Number(b.dataset.flip))
-      b.style.setProperty('--charge',charge*100+'%')
-      b.classList.toggle('full-charge',charge>=1)
-    }
+    if(b.getAttribute('aria-pressed')!==String(held))b.setAttribute('aria-pressed',String(held))
   }
   canvas.dataset.phase=s.phase
   canvas.dataset.centerX=stats.x.toFixed(5)
@@ -344,8 +356,20 @@ function advance(seconds){
     if(run.hold>.95)change(player)
     return false
   }
-  const before=s.count
+  const before=s.count,resting=s.fall?.settled
   advanceSession(run,seconds)
+  // Before takeoff the arrow can charge, but the standing pose and camera
+  // stay still. Input and resize still request a fresh frame.
+  if(!run.started){
+    showCharge(s.hand?s.charge*s.hand:s.armed)
+    return false
+  }
+  // Draw the last moving frame once. A timed session still counts down
+  // while the athlete rests, and input, resize and arena changes invalidate it.
+  if(resting&&!board.ended){
+    showTime(board)
+    return false
+  }
   // A rebound can be passive, or finish in a different arena if the
   // player opened the picker while the bed was compressed.
   if(!example&&s.count>before&&s.powered&&run.jumpArena===arenas.current)arenas.earn()
@@ -358,25 +382,30 @@ async function init(){
     const {width,height}=canvas.getBoundingClientRect()
     const scale=Math.min(devicePixelRatio,2,1760/Math.max(width,height))
     world.resize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
-    updated=true
+    invalidate()
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
-  function frame(now){
+  function frame(now,updated){
     if(!menu.open&&!arenas.open&&!document.hidden){
       // Draw a still first frame under the blur without starting the clock.
       const active=!ranked?.waiting&&clock.at(now)
       if(updated||active){
         display(world.render(run.game,...cameras[view]))
-        updated=false
         ranked?.painted()
       }
+      if(ranked?.waiting)return
+      if(ranked?.active)return clock.running
+      const {game,board}=run
+      if(board.ended)return
+      if(game.fall?.settled&&!run.example)return !!board.minutes
+      return !!(run.example||run.started||game.hand||game.settings.auto||game.phase!=='ready')
     }
-    requestAnimationFrame(frame)
   }
   $('loader').hidden=true
   ready=true
   ranked=rankedGame('trampoline',{
+    invalidate,
     start(next){
       closeMenu()
       const game=new PlayableSpring(trampolineSettings,meter,clips)
@@ -388,7 +417,7 @@ async function init(){
       run.board.recentSkills=attempt.landings.map(({label,difficulty},i)=>({
         number:i+1,label,difficulty:difficulty/10
       }))
-      updated=true
+      invalidate()
     },
     leave(){
       clock=practiceClock
@@ -396,7 +425,7 @@ async function init(){
     }
   })
   if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
-  frame(performance.now())
+  startFrames(frame,performance.now())
 }
 init().catch(error=>{
   $('loader').hidden=true

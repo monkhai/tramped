@@ -42,5 +42,8 @@ yarn-error.*
 
 /ios/
 /game.generated.js
+/game.generated.json
+/release/*.xcodeproj
+/release/Images.xcassets/AppIcon.appiconset/icon.png
 /game.generated.bin
 /arenas.generated.js

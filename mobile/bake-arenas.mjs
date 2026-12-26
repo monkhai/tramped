@@ -71,7 +71,7 @@ function bakeRoom(entry,save){
   return objects
 }
 
-export function bakeArenas(save){
+export function bakeArenas(save,artwork){
   const rooms={},catalog=[]
   // The web builders use only these two browser primitives.
   globalThis.document={createElement:()=>createCanvas(1,1)}
@@ -81,11 +81,11 @@ export function bakeArenas(save){
       if(entry!==gym)rooms[entry.id]=bakeRoom(entry,save)
       const {id,city,year,venue,series,winner,team}=entry
       // The full-screen wardrobe needs finer edges than the torso in play.
-      const print=(swatch,female=false)=>leotardArt(swatch?createCanvas(512,640):createCanvas(256,320),entry,swatch,female)
-        .toBuffer('image/webp',swatch?80:94).toString('base64')
+      const print=(swatch,female=false)=>artwork(leotardArt(swatch?createCanvas(512,640):createCanvas(256,320),entry,swatch,female)
+        .toBuffer('image/webp',swatch?80:94))
       catalog.push({id,city,year,venue,series,winner,team,swatch:print(true),femaleSwatch:print(true,true),
         fabric:entry===gym?undefined:print(false),
-        art:entry===gym?undefined:badge(entry,'image/webp').split(',')[1]})
+        art:entry===gym?undefined:artwork(Buffer.from(badge(entry,'image/webp').split(',')[1],'base64'))})
     }
   }finally{
     delete globalThis.document

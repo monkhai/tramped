@@ -212,7 +212,12 @@ async function checkRetry(touch,tap) {
 }
 
 async function cancelAndRestart(touch,tap) {
-  // Cancel in the middle of a real upgrade and immediately start again.
+  // Cancel in the middle of a real upgrade. Practice must wake without
+  // another key press. Start again while the first upgrade is still held.
+  const court = touch.locator('canvas[data-bounce]')
+  await court.waitFor()
+  await touch.locator('[data-key="Space"]').tap()
+  await touch.waitForFunction(() => document.querySelector('canvas[data-phase=bed],canvas[data-phase=air]'))
   const hold = await db.connect()
   try {
     await hold.query('BEGIN')
@@ -221,8 +226,10 @@ async function cancelAndRestart(touch,tap) {
     const overlay = touch.getByRole('dialog',{name:'Connecting…'})
     await overlay.waitFor({timeout:4000})
     assert.equal(await overlay.evaluate(el=>getComputedStyle(el).backdropFilter),'blur(8px)')
-    await touch.locator('canvas[data-bounce]').waitFor()
+    const frozen = await court.getAttribute('data-center-y')
     await tap('Cancel')
+    await touch.waitForFunction(y => document.querySelector('canvas[data-bounce]').dataset.centerY!==y,
+      frozen, {timeout:3000})
     await tap('Start routine')
   } finally {
     await hold.query('ROLLBACK')

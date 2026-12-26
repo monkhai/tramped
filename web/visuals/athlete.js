@@ -6,15 +6,26 @@ import femaleShading from './female-shading.bin'
 import texture from './weave.png'
 import fiber from './fiber.png'
 import femaleFiber from './female-fiber.png'
-import {lightWidth,near,far} from './window-shadow.js'
+import {lightWidth,near,far,flightShadow} from './window-shadow.js'
+import {unzlibSync} from 'three/addons/libs/fflate.module.js'
 
-// Standalone builds include Uint8Arrays. Only the hosted site loads the
-// selected athlete's lighting data from a shared content-hashed URL.
+// The reference renderer and the Metal bake use the original byte arrays.
+// Published pages carry a deflated stream, inline offline or cached by URL.
 async function lightData(source){
-  if(typeof source!=='string')return source
-  const response=await fetch(source)
-  if(!response.ok)throw Error('Could not load gymnast lighting')
-  return new Uint8Array(await response.arrayBuffer())
+  const packed=typeof __PACKED_LIGHT__!=='undefined'&&__PACKED_LIGHT__
+  let data
+  if(typeof source==='string'){
+    const response=await fetch(source)
+    if(!response.ok)throw Error('Could not load gymnast lighting')
+    if(packed&&response.body&&typeof DecompressionStream!=='undefined'){
+      const bytes=response.body.pipeThrough(new DecompressionStream('deflate'))
+      data=new Uint8Array(await new Response(bytes).arrayBuffer())
+    }else source=new Uint8Array(await response.arrayBuffer())
+  }
+  if(!packed)return source
+  data??=unzlibSync(source)
+  for(let i=1;i<data.length;i++)data[i]+=data[i-1]
+  return data
 }
 
 // Both the game and the turntable render the same meshes. The simulation
@@ -27,6 +38,9 @@ export async function performanceAthlete(athlete){
   const rig=displayRig(athlete)
   const [data,...maps]=await art
   for(const map of maps){
+    // These PNGs contain one 8-bit grayscale channel. All fabric and
+    // skin samples read .r, including the mip chain at gameplay distance.
+    map.format=T.RedFormat
     map.flipY=false
     map.anisotropy=4
   }
@@ -49,8 +63,10 @@ export function lighting(scene,renderer,exporting){
   const fill=new T.HemisphereLight(0xfffaf6,0xffebe4,2.1)
   scene.add(key,key.target,rim,fill)
   const offset=new T.Vector3(3.3,4.4,2.8)
-  return position=>{
+  const flight=flightShadow(key,renderer)
+  return (position,camera,apparatus,person,changed)=>{
     key.target.position.copy(position)
     key.position.copy(position).add(offset)
+    if(camera&&!exporting)flight(camera,apparatus,person,changed)
   }
 }

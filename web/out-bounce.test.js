@@ -15,7 +15,9 @@ function routine({skills=10,releaseAt=0,lastFlip=false}={}) {
     progress:a=>events.push(a.count), checking:bounce=>events.push(bounce?'finish':'miss'),
     landed:()=>events.push('landed')
   })
+  assert.equal(clock.running,false)
   clock.press(game,'Space',0)
+  assert.equal(clock.running,true)
   let last=0, queued=false
   for(let i=1;i<=attempt.limit&&!attempt.result;i++) {
     const now = i*tickMs+.01
@@ -54,6 +56,7 @@ test('ten skills close the stream, then one straight out-bounce ends in a stable
   const {tick} = attempt, frames = sent.length, landing = game.lastLanding
   assert.deepEqual(sent.at(-1),[tick])
   run.done = true // a fast server can return a verdict before liftoff
+  assert.equal(clock.running,true)
   let peak=0, bend=0, reached=false, planted=false
   const phases = [game.phase]
   for(let i=1;i<=850;i+=3) {
@@ -81,6 +84,7 @@ test('ten skills close the stream, then one straight out-bounce ends in a stable
     if(planted)assert.equal(frame.phase,'bed')
   }
   assert.deepEqual(phases,['bed','air','bed'])
+  assert.equal(clock.running,false)
   assert.ok(peak>2&&peak<landing.peak&&reached)
   assert.ok(bend>75)
   assert.deepEqual(springFrame(game).pose,standing)

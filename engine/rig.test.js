@@ -75,6 +75,18 @@ for(const athlete of ['male','female'])test(athlete+' web athlete preserves ever
   t.after(()=>useEngine(null))
   const ref=rig(null,athlete),fast=rig(createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url))),athlete)
   assert.equal(fast.meshes.length,ref.meshes.length)
+  // Model WebGL's persistent buffers. Comparing only the CPU arrays would
+  // miss stale pixels if the kernel supplies an incomplete update range.
+  const buffers=new Map()
+  for(const mesh of fast.meshes){
+    const {cutHeight,color,uv}=mesh.geometry.attributes
+    if(!cutHeight)continue
+    for(const attr of [uv,color]){
+      buffers.set(attr,{version:attr.version,data:attr.array.slice()})
+      attr.clearUpdateRanges()
+    }
+  }
+  let partial=false
   for(const sample of [...poseSequence(),...transitions()]){
     const base=update(ref,sample),current=update(fast,sample)
     assert.deepEqual(current,base,sample.name+' mass or support')
@@ -83,6 +95,19 @@ for(const athlete of ['male','female'])test(athlete+' web athlete preserves ever
       for(const key of ['position','normal','color','uv']){
         const x=a.geometry.attributes[key]?.array,y=b.geometry.attributes[key]?.array
         if(!x&&!y)continue
+        const attr=b.geometry.attributes[key],gpu=buffers.get(attr)
+        if(gpu){
+          if(gpu.version!==attr.version){
+            if(!attr.updateRanges.length)gpu.data.set(y)
+            for(const {start,count} of attr.updateRanges){
+              gpu.data.set(y.subarray(start,start+count),start)
+              if(count<y.length)partial=true
+            }
+            attr.clearUpdateRanges()
+            gpu.version=attr.version
+          }
+          assert.ok(bytes(gpu.data).equals(bytes(x)),label+' / uploaded '+key)
+        }
         if(bytes(x).equals(bytes(y)))continue
         const i=x.findIndex((v,i)=>!Object.is(v,y[i]))
         assert.fail(label+' / '+key+'['+i+'] '+x[i]+' vs '+y[i])
@@ -92,4 +117,5 @@ for(const athlete of ['male','female'])test(athlete+' web athlete preserves ever
       assert.deepEqual(a.geometry.boundingSphere,b.geometry.boundingSphere,label+' bounds')
     }
   }
+  assert.ok(partial,'leg motion should upload only the affected rings')
 })

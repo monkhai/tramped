@@ -14,6 +14,8 @@
     if (['trampoline','dmt'].includes(params.get('board'))) document.documentElement.dataset.boardEntry = ''
     if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
       location.replace('/trampoline.html' + location.search + location.hash)
+    } else {
+      /* POSTERS */
     }
   </script>
   <link rel="stylesheet" href="/home.css">

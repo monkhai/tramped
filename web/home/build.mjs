@@ -2,13 +2,20 @@ import {appendFile, copyFile, mkdir, readdir, readFile, rm, writeFile} from 'nod
 import {fileURLToPath} from 'node:url'
 import {basename} from 'node:path'
 import {build} from 'esbuild'
-import {engineBundle} from '../../engine/bundle.mjs'
-import {savedClips} from '../../transition/saved-clips.mjs'
 import {arenas} from '../arenas/catalog.js'
-import {games, homeFiles, hostedGame, previews} from './site.mjs'
+import registration from '../visuals/registration.json' with {type:'json'}
+import {gameAsset, games, homeFiles, hostedGame, previews} from './site.mjs'
+import {bundleOptions, entry, pageHTML} from './pages.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
+async function inline(name, define) {
+  const result = await build({
+    entryPoints:[fileURLToPath(source(name))], bundle:true, target:['es2021','safari16'],
+    format:'iife', minify:true, write:false, define
+  })
+  return result.outputFiles[0].text
+}
 // Clear the old generated page on incremental builds as well as fresh deploys.
 await rm(dest('tumbling/index.html'), {force:true})
 await mkdir(dest('assets'), {recursive:true})
@@ -18,12 +25,10 @@ await appendFile(dest('home.css'), '\n' + await readFile(source('leaderboard.css
 const card = await readFile(source('../ranked/scorecard.css'), 'utf8')
 await appendFile(dest('return.css'), '\n' + card + '\n' + await readFile(source('../ranked/game.css'), 'utf8'))
 // Set both game links before the poster accepts a tap, even on a slow connection.
-const bundle = await build({
-  entryPoints:[fileURLToPath(source('home.js'))], bundle:true, target:['es2021','safari16'],
-  format:'iife', minify:true, write:false
-})
-const home = await readFile(source('index.html'), 'utf8')
-await writeFile(dest('index.html'), home.replace('/* BUNDLE */', () => bundle.outputFiles[0].text))
+const [home, posters, bundle] = await Promise.all([
+  readFile(source('index.html'), 'utf8'), inline('posters.js'), inline('home.js')
+])
+await writeFile(dest('index.html'), home.replace('/* POSTERS */', () => posters).replace('/* BUNDLE */', () => bundle))
 await mkdir(dest('arenas'), {recursive:true})
 // Incremental builds can still contain the old full-frame JPEGs.
 for (const name of await readdir(dest('arenas'))) {
@@ -34,42 +39,61 @@ for (const name of await readdir(dest('arenas'))) {
 for (const file of previews) {
   await copyFile(source('../../mobile/modules/arena/ios/ArenaPreviews/' + file), dest('arenas/' + file))
 }
-await copyFile(source('../turntable.html'), dest('turntable.html'))
-// The offline pages are self-contained. For the hosted pages share the
-// renderer, physics, textures and lighting across games and visits.
-const gameDir = fileURLToPath(dest('game/'))
-const output = await build({
-  entryPoints:{trampoline:fileURLToPath(source('../practice.js')),dmt:fileURLToPath(source('../dmt/game.js'))},
-  bundle:true, platform:'browser', target:['es2021','safari16'], format:'esm', splitting:true,
-  minify:true, outdir:gameDir, publicPath:'/game', metafile:true, entryNames:'[name]-[hash]',chunkNames:'shared-[hash]',
-  ...engineBundle,loader:{...engineBundle.loader,'.bin':'file','.png':'file'},
-  define:{__CLIPS__:JSON.stringify(await savedClips())}
+// Build all three entry points together. Only files with a content hash
+// live under /game, so the same art and renderer survive page changes.
+const routes = {...games, 'turntable.html':'turntable'}
+const outdir = fileURLToPath(dest('game/'))
+const worker = await build({
+  entryPoints:[fileURLToPath(source('court.js'))], bundle:true, target:['es2021','safari16'],
+  format:'iife', minify:true, outdir, metafile:true, entryNames:'court-[hash]'
 })
-const files = Object.keys(output.metafile.outputs).map(path=>basename(path))
-function asset(name) {
-  const file = files.find(file=>file.slice(0,file.lastIndexOf('-'))===name)
-  if (!file) throw Error('Missing hosted game asset '+name)
-  return '/game/'+file
+const {metafile} = await build({
+  ...await bundleOptions(true),
+  entryPoints:Object.fromEntries(Object.values(routes).map(name => [name, entry(name)])),
+  format:'esm', splitting:true, outdir, metafile:true, publicPath:'/game',
+  entryNames:'[name]-[hash]', chunkNames:'shared-[hash]', assetNames:'[name]-[hash]'
+})
+const outputs = [...Object.keys(metafile.outputs), ...Object.keys(worker.metafile.outputs)]
+const files = new Set(outputs.map(path => basename(path)))
+for (const file of await readdir(outdir)) {
+  if (gameAsset.test(file) && !files.has(file)) await rm(dest('game/' + file))
 }
-const shared = files.filter(file=>file.startsWith('shared-')).map(file=>
-  '<link rel="modulepreload" href="/game/'+file+'">').join('\n')
+const url = path => '/game/' + basename(path)
+const byName = new Map(outputs.map(path => [basename(path).replace(/-[A-Z0-9]{8}\./, '.'), path]))
+function find(name) {
+  const path = byName.get(name)
+  if (!path) throw Error('Missing game asset ' + name)
+  return path
+}
 const art = {
-  male:[asset('shading'),asset('fiber')],
-  female:[asset('female-shading'),asset('female-fiber')],
-  weave:asset('weave')
+  court:url(find('court.js')),
+  male:[url(find('shading.bin')), url(find('fiber.webp'))],
+  female:[url(find('female-shading.bin')), url(find('female-fiber.webp'))],
+  weave:url(find('weave.webp'))
 }
-const early = await build({
-  entryPoints:[fileURLToPath(source('../ranked/preload.js'))], bundle:true, target:['es2021','safari16'],
-  format:'iife', minify:true, write:false,
-  define:{__ART__:JSON.stringify(art),__VENUES__:JSON.stringify(arenas.map(entry=>entry.id))}
-})
-for (const [route, file] of Object.entries(games)) {
+const paintings = Object.fromEntries(Object.keys(registration).map(pose => [pose, url(find(pose + '.webp'))]))
+const [viewerPreload, gamePreload] = await Promise.all([
+  inline('preload.js', {__ART__:JSON.stringify({...art, paintings})}),
+  inline('../ranked/preload.js', {
+    __ART__:JSON.stringify(art), __VENUES__:JSON.stringify(arenas.map(entry => entry.id))
+  })
+])
+function modules(path, seen = new Set()) {
+  if (seen.has(path)) return seen
+  seen.add(path)
+  for (const dep of metafile.outputs[path].imports) {
+    if (dep.kind === 'import-statement') modules(dep.path, seen)
+  }
+  return seen
+}
+for (const [route, name] of Object.entries(routes)) {
   await mkdir(new URL('.', dest(route)), {recursive:true})
-  const page = await readFile(source(file), 'utf8')
-  const script = asset(route==='trampoline.html'?'trampoline':'dmt')
-  const shell = page.replace(/<script>[\s\S]*?<\/script>/,'<script type="module" src="'+script+'"></script>')
-  if (shell===page) throw Error('Missing standalone script in '+route)
-  await writeFile(dest(route), hostedGame(shell, route).replace('<title>',() =>
-    '<script>'+early.outputFiles[0].text+'</script>\n'+shared+'\n<link rel="modulepreload" href="'+script+'">\n<title>'))
+  const script = find(name + '.js')
+  const hints = [...modules(script)].map(path => '<link rel="modulepreload" href="' + url(path) + '">')
+  const preload = name === 'turntable' ? viewerPreload : gamePreload
+  hints.unshift('<script data-page="' + name + '">' + preload + '</script>')
+  const html = await pageHTML(name, '<script type="module" src="' + url(script) + '"></script>')
+  const page = name === 'turntable' ? html : hostedGame(html, route)
+  await writeFile(dest(route), page.replace('<title>', () => hints.join('\n') + '\n<title>'))
 }
 console.log('Built the game selector, Trampoline, Double Mini and the athlete viewer in dist/')

@@ -14,15 +14,31 @@ if(!globalThis.arenaRead(0,signature)||String.fromCharCode(...signature)!==data.
   throw Error('Mismatched Tramped graphics. Rebuild the app bundle.')
 // Inflate straight into the final typed array, including when the kernel
 // reserves output space after it. No full-room scratch copy or resident atlas.
-function unpack([offset,n,t,length],reserve=0){
-  const result=new types[t](n+reserve)
-  const target=reserve?result.subarray(0,n):result
-  const ok=length?globalThis.arenaInflate(offset,length,target):globalThis.arenaRead(offset,target)
+function unpack([offset,n,t,length,filter],reserve=0,destination){
+  const result=destination??new types[t](n+reserve)
+  const target=result.length===n?result:result.subarray(0,n)
+  const ok=length?globalThis.arenaInflate(offset,length,target,filter):globalThis.arenaRead(offset,target)
   if(!ok)throw Error('Missing art data at '+offset)
   return result
 }
-export function read(name,reserve=0){
+function read(name,reserve=0){
   return unpack(data.table[name],reserve)
+}
+// Restore the kernel's row order once on selection. The two fits reference
+// shared streams directly, so neither needs the other's full packet in RAM.
+function readBody([blocks,length],target){
+  let at=0
+  const scratch=new Float64Array(Math.max(...blocks.map(b=>b.length>1?b[0][1]:0)))
+  for(const columns of blocks){
+    const count=columns[0][1],width=columns.length
+    if(width===1)unpack(columns[0],0,target.subarray(at,at+count))
+    else for(let c=0;c<width;c++){
+      unpack(columns[c],0,scratch)
+      for(let r=0;r<count;r++)target[at+r*width+c]=scratch[r]
+    }
+    at+=count*width
+  }
+  if(at!==length)throw Error('Incomplete body packet')
 }
 function output(packet,key,n,table=data.table){
   return new Float32Array(packet.buffer,packet.byteOffset+table[key][1]*8,n)
@@ -33,12 +49,14 @@ function attach(spec,parents,load=read){
   m.material.name=spec.material
   m.matrixAutoUpdate=false
   m.matrix.fromArray(spec.matrix)
-  const position=new T.BufferAttribute(load(spec.pos),3)
+  const position=new T.BufferAttribute(spec.dynamic?new Float32Array(spec.vertices*3):load(spec.pos),3)
   m.geometry.setAttribute('position',position)
-  if(spec.norm){
+  if(spec.mode!==undefined){
     const {mode,dynamic,width,height}=spec
     const entry=m.readyMesh={m,pos:position.array,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
-    for(const slot of ['norm','uv','index','texture','rgb','extra'])entry[slot]=load(spec[slot])
+    if(!dynamic)entry.norm=load(spec.norm)
+    entry.uv=dynamic&&mode===4?new Float32Array(spec.vertices*2):load(spec.uv)
+    for(const slot of ['index','texture','rgb','extra'])entry[slot]=load(spec[slot])
   }
   parents[spec.parent].add(m)
   return m
@@ -62,7 +80,7 @@ function measureOnly(sides){
 }
 // The three independent mesh jobs share one bridge call. Each gets its own
 // disjoint view, with a private output and scratch region after its bind data.
-function poseBatch(legs,torso,table,load){
+function poseBatch(legs,torso,table){
   const count=torso.geometry.attributes.position.count
   const sizes=[legs[0].geometry.attributes.position.count*4,legs[1].geometry.attributes.position.count*4,0,count*3+140]
   const keys=['leg0','leg1','skin','body']
@@ -72,7 +90,8 @@ function poseBatch(legs,torso,table,load){
   work[0]=6;work.set(offsets,2)
   const parts=keys.map((key,i)=>{
     const p=work.subarray(offsets[i],offsets[i+1])
-    p.set(load(key))
+    if(key==='body')readBody(table.body,p)
+    else unpack(table[key],0,p)
     return p
   })
   return {work,parts,table}
@@ -164,7 +183,7 @@ export function nativeRig(root,base,joints,sides,finish){
   root.updateMatrixWorld(true)
   const bones=[base,joints.lumbar,joints.middle,joints.chest,joints.neck,
     ...sides.flatMap(s=>[s.shoulder,s.elbow,s.wrist])]
-  const batch=poseBatch(legs,torso,athlete.table,load)
+  const batch=poseBatch(legs,torso,athlete.table)
   if(finish.state.female)finish.state.hips={1:sides[0].thigh,[-1]:sides[1].thigh}
   const a=legMesh(legs[0],feet[0],0,sides[0],finish.state,batch)
   const b=legMesh(legs[1],feet[1],1,sides[1],finish.state,batch)

@@ -1,9 +1,9 @@
 // Build-time only. Record the actual rig, cloth cuts and bind data from the
 // approved web scene. The phone reuses these immutable inputs across poses.
-import {writeFileSync,readFileSync,existsSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 import {bodyPackets,footPacket} from '../engine/packets.js'
 import {createHash} from 'node:crypto'
-import {deflateSync} from 'node:zlib'
+import {packStream} from './streams.mjs'
 import {bakeArenas} from './bake-arenas.mjs'
 
 export function captureEdits(path,art){
@@ -43,7 +43,7 @@ function attached(m,bones){
 }
 
 function packBuffers(start=0){
-  const parts=[],table={},streams=new Map()
+  const parts=[],table={},streams=new Map(),checks={}
   let offset=start
   function append(bytes){
     const at=offset,pad=(8-bytes.length%8)%8
@@ -53,27 +53,58 @@ function packBuffers(start=0){
   }
   // Shared meshes, flags and colour planes recur across rooms. Keep one
   // independent stream per unique byte sequence for random access on device.
-  // A zero compressed length means a raw copy (tiny data or an existing PNG).
-  function stream(array){
+  // A zero compressed length means a raw copy.
+  function stream(array,width){
     const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
     const key=createHash('sha256').update(bytes).digest('hex')
     if(!streams.has(key)){
-      const deflated=bytes.length>96?deflateSync(bytes):bytes
-      const compress=deflated.length<bytes.length*.95
-      streams.set(key,[append(compress?deflated:bytes),compress?deflated.length:0])
+      const {bytes:packed,filter}=packStream(array,width,key)
+      const at=append(packed),length=packed.length<bytes.length?packed.length:0
+      streams.set(key,[at,length,filter])
+      checks[at]={hash:key,bytes:bytes.length,length,filter}
     }
-    const [offset,length]=streams.get(key)
-    return [offset,array.length,array.constructor.name,length]
+    const [offset,length,filter]=streams.get(key)
+    return [offset,array.length,array.constructor.name,length,filter]
   }
   function save(name,array,target=table){
     if(target[name])throw Error('Duplicate buffer '+name)
     // 'extra' begins with three uchar4 values stored in the same byte plane.
     if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
       throw Error('Invalid numeric data for '+name)
-    target[name]=stream(array)
+    // Match the 12-float material record in surface.js and the 11 doubles
+    // per leg vertex in engine/packets.js. This affects compression only.
+    const width=name.endsWith('extra')?12*4:name.startsWith('leg')?11*8:undefined
+    target[name]=stream(array,width)
     return name
   }
-  return {parts,table,save,stream,get size(){return offset}}
+  // PNGs, swatches and badges are already compressed. Swift can give the
+  // system decoders a slice of the file without copying through JSCore.
+  const artwork=bytes=>[append(bytes),bytes.byteLength]
+  return {parts,table,save,stream,artwork,checks,get size(){return offset}}
+}
+
+// Most arm and hand coefficients are identical across fits, interleaved
+// with a few that differ. Give each column its own shared stream. Keep
+// the header and variable-width neighbour lists contiguous.
+function packBody(body,sections,stream){
+  if(!body.every(Number.isFinite))throw Error('Invalid numeric data for body')
+  const blocks=[]
+  let cursor=0
+  for(const {start,end,count} of sections){
+    const width=(end-start)/count
+    if(!Number.isInteger(width)||width<2)continue
+    if(cursor<start)blocks.push([stream(body.subarray(cursor,start))])
+    const columns=[]
+    for(let c=0;c<width;c++){
+      const field=new Float64Array(count)
+      for(let r=0;r<count;r++)field[r]=body[start+r*width+c]
+      columns.push(stream(field))
+    }
+    blocks.push(columns)
+    cursor=end
+  }
+  if(cursor<body.length)blocks.push([stream(body.subarray(cursor))])
+  return [blocks,body.length]
 }
 
 function reference(src,athlete){
@@ -88,11 +119,17 @@ function reference(src,athlete){
 function meshSpec(item,i,bones,save){
   const {m,mode,dynamic,width,height}=item
   const mesh={...attached(m,bones),mode,dynamic,width,height}
-  for(const field of ['pos','norm','rgb','uv','index','extra','texture'])mesh[field]=save(i+field,item[field])
+  // Live positions and leg UVs come from the first pose. Metal recomputes
+  // dynamic normals before the first draw, just as it does on later frames.
+  if(dynamic)mesh.vertices=item.pos.length/3
+  for(const field of ['pos','norm','rgb','uv','index','extra','texture']){
+    if(dynamic&&(field==='pos'||field==='norm'||(field==='uv'&&mode===4)))continue
+    mesh[field]=save(i+field,item[field])
+  }
   return mesh
 }
 
-export function bake(src,revision){
+export function bake(src){
   const male=reference(src,'male'),{b,ctx}=male
   const asset=packBuffers(32)
   const {parts,table,save}=asset
@@ -107,31 +144,28 @@ export function bake(src,revision){
     save('foot'+i,footPacket(b.feet[i]))
     save('flat'+i,b.flat[i])
   }
-  ctx.artMaps.forEach((map,i)=>save('map'+i,map))
+  const maps=ctx.artMaps.map(asset.artwork)
+  const shader=asset.artwork(Buffer.from(ctx.arenaSource))
   // Each fit has a local name table but shares identical streams with
   // the other athlete. Only the chosen table is read on the phone.
   function packAthlete({b,ctx}){
     const rig=b.rig,bones=[rig.root,rig.joints.neck,rig.joints.hip.children[0],...rig.sides.map(v=>v.ankle)]
     const table={}
     const store=(key,array)=>save(key,array,table)
-    const {skin,body}=bodyPackets(b)
-    store('skin',skin);store('body',body)
+    const sections=[]
+    const {skin,body}=bodyPackets(b,sections)
+    store('skin',skin)
+    table.body=packBody(body,sections,asset.stream)
     for(let i=0;i<2;i++)store('leg'+i,b.legs[i])
     const objects=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,store))
     if(objects.length!==9||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
     return {table,objects,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
   }
   const athletes={male:packAthlete(male),female:packAthlete(reference(src,'female'))}
-  const {rooms,catalog}=bakeArenas(asset.stream)
+  const {rooms,catalog}=bakeArenas(asset.stream,asset.artwork)
   const offset=asset.size
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)
   const signature=hash.digest('hex').slice(0,32)
-  const file='game.generated.bin'
-  if(!existsSync(file)||readFileSync(file).byteLength!==offset||!existsSync('.expo/art-signature')||readFileSync('.expo/art-signature','utf8')!==signature){
-    writeFileSync(file,Buffer.concat([Buffer.from(signature),...parts]))
-    writeFileSync('.expo/art-signature',signature)
-  }
-  console.log('Baked '+revision.slice(0,7)+' · '+(offset/1048576).toFixed(1)+' MiB')
-  return {catalog,cache:{table,objects,meter,athletes,rooms,signature,bytes:offset}}
+  return {parts,maps,shader,catalog,checks:asset.checks,cache:{table,objects,meter,athletes,rooms,signature,bytes:offset}}
 }

@@ -3,6 +3,16 @@ import {MathUtils,Vector3,Matrix4,Quaternion} from 'three'
 const {smoothstep:ease}=MathUtils
 const v=(x,y,z)=>new Vector3(x,y,z)
 
+// Interpolated frames can have fresh objects for the same held shape.
+// Compare every channel (including optional controls) before reusing a mesh.
+export function samePose(a,b){
+  if(a===b)return true
+  if(!a||!b)return false
+  for(const key in a)if(!(key in b)||a[key]!==b[key])return false
+  for(const key in b)if(!(key in a))return false
+  return true
+}
+
 // The simulation keeps the saved scoring poses. Only the visible rig
 // finishes the reach to the calf and brings the chin toward the knees.
 export function fittedPose(source,wrap=0){

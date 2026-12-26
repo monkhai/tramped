@@ -11,10 +11,10 @@ enum Gymnast: String, CaseIterable {
 
 enum TrampedArtwork {
     private static let bundle = Bundle.main.url(forResource: "TrampedArtwork", withExtension: "bundle")
-        .flatMap(Bundle.init(url:))
+        .flatMap(Bundle.init(url:)) ?? Bundle.main
 
     static func image(_ name: String, type: String = "jpg") -> UIImage? {
-        guard let path = bundle?.path(forResource: name, ofType: type) else { return nil }
+        guard let path = bundle.path(forResource: name, ofType: type) else { return nil }
         return UIImage(contentsOfFile: path)
     }
 

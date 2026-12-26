@@ -31,7 +31,7 @@ export function legPacket(data,h){
   return d
 }
 
-export function bodyPackets(b){
+export function bodyPackets(b,sections){
   const n=b.weights.length
   // Store only actual bone influences. Most points follow a single
   // joint. Keep rest coordinates and all blend weights in double precision.
@@ -52,7 +52,13 @@ export function bodyPackets(b){
   // All secondary offsets use the current joint matrices, never cached frames.
   const d=new Array(256).fill(0)
   d[0]=4;d[1]=n
-  const group=(a,f)=>{d.push(a.length);for(const v of a)d.push(...f(v))}
+  const group=(a,f)=>{
+    d.push(a.length)
+    const start=d.length
+    for(const v of a)d.push(...f(v))
+    // The mobile packer uses these boundaries to share matching columns.
+    sections?.push({start,end:d.length,count:a.length})
+  }
   group(b.cap,v=>[v.i,v.strength,v.side?.s??0,v.cap,v.ring.length,...v.ring])
   group(b.muscle,v=>[v.i,v.key,v.lift-v.round,v.width])
   group(b.forearm,v=>[v.i,v.key,v.x,v.z])

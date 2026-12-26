@@ -14,13 +14,16 @@ export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sp
   ['portrait','landscape','athlete','female'].map(view => id + '-' + sport + '-' + view + '.webp')))
 
 export const games = {
-  'trampoline.html': '../index.html',
-  'dmt/index.html': '../dmt/index.html',
-  'dmt/touch.html': '../dmt/index.html'
+  'trampoline.html': 'trampoline',
+  'dmt/index.html': 'dmt',
+  'dmt/touch.html': 'dmt'
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
   ...Object.keys(games), 'turntable.html']
+
+// Only esbuild's content-addressed files can be cached across releases.
+export const gameAsset = /^[a-z-]+-[A-Z0-9]{8}\.(js|png|webp|bin)$/
 
 // Standalone games have no enclosing site. Replace only their header brand
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.

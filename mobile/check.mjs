@@ -1,5 +1,5 @@
 import vm from 'node:vm'
-import {inflateSync} from 'node:zlib'
+import {createHash} from 'node:crypto'
 import {arenas} from '../web/arenas/catalog.js'
 import {displayRig} from '../web/visuals/rig.js'
 import {createKernel} from '../engine/wasm.js'
@@ -74,6 +74,9 @@ for(let key=1;key<=6;key++){
   assert.equal(frame(key)[4],1)
   assert.equal(frame(-key)[4],1)
 }
+for(let i=0;i<500&&first[4]===1;i++)frame()
+assert.equal(first[4],2,'settled landings should pause Metal')
+assert.equal(frame(9,10)[4],2,'returning to the game preserves the resting pose')
 assert.equal(frame(8)[4],0)
 assert.equal(first[1],0)
 let peak=0
@@ -144,8 +147,21 @@ for(const {id} of arenas){
 }
 console.log('All venues include both room orientations and both gymnast cutouts for each sport')
 
-const catalog=JSON.parse(JSON.parse(fs.readFileSync('arenas.generated.js','utf8').slice('export default '.length)))
-const {rooms,athletes,table}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
+const manifest=fs.readFileSync('game.generated.json','utf8')
+const {catalog,maps,signature,source,shader}=JSON.parse(manifest)
+const {rooms,athletes,table,checks}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
+const binary=fs.readFileSync('game.generated.bin')
+const asset=([offset,count])=>binary.subarray(offset,offset+count)
+assert.equal(binary.subarray(0,32).toString(),signature)
+assert.equal(source[0]+source[1],binary.length)
+assert.equal(asset(shader).toString(),ctx.arenaSource)
+assert.ok(Buffer.byteLength(manifest)<20_000,'Keep images and game code off the Expo bridge')
+const bodyOffsets=name=>athletes[name].table.body[0].flat().map(column=>column[0])
+const originalBody=new Set(bodyOffsets('male'))
+const shared=bodyOffsets('female').filter(offset=>originalBody.has(offset))
+assert.ok(shared.length>originalBody.size/2,'Both fits should reference their shared torso and hand data')
+assert.equal(maps.length,3)
+for(const [i,map] of maps.entries())assert.deepEqual(asset(map),Buffer.from(ctx.artMaps[i]))
 assert.deepEqual(catalog.map(a=>a.id),arenas.map(a=>a.id))
 assert.deepEqual(Object.keys(rooms),arenas.slice(1).map(a=>a.id))
 for(const [i,entry] of catalog.entries()){
@@ -157,7 +173,7 @@ for(const [i,entry] of catalog.entries()){
       assert.equal(entry[key],undefined)
       continue
     }
-    const image=await loadImage(Buffer.from(entry[key],'base64'))
+    const image=await loadImage(asset(entry[key]))
     if(key==='art')assert.ok(image.width>0&&image.height>0)
     else assert.deepEqual([image.width,image.height],swatch?[512,640]:[256,320])
   }
@@ -168,22 +184,49 @@ const size=([,n,type,length])=>length||n*globalThis[type].BYTES_PER_ELEMENT
 const unique=new Map(streams.map(s=>[s[0],size(s)]))
 const total=values=>values.reduce((a,b)=>a+b,0)
 const packed=total([...unique.values()])
-const separate=total(streams.map(size))
-assert.ok(packed<separate*.6,'Arenas should share repeated streams')
+// Better compression of the most frequent meshes changes the ratio of
+// compressed sizes. Check sharing and the bytes we ship independently.
+assert.ok(unique.size<streams.length*.16,'Arenas should share repeated streams')
+assert.ok(packed<5.5*1048576,'Shared venue data exceeds 5.5 MiB')
 console.log(catalog.length+' leotard previews, '+Object.keys(rooms).length+' competition prints, '+(packed/1048576).toFixed(2)+' MiB shared venue data')
 
 // The packer uses a pinned skeleton. Compare its actual bind data with
 // the live web rig before any pose can overwrite the packet headers.
-const binary=fs.readFileSync('game.generated.bin')
 const kernel=createKernel(fs.readFileSync('../engine/tramped.wasm'))
 for(const name of ['male','female']){
   const checked=new Set()
+  // The frozen torso cut is measured in the JS inspection pose at bake
+  // time. The native replay uses the C++ skinner, which skips that pass.
+  const reference=name==='male'?ctx:vm.createContext({athlete:name,performance,arenaBake:{legs:[],feet:[]}})
+  if(reference!==ctx){
+    vm.runInContext(src,reference)
+    reference.tick(0,1232/2029,1.2)
+  }
+  for(const [i,mesh] of athletes[name].objects.entries()){
+    const raw=reference.drawList[13+i].extra
+    const [offset]=athletes[name].table[mesh.extra]
+    assert.equal(createHash('sha256').update(raw).digest('hex'),checks[offset].hash,name+' material '+i)
+  }
   function compare(key,input){
     const stream=athletes[name].table[key]??table[key]
-    const [start,,,compressed]=stream
-    const bytes=binary.subarray(start,start+size(stream))
-    const web=Buffer.from(input.buffer,input.byteOffset,input.byteLength)
-    assert.ok(web.equals(compressed?inflateSync(bytes):bytes),name+' '+key+' differs from the web fit')
+    // The native renderer check restores each stream from the binary and
+    // checks this same digest after applying the inverse byte filter.
+    function matches([start],array){
+      const web=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
+      assert.equal(createHash('sha256').update(web).digest('hex'),checks[start].hash,name+' '+key+' differs from the web fit')
+    }
+    if(key==='body'){
+      let at=0
+      for(const columns of stream[0]){
+        const count=columns[0][1]
+        for(const [c,column] of columns.entries()){
+          assert.equal(column[1],count)
+          matches(column,Float64Array.from({length:count},(_,r)=>input[at+r*columns.length+c]))
+        }
+        at+=count*columns.length
+      }
+      assert.equal(at,input.length)
+    }else matches(stream,input)
     checked.add(key)
   }
   let leg=0,foot=0

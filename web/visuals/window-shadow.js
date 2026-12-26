@@ -1,12 +1,61 @@
+import {Box3,Frustum,Matrix4,Quaternion,Sphere} from 'three'
+
 // A wide source casts soft shadows away from contact. The light's
 // orthographic depth test gives distance from occluder to receiver.
 // Take the blocker search and filter in metres so they don't depend
 // on the export resolution or a particular viewport size.
 export const lightWidth=2.90,near=.25,far=11
+
+// The gym and grandstands have baked lighting. When the entire apparatus
+// is below the picture, only the gymnast can receive the moving shadow.
+// Check the current sheet, spring instances and all camera angles, including
+// the wide view, before excluding the apparatus from both render passes.
+export function flightShadow(key,renderer){
+  const bounds=new Box3(),view=new Frustum(),clip=new Matrix4()
+  const sphere=new Sphere(),rotation=new Quaternion()
+  let isolated=false
+  function above(mesh){
+    if(!mesh.isMesh)return
+    const g=mesh.geometry
+    if(!g.boundingSphere)g.computeBoundingSphere()
+    sphere.copy(g.boundingSphere).applyMatrix4(mesh.matrixWorld)
+    // The key shines down. Allow more than the widest filter tap (45 mm)
+    // plus a texel and normal bias in case the two surfaces are close.
+    if(sphere.center.y-sphere.radius<=bounds.max.y+.1)isolated=false
+  }
+  return (camera,apparatus,person,changed)=>{
+    const previous=isolated
+    isolated=false
+    if(person.position.y>2){
+      camera.updateMatrixWorld()
+      view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      bounds.setFromObject(apparatus).expandByScalar(.001)
+      if(!view.intersectsBox(bounds)){
+        isolated=true
+        person.traverseVisible(above)
+      }
+    }
+    apparatus.visible=!isolated
+    // A translation of both subject and light leaves every light-space
+    // vertex unchanged. Move the sampling matrix with them on a cache hit.
+    const reuse=isolated&&previous&&!changed&&rotation.equals(person.quaternion)&&key.shadow.map
+    rotation.copy(person.quaternion)
+    renderer.shadowMap.autoUpdate=!reuse
+    if(reuse){
+      key.updateMatrixWorld()
+      key.target.updateMatrixWorld()
+      key.shadow.updateMatrices(key)
+    }
+  }
+}
+
 export const windowShadow=`
   #include <shadowmap_pars_fragment>
   #ifdef USE_SHADOWMAP
-    float windowShadow(sampler2D depths,vec2 size,float amount,float bias,float radius,vec4 p) {
+    float windowShadow(sampler2D depths,vec2 size,float amount,float bias,float radius,vec4 p,float incidence) {
+      // A standard material multiplies direct irradiance by max(N.L,0).
+      // Skip both blocker search and penumbra for an unlit surface.
+      if(incidence<=0.)return 1.;
       vec3 q=p.xyz/p.w;
       q.z+=bias;
       if(q.x<.0 || q.x>1. || q.y<.0 || q.y>1. || q.z>1.)return 1.;
@@ -35,6 +84,6 @@ export const windowShadow=`
       }
       return 1.-amount*dark/24.;
     }
-    #define getShadow windowShadow
+    #define getShadow(tex,size,amount,bias,radius,p) windowShadow(tex,size,amount,bias,radius,p,dot(geometryNormal,directLight.direction))
   #endif
 `

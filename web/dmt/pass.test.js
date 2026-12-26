@@ -7,7 +7,7 @@ import {releaseTick} from '../release-flight.js'
 import {inputClock} from '../input-clock.js'
 import {along,fromBed,barHeight,bed,bedWidth,bedLength,mat,flatHeight,hinge,corner,zone,mountArea,returnArea} from './course.js'
 import {MiniBed,block,transfer,displacement} from './rebound.js'
-import {example,frame,replay,stepFrame} from './replay.js'
+import {example,frame,replay,reviewFrame,stepFrame} from './replay.js'
 import {passSkills} from './skills.js'
 import {impact,sample as soundSample} from './sound.js'
 import {stride} from './stride.js'
@@ -612,6 +612,23 @@ test('the leading edge cannot sink through the floor pad on a very short hurdle'
     assert.equal(g.phase,'air')
     assert.ok(g.contacts[0].duration<.25)
   }
+})
+
+test('slow replay skips duplicate draws and paints seeks, changes and the last tick',()=>{
+  const frames=[{i:0},{i:1},{i:2}]
+  const review={frames,i:0,speed:.25,play:true}
+  const draw=(dt=stepFrame,dirty=false)=>reviewFrame(review,dt,1,dirty)
+  assert.equal(draw(0,true),frames[0])
+  assert.equal(draw(),undefined)
+  assert.equal(draw(stepFrame,true),frames[0])
+  assert.equal(draw(),undefined)
+  assert.equal(draw(),frames[1])
+  assert.equal(draw(1),frames[2])
+  assert.equal(review.play,false)
+  assert.equal(draw(),undefined)
+  review.i=1
+  assert.equal(draw(stepFrame,true),frames[1])
+  assert.equal(review.i,1)
 })
 
 test('replay preserves every 5 ms tick and the sounds follow real contacts',()=>{

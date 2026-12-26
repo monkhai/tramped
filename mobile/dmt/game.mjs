@@ -1,8 +1,10 @@
+import '../../engine/browser.js'
+import {frameLoop} from '../../web/frames.js'
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
 import {Pass} from '../../web/dmt/pass.js'
-import {frame,replay,stepFrame} from '../../web/dmt/replay.js'
+import {frame,replay,reviewFrame} from '../../web/dmt/replay.js'
 import {clamp} from '../../web/dmt/course.js'
 import {bodyMeter,poses} from '../../web/flight.js'
 import {session} from '../../transition/session.js'
@@ -11,6 +13,7 @@ import {pads,controls} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
 import {available,position,guide,stages,atGreen,details} from './feedback.mjs'
 
+const {start:startFrames,invalidate}=frameLoop()
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v}
 const attr=(el,key,v)=>{if(el.getAttribute(key)!==String(v))el.setAttribute(key,v)}
@@ -24,12 +27,12 @@ const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)
 let game=new Pass({},meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
-let dirty=true,previous=null,lastFeedback='',cameraTimer
+let previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
 const hosted=!!document.querySelector('.games-link')
 if(!hosted)document.body.classList.add('offline')
 const arenas=arenaPicker('dmt',()=>{
-  dirty=true;clock.reset();previous=null
+  invalidate();clock.reset();previous=null
 },{
   links:hosted,
   storage:globalThis.trampedArenaStorage,
@@ -51,13 +54,13 @@ function reset(){
   lastFeedback=''
   previous=null
   game=new Pass({},meter,clips)
-  dirty=true
+  invalidate()
 }
 function primary(at){
   if(!draw||review||arenas.open||help.open||game.ended)return
   if(activate(game,clock,at)){
     if(game.phase==='hurdle')arenas.earn()
-    haptic('press');dirty=true
+    haptic('press');invalidate()
   }
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
@@ -74,7 +77,7 @@ function send(key,down,at){
     haptic('press')
   }else if(arenas.open||help.open)game.release(key)
   else clock.release(game,key,at)
-  dirty=true
+  invalidate()
 }
 function cancel(){
   controller.clear()
@@ -82,7 +85,7 @@ function cancel(){
   else if(game.phase==='run')reset()
   else if(!game.ended)game.clearKeys()
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 // The phone shows a countdown without changing the desktop replay format.
@@ -99,7 +102,7 @@ function watch(demo){
   review={frames,play:true,demo,i:0,speed:1}
   $('seek').max=frames.length-1
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function playback(){
@@ -107,13 +110,13 @@ function playback(){
   if(review.i===review.frames.length-1)review.i=0
   review.play=!review.play
   previous=null
-  dirty=true
+  invalidate()
 }
 function leave(){
   if(!review)return
   review=null
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function switchCamera(){
@@ -124,7 +127,7 @@ function switchCamera(){
   show('cameraName',true)
   clearTimeout(cameraTimer)
   cameraTimer=setTimeout(()=>show('cameraName',false),1000)
-  dirty=true
+  invalidate()
 }
 
 function display(s){
@@ -226,19 +229,19 @@ bind('exit',leave)
 bind('speed',()=>{
   if(!review)return
   review.speed=review.speed===1?.5:review.speed===.5?.25:1
-  dirty=true
+  invalidate()
 })
 $('seek').addEventListener('input',e=>{
   if(!review)return
   review.play=false
   review.i=Number(e.currentTarget.value)
-  dirty=true
+  invalidate()
 })
 bind('view',switchCamera)
 for(const id of ['restart','again'])bind(id,()=>reset())
 bind('guide',()=>{help.showModal();clock.reset();previous=null})
 for(const id of ['dismiss','understood'])bind(id,()=>help.close())
-help.onclose=()=>{dirty=true;clock.reset();previous=null}
+help.onclose=()=>{invalidate();clock.reset();previous=null}
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||arenas.open||help.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
@@ -259,33 +262,33 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>controller.up(e.code,e.timeStamp))
 addEventListener('blur',cancel)
 document.addEventListener('visibilitychange',cancel)
-new ResizeObserver(()=>{dirty=true}).observe(canvas)
-function loop(now){
-  requestAnimationFrame(loop)
+new ResizeObserver(()=>{invalidate()}).observe(canvas)
+let lastTick
+function loop(now,dirty){
   if(arenas.open||help.open||document.hidden)return
+  const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
+  previous=now
   let s
   if(review){
-    if(!review.play&&!dirty)return
-    const last=review.frames.length-1
-    const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
-    if(review.play)review.i=Math.min(last,review.i+dt*game.timeScale*review.speed/stepFrame)
-    if(review.i===last)review.play=false
-    s=review.frames[Math.floor(review.i)]
+    s=reviewFrame(review,dt,game.timeScale,dirty)
+    if(!s)return review.play
   }else{
-    if(!dirty&&(game.phase==='ready'||game.ended&&game.t>=Math.max(2.6,game.landing?.duration??0)))return
+    const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
+    if(!dirty&&(game.phase==='ready'||settled))return
     clock.at(now)
+    if(!dirty&&lastTick===game.total)return true
+    lastTick=game.total
     s=phoneFrame(game,false)
   }
-  previous=now
   draw(s,camera)
   display(s)
-  dirty=false
+  return review?review.play:game.phase!=='ready'
 }
 reset()
 arena(canvas,game.window,{embedded:true,arenas}).then(renderer=>{
   draw=renderer
   if(url.has('watch'))watch(true)
-  requestAnimationFrame(loop)
+  startFrames(loop)
 }).catch(err=>{
   text('loading','This view needs WebGL 2. Open the review in Safari or Chrome.')
   console.error(err)

@@ -1,8 +1,9 @@
 import {build} from 'esbuild'
+import {deflateSync} from 'node:zlib'
 import {installRuntime} from './runtime.mjs'
 import {bake,captureEdits} from './bake.mjs'
 import {existsSync,readFileSync,writeFileSync} from 'node:fs'
-import {join,resolve} from 'node:path'
+import {resolve} from 'node:path'
 import {ids} from '../transition/motion.js'
 import {graphics,revision} from './graphics-source.mjs'
 import {shaderSource} from './metal-source.mjs'
@@ -37,7 +38,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   if(cache)installRuntime(b,graphics,transform)
   b.onResolve({filter:/^arena-rooms$/},()=>cache?{path:resolve('native-rig.js')}:{path:'rooms',namespace:'reference'})
   b.onLoad({filter:/^rooms$/,namespace:'reference'},()=>({contents:'export function createArenaRoom(){}'}))
-  b.onLoad({filter:/athlete\.metal$/},()=>({contents:shaderSource(),loader:'text'}))
+  b.onLoad({filter:/athlete\.metal$/},()=>({contents:capturing?shaderSource():'',loader:'text'}))
   // Both gymnasts use the production contact rig and feet. Keep pose
   // fitting on the web source so a fall releases the same grips on iOS.
   const pinned=new Set(['../../pose/athlete.js','./feet.js'])
@@ -87,6 +88,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   ]))
   b.onLoad({filter:/web\/scene\.js$/},({path})=>transform(path,[
     ['async function stage','function stage'],
+    ['  if(arenas)await arenas.prepare()',''],
     [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
     ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],
     ['rig=await gymnast','rig=gymnast']
@@ -98,10 +100,16 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
 return result.outputFiles[0].text
 }
 const reference=await compile()
-const {cache,catalog}=bake(reference,revision)
-writeFileSync('.expo/cache.json',JSON.stringify(cache))
+const {cache,catalog,parts,maps,shader,checks}=bake(reference)
+// Per-stream reference hashes are test fixtures, never part of the app.
+writeFileSync('.expo/cache.json',JSON.stringify({...cache,checks}))
 writeFileSync('.expo/reference.js',reference)
-const game=await compile(cache)
-writeFileSync('game.generated.js','export default '+JSON.stringify(game))
-writeFileSync('arenas.generated.js','export default '+JSON.stringify(JSON.stringify(catalog)))
-console.log('Packed '+revision.slice(0,7)+' · '+game.length+' bytes')
+const game=Buffer.from(await compile(cache))
+const compressed=deflateSync(game)
+const index={signature:cache.signature,maps,shader,catalog,source:[cache.bytes,compressed.length],sourceBytes:game.length}
+// Only the small index crosses the Expo bridge. Code is inflated on Play.
+const file=Buffer.concat([Buffer.from(cache.signature),...parts,compressed])
+const path='game.generated.bin'
+if(!existsSync(path)||!readFileSync(path).equals(file))writeFileSync(path,file)
+writeFileSync('game.generated.json',JSON.stringify(index))
+console.log('Packed '+revision.slice(0,7)+' · '+(file.length/1048576).toFixed(2)+' MiB including code and catalogue')

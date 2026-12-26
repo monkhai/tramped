@@ -118,6 +118,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
     g.setAttribute('cutHeight',heights)
     g.setAttribute('cutPoint',cut)
     const seat=new Float32Array(n),bend=new Float32Array(n),pressure=new Float32Array(n)
+    let hipEnd=0,kneeStart=n,kneeEnd=0
     const fixedX=px.slice(),fixedZ=pz.slice()
     const sin=new Float32Array(stride),cos=new Float32Array(stride)
     for(let j=0;j<stride;j++){
@@ -128,6 +129,11 @@ export function fitLeg(thigh,knee,ankle,side,state){
       const spread=fan!==undefined?fan-.5:0
       const hip=d===0?spread:Math.sign(d)*.5*(1-s(Math.abs(d),0,d<0?.096:.215))
       const cap=d===.445?spread:Math.sign(d-.445)*.5*(1-s(Math.abs(d-.445),0,.179))
+      if(hip)hipEnd=(r+1)*stride
+      if(cap){
+        kneeStart=Math.min(kneeStart,r*stride)
+        kneeEnd=(r+1)*stride
+      }
       for(let j=0;j<stride;j++){
         const i=r*stride+j,u=side*sin[j],f=cos[j]
         const flank=s(u,.21,.89),back=Math.max(0,-f),front=Math.max(0,f)
@@ -221,6 +227,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     const hipRotation=new Euler(),kneeRotation=new Euler()
     let previousLean,previousSit,lastTuck,lastPike
+    let uvFrom,uvTo,recolor
     if(math?.bindMesh&&hinges){
       const job=math.bindMesh(packet(),7*n)
       const xyz=job.floats(0,3*n),tex=job.floats(3*n,2*n),rgb=job.floats(11*n,3*n)
@@ -230,9 +237,15 @@ export function fitLeg(thigh,knee,ankle,side,state){
         updateLeg(job.data,thigh,knee,ankle,state,true)
         job.run()
         position.array.set(xyz)
-        uv.array.set(tex)
-        color.array.set(rgb)
-        uv.needsUpdate=color.needsUpdate=true
+        if(uvFrom<uvTo){
+          uv.array.set(tex.subarray(uvFrom,uvTo),uvFrom)
+          uv.addUpdateRange(uvFrom,uvTo-uvFrom)
+          uv.needsUpdate=true
+        }
+        if(recolor){
+          color.array.set(rgb)
+          color.needsUpdate=true
+        }
       }
     }
     finish.beforeBend=()=>{
@@ -250,6 +263,18 @@ export function fitLeg(thigh,knee,ankle,side,state){
       const a=thigh.rotation.z,b=-knee.rotation.z
       const hip=s(a,.12,1.78),kneeFlex=s(b,.18,2.38)
       const tight=s(b,2.13,2.61)
+      if(finish.bend){
+        // In the kernel only the seat and knee rings change UVs. A stride
+        // can turn the whole leg without moving either fold. Initialize all
+        // coordinates once, including the fixed part of the pelvis.
+        const first=lastHip<0,movedHip=hip!==lastHip,movedKnee=kneeFlex!==s(lastKnee,.18,2.38)
+        uvFrom=movedHip?0:2*kneeStart
+        uvTo=2*(first?n:movedKnee?kneeEnd:movedHip?hipEnd:0)
+        // Only the trousers carry the four drape weights. Both fits have
+        // the pressure and grip fields used in a deep tuck or pike.
+        recolor=first||!samePull||tight!==s(lastKnee,2.13,2.61)||
+          (drape&&(movedHip||b!==lastKnee||pointed!==lastPoint))
+      }
       if(samePull&&hip===lastHip&&b===lastKnee&&pointed===lastPoint)return
       weights(hipMix,pointed,s(a,.12,1.32),s(a,1.36,1.78))
       weights(kneeMix,pointed,s(b,.18,1.55),s(b,1.6,2.59))

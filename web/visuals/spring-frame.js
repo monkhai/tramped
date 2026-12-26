@@ -139,7 +139,11 @@ function blendPose(a,b,u){
   if(a===b||u===1)return b
   if(u===0)return a
   const pose={}
-  for(const key in b)pose[key]=lerp(a[key]??b[key],b[key],u)
+  for(const key in b){
+    const from=a[key]??b[key]
+    // Avoid a rounding wobble in constant joint angles on held poses.
+    pose[key]=from===b[key]?from:lerp(from,b[key],u)
+  }
   return pose
 }
 
