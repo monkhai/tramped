@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera, Vector3} from 'three'
+import {createCanvas} from '@napi-rs/canvas'
+import {PerspectiveCamera, Raycaster, Scene, Vector3} from 'three'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {poses} from '../flight.js'
@@ -13,6 +14,7 @@ import {divingAthlete} from './athlete.js'
 import {contactPoint} from './entry.js'
 import {PracticeDive, example, frame, renderFrame} from './replay.js'
 import {focus, views} from './camera.js'
+import {hall} from './pool.js'
 import {lock} from './test-input.js'
 
 const meter = divingMeter()
@@ -554,6 +556,24 @@ test('rewinding a delayed twist produces the same frames without duplicate histo
     return frames
   }
   assert.deepEqual(run(true),run(false))
+})
+
+test('the pool roof stays clear of the 10 m diver on tall phones', t => {
+  globalThis.document = {createElement:() => createCanvas(1,1)}
+  t.after(() => { delete globalThis.document })
+  const pool = new Scene()
+  hall(pool)
+  pool.updateMatrixWorld(true)
+  const camera = new PerspectiveCamera(32,1,.1,115)
+  const frames = example(10,meter,clips,true)
+  const apex = frames.reduce((a,b) => a.airY >= b.airY ? a : b)
+  for (const s of [frames[0],apex]) for (const ratio of [.44,.52,393/674]) {
+    camera.aspect = ratio
+    focus(camera,s,'Follow')
+    const line = new Vector3(s.x,s.airY,0).sub(camera.position)
+    const ray = new Raycaster(camera.position,line.clone().normalize(),camera.near,line.length())
+    assert.equal(ray.intersectObjects(pool.children).length,0, s.phase+' at aspect '+ratio)
+  }
 })
 
 test('all three cameras frame the athlete from the first push to contact in portrait and landscape', () => {

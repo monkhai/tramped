@@ -1,11 +1,15 @@
-import {Dive} from './dive.js'
+import {Dive,streamline} from './dive.js'
+import {contactPoint} from './entry.js'
+import {forecast, openingMeter} from './timing.js'
 import {leanPeriod, normalAngle} from './takeoff.js'
 
 export function frame(g) {
   const {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime} = g
+    twist, twistGoal, impact, strike, hand, charge, armed, keys, stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime} = g
   return {phase, start, pose, puckWeight, x, airY, angle, yaw, t, total, v, depth,
-    twist, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime}
+    shape:g.heldShape, liftTuck:g.liftTuck, takeoffCharge:g.takeoffCharge,
+    forecast:g.forecast, opened:g.opened, lastPass:g.lastPass,
+    twist, twistGoal, impact, strike, hand, charge, armed, keys:new Set(keys), stride, bottomTime, loadTime, lift, gain, takeoffAngle, lockTime}
 }
 
 // Only the automatic approach can be sampled between input ticks.
@@ -23,8 +27,27 @@ export function renderFrame(game, s, remainder) {
 export class PracticeDive extends Dive {
   reset() {
     super.reset()
+    this.opened = this.lastPass = null
     this.tail = this.previousLean = null
     this.nextCut = leanPeriod/2
+  }
+  launch() {
+    super.launch()
+    const hands = this.inertia.sole(streamline,0,Math.PI,contactPoint).height
+    this.entryAt = (this.v + Math.sqrt(this.v**2 + 2*this.gravity*(this.airY-hands))) / this.gravity
+  }
+  get forecast() { return forecast(this,this.tail?.data.forecast) }
+  press(key,amount) {
+    const shape = this.heldShape
+    super.press(key,amount)
+    if (this.heldShape !== shape || this.turns.length) this.opened = this.lastPass = null
+  }
+  release(key) {
+    const shape = this.heldShape
+    const point = this.forecast
+    super.release(key)
+    if (this.heldShape && this.heldShape !== shape) this.lastPass = null
+    if (point && !this.heldShape) this.opened = {...point,at:this.t}
   }
   step(dt) {
     if (this.phase !== 'ready' && !this.settled) {
@@ -35,7 +58,12 @@ export class PracticeDive extends Dive {
         this.tail = null
         this.nextCut += leanPeriod/2
       }
-      this.tail = {data:frame(this), previous:this.tail}
+      const data = frame(this)
+      // Remember the last reachable pass even if the player stays
+      // folded long enough for the opening guide to disappear.
+      const mark = data.forecast && openingMeter(data.forecast)
+      if (mark?.inside && !mark.another) this.lastPass = mark.target
+      this.tail = {data, previous:this.tail}
     }
     super.step(dt)
   }
@@ -57,32 +85,48 @@ const routines = {
   7.5: {shape:'KeyD', open:1205, taps:[75,190]},
   10:  {shape:'KeyS', open:1290, taps:[425,540,655,770]}
 }
-export function example(height, meter, clips) {
+// The introductory 2½ holds the third press instead of using S. Use
+// measured release times so the demonstration also checks the guide.
+const firstRelease = {1:550, 3:435, 5:695, 7.5:610, 10:530}
+export function example(height, meter, clips, lesson=false) {
   const game = new PracticeDive({height}, meter, clips)
-  const {shape, open, taps=[], back, charge=1} = routines[game.start.height]
+  const {shape, open, taps=[], back, charge=1} = lesson
+    ? {shape:'Space', open:firstRelease[game.start.height]}
+    : routines[game.start.height]
   const arrow = back ? 'ArrowLeft' : 'ArrowRight'
+  const intro = []
   game.press(arrow)
+  // Only the lesson records standing at the edge. Finish charging and
+  // show the release before asking the player to follow the marker.
+  if (lesson) {
+    while (game.total < .8) {
+      if (game.charge === 1) game.release(arrow)
+      intro.push(frame(game))
+      game.step()
+    }
+  }
   game.press('Space')
   game.release('Space')
   while (!game.settled) {
     if (game.charge >= charge) game.release(arrow)
-    // Show the outward lean, then lock on the first return.
-    if (game.phase === 'lean' && game.t >= leanPeriod/2 && game.takeoffAngle === normalAngle(game.start)) {
+    // The lesson locks on the first pass. The other routines show
+    // how to charge during the swing and lock on the return.
+    if (game.phase === 'lean' && (lesson || game.t >= leanPeriod/2) && game.takeoffAngle === normalAngle(game.start)) {
       game.press('Space')
       game.release('Space')
     }
     if (game.phase === 'load' || game.phase === 'push') {
       if (!game.lift && game.t >= game.bottomTime) game.press('Space')
-      if (game.t > game.bottomTime+.065) game.release('Space')
+      if (!lesson && game.t > game.bottomTime+.065) game.release('Space')
     }
     if (game.phase === 'air') {
       const ms = Math.round(game.t*1000)
-      if (!ms) game.press(shape)
+      if (!lesson && !ms) game.press(shape)
       if (taps.includes(ms)) game.press('ArrowUp')
       if (taps.includes(ms-65)) game.release('ArrowUp')
       if (ms === open) game.release(shape)
     }
     game.step()
   }
-  return game.replay()
+  return intro.concat(game.replay())
 }

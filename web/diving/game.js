@@ -7,12 +7,12 @@ import {pads, shapes} from '../dmt/pads.js'
 import {onPress} from '../dmt/action.js'
 import {readAthlete} from '../home/options.js'
 import {readLeotard} from '../arenas/wardrobe.js'
-import {playSpeed} from './dive.js'
+import {playSpeed, resultTime} from './dive.js'
 import {PracticeDive, example, frame, renderFrame} from './replay.js'
 import {divingScene} from './scene.js'
 import {views} from './camera.js'
-import {walkTime, hurdleTime} from './hurdle.js'
-import {approaching, canLift, canTimePress, liftOffset, perfect, maxAngle, leanAngle, normalAngle} from './takeoff.js'
+import {approaching, canLift, canTimePress} from './takeoff.js'
+import {aimMeter, liftMeter, openingMeter, onTarget} from './timing.js'
 
 const $ = id => document.getElementById(id)
 const canvas = document.querySelector('canvas')
@@ -22,7 +22,8 @@ const params = new URLSearchParams(location.search)
 const clips = session(poses,__CLIPS__).clips
 const meter = divingMeter()
 const physical = new Set()
-const pointers = pads(input,['KeyA',...shapes])
+const shapeKeys = ['KeyA',...shapes]
+const pointers = pads(input,shapeKeys)
 const clock = inputClock(dt => game.advance(Math.min(.5,dt)), () => game, canTimePress)
 let game = new PracticeDive({height:params.get('height'),speed:readSpeed()},meter,clips)
 let render, review, previous, camera = 0, dirty = true
@@ -34,6 +35,7 @@ const turns = n => n % 1 === .5 ? (Math.floor(n) || '')+'½' : format(n)
 const touch = matchMedia('(pointer: coarse)')
 const action = $('dive').querySelector('span')
 const timing = $('timing')
+const windows = $('windows')
 const pace = $('pace')
 const steps = [...$('sequence').children]
 
@@ -43,6 +45,12 @@ function readSpeed() {
     if (speed >= .25 && speed <= 1) return speed
   } catch { /* File previews can block storage. */ }
   return playSpeed
+}
+try { windows.checked = localStorage.getItem('tramped.diving.windows') !== 'off' } catch {}
+windows.onchange = () => {
+  try { localStorage.setItem('tramped.diving.windows',windows.checked ? 'on' : 'off') } catch {}
+  if (game.ended && !review) entryInfo(game)
+  dirty = true
 }
 function setSpeed(percent) {
   game.settings.speed = percent/100
@@ -85,45 +93,109 @@ function showSequence(s) {
   }
   $('lockValue').textContent = s.lockTime == null ? 'Lock' : angle(s.takeoffAngle)
 }
-function showTiming(s) {
-  const leaning = s.phase === 'lean'
-  const flying = s.phase === 'air'
-  timing.hidden = !(leaning || approaching(s) || flying && s.t < .56)
-  timing.classList.toggle('leaning',leaning)
-  if (timing.hidden) return
-  if (leaning) {
-    const target = normalAngle(s.start)
-    const pos = degrees => 100*degrees/maxAngle+'%'
-    // All seven whole-degree choices in the band remain distinct.
-    timing.style.setProperty('--early',pos(target-3.5))
-    timing.style.setProperty('--late',pos(target+3.5))
-    timing.style.setProperty('--marker',pos(leanAngle(s.t)))
-    timing.classList.toggle('perfect',Math.abs(s.takeoffAngle-target) <= 3)
-    $('reference').textContent = angle(target)
-    $('aimValue').textContent = angle(s.takeoffAngle)
-    $('cue').textContent = review ? 'Takeoff angle' : touch.matches ? 'Tap Lock to jump' : 'Space to lock'
-    return
+function showMeter(mark,{keys=[], cue, value, left, centre, right, released=false}) {
+  const percent = n => 100*n+'%'
+  timing.hidden = false
+  timing.style.setProperty('--early',percent(mark.left))
+  timing.style.setProperty('--late',percent(mark.right))
+  timing.style.setProperty('--marker',percent(mark.position))
+  timing.classList.toggle('incoming',!!keys.length && !mark.inside && mark.incoming)
+  timing.classList.toggle('reverse',!mark.forward)
+  timing.classList.toggle('perfect',mark.inside)
+  timing.classList.toggle('released',released)
+  $('cueKey').hidden = !keys.length || !!review || touch.matches
+  $('cueKey').textContent = keys.map(key => key === 'Space' ? key : key.slice(-1)).join('+')
+  $('cue').textContent = cue
+  $('aimValue').textContent = value
+  $('leftMark').textContent = left
+  $('reference').textContent = centre
+  $('rightMark').textContent = right
+  return mark.inside ? keys : []
+}
+function showOpening(s,mark,released) {
+  const value = mark.target === 180 ? 'Dive' : turns(mark.target/360)+' flips'
+  if (released) {
+    const cue = mark.inside ? 'On time' : mark.until > 0 ? 'Opened early' : 'Opened late'
+    const right = mark.target%720 === 180
+    return showMeter(mark,{cue, value, released, centre:'Release', left:right ? 'Early' : 'Late', right:right ? 'Late' : 'Early'})
   }
-  // Enlarge the last part of the scale without changing the timing window.
-  // Freeze at the actual press, including when seeking through a replay.
-  const peak = (s.start.spring ? walkTime+hurdleTime : 0)+s.bottomTime
-  const recoil = s.loadTime-s.bottomTime
-  const pos = offset => 100*Math.min(1,(peak+offset)/(peak+recoil))**(s.start.spring ? 2 : 1)+'%'
-  const offset = s.lift?.offset ?? (flying ? recoil : liftOffset(s))
-  const inside = Math.abs(offset) <= perfect
-  timing.style.setProperty('--early',pos(-perfect))
-  timing.style.setProperty('--late',pos(perfect))
-  timing.style.setProperty('--marker',pos(offset))
-  timing.classList.toggle('perfect',inside)
-  $('cue').textContent = s.lift || flying ? liftResult(s) : review ? 'Lift timing' :
-    inside ? 'Lift now!' : touch.matches ? 'Tap Lift in green' : 'Press Space in green'
+  // The first held key in A/S/D/F order sets the pose. During a
+  // keyboard overlap the diver only opens when all of them come up.
+  const keys = s.liftTuck ? ['Space'] : shapeKeys.filter(key => s.keys.has(key))
+  const cue = review && review.kind !== 'lesson' ? 'Opening' : mark.inside ? 'Release now!' :
+    mark.approaching ? 'Release at centre' : 'Keep holding'
+  return showMeter(mark,{keys, cue, value, left:s.liftTuck ? 'Tuck' : labels[keys[0]],
+    centre:'Open', right:mark.another ? 'Next '+turns(mark.target/360+1) : 'Last pass'})
+}
+function nextTry(s) {
+  const {impact,opened} = s
+  if (!windows.checked || s.strike || !impact.roll) return impact.hint
+  const pass = opened && openingMeter(opened,true)
+  if (impact.ok) {
+    if (!pass?.another || pass.target !== impact.target) return impact.hint
+    return 'Try '+turns(pass.target/360+1)+' by holding for one more pass.'
+  }
+  const goal = target => target === 180 ? 'a dive' : turns(target/360)
+  if (pass) {
+    if (pass.inside) return impact.hint
+    return (pass.until > 0 ? 'Hold a little longer' : 'Release earlier')+' for '+goal(pass.target)+'.'
+  }
+  if (s.lastPass) return 'Release on the last green pass for '+goal(s.lastPass)+'.'
+  if (impact.twist) return impact.hint
+  if (!opened && impact.shape === 'Straight' && s.takeoffCharge === 1) {
+    return onTarget(s) ?
+      'Hold Lift to tuck, then let go at 2½.' : 'Lock in green, then hold Lift to tuck.'
+  }
+  if (impact.shape === 'Tuck' && s.takeoffCharge < 1 && onTarget(s)) {
+    return 'For 2½, charge to 100% and hold Lift.'
+  }
+  return impact.hint
+}
+function showTiming(s) {
+  const flying = s.phase === 'air'
+  const locked = angle(s.takeoffAngle)
+  const playback = review && review.kind !== 'lesson'
+  const speed = game.timeScale * (review?.speed ?? 1)
+  if (s.phase === 'lean') {
+    const mark = aimMeter(s,speed)
+    const near = s.takeoffAngle < mark.target && !mark.inside
+    return showMeter(mark,{keys:['Space'],cue:playback ? 'Takeoff angle' : 'Lock at centre',value:locked,
+      left:near ? 'Near edge' : '↑ Higher',centre:angle(mark.target),right:'Farther ↗'})
+  }
+  if (flying && windows.checked) {
+    const released = s.opened && s.t-s.opened.at < .32
+    const point = released ? s.opened : s.forecast
+    const mark = point && openingMeter(point,released,speed)
+    if (mark) return showOpening(s,mark,released)
+  }
+  if (approaching(s) || flying && s.t < .32 && !s.forecast && !s.opened && !s.twistGoal) {
+    const mark = liftMeter(s,speed)
+    const done = s.lift || flying
+    const charged = !s.shape && (s.armed || s.charge)
+    const hold = charged && !playback && !done
+    const keep = s.keys.has('Space') && (s.liftTuck || charged)
+    const cue = done ? liftResult(s) : playback ? 'Lift timing' : mark.inside ? 'Lift now!' :
+      hold ? 'Hold for tuck' : 'Tap for lift'
+    const centre = keep ? 'Keep holding' : !done ? 'Press here' : s.start.spring ? 'Bounce' : 'Knee bend'
+    return showMeter(mark,{keys:done ? [] : ['Space'],cue,value:locked,left:'Late',centre,right:'Early'})
+  }
+  timing.hidden = true
+  return []
+}
+function tuckLabel(s,highlight) {
+  if (!windows.checked) return 'Tuck'
+  if (highlight.includes('Space') || s.lastPass) return 'Open'
+  // A partial charge can leave no reachable pass. Name the shape
+  // without telling the player to hold it all the way to the water.
+  return timing.hidden ? 'Tuck' : 'Hold'
 }
 function entryInfo(s) {
   const hit = s.impact
   $('result').classList.toggle('strike',!!s.strike)
   $('verdict').textContent = hit.message
   $('score').textContent = hit.score+' / 10'
-  $('hint').textContent = hit.hint
+  $('learn').hidden = hit.ok || !windows.checked
+  $('hint').textContent = nextTry(s)
   $('liftResult').textContent = liftResult(s)
   if (s.strike) {
     const names = {middle:'torso', lumbar:'lower back', toe:'foot'}
@@ -141,9 +213,21 @@ function entryInfo(s) {
   $('detail').textContent = tilt+' · '+hit.speed.toFixed(1)+' m/s'
 }
 
+// The first two taps are instantaneous. Leave their names on the
+// replay strip for a beat, including when stepping through the lesson.
+function replayInputs(s) {
+  if (review.kind === 'lesson') {
+    if (s.phase === 'ready') return s.hand ? 'Hold Front' : 'Release Front'
+    if (s.phase === 'lean' && s.t < .27) return 'Tap Lean'
+    if ((s.phase === 'push' || s.phase === 'walk') && s.t < .27) return 'Tap Lock'
+    if (s.keys.has('Space')) return 'Hold Lift'
+    if (s.phase === 'air' && s.opened && s.t-s.opened.at < .32) return 'Release Lift'
+  }
+  return [...s.keys].map(key => key === 'Space' && s.liftTuck ? 'Hold Lift' : labels[key]).filter(Boolean).join(' · ')
+}
 function display(s) {
   const ready = s.phase === 'ready'
-  const result = s.impact && s.t >= .55
+  const result = s.impact && s.t >= resultTime
   const view = review ? 'replay' : ready ? 'ready' : result ? 'result' : 'live'
   if (document.body.dataset.view !== view) {
     document.body.dataset.view = view
@@ -161,8 +245,8 @@ function display(s) {
   }
   $('level').textContent = s.start.height+' m '+(s.start.spring ? 'springboard' : 'platform')
   const charge = s.armed || s.hand*s.charge
-  const phase = {ready:touch.matches ? 'Hold Back or Front to rotate' : 'Hold ← or → to rotate',
-    lean:'Leaning', push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
+  const chargeTip = touch.matches ? 'Hold Front for full power' : 'Hold → for full power'
+  const phase = {ready:chargeTip, lean:chargeTip, push:'Push', walk:'Approach', hurdle:'Hurdle', load:'Rebound'}
   const spin = angle(s.angle*180/Math.PI)+(s.twist ? ' · '+format(s.twist)+' twist' : '')
   $('summary').classList.toggle('strike',!!s.strike)
   $('motion').textContent = s.strike ? s.strike.message : s.impact ? s.impact.message+' · '+angle(s.impact.roll) :
@@ -170,25 +254,26 @@ function display(s) {
     phase[s.phase] ?? spin
   $('summary').hidden = view === 'result'
   showSequence(s)
-  showTiming(s)
+  const highlight = showTiming(s)
   if (review) {
-    $('source').textContent = review.demo ? 'Example' : 'Your dive'
+    $('source').textContent = review.kind === 'lesson' ? 'Forward 2½' : review.kind === 'example' ? 'Example' : 'Your dive'
     $('time').textContent = (s.total-review.frames[0].total).toFixed(2)+' s'
-    $('inputs').textContent = [...s.keys].map(key => labels[key]).filter(Boolean).join(' · ')
+    $('inputs').textContent = replayInputs(s)
     $('seek').value = Math.floor(review.index)
     $('speed').textContent = review.speed+'×'
     $('play').textContent = review.play ? 'Ⅱ' : '▶'
     $('play').setAttribute('aria-label',review.play ? 'Pause replay' : 'Play replay')
     return
   }
-  action.textContent = result ? 'Ready' : ready ? 'Lean' : s.phase === 'lean' ? 'Lock' : 'Lift'
-  $('dive').classList.toggle('perfect',canTimePress(s) && timing.classList.contains('perfect'))
+  action.textContent = result ? 'Ready' : ready ? 'Lean' : s.phase === 'lean' ? 'Lock' :
+    s.liftTuck ? tuckLabel(s,highlight) : 'Lift'
   for (const button of buttons) {
     const {key, flip} = button.dataset
     const held = s.keys.has(key)
     button.classList.toggle('held',held)
+    button.classList.toggle('perfect',highlight.includes(key))
     button.setAttribute('aria-pressed',String(held))
-    if (key === 'Space') button.disabled = !(ready || result || canTimePress(s))
+    if (key === 'Space') button.disabled = !(ready || result || canTimePress(s) || held)
     else if (key === 'ArrowUp') button.disabled = s.phase !== 'air'
     else button.disabled = !!s.impact || !!s.strike || !!flip && s.phase === 'air'
     if (flip) {
@@ -214,30 +299,36 @@ function reset(height=game.start.height) {
 }
 function launch(time) {
   if (!render || review || $('guide').open) return
-  if (game.ended && game.t >= .55) return reset()
+  if (game.lastLanding) return reset()
+  if (game.lift || game.ended || game.strike) return
   if (game.phase === 'ready') {
     clock.at(time,true)
     game.press('Space')
     game.release('Space')
-  } else if (game.lift || !clock.tap(game,'Space',time)) return
+  } else if (game.phase === 'lean') clock.tap(game,'Space',time)
+  else clock.hold(game,'Space',true,time)
   dirty = true
+  return game.keys.has('Space')
+}
+function releaseLift(time) {
+  if (game.keys.has('Space') || game.ended) input('Space',false,time)
 }
 function input(key, down, time, amount) {
-  if (!render || review || game.ended || game.strike || $('guide').open) return false
-  if (!down) clock.release(game,key,time)
-  else {
-    if (game.keys.has(key)) return false
-    if (key === 'ArrowUp') clock.twist(game,time,amount)
-    else {
-      clock.at(time,true)
-      game.press(key)
-    }
+  if (!render || review || $('guide').open) return false
+  if (game.strike || game.lastLanding || game.ended && down) return false
+  if (down && game.keys.has(key)) return false
+  if (down && key === 'ArrowUp') {
+    clock.twist(game,time,amount)
     if (!game.keys.has(key)) return false
+  } else {
+    // A late press can precede toe-off even though launch has already
+    // cleared the arrow. Keep listening for its matching release.
+    clock.hold(game,key,down,time)
   }
   dirty = true
 }
 
-onPress($('dive'),launch)
+onPress($('dive'),launch,releaseLift)
 for (const button of buttons) {
   const key = button.dataset.key
   if (key === 'Space') continue
@@ -275,17 +366,21 @@ function changeView() {
 }
 function pause() {
   if ($('guide').open) return $('guide').close()
+  // Clear on the way in. The dialog's queued close event can arrive
+  // after the player has already started charging the next dive.
   clear()
+  $('lesson').hidden = !!review || game.phase !== 'ready' && !game.ended
   $('guide').showModal()
 }
-function showReplay(demo) {
+function showReplay(kind) {
+  const demo = kind !== 'replay'
   if (demo ? game.phase !== 'ready' && !game.ended : !game.ended) return
   clear()
   // The result appears while the splash is still settling. Include the
   // whole entry even when Replay is tapped on the first available frame.
   if (!demo) while (!game.settled) game.step()
-  const frames = demo ? example(game.start.height,meter,clips) : game.replay()
-  review = {demo,frames,index:0,speed:1,play:true}
+  const frames = demo ? example(game.start.height,meter,clips,kind === 'lesson') : game.replay()
+  review = {kind,frames,index:0,speed:1,play:true}
   $('seek').max = frames.length-1
   previous = null
 }
@@ -319,8 +414,13 @@ for (const button of starts) bind(button,() => {
   try { history.replaceState(history.state,'',url) }
   catch { /* Selecting a height also works offline. */ }
 })
-bind($('watch'),() => showReplay(true))
-bind($('replay'),() => showReplay(false))
+bind($('watch'),() => showReplay('example'))
+bind($('learn'),() => showReplay('lesson'))
+bind($('lesson'),() => {
+  $('guide').close()
+  showReplay('lesson')
+})
+bind($('replay'),() => showReplay('replay'))
 bind($('retry'),() => reset())
 bind($('reset'),() => reset())
 bind($('camera'),changeView)
@@ -335,7 +435,6 @@ bind($('speed'),() => {
   dirty = true
 })
 $('seek').oninput = e => seek(+e.target.value)
-$('guide').onclose = clear
 addEventListener('keydown',e => {
   const key = e.code
   if (!render || e.altKey || e.metaKey || e.ctrlKey) return
@@ -343,7 +442,7 @@ addEventListener('keydown',e => {
     if (!e.repeat && key === 'KeyH') pause()
     return
   }
-  if (key === 'Space' && e.target.tagName === 'BUTTON') return
+  if (key === 'Space' && e.target.tagName === 'BUTTON' && e.target !== $('dive')) return
   if (e.target === pace) {
     if (key.startsWith('Arrow')) return
     if (key === 'Space') e.target.blur()
@@ -363,12 +462,17 @@ addEventListener('keydown',e => {
     return
   }
   if (key === 'Escape') return pause()
-  if (key === 'Space') return launch(e.timeStamp)
-  if (key === 'KeyP' || key === 'KeyV') return showReplay(key === 'KeyV')
+  if (key === 'Space') {
+    if (launch(e.timeStamp)) physical.add(key)
+    return
+  }
+  if (key === 'KeyP' || key === 'KeyV') return showReplay(key === 'KeyV' ? 'example' : 'replay')
   if (input(key,true,e.timeStamp,e.shiftKey && key === 'ArrowUp' ? .25 : undefined) !== false) physical.add(key)
 })
 addEventListener('keyup',e => {
-  if (physical.delete(e.code)) input(e.code,false,e.timeStamp)
+  if (!physical.delete(e.code)) return
+  if (e.code === 'Space') releaseLift(e.timeStamp)
+  else input(e.code,false,e.timeStamp)
 })
 addEventListener('blur',() => {
   clear()
@@ -405,7 +509,7 @@ function loop(now) {
 }
 divingScene(canvas,readAthlete(),readLeotard(location.search)).then(draw => {
   render = draw
-  if (params.has('watch')) showReplay(true)
+  if (params.has('watch')) showReplay(params.get('watch') === 'first' ? 'lesson' : 'example')
   requestAnimationFrame(loop)
 }).catch(error => {
   $('loader').textContent = 'Could not load the pool. WebGL 2 required.'

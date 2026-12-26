@@ -138,13 +138,15 @@ export function hall(scene) {
     box(x,12,-21,.095,13,.10,stone)
     if (Math.round((x+26)/2.4)%3 !== 0) continue
     box(x,11.5,-20.5,.26,13,1.1,frame)
-    box(x,17.55,-5,.3,.82,32,frame)
+    // End the roof at the dive plane. In portrait the Follow camera
+    // backs up above the rafters at the top of a platform dive.
+    box(x,17.55,-10.5,.3,.82,21,frame)
     rod(new V(x,11,-20.1),new V(x,17.25,-15),.115,frame)
   }
   for (const y of [8,10.5,13,15.5]) box(0,y,-21,110,.08,.14,stone)
-  box(0,18,0,110,.14,44,white)
+  box(0,18,-11,110,.14,22,white)
   const wood = solid(0xe4c5a2)
-  for (let z=-20; z<=8; z+=1.6) box(0,17.84,z,110,.27,.76,wood)
+  for (let z=-20; z<0; z+=1.6) box(0,17.84,z,110,.27,.76,wood)
   flush()
   root.traverse(obj => {obj.castShadow = obj.receiveShadow = false})
 }

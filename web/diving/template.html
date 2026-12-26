@@ -35,9 +35,9 @@
   <div id="loader" role="status">Loading pool…</div>
   <div id="summary" hidden><strong id="level"></strong><span id="motion"></span></div>
   <div id="timing" hidden>
-    <span id="aimValue"></span><strong id="cue"></strong>
+    <div class="prompt"><kbd id="cueKey"></kbd><strong id="cue"></strong><span id="aimValue"></span></div>
     <div class="track" aria-hidden="true"><i></i></div>
-    <div class="scale"><span>↑ Higher</span><span id="reference"></span><span>Farther ↗</span></div>
+    <div class="scale"><span id="leftMark"></span><span id="reference"></span><span id="rightMark"></span></div>
   </div>
   <div id="starts" hidden>
     <div role="group" aria-label="Springboard"><span>Springboard</span>
@@ -53,7 +53,11 @@
     <p id="detail"></p>
     <p id="liftResult"></p>
     <p id="hint"></p>
-    <div class="row"><button id="replay">Replay</button><button id="retry">Back to board</button></div>
+    <div class="row">
+      <button id="replay">Replay</button>
+      <button id="learn" aria-label="Watch a forward 2½ from this height">Watch 2½</button>
+      <button id="retry">Back to board</button>
+    </div>
   </div>
 </section>
 <section class="deck" aria-label="Game controls">
@@ -84,15 +88,18 @@
   <div class="sheet">
     <div class="titlebar"><h1 id="guideTitle">Diving</h1><button id="resume">Resume</button></div>
     <div class="panel">
-      <p>Use Space or the gold button for all three steps. Hold Back or Front to add rotation for a hands-first entry.</p>
+      <p>Hold → or Front to 100% and let go. Use Space or the gold button for the rest of the dive. Amber means get ready. Aim for the centre of the green band.</p>
+      <button id="lesson">Watch a forward 2½</button>
+      <label class="assist"><input type="checkbox" id="windows" checked> Show when to open in flight</label>
       <dl>
         <dt>1 · Lean</dt><dd>Start rocking. Watch the gold dots sweep back and forth. Take as many swings as you need.</dd>
         <dt>2 · Lock</dt><dd>Press again to lock the angle and begin the jump. Try the green band first. Small angles give more height, larger ones give more clearance. Hitting the edge scores zero.</dd>
-        <dt>3 · Lift</dt><dd>Press in green for extra height, at the deepest knee bend on a platform or the lowest point of the springboard.</dd>
+        <dt>3 · Lift</dt><dd>Press at the bottom of the dip or bounce. Tap to stay straight or hold through takeoff to tuck.</dd>
+        <dt>Open</dt><dd>Let go as the marker crosses the centre. For another flip, hold through to the next pass. The guide waits for a steady shape and disappears during twists.</dd>
         <dt>Ready</dt><dd>After your score, press Space once to return to the board. The next press starts a new lean.</dd>
         <dt>Speed</dt><dd>Drag or scroll the slider to change the pace. At 100% the dive runs in real time.</dd>
         <dt>← →</dt><dd>Hold Back or Front to charge. Release to keep that power. You can charge again until your feet leave the board. Only the last charge counts.</dd>
-        <dt>A S D F</dt><dd>Hold Puck, Tuck, Pike or Layout to spin faster. Let go to slow down and reach overhead.</dd>
+        <dt>A S D F</dt><dd>Hold Puck, Tuck, Pike or Layout to spin faster. These controls take over from Lift. Let go to slow down and reach overhead.</dd>
         <dt>↑</dt><dd>Tap in flight for a half twist. Hold Puck to stay folded while twisting. Shift + ↑ adds a quarter twist.</dd>
         <dt>V P</dt><dd>Watch the example or replay your dive. Use Space to pause and ← or → to step through it.</dd>
         <dt>C R</dt><dd>Change camera or return to the board.</dd>

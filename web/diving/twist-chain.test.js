@@ -64,3 +64,22 @@ test('an early half-turn tap keeps the original cruise and duration', () => {
   while (dive.turns.length) stepBounded(dive)
   assert.equal(dive.twist, 1)
 })
+
+test('a late change of arm position starts a separate turn after the original brake', () => {
+  for (const [first, next, tick] of [[.5, .25, 57], [.25, .5, 42]]) {
+    const dive = launch()
+    tap(dive, first)
+    for (let i = 0; i < tick; i++) stepBounded(dive)
+    const {end, ramp} = dive.turns[0]
+    assert.ok(end > dive.t && end - dive.t < ramp)
+    tap(dive, next)
+    assert.equal(dive.turns.length, 2)
+    assert.equal(dive.turns[0].end, end)
+    assert.equal(dive.turns[1].from, first)
+    assert.ok(dive.turns[1].start > end)
+    while (dive.turns.length === 2) stepBounded(dive)
+    assert.equal(dive.twist, first)
+    while (dive.turns.length) stepBounded(dive)
+    assert.equal(dive.twist, first + next)
+  }
+})

@@ -24,20 +24,25 @@ function player(){
   return {game,to,tap,stamp}
 }
 
-test('Run stays active across pointer up, a synthetic click and a second finger',()=>{
-  const {game,stamp}=player()
+function button(press,release){
   const btn=new EventTarget()
   btn.setPointerCapture=()=>{}
   btn.blur=()=>{}
-  const times=[]
-  onPress(btn,t=>times.push(t))
-  const fire=(type,id,tick,detail=1)=>{
+  onPress(btn,press,release)
+  return (type,id,time,detail=1)=>{
     const event=new Event(type,{cancelable:true})
     Object.defineProperties(event,{
-      pointerId:{value:id},button:{value:0},timeStamp:{value:stamp(tick)},detail:{value:detail}
+      pointerId:{value:id},button:{value:0},timeStamp:{value:time},detail:{value:detail}
     })
     btn.dispatchEvent(event)
   }
+}
+
+test('Run stays active across pointer up, a synthetic click and a second finger',()=>{
+  const {game,stamp}=player()
+  const times=[]
+  const send=button(t=>times.push(t))
+  const fire=(type,id,tick,detail)=>send(type,id,stamp(tick),detail)
   fire('pointerdown',1,0)
   fire('pointerdown',2,2)
   fire('pointerup',2,4)
@@ -50,6 +55,24 @@ test('Run stays active across pointer up, a synthetic click and a second finger'
   fire('click',0,859,0)
   assert.equal(times[2],stamp(859))
   assert.equal(primaryAction(game),'Run')
+})
+
+test('a button hold ends once, on its own finger, and keyboard clicks stay taps',()=>{
+  const edges=[]
+  const fire=button(t=>{edges.push(t);return t>0},t=>edges.push(-t))
+  fire('pointerdown',1,0)
+  fire('pointerup',1,10)
+  fire('pointerdown',2,20)
+  fire('pointerdown',3,30)
+  fire('pointerup',3,40)
+  fire('pointerup',2,50)
+  fire('lostpointercapture',2,60)
+  fire('click',2,70)
+  fire('pointerdown',4,80)
+  fire('pointercancel',4,90)
+  fire('lostpointercapture',4,100)
+  fire('click',0,110,0)
+  assert.deepEqual(edges,[0,20,-50,80,-90,110,-110])
 })
 
 test('every green Jump tap triggers the original hurdle at that exact tick',()=>{

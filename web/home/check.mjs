@@ -285,12 +285,12 @@ async function exercise(mobile) {
     const idleColor = await color(pad('KeyS'))
     assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
     const protocol = mobile ? await page.context().newCDPSession(page) : null
-    const holdPad = async key => {
+    const holdPad = async (key, box) => {
       if (!protocol) {
         await page.keyboard.down(key)
         return () => page.keyboard.up(key)
       }
-      const box = await page.locator(pad(key)).boundingBox()
+      box ??= await page.locator(pad(key)).boundingBox()
       await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
         x:box.x + box.width/2, y:box.y + box.height/2
       }]})
@@ -342,6 +342,9 @@ async function exercise(mobile) {
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
+    // The initial drop is airborne too. Twists start after the first
+    // takeoff, which can occur after the held style has already painted.
+    await page.waitForFunction(() => Number(document.querySelector('#stage canvas[data-phase=air]')?.dataset.bounce) > 0)
     await page.keyboard.press('ArrowUp')
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '+0.1')
@@ -452,12 +455,28 @@ async function exercise(mobile) {
       }
     }
     await snap(page, label + '-diving')
+    if (!mobile) {
+      // Begin a charge in the same task as Resume, before the dialog
+      // dispatches its asynchronous close event.
+      await tap('#help')
+      await page.evaluate(() => {
+        document.querySelector('#resume').click()
+        document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}))
+      })
+      await status('#motion','Front · 100%')
+      await page.evaluate(() =>
+        document.body.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight',bubbles:true})))
+    }
     // Try a low-clearance back flip. Confirm the platform offers a lift,
     // a clip ends the attempt and the same fall can be scrubbed in replay.
-    await page.locator('#pace').fill('80')
+    await page.locator('#pace').fill('45')
     await page.locator('#pace').blur()
-    await status('#paceValue','80%')
-    const primary = () => mobile ? tap('#dive') : page.keyboard.press('Space')
+    await status('#paceValue','45%')
+    // Locate the primary control before timing the presses. Waiting for
+    // a stable tap target during a swing can cost several rendered frames.
+    const button = await page.locator('#dive').boundingBox()
+    const primary = () => mobile ? page.touchscreen.tap(button.x+button.width/2, button.y+button.height/2) :
+      page.keyboard.press('Space')
     const releaseBack = await holdPad('ArrowLeft')
     await status('#motion','Back · 100%')
     await releaseBack()
@@ -466,8 +485,7 @@ async function exercise(mobile) {
     await status('#dive span','Lock')
     await status('#reference','29°')
     await snap(page,label+'-diving-lean')
-    // Let the athlete rock back toward vertical. A broad window here
-    // keeps the collision check independent of the display frame rate.
+    // Aim at the platform edge on the return swing.
     await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) <= 6)
     // All three must be present on the same frame. A platform push can
     // finish between sequential browser queries on a software renderer.
@@ -477,6 +495,7 @@ async function exercise(mobile) {
         document.querySelector('#timing').offsetWidth>0),
       primary()
     ])
+    await page.locator('#pace').fill('80')
     await page.waitForSelector('body[data-view=result]')
     const locked = await page.textContent('#lockValue')
     assert.ok(parseInt(locked) <= 20, locked)
@@ -498,15 +517,41 @@ async function exercise(mobile) {
     await status('#lockValue','Lock')
     await status('#paceValue','80%')
     await page.locator('#pace').fill('75')
+    const seekExample = fraction => page.locator('#seek').evaluate((slider,at) => {
+      slider.value = Math.floor(slider.max * at)
+      slider.dispatchEvent(new Event('input'))
+    },fraction)
+    // The lesson holds the third press to tuck on the player's chosen
+    // height. Look at the release cue near the top of the platform dive.
+    await tap('#help')
+    await tap('#lesson')
+    await status('#source','Forward 2½')
+    for (const [at,label] of [[.02,'Hold Front'],[.12,'Release Front'],[.18,'Tap Lean'],[.26,'Tap Lock']]) {
+      await seekExample(at)
+      await status('#inputs',label)
+    }
+    await seekExample(.48)
+    await status('#inputs','Hold Lift')
+    await status('#cue','Release at centre')
+    await status('#aimValue','2½ flips')
+    await snap(page,label+'-diving-lesson')
+    await seekExample(.52)
+    await status('#inputs','Release Lift')
+    await status('#cue','On time')
+    await seekExample(1)
+    await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
+    await tap('#exit')
     await tap('[data-height="5"]')
     await status('#level', '5 m platform')
     await tap('#watch')
     await page.waitForSelector('body[data-view=replay]')
     await status('#source', 'Example')
-    await page.locator('#seek').evaluate(slider => {
-      slider.value = slider.max
-      slider.dispatchEvent(new Event('input'))
-    })
+    // An early twist clears the opening cue without flashing Lift again.
+    await seekExample(.49)
+    await status('#aimValue','1½ flips')
+    await seekExample(.51)
+    await page.waitForSelector('#timing',{state:'hidden'})
+    await seekExample(1)
     await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
     await tap('#exit')
     await tap('[data-height="3"]')
@@ -522,12 +567,21 @@ async function exercise(mobile) {
     await primary()
     await page.waitForSelector('canvas[data-phase=walk]')
     await status('#dive span','Lift')
-    await status('#cue',mobile ? 'Tap Lift in green' : 'Press Space in green')
+    await status('#cue','Tap for lift')
     await page.waitForSelector('body[data-view=result]')
     await status('#verdict', 'Feet first')
     await status('#skill', 'Jump · Straight')
     assert.match(await page.textContent('#hint'),/Back or Front before takeoff/)
     await status('#liftResult', 'Standard lift')
+    // Watching a clean attempt from the same board preserves the miss.
+    await tap('#learn')
+    await status('#source','Forward 2½')
+    await status('#level','3 m springboard')
+    await seekExample(1)
+    await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
+    await tap('#exit')
+    await page.waitForSelector('body[data-view=result]')
+    await status('#verdict','Feet first')
     await tap('#replay')
     await status('#source', 'Your dive')
     await tap('#play')
@@ -546,33 +600,48 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('canvas','data-phase'), 'ready')
     assert.match(await page.getAttribute('#camera','aria-label'), /Side/)
     await status('#level', '3 m springboard')
+    // Leave time for separate charge, release and hold inputs even when
+    // rendering all three actions in software on a busy runner.
+    await page.locator('#pace').fill('45')
+    await page.locator('#pace').blur()
+    const frontButton = mobile && await page.locator(pad('ArrowRight')).boundingBox()
     const back = await holdPad('ArrowLeft')
     await status('#motion','Back · 100%')
     await back()
     await primary()
     await page.waitForSelector('body[data-view=live]')
     await status('#dive span','Lock')
-    await primary()
-    await page.waitForSelector('canvas[data-phase=walk]')
+    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) >= 25)
     // Lock leaves both directions available. A fresh hold replaces
-    // the earlier release until the feet have left the board.
-    assert.ok(await page.isEnabled(pad('ArrowRight')))
-    const front = await holdPad('ArrowRight')
+    // the earlier release until the feet have left the board. Observe
+    // both on the first walk frame, before doing any more layout reads.
+    await Promise.all([
+      page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'walk' &&
+        document.querySelectorAll('[data-flip]:enabled').length === 2),
+      primary()
+    ])
+    const front = await holdPad('ArrowRight',frontButton)
     await status('#motion','Front · 100%')
     await front()
-    await page.waitForSelector('canvas[data-phase=air]')
+    // Hold the third press through takeoff. It is a tuck even when
+    // pressed early. Timing the lift only changes the height.
+    const openBody = await holdPad('Space',button)
+    await page.waitForFunction(() =>
+      document.querySelector('canvas').dataset.phase === 'air' &&
+      document.querySelector('#dive').classList.contains('held') &&
+      ['Hold','Open'].includes(document.querySelector('#dive span').textContent))
     assert.ok(await page.isDisabled(pad('ArrowLeft')))
     assert.ok(await page.isDisabled(pad('ArrowRight')))
     assert.ok(await page.isEnabled(pad('KeyS')))
+    await openBody()
+    await page.waitForSelector('#dive:not(.held)')
     await tap('#reset')
     await page.waitForSelector('body[data-view=ready]')
     await status('#level', '3 m springboard')
+    await page.locator('#pace').fill('75')
     await tap('#watch')
     await page.waitForSelector('body[data-view=replay]')
-    await page.locator('#seek').evaluate(slider => {
-      slider.value = Math.floor(slider.max * .62)
-      slider.dispatchEvent(new Event('input'))
-    })
+    await seekExample(.62)
     await status('#cue','Perfect lift · +0.76 m')
     await page.waitForSelector('#timing.perfect')
     if (mobile) {
@@ -583,6 +652,22 @@ async function exercise(mobile) {
         assert.ok(meter.x >= 0 && meter.x+meter.width <= width)
       }
     }
+    // The example holds through 2½ and 3½. The same projected opening
+    // can be inspected or hidden without moving the replay cursor.
+    await seekExample(.70)
+    await status('#cue','Opening')
+    await status('#aimValue','3½ flips')
+    await status('#rightMark','Next 4½')
+    await snap(page,label+'-diving-opening')
+    for (const visible of [false,true]) {
+      await tap('#help')
+      await tap('#windows')
+      await tap('#resume')
+      await page.waitForSelector('#timing',{state:visible?'visible':'hidden'})
+    }
+    await seekExample(.82)
+    await status('#cue','On time')
+    await status('#aimValue','4½ flips')
     await tap('#exit')
     await page.waitForSelector('body[data-view=ready]')
     await tap('.games-link')

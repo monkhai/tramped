@@ -11,6 +11,7 @@ import {divingMeter} from './twist.js'
 
 export {streamline}
 export const playSpeed = .75
+export const resultTime = .55
 const lip = -.05
 
 // Use Tramped's clock, authored shape transitions, twist queue and signed
@@ -24,6 +25,13 @@ export class Dive extends TimedFlight {
   get ended() { return !!this.impact }
   get settled() { return this.ended && this.t >= 1.1 }
   get onBoard() { return ['ready','lean','walk','push','load'].includes(this.phase) }
+  // Only a held third press can become a tuck. A late tap can straddle
+  // toe-off, so let it end before treating it as a deliberate hold.
+  get liftTuck() {
+    return this.phase === 'air' && !!this.spin && this.keys.has('Space') &&
+      this.tuckAt != null && this.total+1e-9 >= this.tuckAt
+  }
+  get heldShape() { return this.liftTuck ? 'tuck' : super.heldShape }
   get takeoffAngle() {
     return this.phase === 'ready' ? null : Math.round(leanAngle(this.lockTime ?? this.t))
   }
@@ -31,8 +39,8 @@ export class Dive extends TimedFlight {
     super.reset()
     this.boardSpeed = this.depth = this.reach = 0
     this.stride = this.impact = this.strike = this.lift = null
-    this.gain = 0
-    this.lockTime = null
+    this.gain = this.takeoffCharge = 0
+    this.lockTime = this.tuckAt = null
     if (!this.start.spring) {
       this.bottomTime = dipTime
       this.loadTime = pushTime
@@ -82,10 +90,14 @@ export class Dive extends TimedFlight {
         this.lockTime = this.t
         this.phase = this.start.spring ? 'walk' : 'push'
         this.t = 0
-      } else if (canLift(this)) this.lift = liftAt(liftOffset(this))
-      else return
+      } else if (canLift(this)) {
+        this.lift = liftAt(liftOffset(this))
+        this.tuckAt = this.total+.12
+      } else return
     }
     super.press(key, amount)
+    // Once a shape key takes over, releasing it always opens the body.
+    if (super.heldShape) this.tuckAt = null
   }
   contact() {
     this.phase = 'lean'
@@ -112,7 +124,8 @@ export class Dive extends TimedFlight {
     // Keep precision charges unchanged. At the top of the charge range
     // the springboard lets the diver drive harder through the set. Fix
     // both the impulse and the inertia allowance here, before any fold.
-    const drive = this.start.spring ? smooth(2*Math.abs(this.armed)-1) : 0
+    this.takeoffCharge = Math.abs(this.armed)
+    const drive = this.start.spring ? smooth(2*this.takeoffCharge-1) : 0
     this.spin *= 1 + .26*drive
     this.reserve = .10 + .08*drive
     this.keys.delete('ArrowLeft')
@@ -213,11 +226,14 @@ export class Dive extends TimedFlight {
     return {ramp:.036,cruise:.154,reach:.055}
   }
   requestTwist(amount) {
-    const turn = this.turns.at(-1)
-    const left = turn && turn.end-this.t
+    const count = this.turns.length
+    const left = count && this.turns.at(-1).end-this.t
     const goal = this.twistGoal
     if (!super.requestTwist(amount)) return false
-    if (turn && turn === this.turns.at(-1) && left < turn.ramp) {
+    // A linked tap can replace the last turn with a new plan. A change
+    // of arm position adds a separate turn and keeps the original brake.
+    const turn = this.turns.at(-1)
+    if (this.turns.length === count && left < turn.ramp) {
       // Extending the old cruise would erase braking that has already
       // happened. Mirror the remaining brake into a ramp from this yaw
       // and speed. Keep the original targets for judging water contact.
@@ -307,7 +323,7 @@ export class Dive extends TimedFlight {
     if (hit) this.finish(hit)
   }
   finish(hit) {
-    this.impact = this.lastLanding = this.strike ? {
+    this.impact = this.strike ? {
       ok:false, score:0, message:this.strike.message, part:this.strike.part,
       hint:'Try a '+normalAngle(this.start)+'° takeoff angle for more clearance.',
       time:this.t, speed:hit ? -this.v : 0, x:this.x+(hit?.dx ?? 0), splash:hit ? 1 : 0
@@ -338,8 +354,12 @@ export class Dive extends TimedFlight {
     if (this.phase === 'air' || this.phase === 'fall') this.depth = freeBoard(this.t,this.boardSpeed)
     if (this.phase === 'air') this.air(dt)
     else if (this.phase === 'fall') this.falling(dt)
-    else if (this.phase === 'water') this.submerge(dt)
-    else if (this.ended) return
-    else this.prepare()
+    else if (this.ended) {
+      if (this.phase === 'water') this.submerge(dt)
+      // Impact starts the splash. Publish the score only when it is
+      // shown, so a delayed airborne release can still bring the hands
+      // to the water earlier. The input clock protects published scores.
+      if (this.t >= resultTime) this.lastLanding = this.impact
+    } else this.prepare()
   }
 }

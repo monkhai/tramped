@@ -44,7 +44,7 @@ nav{margin-left:0}
 #watch{width:auto;padding:0 15px;color:var(--sun)}
 #watch svg{width:16px}
 body[data-view=load] .pads{visibility:hidden}
-#stage{background:#2b8bb4}
+#stage{background:#2b8bb4;container-type:size}
 #starts,#summary,#result,#loader,#timing{
   position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);
   background:#0b2039ed;border:1px solid #fff3;box-shadow:0 5px 20px #05244b2b
@@ -66,28 +66,44 @@ body[data-view=load] .pads{visibility:hidden}
 #motion{color:#c4dced}
 #summary.strike #motion,#result.strike #score{color:#ffae91}
 #timing{
-  bottom:18px;width:340px;padding:10px 20px 16px;border-radius:18px;
-  text-align:center;font-size:15px;pointer-events:none
+  bottom:16px;width:356px;padding:10px 20px 11px;border-radius:18px;
+  font-size:16px;pointer-events:none;font-variant-numeric:tabular-nums
 }
+.prompt{display:flex;align-items:center;gap:8px;min-height:23px}
+#cueKey{
+  padding:3px 6px;border-radius:5px;border:1px solid #ffd78477;background:#343845;
+  color:var(--sun);font:inherit;font-size:12px;font-weight:700;line-height:1
+}
+#aimValue{margin-left:auto;color:var(--sun);font-weight:750;font-size:18px}
 #timing .track{
-  margin-top:10px;position:relative;height:9px;border-radius:6px;
-  background:linear-gradient(to right,#466583 var(--early),var(--mint) var(--early) var(--late),#466583 var(--late))
+  margin-top:10px;position:relative;height:10px;border-radius:6px;
+  background:linear-gradient(to right,transparent var(--early),var(--mint) var(--early) var(--late),transparent var(--late)),
+    repeating-linear-gradient(to right,#466583 0 calc(5% - 1px),#273f5b 0 5%)
 }
+#timing .track:before{
+  content:"";position:absolute;z-index:1;left:50%;margin-left:-1px;top:-3px;bottom:-3px;width:2px;
+  border-radius:3px;background:#ecfff8;box-shadow:0 0 5px #203a49
+}
+#timing .track:after{
+  content:"";position:absolute;inset:0 calc(100% - var(--marker)) 0 0;
+  background:linear-gradient(to right,transparent calc(100% - 18px - 12%),#ffc552dc);
+  border-radius:6px 0 0 6px
+}
+#timing.reverse .track:after{left:var(--marker);right:0;transform:scaleX(-1)}
 #timing i{
-  position:absolute;top:50%;left:var(--marker);transform:translate(-50%,-50%);
-  height:21px;width:6px;border-radius:4px;background:var(--paper);box-shadow:0 0 0 2px #0b2039bb
+  position:absolute;z-index:2;top:50%;left:var(--marker);transform:translate(-50%,-50%);
+  height:20px;width:6px;border-radius:4px;background:var(--sun);box-shadow:0 0 0 2px #0b2039
 }
-#timing.perfect strong,#result #liftResult{color:var(--mint)}
-#timing.perfect i{background:var(--sun)}
-#timing:not(.leaning) :is(#aimValue,.scale){display:none}
-#timing.leaning{padding-bottom:10px}
-#aimValue{color:var(--sun);margin-right:9px;font-weight:750;font-size:19px;vertical-align:-1px}
+#timing.incoming{border-color:var(--sun)}
+#timing.incoming strong{color:var(--sun)}
+#timing.perfect{border-color:var(--mint)}
+#timing.perfect :is(strong,#aimValue),#result #liftResult{color:var(--mint)}
+#timing.perfect i{background:var(--paper)}
 .scale{
   position:relative;display:flex;justify-content:space-between;line-height:1.15;
   color:#c4dced;font-size:12px;font-weight:600;margin-top:9px
 }
-#reference{position:absolute;left:calc((var(--early) + var(--late))/2);transform:translateX(-50%);color:var(--mint)}
-.pads #dive.perfect:not(:disabled){background:var(--mint);border-color:var(--mint)}
+#reference{position:absolute;left:50%;transform:translateX(-50%);color:var(--mint)}
 #result{bottom:18px;padding:16px 22px;border-radius:20px;width:350px;text-align:center}
 #result h2{font-size:23px;margin:5px 0 4px;letter-spacing:-.02em}
 #score{color:var(--mint);margin-left:10px}
@@ -95,8 +111,10 @@ body[data-view=load] .pads{visibility:hidden}
 #hint:not(:empty){margin-top:5px;color:var(--paper)}
 .row,#description{display:flex;align-items:center;justify-content:center;gap:8px}
 #result .row{margin-top:14px}
-#result button{flex:1}
+#result button{flex:1 0 auto;padding-inline:5px;white-space:nowrap}
+#learn{color:var(--mint)}
 .pads #dive:not(:disabled){background:var(--sun);color:var(--ink);border-color:var(--sun)}
+.pads :is(#dive,button).perfect:not(:disabled){background:var(--mint);border-color:var(--mint)}
 #dive kbd{color:inherit}
 .pads button:disabled{opacity:.65}
 #transport{margin:auto;max-width:680px}
@@ -108,6 +126,9 @@ body[data-view=load] .pads{visibility:hidden}
 #guide dl{display:grid;grid-template-columns:max-content 1fr;gap:12px}
 #guide dd{margin:0}
 #guide dt{color:var(--sun);font-weight:700}
+#lesson{color:var(--sun);margin:3px 0 6px}
+.assist{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:650;cursor:pointer}
+.assist input{accent-color:var(--mint);width:19px;height:19px;margin:0}
 @media(max-width:960px){
   #tuning{gap:20px;flex-basis:390px}
   #watch{width:44px;padding:0}
@@ -117,6 +138,8 @@ body[data-view=load] .pads{visibility:hidden}
   #lockValue{min-width:28px}
 }
 @media(max-width:670px){
+  #timing{bottom:9px;padding:8px 15px;font-size:14px}
+  #aimValue{font-size:16px}
   #tuning{gap:14px}
   #tuning label{font-size:12px;column-gap:4px}
   #tuning output{font-size:13px}
@@ -167,16 +190,12 @@ body[data-view=load] .pads{visibility:hidden}
 }
 @media(max-width:360px){
   .brand{font-size:19px}
+  #result button{font-size:13px}
   #tuning{gap:12px;margin-inline:0}
   #sequence li+li:before{width:5px;margin:0 0 0 5px}
 }
 @media(max-height:550px) and (orientation:portrait){
   #starts{bottom:4px;padding-block:4px}
-  #timing,#timing.leaning{bottom:5px;padding-block:5px 11px;font-size:13px}
-  #aimValue{font-size:15px}
-  #timing .track{margin-top:6px;height:7px}
-  #timing i{height:16px}
-  .scale{display:none}
 }
 @media(max-width:580px) and (orientation:landscape){
   .pads button:not([data-key^=Arrow]) kbd{display:none}
@@ -187,13 +206,12 @@ body[data-view=load] .pads{visibility:hidden}
 @media(max-height:540px) and (orientation:landscape){
   #timing{
     left:auto;right:max(10px,env(safe-area-inset-right));bottom:8px;transform:none;
-    width:min(40vw,246px);border-radius:13px;padding:6px 14px 11px;font-size:13px
+    width:min(43vw,270px);border-radius:13px;padding:6px 10px 7px;font-size:13px
   }
-  #timing .track{margin-top:6px;height:7px}
-  #timing i{height:16px}
-  #aimValue{font-size:16px;margin-right:6px}
+  .prompt{gap:4px}
+  #aimValue{font-size:14px}
+  #cueKey{display:none}
   .scale{font-size:11px;margin-top:7px}
-  #timing.leaning{padding-bottom:7px}
   #starts{
     left:auto;right:max(10px,env(safe-area-inset-right));bottom:auto;top:50%;transform:translateY(-50%);
     padding:8px;gap:6px;flex-direction:column;border-radius:18px
@@ -210,4 +228,44 @@ body[data-view=load] .pads{visibility:hidden}
   #result .row{margin-top:7px}
   #result h2{font-size:18px}
   #result p{font-size:13px}
+}
+/* Use the space left between the header and controls. A replay,
+   rotated phone or two rows of pads each leave different headroom. */
+@container (max-height:500px){
+  #stage #summary{top:5px;padding-block:5px;font-size:12px}
+  #timing{bottom:6px;padding-block:6px 7px;font-size:14px}
+  #aimValue{font-size:16px}
+  #timing .track{margin-top:6px;height:7px}
+  #timing i{height:16px}
+  .scale{margin-top:7px}
+}
+@container (max-height:370px) and (max-aspect-ratio:2/1), (max-height:225px){
+  #timing{bottom:5px;padding-block:4px 9px;font-size:13px}
+  .prompt{min-height:20px}
+  #aimValue{font-size:14px}
+  .scale{display:none}
+}
+/* Once the player has opened, leave the waterline visible. */
+@container (max-height:660px){
+  #timing.released{
+    display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:12px;
+    padding-block:6px;bottom:5px;font-size:14px
+  }
+  #timing.released .prompt{display:contents}
+  #timing.released #aimValue{grid-column:3;grid-row:1;font-size:inherit}
+  #timing.released .track{grid-column:2;grid-row:1;margin:0;height:7px}
+  #timing.released i{height:16px}
+  #timing.released .scale{display:none}
+}
+@container (max-height:285px){
+  #timing.released{padding-block:3px;gap:6px;bottom:2px;font-size:12px}
+}
+@container (max-height:185px){
+  #timing.released{width:max-content}
+  #timing.released .track{display:none}
+  #result{padding:5px 8px;bottom:4px;font-size:12px;line-height:1.15}
+  #result h2{margin:3px 0}
+  #result :is(#detail,#liftResult){display:inline;font-size:12px}
+  #liftResult{margin-left:4px}
+  #result .row{margin-top:4px}
 }

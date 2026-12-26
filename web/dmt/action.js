@@ -24,20 +24,25 @@ export function activate(game,clock,time){
 
 // Handle the press timestamp, not the later synthesized click. An
 // assistive or keyboard click without a pointer is still a valid tap.
-export function onPress(button,activate){
-  let owner=null
+// An action that returns true can also own the release of that pointer.
+export function onPress(button,activate,release){
+  let owner=null,held=false
   button.addEventListener('pointerdown',e=>{
     if(owner!==null||e.button!==0)return
     e.preventDefault()
     owner=e.pointerId
     button.setPointerCapture(owner)
-    activate(e.timeStamp)
+    held=activate(e.timeStamp)
   })
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
-    button.addEventListener(name,e=>{if(e.pointerId===owner)owner=null})
+    button.addEventListener(name,e=>{
+      if(e.pointerId!==owner)return
+      owner=null
+      if(held)release?.(e.timeStamp)
+    })
   }
   button.addEventListener('click',e=>{
-    if(e.detail===0)activate(e.timeStamp)
+    if(e.detail===0&&activate(e.timeStamp))release?.(e.timeStamp)
     button.blur()
   })
 }
