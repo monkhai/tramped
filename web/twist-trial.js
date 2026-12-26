@@ -25,12 +25,13 @@ export class TwistTrial extends PlayableSpring {
     const {activeShape,nextShape}=this.spinBlend
     return activeShape==='pike'||nextShape==='pike'||this.heldShape==='pike'?chart:gentle
   }
+  turnCurve(shape){return shape==='straight'?this.twistCurve:null}
   requestTwist(){
     const accepted=super.requestTwist()
     const turn=this.turns[0]
-    if(!accepted||turn?.shape!=='straight')return accepted
+    if(!accepted||!turn)return accepted
     if(turn.halves===1){
-      turn.curve=this.twistCurve
+      turn.curve=this.turnCurve(turn.shape)
       if(turn.curve===gentle){
         // Sample before the wrap adds its temporary flip boost. Reopening
         // the arms or releasing F can't buy a faster clock on this bounce.
@@ -39,6 +40,7 @@ export class TwistTrial extends PlayableSpring {
         turn.end+=this.flipCost/2
       }
     }
+    if(!turn.curve)return accepted
     // The controller already added the half at cruise speed. Queue only
     // the additional time, without moving the athlete at the tap.
     turn.end+=extraTime(this.twistGoal,turn.curve)-extraTime(this.twistGoal-.5,turn.curve)
@@ -46,7 +48,7 @@ export class TwistTrial extends PlayableSpring {
   }
   advanceYaw(){
     super.advanceYaw()
-    if(!this.twisting||this.twistShape!=='straight')return
+    if(!this.twisting||!this.turns[0].curve)return
     const {cruise,from,curve}=this.turns[0]
     const {freeTurns,slowdown}=curve
     if(this.twist<=freeTurns)return
@@ -148,8 +150,16 @@ export class CoastTrial extends TakeoffTrial {
   resetShapes(){
     super.resetShapes()
     this.brake=null
-    this.pikeWrap=false
+    this.foldWrap=false
     this.openRatio=null
+  }
+  turnCurve(shape){
+    const {activeShape,nextShape}=this.spinBlend
+    // Choose once at the first tap. Holding S over F keeps the puck
+    // pose, while releasing S into F gives a straight twist.
+    if((shape==='straight'||this.keys.has('KeyF'))&&
+        (activeShape==='tuck'||nextShape==='tuck'||this.heldShape==='tuck'))return chart
+    return super.turnCurve(shape)
   }
   openWrap(){
     if(this.openRatio===1)return
@@ -159,18 +169,19 @@ export class CoastTrial extends TakeoffTrial {
     this.openRatio=1
   }
   changeSpin(from,to){
-    this.pikeWrap=false
-    if(this.flipped&&to==='twist'&&this.turns[0]?.shape==='straight'){
+    const leavingFold=this.foldWrap
+    this.foldWrap=false
+    if(this.flipped&&to==='twist'&&this.turns[0]?.curve){
       // Rewrapping from an open position neither buys a kick nor
       // spends more of the flip when the arms open again.
       if(this.openRatio===1&&(from==='open'||from==='straight'))return
-      if(from==='pike'){
-        this.pikeWrap=true
+      if(from==='pike'||from==='tuck'){
+        this.foldWrap=true
         this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
         return
       }
     }
-    if(this.flipped&&from==='twist'&&this.twistShape==='straight'){
+    if(this.flipped&&from==='twist'&&(this.twistShape==='straight'||leavingFold)){
       if(to==='open'){
         this.openWrap()
         this.wrapStart=null
@@ -190,10 +201,10 @@ export class CoastTrial extends TakeoffTrial {
   }
   rotationStep(dt){
     super.rotationStep(dt)
-    // Start the return from a pike wrap as the arms unfold. Letting go
+    // Start the return from a folded shape as the arms unfold. Letting go
     // of F mid-transition must not restart it or skip a speed reduction.
-    if(this.pikeWrap&&!this.turns.length&&(!this.heldShape||this.heldShape==='straight')){
-      this.pikeWrap=false
+    if(this.foldWrap&&this.openRatio===null&&!this.turns.length&&
+        (!this.heldShape||this.heldShape==='straight')){
       this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
       this.openRatio=openFraction/shapeFraction
     }

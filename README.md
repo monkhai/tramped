@@ -87,11 +87,13 @@ For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms afte
 
 Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
 
-During a straight twist, opening now eases the flip down over 200 ms to 60% of the underlying rate. A second tap after the arms open leaves that speed alone. Pike entries and returns to layout spread each 20% reduction over 100 ms. These are trial settings. [Compare the previous braking](http://127.0.0.1:5280/?lab=twist&curve=takeoff) using the same inputs.
+During a straight twist, opening now eases the flip down over 200 ms to 60% of the underlying rate. A second tap after the arms open leaves that speed alone. Tuck and pike entries and returns to layout spread each 20% reduction over 100 ms. These are trial settings. [Compare the previous braking](http://127.0.0.1:5280/?lab=twist&curve=takeoff) using the same inputs.
 
-The faster you flip when you start the first straight twist, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
+Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Holding **S** at the first tap keeps the puck pose. Releasing **S** first gives a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
 
-[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and Double Mini keep their previous timing.
+The faster you flip when you start the first twist from layout, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
+
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists without **F** and Double Mini keep their previous timing.
 
 ### Rotation lab
 

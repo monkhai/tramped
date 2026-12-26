@@ -239,3 +239,42 @@ test('the gentler opening keeps the twist clock and leaves untwisted and puck fl
     assert.deepEqual(fly({...options,Game:CoastTrial}).trace,fly({...options,Game:TakeoffTrial}).trace)
   }
 })
+
+test('F held through tuck and pike gives the same rudy timing and gradual flip reduction',()=>{
+  for(const arrow of ['ArrowRight','ArrowLeft']){
+    const run=(key,releaseFirst)=>fly({Game:CoastTrial,jump:5,arrow,taps:[700,800],open:1440,act(g,ms){
+      if(ms===50)g.press(key)
+      if(ms===600){
+        if(releaseFirst)g.release(key)
+        g.press('ArrowUp')
+      }
+      if(ms===640)g.release('ArrowUp')
+      if(ms===840&&!releaseFirst)g.release(key)
+    }})
+    const pike=run('KeyD',false).trace
+    for(const releaseFirst of [true,false]){
+      const {trace,result}=run('KeyS',releaseFirst)
+      assert.equal(result.twistShape,releaseFirst?'straight':'puck')
+      assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-3)<.03)
+      assert.equal(result.twist,1.5)
+      assert.equal(trace.findIndex(s=>s[2]===1.5)*5,1090)
+      const ratio=(frames,i)=>flipRate(frames[i])/flipRate(frames[120])
+      for(let i=600/5;i<=1800/5;i++){
+        assert.equal(trace[i][2],pike[i][2])
+        assert.ok(Math.abs(ratio(trace,i)-ratio(pike,i))<.0001)
+      }
+      assert.deepEqual([600,700,750,800].map(ms=>Math.round(flipRate(trace[ms/5]))),[726,726,653,581])
+    }
+  }
+})
+
+test('tapping after a completed tuck opening uses ordinary layout timing',()=>{
+  const options={jump:5,taps:[600,700,800],act(g,ms){
+    if(ms===50)g.press('KeyS')
+    if(ms===500)g.release('KeyS')
+  }}
+  const layout=fly({...options,Game:TakeoffTrial})
+  const trial=fly({...options,Game:CoastTrial})
+  assert.deepEqual(trial.fulls,layout.fulls)
+  assert.equal(trial.trace.findIndex(s=>s[2]===1.5)*5,1310)
+})
