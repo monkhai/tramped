@@ -35,7 +35,10 @@
     <div class="stage-pill" id="playback" hidden>
       <span id="mode"></span><button id="rate" aria-label="Half-speed demo" aria-pressed="false">1×</button>
     </div>
-    <ol id="skillTally" role="list" aria-label="Recent skills, newest first" tabindex="0" hidden></ol>
+    <div class="skill-tally" hidden>
+      <div class="skill-tally-header"><strong>Skill tally</strong><span>DD</span></div>
+      <ol id="skillTally" class="skill-list" role="list" aria-label="Recent skills and difficulty, oldest first" tabindex="0"></ol>
+    </div>
   </div>
   <div class="stage-corner">
     <div id="loader" role="status">Loading gym…</div>
@@ -67,6 +70,10 @@
     </div>
     <div class="panel" id="play">
       <p id="sessionScore" hidden></p>
+      <div class="skill-tally" hidden>
+        <div class="skill-tally-header"><strong>Skill tally</strong><span>DD</span></div>
+        <ol id="pausedSkillTally" class="skill-list" role="list" aria-label="Recent skills and difficulty, oldest first" tabindex="0"></ol>
+      </div>
       <h2>Session length</h2>
       <div id="lengths" role="group" aria-label="Session length">
         <button data-minutes="0" aria-pressed="true">Forever</button>

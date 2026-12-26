@@ -60,18 +60,31 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
   color:white;background:#0e1c2deb
 }
 #gameStatus:empty{display:none}
-#skillTally{
-  grid-column:3;grid-row:1;justify-self:end;width:max-content;max-width:min(250px,100%);
-  max-height:min(48dvh,330px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-  margin:0;padding:3px 10px;list-style:none;pointer-events:auto;
-  background:#0e1c2deb;border-radius:16px;color:white;font-size:12px
+.skill-tally{
+  background:#0e1c2df5;border:1px solid #ffffff26;border-radius:16px;color:white;
+  font-size:15px;line-height:1.3
 }
-#skillTally:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
-#skillTally li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0}
-#skillTally li+li{border-top:1px solid #ffffff26}
+.stage-status>.skill-tally{
+  grid-column:3;grid-row:1;justify-self:end;width:min(292px,100%);pointer-events:auto
+}
+.skill-tally-header{
+  display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  padding:10px 14px;border-bottom:1px solid #ffffff26
+}
+.skill-tally-header span{color:var(--fog);font-size:12px;font-weight:700}
+.skill-list{
+  margin:0;padding:0 14px;list-style:none;max-height:min(42dvh,354px);overflow:auto;
+  overscroll-behavior:contain;scrollbar-width:thin
+}
+.skill-list:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
+.skill-list li{
+  display:grid;grid-template-columns:minmax(2ch,max-content) minmax(0,1fr) max-content;
+  align-items:baseline;gap:10px;padding:10px 0
+}
+.skill-list li+li{border-top:1px solid #ffffff26}
+.skill-number{color:var(--fog);font-weight:600}
 .skill-name{overflow-wrap:anywhere}
-.skill-difficulty{flex:none;color:var(--mint);text-align:right}
-.skill-link{margin-left:4px;color:var(--sun);font-size:10px}
+.skill-difficulty{color:var(--mint);text-align:right}
 #retry{pointer-events:auto;background:var(--sun);color:var(--ink);border-color:var(--sun)}
 
 .deck{
@@ -130,7 +143,9 @@ h1{font-size:27px;letter-spacing:-.04em}
   nav{gap:5px}
   .stage-status{top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .stage-pill{grid-column:1;justify-self:start;font-size:14px}
-  #skillTally{grid-column:2}
+  .stage-status>.skill-tally{grid-column:2}
+  .stage-status .skill-tally-header,.stage-status .skill-list{padding-inline:8px}
+  .stage-status .skill-list li{gap:6px}
   .feedback,.stage-corner{bottom:10px}
   .deck{padding:10px max(7px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left))}
   .pads{gap:4px}

@@ -77,6 +77,7 @@ export class Score {
   }
   recenter(){
     this.recentSkills=[]
+    this.skillCount=0
     this.chain=0
     this.last=null
     this.jump=0
@@ -96,7 +97,7 @@ export class Score {
     const {difficulty}=this.last
     const skill=difficulty>0||event.ok&&Math.round(event.twist*4)>0
     this.chain=skill?this.chain+1:0
-    if(skill)this.recentSkills=[{...this.last,chain:this.chain},...this.recentSkills].slice(0,10)
+    if(skill)this.recentSkills=[...this.recentSkills.slice(-9),{...this.last,number:++this.skillCount}]
     this.score+=difficulty
     if(!this.demo&&this.score>this.best){
       this.best=this.readBest()

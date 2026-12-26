@@ -126,6 +126,7 @@ function openMenu(){
   $('resume').textContent=run.board.ended?'Close':'Resume'
   tab('play')
   menu.showModal()
+  showSkills($('pausedSkillTally'),run.board.recentSkills)
 }
 function closeMenu(){
   if(menu.open)menu.close()
@@ -272,6 +273,25 @@ addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
 
 const timeString=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
+function showSkills(list,skills){
+  const rows=skills.map(({number,label,difficulty})=>{
+    const row=document.createElement('li')
+    const index=document.createElement('span')
+    index.className='skill-number'
+    index.textContent=number
+    const skill=document.createElement('strong')
+    skill.className='skill-name'
+    skill.textContent=label
+    const value=document.createElement('b')
+    value.className='skill-difficulty'
+    value.textContent=formatDifficulty(difficulty)
+    row.append(index,skill,value)
+    return row
+  })
+  list.replaceChildren(...rows)
+  list.closest('.skill-tally').hidden=rows.length===0
+  list.scrollTop=list.scrollHeight
+}
 function display(stats){
   const {game:s,board}=run
   const miss=s.phase==='miss'
@@ -286,27 +306,7 @@ function display(stats){
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
   if(board.recentSkills!==displayedSkills){
     displayedSkills=board.recentSkills
-    const rows=displayedSkills.map(({label,difficulty,chain})=>{
-      const row=document.createElement('li')
-      const skill=document.createElement('strong')
-      skill.className='skill-name'
-      skill.textContent=label
-      const gain=document.createElement('b')
-      gain.className='skill-difficulty'
-      gain.textContent='+'+formatDifficulty(difficulty)
-      if(chain>1){
-        const link=document.createElement('span')
-        link.className='skill-link'
-        link.textContent='×'+chain
-        link.setAttribute('aria-label',chain+' linked skills')
-        gain.append(link)
-      }
-      row.append(skill,gain)
-      return row
-    })
-    tally.replaceChildren(...rows)
-    tally.hidden=rows.length===0
-    tally.scrollTop=0
+    showSkills(tally,displayedSkills)
   }
   for(const b of pads){
     const held=s.keys.has(b.dataset.key)
