@@ -2,10 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {once} from 'node:events'
+import {setTimeout as delay} from 'node:timers/promises'
 import WebSocket from 'ws'
+import {tickMs} from '../web/ranked/rules.js'
+import {build} from './simulation.js'
 import {gameServer} from '../web/serve.mjs'
 import {testDatabase} from './test-db.js'
-import {begin,claim,finish,standings,publish,discard,moderate,expire} from './standings.js'
+import {begin,cancelStart,claim,finish,standings,publish,discard,moderate,expire} from './standings.js'
 import {hash,rate} from './requests.js'
 import {migrate} from './migrate.mjs'
 
@@ -26,7 +29,7 @@ async function guest(db,installation=null) {
 // Only exercise this boundary from the server. A client cannot send scores.
 async function fixture(db,session,points,inputs=[randomUUID()],event='trampoline') {
   const {id} = await begin(db,event,session,'fixture')
-  assert.equal(await claim(db,id,hash(session.token),'fixture',session.installation_id?'ios':'web'),event)
+  assert.equal((await claim(db,id,hash(session.token),'fixture',session.installation_id?'ios':'web')).event,event)
   const ticket = await finish(db,id,{state:'verified',parts:{difficulty:points},points},{inputs})
   return {id,ticket}
 }
@@ -98,6 +101,28 @@ postgres('only one active stream, one owner and one engine can claim an expiring
   assert.equal((await db.query('SELECT * FROM runs')).rowCount,0)
   await rate(db,'check','viewer',1)
   await assert.rejects(rate(db,'check','viewer',1),{status:429})
+})
+
+postgres('only the owner may cancel an unclaimed start and a retry stays on its original board',async db => {
+  const me = await guest(db)
+  const other = await guest(db)
+  const start = (event='trampoline',player=me) => begin(db,event,player,'test')
+  const open = (run,previous,player=me) => claim(db,run.id,hash(player.token),'test','web',previous)
+  const first = await start()
+  await cancelStart(db,first.id,other)
+  const owner = await open(first)
+  await cancelStart(db,first.id,me)
+  await finish(db,first.id,{state:'incomplete',reason:'Missed landing'},{inputs:[]})
+  const wrongBoard = await start('dmt')
+  await assert.rejects(open(wrongBoard,owner),{status:409})
+  await cancelStart(db,wrongBoard.id,me)
+  await assert.rejects(open(wrongBoard),{status:409})
+  const wrongOwner = await start('trampoline',other)
+  await assert.rejects(open(wrongOwner,owner,other),{status:409})
+  const retry = await start()
+  assert.notEqual(retry.id,first.id)
+  assert.deepEqual(await open(retry,owner),owner)
+  await assert.rejects(open(retry,owner),{status:409})
 })
 
 postgres('top ten use earliest finish and stable tie breaks, with established records reviewed',async db => {
@@ -219,6 +244,46 @@ postgres('web accepts only live guest submissions and exposes no login or saved-
   assert.match(ranks.headers.get('Cache-Control'),/no-store/)
 })
 
+postgres('a live iOS retry uses a fresh grant for the same installation and resets the clock',async (db,t) => {
+  const {origin,send} = await api(db,t,'/api/ios')
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-2'")
+  // Test the transport after the App Attest boundary. Each start gets a
+  // different session token, even when the installation stays the same.
+  const {rows:[device]} = await db.query('INSERT INTO app_installations(key_id,public_key) VALUES ($1,$2) RETURNING id',
+    [Buffer.alloc(32,2).toString('base64'),Buffer.from('test')])
+  const app = await guest(db,device.id)
+  const first = await begin(db,'trampoline',app,build)
+  const ws = new WebSocket(origin.replace('http:','ws:')+'/api/ranked?run='+first.id,
+    {headers:{authorization:'Bearer '+app.token}})
+  t.after(()=>ws.terminate())
+  const receive = async () => JSON.parse((await once(ws,'message',{signal:AbortSignal.timeout(5000)}))[0])
+  assert.deepEqual(await receive(),{state:'ready',id:first.id,event:'trampoline'})
+  const write = data => ws.send(JSON.stringify(data))
+  // Play a genuine missed landing, measured in real time.
+  const verdict = receive()
+  const start = performance.now()
+  write([0,'Space',1])
+  for (const frame of [[10,'ArrowLeft',1],[100],[220,'ArrowLeft',0],[320],[400],[460]]) {
+    await delay(Math.max(0,frame[0]*tickMs-(performance.now()-start)))
+    write(frame)
+  }
+  assert.deepEqual(await verdict,{state:'incomplete',reason:'Rotation unfinished',count:0,retry:true})
+  const next = await guest(db,device.id)
+  const second = await begin(db,'trampoline',next,build)
+  assert.equal((await send({action:'cancel',id:second.id},{authorization:'Bearer '+app.token})).status,200)
+  const ready = receive()
+  write({retry:second.id,token:next.token})
+  assert.deepEqual(await ready,{state:'ready',id:second.id,event:'trampoline'})
+  write([0,'Space',1])
+  await delay(80)
+  write([10])
+  const {rows} = await db.query('SELECT state FROM runs ORDER BY created_at')
+  assert.deepEqual(rows.map(row=>row.state),['incomplete','live'])
+  const closed = once(ws,'close')
+  ws.close()
+  await closed
+})
+
 postgres('one public nickname and an in-memory ticket suffice, leaving removes the unposted score',async (db,t) => {
   const {send,read} = await api(db,t,'/api/leaderboard')
   const session = await guest(db)
@@ -252,7 +317,7 @@ postgres('native challenges are single-use and isolated from browser cookies, or
   assert.equal((await send(start,{origin})).status,403)
   assert.equal((await send({...start,platform:'web'})).status,400)
   assert.equal((await send({...start,intent:'resume'})).status,400)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-1'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-2'")
   const {nonce,enroll} = await (await send(start)).json()
   assert.equal(enroll,true)
   const rejected = {...start,action:'authorize',nonce,proof:Buffer.alloc(256).toString('base64')}

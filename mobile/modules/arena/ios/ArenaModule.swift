@@ -1043,9 +1043,18 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         home.isHidden=true
         for child in subviews where child !== home {child.accessibilityElementsHidden=false}
         homeButton.isHidden=false
-        if ranking.openingGym {
-            ranking.openingGym=false
-            closeLeaderboard(start:true)
+        guard ranking.openingGym,picker?.isBeingDismissed==false else{return}
+        if !ranking.active {
+            // Entering from Home needs a loaded engine before we can reset it.
+            screen.isPaused=true
+            ranking.start()
+        } else {
+            // Only the first frame of the new routine may uncover the court.
+            picker?.dismiss(animated:true) { [weak self] in
+                self?.picker=nil
+                self?.accessibilityElementsHidden=false
+                self?.ranking.openingGym=false
+            }
         }
     }
     private func play(){
@@ -1102,13 +1111,20 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         ranking.clock = { [weak self] active in
             guard let self else {return}
             self.clearTouches()
+            // Drop any HUD callbacks queued before the reset. The serial
+            // worker will reset the gymnast before drawing another frame.
+            self.generation+=1
             self.worker.async { [engine=self.engine] in engine.ranked(active) }
+            if active {
+                self.ready=false
+                self.screen.isPaused=false
+            }
         }
         ranking.progress = { [weak self] text in self?.routineTitle(text) }
         ranking.present = { [weak self] in self?.showLeaderboard() }
         routineButton.addAction(UIAction { [weak self] _ in
             guard let self,self.ready,self.picker==nil,!self.showingHome else{return}
-            if self.ranking.active {self.ranking.cancel()} else {self.ranking.start()}
+            if self.ranking.active {self.ranking.cancel()} else {self.showLeaderboard(start:true)}
         },for:.touchUpInside)
         routineTitle(nil)
         addSubview(routineButton)
@@ -1127,39 +1143,50 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         routineButton.accessibilityValue=text
         arenaButton.isEnabled=text == nil
     }
-    private func showLeaderboard() {
+    private func showLeaderboard(start:Bool=false) {
         guard picker==nil else{return}
         var responder:UIResponder?=self
         while let current=responder,!(current is UIViewController){responder=current.next}
         guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
         pauseGame()
+        ranking.openingGym=start
         let sheet=UIHostingController(rootView:NativeLeaderboard(ranking:ranking,
-            close:{ [weak self] in self?.closeLeaderboard(start:false) },
-            play:{ [weak self] in self?.closeLeaderboard(start:true) }))
+            close:{ [weak self] in self?.closeLeaderboard() },
+            play:{ [weak self] in self?.beginRoutine() },
+            home:{ [weak self] in self?.closeLeaderboard(home:true) }))
         // Keep Metal attached so it can draw its first frame beneath the board.
         sheet.modalPresentationStyle = .overFullScreen
         sheet.modalTransitionStyle = .crossDissolve
         sheet.overrideUserInterfaceStyle = .dark
+        // The underlying gym also has a Home button. Keep only the visible
+        // overlay in the accessibility tree until dismissal finishes.
+        accessibilityElementsHidden=true
+        sheet.view.accessibilityViewIsModal=true
         picker=sheet
-        presenter.present(sheet,animated:true)
-    }
-    private func closeLeaderboard(start:Bool) {
-        guard !ranking.openingGym else{return}
-        if start && showingHome {
-            // revealGame dismisses the board once the court is ready.
-            ranking.openingGym=true
-            play()
-            return
+        presenter.present(sheet,animated:!start) { [weak self] in
+            if start { self?.ranking.start() }
         }
-        picker?.dismiss(animated:true) { [weak self] in
+    }
+    private func beginRoutine() {
+        guard !ranking.openingGym else{return}
+        ranking.openingGym=true
+        if showingHome { play() } else { ranking.start() }
+    }
+    private func closeLeaderboard(home goHome:Bool=false) {
+        guard let picker,!picker.isBeingDismissed else{return}
+        if ranking.openingGym {
+            screen.isPaused=true
+            ranking.cancel()
+        }
+        if goHome || !home.isHidden { showHome() }
+        picker.dismiss(animated:true) { [weak self] in
             guard let self else{return}
             self.picker=nil
+            self.accessibilityElementsHidden=false
+            self.ranking.openingGym=false
             self.ranking.dismissScore()
             self.routineTitle(nil)
-            if !self.showingHome {
-                self.resumeGame()
-                if start { self.ranking.start() }
-            }
+            if !self.showingHome { self.resumeGame() }
         }
     }
     @objc private func showArenas(){showArenaPicker(settings:false)}
@@ -1222,13 +1249,16 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         for cap in caps {cap.press(false)}
     }
     @objc private func pauseGame(){
-        if ranking.active {ranking.cancel()}
+        if ranking.active {
+            if ranking.openingGym { ranking.interruptStart() }
+            else { ranking.cancel() }
+        }
         screen.isPaused=true
         clearTouches()
         engine.inputs.put(9,0)
     }
     @objc private func resumeGame(){
-        guard !showingHome,picker==nil || ranking.openingGym else{return}
+        guard !showingHome,picker==nil || (ranking.openingGym && !ready && !ranking.active) else{return}
         engine.inputs.put(10,0)
         screen.isPaused=false
     }
@@ -1250,7 +1280,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                     self.arenaButton.isHidden=true
                     if self.ranking.openingGym {
                         self.showHome()
-                        self.closeLeaderboard(start:false)
+                        self.closeLeaderboard()
                     }
                     self.onStatus(["error":error])
                     print(error);fflush(stdout)

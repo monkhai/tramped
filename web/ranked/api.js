@@ -7,7 +7,7 @@ async function api(path,body) {
   const timer = setTimeout(() => timeout.abort(),15000)
   try {
     const response = await fetch('/api/leaderboard'+path,{
-      method:body?'POST':'GET',keepalive:body?.action==='discard',signal:timeout.signal,credentials:'same-origin',cache:'no-store',
+      method:body?'POST':'GET',keepalive:['discard','cancel'].includes(body?.action),signal:timeout.signal,credentials:'same-origin',cache:'no-store',
       headers:body ? {'Content-Type':'application/json'} : {},body:JSON.stringify(body)
     })
     const data = await response.json()

@@ -11,6 +11,8 @@ struct PersonalScore: Decodable {
     let reason: String?
     let ticket: String?
     let rank: Int?
+    let retry: Bool?
+    let repeats: Int?
 
     init(unavailable reason: String) {
         state = "incomplete"
@@ -20,6 +22,8 @@ struct PersonalScore: Decodable {
         parts = nil
         ticket = nil
         rank = nil
+        retry = nil
+        repeats = nil
     }
 
     init(practice score: PersonalScore) {
@@ -30,6 +34,8 @@ struct PersonalScore: Decodable {
         id = nil
         ticket = nil
         rank = nil
+        retry = nil
+        repeats = score.repeats
     }
 }
 
@@ -72,6 +78,8 @@ final class NativeRanking: ObservableObject {
     private let network = URLSession(configuration: .ephemeral)
     private var token: String?
     private var socket: URLSessionWebSocketTask?
+    private var idle: URLSessionWebSocketTask?
+    private var reuseUntil: TimeInterval = 0
     private var runID: String?
     private var attempt: Task<Void, Never>?
     private var playing = false
@@ -156,7 +164,13 @@ final class NativeRanking: ObservableObject {
         return try await request(body: body, bearer: token)
     }
 
-    func dismissScore() {
+    private func closeIdle() {
+        idle?.cancel(with: .normalClosure, reason: nil)
+        idle = nil
+    }
+
+    func dismissScore(retrying: Bool = false) {
+        if !retrying { closeIdle() }
         if let id = runID, let ticket = result?.ticket, let bearer = token {
             Task {
                 // The ticket expires independently if dismissal happens offline.
@@ -205,20 +219,34 @@ final class NativeRanking: ObservableObject {
 
     func start() {
         guard !active else { return }
-        dismissScore()
+        dismissScore(retrying: true)
         checking = false
         if practiceOnly {
             practice()
             return
         }
         attempt = Task { [weak self] in await self?.connect() }
-        progress?("Connecting…")
     }
 
     private func practice() {
+        closeIdle()
         playing = true
         progress?("Practice · 0/10")
         clock?(true)
+    }
+
+    private func open(_ grant: Grant) throws -> URLSessionWebSocketTask {
+        guard var url = URLComponents(string: host) else { throw URLError(.badServerResponse) }
+        url.scheme = url.scheme == "https" ? "wss" : "ws"
+        url.path = "/api/ranked"
+        url.queryItems = [URLQueryItem(name:"run", value:grant.id)]
+        guard let endpoint = url.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: endpoint, timeoutInterval: 15)
+        req.setValue("Bearer " + grant.token, forHTTPHeaderField: "Authorization")
+        let channel = network.webSocketTask(with: req)
+        channel.maximumMessageSize = 4096
+        channel.resume()
+        return channel
     }
 
     private func connect() async {
@@ -227,30 +255,33 @@ final class NativeRanking: ObservableObject {
             try Task.checkCancellation()
             token = grant.token
             let id = grant.id
-            guard var url = URLComponents(string: host) else {
-                throw URLError(.badServerResponse)
-            }
             runID = id
-            url.scheme = url.scheme == "https" ? "wss" : "ws"
-            url.path = "/api/ranked"
-            url.queryItems = [URLQueryItem(name:"run", value:id)]
-            guard let endpoint = url.url else { throw URLError(.badURL) }
-            var req = URLRequest(url: endpoint, timeoutInterval: 15)
-            req.setValue("Bearer " + grant.token, forHTTPHeaderField: "Authorization")
-            let channel = network.webSocketTask(with: req)
-            channel.maximumMessageSize = 4096
-            socket = channel
-            channel.resume()
+            let channel: URLSessionWebSocketTask
+            if let previous = idle, previous.state == .running, ProcessInfo.processInfo.systemUptime < reuseUntil {
+                // The new grant still comes from App Attest. Only the transport
+                // survives the previous routine, never its controls or ticket.
+                idle = nil
+                channel = previous
+                socket = channel
+                let data = try JSONEncoder().encode(["retry": id, "token": grant.token])
+                try await channel.send(.string(String(decoding: data, as: UTF8.self)))
+            } else {
+                closeIdle()
+                channel = try open(grant)
+                socket = channel
+            }
             while !Task.isCancelled {
                 let message = try await channel.receive()
                 try Task.checkCancellation()
                 guard case let .string(text) = message else { throw URLError(.badServerResponse) }
                 let score = try JSONDecoder().decode(PersonalScore.self, from: Data(text.utf8))
-                if score.state == "ready", score.id == id, !playing {
+                if !playing {
+                    guard score.state == "ready", score.id == id else { throw URLError(.badServerResponse) }
                     playing = true
                     progress?("Routine · 0/10")
                     clock?(true)
                 } else {
+                    guard score.state == "verified" || score.state == "incomplete" else { throw URLError(.badServerResponse) }
                     try await Task.sleep(nanoseconds: 380_000_000)
                     conclude(score)
                     return
@@ -261,6 +292,7 @@ final class NativeRanking: ObservableObject {
             // An unavailable start can still be played locally. Never
             // switch a started live attempt to a local verdict.
             if runID == nil && (error is BoardUnavailable || (error as? URLError)?.code == .notConnectedToInternet) {
+                if error is BoardUnavailable { board = AppBoard(enabled: false, entries: board?.entries ?? []) }
                 practice()
                 return
             }
@@ -299,6 +331,11 @@ final class NativeRanking: ObservableObject {
     }
 
     private func stop() {
+        if !playing, let id = runID, let bearer = token {
+            Task {
+                let _: Discarded? = try? await request(body: ["action":"cancel","id":id], bearer: bearer)
+            }
+        }
         attempt?.cancel()
         attempt = nil
         socket?.cancel(with: .goingAway, reason: nil)
@@ -313,8 +350,18 @@ final class NativeRanking: ObservableObject {
         dismissScore()
     }
 
+    func interruptStart() {
+        conclude(PersonalScore(unavailable: "The game was interrupted. Start a new routine."))
+    }
+
     private func conclude(_ score: PersonalScore) {
+        if score.retry == true {
+            idle = socket
+            socket = nil
+            reuseUntil = ProcessInfo.processInfo.systemUptime + 15
+        } else { closeIdle() }
         stop()
+        openingGym = false
         if score.ticket == nil {
             token = nil
             runID = nil

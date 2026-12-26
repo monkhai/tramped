@@ -176,10 +176,26 @@ final class ArenaChecks: XCTestCase {
         start.tap()
         // Eight straight jumps with no skill must close even a practice attempt.
         XCTAssertTrue(app.buttons["Free play"].waitForExistence(timeout: 38))
-        XCTAssertTrue(app.buttons["Try again"].exists)
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertTrue(app.buttons["Home"].isHittable)
+        XCTAssertTrue(app.buttons["View leaderboard"].isHittable)
+        XCTAssertFalse(app.scrollViews.containing(.button, identifier: "Try again").firstMatch.exists)
         XCTAssertFalse(app.buttons["Post score"].exists)
-        app.buttons["Free play"].tap()
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        capture("Landscape retry menu")
+        retry.tap()
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertTrue(end.isHittable)
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        XCTAssertFalse(retry.exists)
+        capture("Fresh attempt after Try again")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(retry.waitForExistence(timeout: 38))
+        XCTAssertFalse(app.scrollViews.containing(.button, identifier: "Try again").firstMatch.exists)
+        app.buttons["Home"].tap()
+        XCTAssertTrue(trophy.waitForExistence(timeout: 5))
+        XCTAssertTrue(gear.isHittable)
+        XCTAssertFalse(retry.exists)
     }
 
     func testHomeTapAreas() {

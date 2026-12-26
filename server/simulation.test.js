@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PlayableSpring} from '../web/visuals/spring-frame.js'
 import {Attempt,tickMs,trampolineSettings} from '../web/ranked/rules.js'
+import {Repetitions} from '../web/ranked/repetition.js'
 import {example} from '../web/dmt/replay.js'
 import {LiveRun,simulation,inspectRecording} from './simulation.js'
 
@@ -30,10 +31,79 @@ function routine(stop = 10) {
 
 test('ten linked skills match the rendered physics tick for tick and only earn DD once per skill',()=>{
   const run = routine()
-  assert.deepEqual(run.attempt.result,{state:'verified',points:2951,count:10,
+  assert.deepEqual(run.attempt.result,{state:'verified',points:2951,count:10,repeats:9,
     parts:{center:1000,flight:1941,difficulty:10}})
   assert.deepEqual(inspectRecording('trampoline',run.recording()).result,run.attempt.result)
   assert.throws(()=>run.receive([run.attempt.tick+1],33000))
+})
+
+// Each observation represents one 5 ms physics tick, just as in a live run.
+function judgeSequence() {
+  const judging = new Repetitions()
+  return ({flip=1,twist=0,direction='front',shape='straight',from,to,
+    samples=[],holds=[[flip<1 ? .25 : .45,shape]]}={}) => {
+    judging.resetFlight()
+    for (const [rotation,pose,turns=0,ticks=10] of holds) {
+      for (let tick=0;tick<ticks;tick++) judging.observe({
+        phase:'air',startAngle:0,angle:rotation*2*Math.PI,twist:turns,twisting:false,
+        pose:typeof pose==='object' ? pose : {hip:pose==='straight'?0:115,knee:pose==='tuck'?125:0}
+      })
+    }
+    return judging.judge({flip,twist,direction,shape,from,to},samples)
+  }
+}
+
+test('jump shapes, takeoff and landing surfaces count, incidental shapes on a twist do not',()=>{
+  const judge = judgeSequence()
+  for (const shape of ['tuck','pike','straddle']) assert.equal(judge({flip:0,shape}).repeat,false)
+  assert.equal(judge({flip:0,shape:'tuck'}).repeat,true)
+  assert.equal(judge({flip:0,to:'seat'}).repeat,false)
+  assert.equal(judge({flip:0,to:'seat',shape:'pike'}).repeat,true)
+  assert.equal(judge({flip:0,from:'seat',twist:.5}).repeat,false)
+  assert.equal(judge({flip:0,twist:.5}).repeat,false)
+  assert.equal(judge({flip:0,twist:.5,shape:'tuck'}).repeat,true)
+})
+
+test('position distinguishes low twists from 270° and full twists only beyond 450°',()=>{
+  const judge = judgeSequence()
+  for (const [flip,twist,to,repeated] of [
+    [.25,.5,'back',true],[.75,.5,'back',false],[1,.5,'feet',false],
+    [1,1,'feet',true],[1.25,1,'front',true],[1.5,1,'front',false]
+  ]) {
+    const element = {flip,twist,to}
+    assert.equal(judge({...element,shape:'tuck'}).repeat,false)
+    assert.equal(judge({...element,shape:'pike'}).repeat,repeated)
+    assert.equal(judge({...element,shape:'tuck'}).repeat,true)
+  }
+  assert.equal(judge({twist:1,direction:'back'}).repeat,false)
+  assert.equal(judgeSequence()({twist:1}).repeat,false)
+})
+
+test('judge the least difficult sustained shape in the window using the 135° joint boundaries',()=>{
+  const judge = judgeSequence()
+  assert.equal(judge({holds:[[.2,'tuck',0,7],[.8,'pike']]}).shape,'straight')
+  assert.equal(judge({holds:[[.2,'tuck',0,5],[.3,'straight'],[.4,'tuck',0,5]]}).shape,'straight')
+  assert.equal(judge({holds:[[.4,{hip:44,knee:90}]]}).shape,'straight')
+  assert.equal(judge({holds:[[.4,{hip:45,knee:44}]]}).shape,'pike')
+  assert.equal(judge({holds:[[.4,'pike',0,30],[.6,{hip:45,knee:45},0,8]]}).shape,'tuck')
+  assert.equal(judge({flip:2,holds:[[.3,'tuck'],[.7,'pike']]}).shape,'pike')
+  assert.equal(judge({flip:2,direction:'back',holds:[[.3,'tuck'],[.7,'pike']]}).shape,'tuck')
+  assert.equal(judge({flip:2,holds:[[.5,'pike',0,30],[1.3,'tuck']]}).shape,'tuck')
+  assert.equal(judge({flip:2,shape:'tuck'}).repeat,true)
+})
+
+test('a distinct early, late or clearly separated phase distinguishes multiple somersaults',()=>{
+  const judge = judgeSequence()
+  for (const flip of [1.75,2]) {
+    const salto = {flip,twist:1,to:flip===2?'feet':'back'}
+    assert.equal(judge({...salto,samples:[1]}).repeat,false)
+    assert.equal(judge({...salto,samples:[0]}).repeat,false)
+    assert.equal(judge({...salto,samples:[.41]}).repeat,true)
+    assert.equal(judge({...salto,samples:[.5]}).repeat,true)
+    const split = {...salto,samples:[.5],holds:[[1,'straight',.5]]}
+    assert.equal(judge(split).repeat,false)
+    assert.equal(judge(split).repeat,true)
+  }
 })
 
 test('warm-up alone and a break after skill nine cannot post',()=>{

@@ -363,11 +363,12 @@ async function init(){
   new ResizeObserver(resize).observe(canvas)
   resize()
   function frame(now){
-    if(!menu.open&&!arenas.open&&!document.hidden){
+    if(!menu.open&&!arenas.open&&!document.hidden&&!ranked?.waiting){
       const active=clock.at(now)
       if(updated||active){
         display(world.render(run.game,...cameras[view]))
         updated=false
+        ranked?.painted()
       }
     }
     requestAnimationFrame(frame)

@@ -16,8 +16,10 @@ const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
 const page = await browser.newPage({viewport:{width:1440,height:900}})
 const errors = []
 page.on('pageerror',e => { errors.push(e.message); console.error(e.message) })
+const starts = []
 page.on('websocket',ws => ws.on('framereceived',e => {
-  const {state,points,count,reason} = JSON.parse(e.payload)
+  const {state,points,count,reason,id} = JSON.parse(e.payload)
+  if (state==='ready') starts.push({ws,id})
   console.log('Server',JSON.stringify({state,points,count,reason}))
 }))
 const snap = name => output && page.screenshot({path:output+'/'+name+'.png'})
@@ -61,6 +63,7 @@ async function routine() {
   }
   await wait('Routine complete')
   await page.keyboard.up('Space')
+  assert.match(await page.locator('.card-detail').innerText(),/9 repeats earned no extra difficulty/)
   await snap('routine-result')
 }
 
@@ -85,6 +88,7 @@ async function completePass({skip=false}={}) {
     pressAt(7750,'ArrowUp')
   ])
   await wait('Pass complete')
+  assert.match(await page.locator('.card-detail').innerText(),/1 repeat earned no extra difficulty/)
   const field = page.getByLabel('Public nickname')
   assert.equal(await field.inputValue(),'')
   if (skip) {
@@ -96,14 +100,14 @@ async function completePass({skip=false}={}) {
     await button('Start pass').waitFor()
     assert.equal(await field.count(),0)
     assert.equal((await db.query("SELECT 1 FROM runs WHERE state='verified'")).rowCount,0)
-    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-1'")).rows,[])
+    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-2'")).rows,[])
     return
   }
   await field.fill('TwistJet')
   await snap('pass-result')
   await button('Post score').click()
   await wait('Score posted')
-  await postedBoard('TwistJet','10.20')
+  await postedBoard('TwistJet','10.10')
   assert.equal(await page.getByText('FlightFox',{exact:true}).count(),0)
   await snap('pass-board')
   await page.reload()
@@ -113,6 +117,69 @@ async function completePass({skip=false}={}) {
   assert.doesNotMatch(await page.locator('#leaderboard').innerText(),/LeftBehind|View private|Your best/)
 }
 
+async function checkRetry(touch,tap) {
+  const card = touch.locator('.scorecard')
+  for (const [width,height] of [[568,320],[844,390]]) {
+    await touch.setViewportSize({width,height})
+    await touch.getByRole('button',{name:'Home',exact:true}).waitFor()
+    assert.ok(await card.evaluate(dialog =>
+      [dialog,dialog.querySelector('form')].every(el => el.scrollHeight<=el.clientHeight)))
+  }
+  const snapshot = () => touch.locator('canvas[data-bounce]').evaluate(c => {
+    const {phase,bounce,centerY} = c.dataset
+    return {phase,bounce,centerY}
+  })
+  // Hold a genuine response while the previous game is still in the air.
+  // Space must neither advance practice nor launch the new attempt.
+  let resume
+  const gate = new Promise(resolve => { resume = resolve })
+  await touch.route('**/api/leaderboard',async route => {
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({response})
+  },{times:1})
+  const before = await snapshot()
+  try {
+    await tap('Try again')
+    await touch.getByRole('dialog',{name:'Connecting…'}).waitFor()
+    await touch.keyboard.press('Space')
+    await touch.waitForTimeout(450)
+    assert.deepEqual(await snapshot(),before)
+    assert.equal(await touch.locator('.ranked-connecting[open]').count(),1)
+  } finally { resume() }
+  await touch.locator('body[data-ranked=trampoline]').waitFor()
+  const ready = await snapshot()
+  assert.equal(ready.phase,'ready')
+  assert.equal(ready.bounce,'0')
+  await tap('End attempt')
+  await tap('Home')
+  await touch.getByRole('link',{name:'Play Trampoline'}).waitFor()
+  assert.equal(new URL(touch.url()).pathname,'/')
+  assert.equal(await touch.locator('dialog[open]').count(),0)
+}
+
+async function cancelAndRestart(touch,tap) {
+  // The server issues a grant, but the player cancels before it arrives.
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await touch.route('**/api/leaderboard',async route => {
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({response})
+  },{times:1})
+  const first = touch.waitForRequest(r=>r.url()===origin+'/api/leaderboard' && r.method()==='POST')
+  const cancelled = touch.waitForResponse(r=>r.url()===origin+'/api/leaderboard' &&
+    r.request().method()==='POST' && r.request().postDataJSON().action==='cancel')
+  try {
+    await tap('Start routine')
+    await first
+    await tap('Cancel')
+    await tap('Start routine')
+  } finally { release() }
+  assert.equal((await cancelled).status(),200)
+  await touch.locator('body[data-ranked=trampoline]').waitFor()
+}
+
 async function touchControls() {
   const touch = await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true})
   touch.on('pageerror',error=>errors.push(error.message))
@@ -120,8 +187,7 @@ async function touchControls() {
   const snapshot = name => output && touch.screenshot({path:output+'/touch-'+name+'.png'})
   try {
     await touch.goto(origin+'/trampoline.html')
-    await tap('Start routine')
-    await touch.locator('body[data-ranked=trampoline]').waitFor()
+    await cancelAndRestart(touch,tap)
     assert.ok(await touch.locator('[data-key="KeyA"]').isHidden())
     await touch.locator('[data-key="Space"]').tap()
     await touch.waitForTimeout(500)
@@ -129,8 +195,7 @@ async function touchControls() {
     await tap('End attempt')
     await touch.getByRole('heading',{name:'Routine incomplete'}).waitFor()
     assert.equal(await touch.getByRole('button',{name:'Post score'}).count(),0)
-    await tap('Free play')
-    await touch.locator('[data-key="KeyA"]').waitFor()
+    await checkRetry(touch,tap)
 
     await touch.goto(origin+'/dmt/')
     await tap('Start pass')
@@ -211,6 +276,9 @@ try {
   assert.match(await page.locator('.card-detail').textContent(),/Hurdle too early/)
   // Discard a real score, then play another pass on the same runway.
   await completePass({skip:true})
+  const [miss,retry] = starts.slice(-2)
+  assert.equal(miss.ws,retry.ws,'a quick retry should reuse the socket')
+  assert.notEqual(miss.id,retry.id,'each attempt needs a new grant')
   await completePass()
   await page.goto(origin+'/?board=trampoline')
   await page.getByText('FlightFox',{exact:true}).waitFor()
@@ -218,12 +286,12 @@ try {
   const runs = (await db.query('SELECT state,points,parts FROM runs ORDER BY created_at')).rows
   assert.deepEqual(runs.map(r => r.state),['published','incomplete','published'])
   assert.deepEqual(runs[0].parts,{center:1000,flight:1941,difficulty:10})
-  assert.equal(runs[2].parts.difficulty,20)
+  assert.equal(runs[2].parts.difficulty,10)
   await touchControls()
   assert.deepEqual(errors,[])
-  assert.equal((await db.query("SELECT 1 FROM runs WHERE state='incomplete'")).rowCount,3)
+  assert.equal((await db.query("SELECT 1 FROM runs WHERE state='incomplete'")).rowCount,4)
   assert.equal((await db.query('SELECT count(*)::int AS count FROM players')).rows[0].count,0)
-  console.log('Both live games, guest posting, lost response, dismissal, Back, fresh nicknames, DMT retry and touch cancellation passed.')
+  console.log('Both live games, guest posting, repeats, lost response, dismissal, Back, Home, delayed start, socket reuse and touch cancellation passed.')
 } catch (error) {
   await snap('failure')
   console.error((await page.locator('body').innerText()).slice(-480))

@@ -43,7 +43,14 @@ export async function begin(pool, event, session, build) {
   })
 }
 
-export async function claim(db,id,token,build,platform='web') {
+export async function cancelStart(db,id,session) {
+  requireValue(session,'Attempt expired',401)
+  // A cancelled start can race the upgrade. The socket owns any live run.
+  await db.query("DELETE FROM runs WHERE id=$1 AND session_id=$2 AND state='ready'",[id,session.id])
+  return {}
+}
+
+export async function claim(db,id,token,build,platform='web',previous=null) {
   requireValue(writes(),'Ranked play is paused',503)
   const {rows:[run]} = await db.query(`UPDATE runs r SET state='live',expires_at=now()+interval '110 seconds'
     FROM sessions s,boards b WHERE r.id=$1 AND s.token_hash=$2 AND r.engine_build=$3 AND r.session_id=s.id
@@ -51,9 +58,10 @@ export async function claim(db,id,token,build,platform='web') {
       AND r.state='ready' AND r.expires_at>now() AND r.board_id=b.id
       AND b.platform=$5 AND b.enabled AND b.rules=$4
       AND (s.installation_id IS NOT NULL)=(b.platform='ios')
-      RETURNING b.event`,[id,token,build,rulesVersion,platform])
+      AND ($6::uuid IS NULL OR (r.entrant_id=$6 AND r.board_id=$7))
+      RETURNING b.event,r.entrant_id,r.board_id`,[id,token,build,rulesVersion,platform,previous?.entrant_id,previous?.board_id])
   requireValue(run,'Attempt unavailable',409)
-  return run.event
+  return run
 }
 
 export async function abandon(db,id,reason) {

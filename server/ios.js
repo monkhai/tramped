@@ -2,7 +2,7 @@ import {randomBytes} from 'node:crypto'
 import {verifyAttestation,verifyAssertion} from 'node-app-attest'
 import {address,appTokenHash,checkId,checkTicket,fields,hash,jsonHandler,nicknameFor,rate,readRequest,
   RequestError,requireValue} from './requests.js'
-import {standings,begin,publish,discard,expire} from './standings.js'
+import {standings,begin,publish,discard,cancelStart,expire} from './standings.js'
 import {build} from './simulation.js'
 
 // Matches mobile/app.json. The client never selects a team, bundle or environment.
@@ -52,6 +52,11 @@ async function handle(db,req) {
   requireValue(!params.size && !req.headers.origin,'Use the iOS app',403)
   const data = await readRequest(req)
   const {action,intent,keyId} = data || {}
+  if (action==='cancel') {
+    fields(data,['action','id'])
+    await rate(db,'ios-cancel',address(req),30)
+    return cancelStart(db,checkId(data.id),await current(db,req))
+  }
   if (action==='discard') {
     fields(data,['action','id','ticket'])
     await rate(db,'ios-discard',address(req),30)

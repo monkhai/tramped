@@ -1,4 +1,4 @@
-import {standings,begin,publish,discard,expire} from './standings.js'
+import {standings,begin,publish,discard,cancelStart,expire} from './standings.js'
 import {fields,checkEvent,checkId,checkTicket,nicknameFor,originFor,requireValue,rate,address,readRequest,
   jsonHandler,getSession} from './requests.js'
 import {build} from './simulation.js'
@@ -13,13 +13,17 @@ async function handle(db,req,res) {
   originFor(req)
   const request = await readRequest(req)
   const action = request?.action
-  requireValue(['begin','publish','discard'].includes(action) && !params.size)
+  requireValue(['begin','publish','discard','cancel'].includes(action) && !params.size)
   await rate(db,'write',address(req),60)
   if (action === 'begin') {
     fields(request,['action','event'])
     const event = checkEvent(request.event)
     if (Math.random()<.02) await expire(db)
     return begin(db,event,await getSession(db,req,res),build)
+  }
+  if (action==='cancel') {
+    fields(request,['action','id'])
+    return cancelStart(db,checkId(request.id),await getSession(db,req))
   }
   fields(request,action==='publish' ? ['action','id','ticket','nickname'] : ['action','id','ticket'])
   const id = checkId(request.id)

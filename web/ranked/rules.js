@@ -1,8 +1,9 @@
 import {releaseTick} from '../release-flight.js'
 import {springDefaults,maxStats} from '../spring-flight.js'
 import {scoreElement} from '../score.js'
+import {Repetitions} from './repetition.js'
 
-export const rulesVersion = 1
+export const rulesVersion = 2
 export const tickMs = releaseTick * 1000 / springDefaults.speed
 export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
   unload:true,recover:true,progressive:true,auto:false,focus:false})
@@ -13,22 +14,19 @@ export const rankedControls = Object.freeze(['Space','ArrowLeft','ArrowRight','A
 
 // Tramped points in hundredths. Only a completed turn counts. A twisting
 // transition through puck is never a separate trampoline position or bonus.
-function element(landing, dmt) {
-  const {from,to,direction,twist,flip} = landing
-  const quarters = Math.round(flip * 4)
-  const halves = Math.floor(twist * 2 + 1e-6)
+function element(landing,dmt,judging,samples) {
+  if (!dmt && landing.shape==='puck') return null
+  const {shape,quarters,halves,repeat} = judging.judge(landing,samples)
   const flips = Math.floor(quarters / 4)
-  const {shape} = landing
   if (!dmt) {
-    const {label,difficulty} = scoreElement(landing)
-    if (shape==='puck' || (!difficulty && !Math.round(twist*4))) return null
-    return {label,difficulty:difficulty*10,
-      identity:[from,to,quarters ? direction : '',quarters,Math.round(twist*4),shape].join('/')}
+    const {label,difficulty} = scoreElement({...landing,shape})
+    if (!difficulty && !Math.round(landing.twist*4)) return null
+    return {label,difficulty:repeat ? 0 : difficulty*10,repeat}
   }
   if (!quarters && !halves) return null
   const position = flips && (shape === 'pike' || shape === 'straight') ? flips * 10 : 0
   const difficulty = 10 * (quarters + halves + flips) + position
-  return {difficulty:difficulty * Math.max(1,flips)}
+  return {difficulty:repeat ? 0 : difficulty * Math.max(1,flips),repeat}
 }
 
 function centerPoints(metres) {
@@ -46,7 +44,7 @@ export class Attempt {
     this.target = event === 'dmt' ? 2 : 10
     this.limit = Math.floor((event === 'dmt' ? 20000 : 80000) / tickMs)
     this.landings = []
-    this.seen = new Set()
+    this.judging = new Repetitions()
     this.result = null
   }
   get count() { return this.landings.length }
@@ -61,6 +59,8 @@ export class Attempt {
     const points = Object.values(parts).reduce((a,b) => a+b, 0)
     if (!Number.isSafeInteger(points) || points < 1 || points > 10000) return this.end('Outside scoring limits')
     this.result = {state:'verified', points, parts, count:this.count}
+    const repeats = this.landings.filter(skill=>skill.repeat).length
+    if (repeats) this.result.repeats = repeats
   }
   advance(until) {
     const g = this.game
@@ -68,6 +68,8 @@ export class Attempt {
       const jump = g.count
       g.step()
       this.tick++
+      if (g.count!==jump) this.judging.resetFlight()
+      this.judging.observe(g)
       if (g.phase === 'miss') this.end(g.outcome?.message || g.notice || 'Missed landing')
       else if (this.event === 'dmt') this.pass(g)
       else {
@@ -85,15 +87,13 @@ export class Attempt {
     const {x,ticks} = this.contact
     if (!landing.ok || !Number.isFinite(x) || !Number.isInteger(ticks) || ticks < 1 || ticks > 520)
       return this.end('Invalid contact')
-    const skill = element(landing, false)
+    const skill = element(landing,false,this.judging,this.game.somersaultTwists)
     if (!skill) {
       if (this.count) this.end('A straight bounce broke the routine')
       else if (this.last >= 8) this.end('Start a skill within eight bounces')
       return
     }
-    const difficulty = this.seen.has(skill.identity) ? 0 : skill.difficulty
-    this.seen.add(skill.identity)
-    this.landings.push({jump:this.last, label:skill.label, center:centerPoints(x), ticks, difficulty})
+    this.landings.push({jump:this.last,center:centerPoints(x),ticks,...skill})
     if (this.count !== 10) return
     if (landing.to !== 'feet') return this.end('Finish the tenth skill on your feet')
     const sum = key => this.landings.reduce((total,item) => total+item[key],0)
@@ -102,10 +102,10 @@ export class Attempt {
   pass(game) {
     if (game.steps.length > this.count) {
       const step = game.steps[this.count]
-      const skill = element(step, true)
+      const skill = element(step,true,this.judging,game.somersaultTwists)
       if (!step.ok || !skill || step.leg !== (this.count ? 'Dismount' : 'Mount'))
         return this.end('Land a skill on both the mount and dismount')
-      this.landings.push({leg:step.leg,difficulty:skill.difficulty})
+      this.landings.push({leg:step.leg,...skill})
     }
     if (!game.ended) return
     const {ok,zone,count,message} = game.outcome

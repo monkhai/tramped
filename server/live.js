@@ -1,11 +1,12 @@
 import {WebSocketServer} from 'ws'
 import {build,LiveRun} from './simulation.js'
-import {tokenHash,appTokenHash,checkId,originFor,requireValue,rate,address} from './requests.js'
+import {tokenHash,appTokenHash,checkId,originFor,requireValue,rate,address,hash,fields} from './requests.js'
 import {abandon,claim,finish} from './standings.js'
 
 export function attachLive(server,db) {
   const sockets = new WebSocketServer({noServer:true,maxPayload:128,perMessageDeflate:false})
   server.on('upgrade',async (req,socket,head) => {
+    const opened = performance.now()
     socket.on('error',() => socket.destroy())
     let claimed
     try {
@@ -17,12 +18,15 @@ export function attachLive(server,db) {
       const token = native ? appTokenHash(req) : tokenHash(req)
       requireValue(db && url.pathname === '/api/ranked' && token && url.searchParams.size===1)
       const id = checkId(url.searchParams.get('run'))
-      await rate(db,'connect',address(req),45)
-      const event = await claim(db,id,token,build,native?'ios':'web')
+      const platform = native?'ios':'web'
+      const source = address(req)
+      await rate(db,'connect',source,45)
+      const owner = await claim(db,id,token,build,platform)
       claimed = id
       requireValue(!socket.destroyed)
       sockets.handleUpgrade(req,socket,head,ws => {
-        connect(ws,db,id,event)
+        ws.on('error',() => ws.terminate())
+        connect(ws,db,id,{opened,owner,source,platform,token})
         claimed = null
       })
     } catch (error) {
@@ -32,13 +36,44 @@ export function attachLive(server,db) {
   })
 }
 
-function connect(ws,db,id,event) {
+// An idle socket accepts only a newly issued start. The normal begin request
+// (including App Attest on iOS) still runs before every attempt.
+function waitForRetry(ws,db,connection) {
+  const release = setTimeout(() => ws.close(1000),20000)
+  const clear = () => clearTimeout(release)
+  ws.once('close',clear)
+  ws.once('message',async (data,binary) => {
+    clear()
+    ws.off('close',clear)
+    if (ws.readyState!==ws.OPEN) return
+    const {platform,token,source,owner} = connection
+    try {
+      requireValue(!binary)
+      const next = JSON.parse(data.toString())
+      const native = platform==='ios'
+      fields(next,native ? ['retry','token'] : ['retry'])
+      const id = checkId(next.retry)
+      if (native) requireValue(typeof next.token==='string' && /^[\w-]{43}$/.test(next.token))
+      await rate(db,'connect',source,45)
+      await claim(db,id,native?hash(next.token):token,build,platform,owner)
+      if (ws.readyState!==ws.OPEN) return await abandon(db,id,'Connection lost')
+      connect(ws,db,id,connection)
+    } catch {
+      ws.close(1008,'Attempt unavailable')
+    }
+  })
+}
+
+function connect(ws,db,id,connection) {
+  const {event} = connection.owner
   const run = new LiveRun(event)
   const ready = performance.now()
   let closed = false
   function stop() {
     closed = true
     clearInterval(timer)
+    ws.off('message',input)
+    ws.off('close',lost)
   }
   function abort(reason) {
     if (closed) return
@@ -51,9 +86,8 @@ function connect(ws,db,id,event) {
     if (run.last === null ? now-ready>20000 : now-run.last>1250 || now-run.start>82000)
       abort('Attempt timed out')
   },250)
-  ws.on('error',() => abort('Connection lost'))
-  ws.on('close',() => abort('Connection lost'))
-  ws.on('message',async (data,binary) => {
+  function lost() { abort('Connection lost') }
+  async function input(data,binary) {
     if (closed) return
     let result
     try {
@@ -64,13 +98,20 @@ function connect(ws,db,id,event) {
     stop()
     try {
       const ticket = await finish(db,id,result,run.recording())
-      if (ws.readyState===ws.OPEN) ws.send(JSON.stringify({...result,ticket}))
-      ws.close()
+      if (ws.readyState!==ws.OPEN) return
+      // Reserve time for the idle period and an entire new run within
+      // the ranked function's 300 second lifetime, even after many retries.
+      const retry = performance.now()-connection.opened < 160000
+      if (retry) waitForRetry(ws,db,connection)
+      ws.send(JSON.stringify({...result,ticket,retry}))
+      if (!retry) ws.close(1000)
     } catch (error) {
       console.error('Save attempt',error.code || error.name)
       ws.close(1011,'Could not save the result')
       await abandon(db,id,'Could not save the result').catch(() => {})
     }
-  })
+  }
+  ws.once('close',lost)
+  ws.on('message',input)
   ws.send(JSON.stringify({state:'ready',event,id}))
 }

@@ -340,7 +340,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||$('guide').open||document.hidden)return
+  if(arenas.open||$('guide').open||document.hidden||ranked?.waiting)return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -362,6 +362,7 @@ function loop(now){
   render(s,camera)
   display(s)
   dirty=false
+  ranked?.painted()
 }
 arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
   render=draw

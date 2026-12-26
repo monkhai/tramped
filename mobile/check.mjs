@@ -224,6 +224,7 @@ for(let i=0;i<600&&!verifier.attempt.result;i++){
 }
 assert.deepEqual(counts,[1,2,3,4,5,6,7,8,9,10,11])
 assert.equal(verifier.attempt.result.points,2951)
+assert.equal(verifier.attempt.result.repeats,9)
 assert.deepEqual(practiceResult,verifier.attempt.result)
 ctx.rankedRun(false,ms)
 const previous=counts.length

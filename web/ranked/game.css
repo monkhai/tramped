@@ -12,7 +12,30 @@
 .ranked-marks { display:flex; gap:3px; width:107px; margin-top:6px }
 .ranked-marks i { flex:1; height:5px; border-radius:3px; background:#4b6386 }
 .ranked-marks i.earned { background:#ffc265 }
+.ranked-connecting {
+  margin:auto; padding:20px; border:0; border-radius:0; width:100%; height:100%; max-height:none;
+  color:#fff9eb; text-align:center; overscroll-behavior:none;
+  background:radial-gradient(ellipse at 50% 20%,#1d3b63,#102342 54%,#09182f); box-shadow:none
+}
+.ranked-connecting::backdrop { background:#09182f; backdrop-filter:none }
+.ranked-connecting[open] { display:grid; place-items:center }
+.ranked-connecting i {
+  display:block; width:44px; height:44px; margin:0 auto; border-radius:50%;
+  border:4px solid #accaf339; border-top-color:#ffbc58; border-right-color:#ffbc58
+}
+.ranked-connecting h2 {
+  margin:18px 0 24px; font:italic 950 clamp(28px,5vw,48px)/1.1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  letter-spacing:-.04em; text-transform:uppercase; outline:0
+}
+.ranked-connecting button {
+  min-height:44px; padding:8px 32px; background:#132d50; color:#e3edff;
+  border:1px solid #abcaff59; border-radius:24px; font-size:15px; font-weight:700
+}
+@keyframes ranked-spin { to { transform:rotate(1turn) } }
+@keyframes ranked-arrive { from { opacity:0; transform:translateY(6px) } }
 @media(prefers-reduced-motion:no-preference){
+  body:not(.reduce) .ranked-connecting[open] > div { animation:ranked-arrive .2s ease-out }
+  body:not(.reduce) .ranked-connecting i { animation:ranked-spin .95s linear infinite }
   body:not(.reduce) .ranked-marks i { transition:background .24s ease }
 }
 body[data-ranked] :is(.arena-controls,#demo,#reset,#pause,#help,#watch,#again,#retry,#result,#gameStatus),

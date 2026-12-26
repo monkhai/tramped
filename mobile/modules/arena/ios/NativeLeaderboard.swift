@@ -4,6 +4,8 @@ struct NativeLeaderboard: View {
     @ObservedObject var ranking: NativeRanking
     let close: () -> Void
     let play: () -> Void
+    let home: () -> Void
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var name = ""
     private let ink = Color(red: 0.04, green: 0.10, blue: 0.20)
@@ -13,6 +15,24 @@ struct NativeLeaderboard: View {
     private func points(_ value: Int) -> String { String(format: "%.2f", Double(value) / 100) }
 
     var body: some View {
+        Group {
+            if ranking.openingGym {
+                VStack(spacing: 20) {
+                    ProgressView().controlSize(.large)
+                    title(ranking.practiceOnly ? "Starting…" : "Connecting…")
+                    action("Cancel", primary: false, perform: close).frame(maxWidth: 164)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                menu
+            }
+        }
+        .background(LinearGradient(colors: [panel,ink], startPoint: .topLeading, endPoint: .center).ignoresSafeArea())
+        .foregroundStyle(chalk).tint(gold)
+        .onChange(of: ranking.openingGym) { if $0 { name = "" } }
+        .task { if !ranking.openingGym && ranking.result == nil { await ranking.browse() } }
+    }
+
+    private var menu: some View {
         VStack(spacing: 0) {
             HStack {
                 Label("iOS  /  TRAMPOLINE", systemImage: "trophy.fill")
@@ -21,32 +41,45 @@ struct NativeLeaderboard: View {
                 Button(action: close) {
                     Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
                         .background(.white.opacity(0.09), in: Circle())
-                }.accessibilityLabel("Close leaderboard").disabled(ranking.busy || ranking.openingGym)
-            }.padding(.horizontal, 20).padding(.vertical, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let result = ranking.result {
-                        scorecard(result).transition(.opacity.combined(with: .move(edge: .bottom)))
-                    } else {
-                        standings.transition(.opacity)
-                    }
-                    if let message = ranking.message {
-                        Text(message).font(.subheadline).foregroundStyle(.orange)
-                            .accessibilityLabel("Leaderboard message, \(message)")
-                        if ranking.result == nil {
-                            action("Retry") { Task { await ranking.browse() } }
-                        }
-                    }
-                    if ranking.busy { ProgressView().frame(maxWidth: .infinity) }
-                }.frame(maxWidth: 520, alignment: .leading).padding(20)
-                    .frame(maxWidth: .infinity)
-                    .disabled(ranking.busy || ranking.openingGym)
-                    .animation(reduce ? nil : .easeInOut(duration: 0.3), value: ranking.result?.state)
-            }.scrollDismissesKeyboard(.interactively)
+                }.accessibilityLabel("Close leaderboard").disabled(ranking.busy)
+            }.padding(.horizontal, 20).padding(.vertical, height == .compact ? 2 : 8)
+            if ranking.result?.state == "incomplete" {
+                ViewThatFits(in: .vertical) {
+                    contents.fixedSize(horizontal: false, vertical: true)
+                    scrollingContents
+                }.frame(maxHeight: .infinity)
+            } else {
+                scrollingContents
+            }
         }
-        .background(LinearGradient(colors: [panel,ink], startPoint: .topLeading, endPoint: .center).ignoresSafeArea())
-        .foregroundStyle(chalk).tint(gold)
-        .task { if ranking.result == nil { await ranking.browse() } }
+    }
+
+    private var scrollingContents: some View {
+        ScrollView { contents }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var contents: some View {
+        VStack(alignment: .leading, spacing: height == .compact ? 9 : 16) {
+            if let result = ranking.result {
+                scorecard(result).transition(.opacity)
+            } else {
+                standings.transition(.opacity)
+            }
+            if let message = ranking.message {
+                Text(message).font(.subheadline).foregroundStyle(.orange)
+                    .accessibilityLabel("Leaderboard message, \(message)")
+                if ranking.result == nil {
+                    action("Retry") { Task { await ranking.browse() } }
+                }
+            }
+            if ranking.busy { ProgressView().frame(maxWidth: .infinity) }
+        }.frame(maxWidth: 520, alignment: .leading)
+            .padding(.horizontal, 20).padding(.vertical, height == .compact ? 8 : 20)
+            .frame(maxWidth: .infinity)
+            .disabled(ranking.busy)
+            .animation(reduce ? nil : .easeInOut(duration: 0.3), value: ranking.result?.state)
     }
 
     private func title(_ text: String) -> some View {
@@ -93,7 +126,7 @@ struct NativeLeaderboard: View {
                     Text(board.enabled ? "This device can practice offline." : "iOS posting is paused. You can still practice.")
                         .font(.subheadline).foregroundStyle(chalk.opacity(0.8))
                 }
-                action(ranking.openingGym ? "Opening gym…" : ranking.startLabel, perform: play)
+                action(ranking.startLabel, perform: play)
             }
         }
     }
@@ -111,6 +144,10 @@ struct NativeLeaderboard: View {
                 part("Flight time", parts["flight"])
                 part("Difficulty", parts["difficulty"])
             }.padding(.vertical, 16).background(panel, in: RoundedRectangle(cornerRadius: 16))
+            if let repeats = score.repeats {
+                Text(repeats == 1 ? "1 repeat earned no extra difficulty." : "\(repeats) repeats earned no extra difficulty.")
+                    .font(.subheadline).foregroundStyle(chalk.opacity(0.82))
+            }
         }
         if verified {
             Text("Post now or leave this score behind.")
@@ -137,12 +174,16 @@ struct NativeLeaderboard: View {
         } else {
             Text(score.reason ?? "This attempt can’t be posted.")
         }
-        if !verified {
-            action("View leaderboard", primary: published || review) { Task { await ranking.browse() } }
-        }
+        if published || review { action("View leaderboard") { Task { await ranking.browse() } } }
         action(verified || published || review ? "Play again" : "Try again",
                primary: !verified && !published && !review, perform: play)
-        action("Free play", primary: false, perform: close)
+        if !verified && !published && !review {
+            action("View leaderboard", primary: false) { Task { await ranking.browse() } }
+        }
+        HStack(spacing: 12) {
+            action("Free play", primary: false, perform: close)
+            action("Home", primary: false, perform: home)
+        }
     }
 
     private func part(_ label: String, _ value: Int?) -> some View {
