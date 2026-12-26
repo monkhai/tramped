@@ -216,10 +216,34 @@ test('delayed airborne keydowns each keep their original timing and rotation',()
   for(const [Controller,taps,lateCount] of [
     [ReleaseFlight,[100,195,300,410,795],1],
     [ReleaseFlight,[100,195,300,645,665],2],
-    [SpringFlight,[300,400,500,600,1245],1]
+    [SpringFlight,[300,340,380,420,1060],1]
   ]){
     assert.deepEqual(fiveTaps(Controller,taps,0),expected)
     assert.deepEqual(fiveTaps(Controller,taps,lateCount),expected)
+  }
+})
+
+test('the 175 ms arm cutoff holds between ticks and after a late keydown',()=>{
+  function reach(start,gap,late){
+    const game=new SpringFlight({...maxStats,unload:true},()=>1)
+    game.press('Space')
+    for(let i=0;i<400&&!game.count;i++)game.step()
+    const clock=inputClock(dt=>game.advance(dt),()=>game)
+    clock.at(0)
+    clock.twist(game,start)
+    clock.release(game,'ArrowUp',start+10)
+    const second=start+gap
+    clock.at(second-12)
+    if(late)clock.at(second+30)
+    clock.twist(game,second)
+    clock.at(second+30)
+    assert.equal(game.twistGoal,1)
+    return game.turns[0].armReach.to
+  }
+  for(const [gap,expected] of [[174.9,1],[175,0],[175.1,0]]){
+    for(const start of [200,202,206]){
+      for(const late of [false,true])assert.equal(reach(start,gap,late),expected)
+    }
   }
 })
 

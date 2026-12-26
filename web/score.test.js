@@ -75,25 +75,28 @@ test('linked skill difficulty is counted once with no link bonus',()=>{
   assert.equal(s.score,4)
 })
 
-test('the skill tally keeps the ten most recent scores until the turn restarts',()=>{
+test('the live tally keeps ten skills and the session history keeps every landed skill',()=>{
   const s=new Score({storage:null})
   for(let jump=1;jump<=12;jump++)s.land(landing(jump,{twist:jump/2}))
-  assert.deepEqual(s.recentSkills.map(item=>item.chain),[12,11,10,9,8,7,6,5,4,3])
-  assert.equal(s.recentSkills[0].difficulty,12)
+  assert.deepEqual(s.recentSkills.map(item=>item.number),[3,4,5,6,7,8,9,10,11,12])
+  assert.equal(s.recentSkills.at(-1).difficulty,12)
   const recent=s.recentSkills
   s.land(landing(13))
   s.land(landing(14,{ok:false}))
   assert.equal(s.recentSkills,recent)
+  assert.equal(s.skillHistory.length,12)
   s.land(landing(15,{twist:.25}))
-  assert.equal(s.recentSkills.length,10)
-  assert.deepEqual(s.recentSkills[0],{label:'Quarter twist',difficulty:0,chain:1})
+  assert.deepEqual(s.recentSkills.map(item=>item.number),[4,5,6,7,8,9,10,11,12,13])
+  assert.deepEqual(s.recentSkills.at(-1),{label:'Quarter twist',difficulty:0,number:13})
+  assert.deepEqual(s.skillHistory.map(item=>item.number),Array.from({length:13},(_,i)=>i+1))
   s.recenter()
   assert.deepEqual(s.recentSkills,[])
   s.land(landing(1,{shape:'pike'}))
-  assert.deepEqual(s.recentSkills[0],{label:'Pike jump',difficulty:1,chain:1})
-  assert.equal(s.recentSkills.length,1)
+  assert.deepEqual(s.recentSkills,[{label:'Pike jump',difficulty:1,number:14}])
+  assert.equal(s.skillHistory.length,14)
   s.reset()
   assert.deepEqual(s.recentSkills,[])
+  assert.deepEqual(s.skillHistory,[])
 })
 
 test('a live half twist scores once at touchdown, followed by a plain bounce',()=>{
