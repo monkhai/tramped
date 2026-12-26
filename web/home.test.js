@@ -9,7 +9,7 @@ import {arenas} from './arenas/catalog.js'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-test('the home screen uses only published resources and links to both games', () => {
+test('the home screen uses only published resources and links to all three games', () => {
   for (const file of homeFiles) assert.ok(existsSync(new URL('home/' + file, import.meta.url)), file)
   const html = read('home/index.html')
   for (const [, src] of html.matchAll(/(?:src|href)="\/([^"]+)"/g)) {
@@ -17,6 +17,7 @@ test('the home screen uses only published resources and links to both games', ()
   }
   assert.match(html, /href="\/trampoline\.html" aria-label="Play Trampoline"/)
   assert.match(html, /href="\/dmt\/" aria-label="Play Double Mini"/)
+  assert.match(html, /href="\/diving\/" aria-label="Play Diving"/)
   assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
 })
 
@@ -55,6 +56,7 @@ test('the hosted header replaces only the brand in each standalone game', () => 
   for (const [path, template] of Object.entries({
     'trampoline.html':'template.html',
     'dmt/index.html':'dmt/template.html',
+    'diving/index.html':'diving/template.html',
     'dmt/touch.html':'../mobile/dmt/template.html'
   })) {
     assert.ok(path in games)
@@ -80,7 +82,7 @@ test('the site server exposes only the release pages and their assets', async t 
   assert.equal((await request('/', 'POST')).status, 405)
   if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
   assert.equal(existsSync(new URL('../dist/tumbling/index.html', import.meta.url)), false)
-  for (const path of ['/', '/dmt', '/dmt/', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
+  for (const path of ['/', '/dmt', '/dmt/', '/diving', '/diving/?height=3', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
     assert.equal((await request(path)).status, 200, path)
   }
   assert.equal((await request('/assets/entry.webp')).headers.get('content-type'), 'image/webp')

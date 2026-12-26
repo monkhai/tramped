@@ -86,8 +86,8 @@ export function twistShortfall(twist,from,target){
 // The dynamics rig has no renderer, parent transforms or GPU resources.
 // Project the current shape onto the screen's flip axis, including yaw.
 // Rotating the long axis onto Z gives a second measure for the twist.
-export function bodyMeter(){
-  const rig=createAthlete({contactsOnly:true})
+export function bodyMeter(arms){
+  const rig=createAthlete({contactsOnly:true,arms})
   const read=(p,yaw=0,tilt=0)=>{
     rig.root.rotation.set(tilt,yaw,0,'XYZ')
     rig.applyPose(p,true)

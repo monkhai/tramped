@@ -34,21 +34,26 @@ header button{
 }
 header svg{width:53%;height:53%}
 
-/* Both hit areas follow the actual printed edge, including the overlap. */
+/* Each hit area follows the printed edge, including the overlap. */
 .poster{
   position:absolute;display:block;overflow:hidden;isolation:isolate;
   color:inherit;text-decoration:none;container-type:size;width:100%;
-  --size:clamp(44px,12 * var(--unit),100px);--title:calc(68 * var(--unit));
+  --size:clamp(44px,11 * var(--unit),86px);--title:calc(62 * var(--unit));
   --shadow:#0115364a;
 }
 .trampoline{
-  top:0;height:56%;clip-path:polygon(0 0,100% 0,100% 89.5%,0 100%);
+  top:0;height:38%;clip-path:polygon(0 0,100% 0,100% 89.5%,0 100%);
   background:radial-gradient(ellipse at 68% 44%,#579efe,#2b6ae9 34%,#124aba 62%,#052173 99%)
 }
 .mini{
-  bottom:0;height:49.4%;clip-path:polygon(0 11.9%,100% 0,100% 100%,0 100%);
+  top:34%;height:35%;clip-path:polygon(0 11.43%,100% 0,100% 88.57%,0 100%);
   background:radial-gradient(ellipse at 67% 30%,#ffb43f,#ff8023 34%,#fa4816 68%,#c12315 99%);
   --shadow:#72301c59
+}
+.diving{
+  bottom:0;height:35%;clip-path:polygon(0 11.43%,100% 0,100% 100%,0 100%);
+  background:radial-gradient(ellipse at 60% 42%,#6ff3e3,#05c9cb 32%,#0087a5 64%,#004d73 99%);
+  --shadow:#00446188
 }
 .dots,.lines,.poster::after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .dots{
@@ -70,26 +75,29 @@ header svg{width:53%;height:53%}
     saturate(1.21) contrast(1.05)
 }
 .trampoline .athlete{
-  --start:max(24.2%,calc(var(--top) + var(--tool) + 1cqh));
+  --start:max(26%,calc(var(--top) + var(--tool) - 3cqh));
   top:var(--start);height:calc(73.6% - var(--start));width:81%;left:10.5%;rotate:-4deg
 }
 /* Both feet and the bed are part of one replay frame. Keep them together. */
 .mini .athlete{
-  width:auto;height:min(95%,125cqw);top:43%;left:44%;translate:-24% -50%;
+  width:auto;height:min(88%,125cqw);top:43%;left:44%;translate:-24% -50%;
   transform-origin:24% 50%;mask-image:linear-gradient(black 81%,transparent 99%)
 }
+.diving .athlete{top:6%;left:6%;width:86%;height:70%;rotate:-18deg}
 .poster::after{content:"";background:linear-gradient(0deg,#001964cf,#05268277 18%,transparent 32%)}
 .mini::after{background:linear-gradient(0deg,#951618de,#b125189e 17%,transparent 34%)}
+.diving::after{background:linear-gradient(0deg,#003657da,#00486485 17%,transparent 39%)}
 .caption{
   position:absolute;left:var(--left);right:var(--right);bottom:13.5%;
   display:flex;z-index:1;justify-content:space-between;align-items:center
 }
-.mini .caption{bottom:max(12%,calc(var(--bottom) + 8px))}
+.diving .caption{bottom:max(10%,calc(var(--bottom) + 8px))}
 .title{
   width:var(--title);max-width:calc(100% - var(--size) - clamp(12px,3vw,24px));
   filter:drop-shadow(0 3px 8px #351b3638)
 }
 .mini .title{width:calc(1.022 * var(--title))}
+.diving .title{width:calc(.56 * var(--title))}
 .go{
   display:grid;place-items:center;flex:none;width:var(--size);height:var(--size);
   border-radius:50%;background:var(--chalk);color:#103b96;
@@ -97,6 +105,7 @@ header svg{width:53%;height:53%}
 }
 .go svg{width:54%;height:54%;translate:-2% 0}
 .mini .go{color:#e44012}
+.diving .go{color:#007f93}
 .poster:focus-visible{outline:none}
 .poster:focus-visible .go{outline:4px solid var(--navy);box-shadow:0 0 0 8px var(--gold)}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
@@ -118,27 +127,47 @@ header svg{width:53%;height:53%}
 
 @media(orientation:landscape){
   :root{
-    --unit:min(.465vw,1dvh);--edge:clamp(18px,6.9vw,15dvh);
+    --unit:min(.465vw,1dvh);--edge:clamp(14px,3.8vw,12dvh);
     --top:max(6dvh,calc(env(safe-area-inset-top) + 5px))
   }
   .wordmark{width:min(39 * var(--unit),300px)}
-  header button{background:#48150886}
-  .poster{height:100%;width:54.75%;--size:clamp(44px,10.8 * var(--unit),100px);--title:calc(55 * var(--unit))}
-  .trampoline{left:0;clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}
-  .mini{right:0;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)}
+  .poster{top:0;height:100%;width:37.34%;--size:clamp(44px,9 * var(--unit),88px);--title:calc(38 * var(--unit))}
+  .trampoline{left:0;clip-path:polygon(0 0,100% 0,78.57% 100%,0 100%)}
+  .mini{left:29.33%;width:41.34%;clip-path:polygon(19.35% 0,100% 0,80.65% 100%,0 100%)}
+  .diving{right:0;clip-path:polygon(21.43% 0,100% 0,100% 100%,0 100%)}
   .trampoline .lines{
     mask-image:linear-gradient(135deg,transparent 10%,#0001 18%,#000 36%,#000 75%,transparent 91%)
   }
   .mini .lines{mask-image:linear-gradient(225deg,transparent 9%,black 35%,black 69%,transparent 96%)}
-  .trampoline .athlete{top:20%;height:53%;width:73%;left:8%}
-  .mini .athlete{left:51%;top:43%}
-  .caption,.mini .caption{bottom:max(11%,calc(var(--bottom) + 6px))}
-  .trampoline .caption{right:23%}
-  .mini .caption{left:16%}
+  .trampoline .athlete{top:20%;height:53%;width:76%;left:7%}
+  .mini .athlete{left:49%;top:46%;height:min(84%,118cqw)}
+  .diving .athlete{top:13%;height:65%;width:85%;left:12%;rotate:15deg}
+  .caption,.diving .caption{bottom:max(11%,calc(var(--bottom) + 6px))}
+  .trampoline .caption{right:26%}
+  .mini .caption{left:10%;right:24%}
+  .diving .caption{left:12%}
+}
+@media(orientation:landscape) and (min-aspect-ratio:19/10){
+  .diving .athlete{top:15%;height:57%}
+}
+@media(orientation:portrait) and (max-height:600px){
+  body:not(:has(#preferences[open])){--top:max(4dvh,calc(env(safe-area-inset-top) + 6px))}
+  .trampoline .athlete{height:calc(67% - var(--start))}
+  .mini .athlete{height:77%;top:41%}
 }
 
 /* Settings keeps the blue poster in place. The seam turns orange. */
-body:has(#preferences[open]) :is(header,.caption,.mini>*){visibility:hidden}
+body:has(#preferences[open]) :is(header,.caption,.mini>*,.diving){visibility:hidden}
+@media(orientation:portrait){
+  body:has(#preferences[open]) .trampoline{height:56%}
+  body:has(#preferences[open]) .mini{
+    top:auto;bottom:0;height:49.4%;clip-path:polygon(0 11.9%,100% 0,100% 100%,0 100%)
+  }
+}
+@media(orientation:landscape){
+  body:has(#preferences[open]) .trampoline{width:54.75%;clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}
+  body:has(#preferences[open]) .mini{left:auto;right:0;width:54.75%;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)}
+}
 body:has(#preferences[open]) main{background:linear-gradient(105deg,#ffc14f,#ff6417 67%,#fa441b)}
 body:has(#preferences[open]) .mini::after{background:linear-gradient(115deg,#18325c,#0b1d3c 62%,#08142a)}
 #preferences{

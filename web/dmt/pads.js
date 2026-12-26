@@ -1,15 +1,17 @@
 export const shapes=['KeyS','KeyD','KeyF']
 export const flips=['ArrowLeft','ArrowRight']
-export const controls=[...shapes,...flips,'ArrowUp']
+const padKeys=keys=>[...keys,...flips,'ArrowUp']
+export const controls=padKeys(shapes)
 
 // One owner per control. Ignore a second direction while charging, since
 // overlapping opposite arrows would otherwise commit an unwanted flip.
-export function pads(send){
+export function pads(send,shapeKeys=shapes){
+  const allowed=padKeys(shapeKeys)
   const fingers=new Map()
   function down(id,key,time){
-    if(!controls.includes(key)||fingers.has(id))return
+    if(!allowed.includes(key)||fingers.has(id))return
     for(const other of fingers.values()){
-      if(other===key||shapes.includes(other)&&shapes.includes(key)||
+      if(other===key||shapeKeys.includes(other)&&shapeKeys.includes(key)||
           flips.includes(other)&&flips.includes(key))return
     }
     if(send(key,true,time)!==false)fingers.set(id,key)
@@ -22,7 +24,7 @@ export function pads(send){
   }
   function slide(id,key,time){
     const current=fingers.get(id)
-    if(!shapes.includes(current)||!shapes.includes(key)||key===current)return
+    if(!shapeKeys.includes(current)||!shapeKeys.includes(key)||key===current)return
     up(id,time)
     down(id,key,time)
   }

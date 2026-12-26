@@ -13,6 +13,7 @@ const dialog = document.querySelector('#preferences')
 const athletes = dialog.querySelector('form').elements.athlete
 const trampoline = document.querySelector('.trampoline')
 const mini = document.querySelector('.mini')
+const diving = document.querySelector('.diving')
 const posters = [...document.querySelectorAll('.poster')]
 const coarse = matchMedia('(pointer: coarse)')
 const requested = () => new URLSearchParams(location.search).get('arena')
@@ -41,6 +42,9 @@ function updateGames() {
   const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
   trampoline.href = '/trampoline.html' + suffix
   mini.href = doubleMiniPath() + suffix
+  // The pool has its own setting. Keep the selected athlete and kit.
+  const pool = leotardUrl(athleteUrl(new URL('/diving/', location.href), athlete), leotard)
+  diving.href = pool.pathname + pool.search
   for (const poster of posters) {
     const img = poster.querySelector('.athlete')
     const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
@@ -137,14 +141,15 @@ window.addEventListener('storage', e => {
 for (const poster of posters) {
   poster.addEventListener('click', e => {
     if (e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
-    note(poster === mini ? 440 : 330)
+    note(poster === mini ? 440 : poster === diving ? 550 : 330)
     poster.setAttribute('aria-busy', 'true')
   })
 }
 window.addEventListener('keydown', e => {
   if (dialog.open || e.metaKey || e.altKey || e.ctrlKey) return
-  if (['ArrowLeft', 'ArrowUp'].includes(e.key)) posters[0].focus()
-  if (['ArrowRight', 'ArrowDown'].includes(e.key)) posters[1].focus()
+  const index = posters.indexOf(document.activeElement)
+  if (['ArrowLeft', 'ArrowUp'].includes(e.key)) posters[Math.max(0,index-1)].focus()
+  if (['ArrowRight', 'ArrowDown'].includes(e.key)) posters[Math.min(posters.length-1,Math.max(0,index)+1)].focus()
 })
 window.addEventListener('pageshow', e => {
   for (const poster of posters) poster.removeAttribute('aria-busy')

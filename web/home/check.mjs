@@ -20,6 +20,9 @@ async function exercise(mobile) {
     : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
   page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => {
+    if (m.type() === 'error' && m.text().includes('Shader Error')) errors.push(m.text())
+  })
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
   const tap = selector => mobile ? page.tap(selector) : page.click(selector)
   const decode = locator => locator.evaluateAll(images => Promise.all(images.map(img => img.decode())))
@@ -105,6 +108,7 @@ async function exercise(mobile) {
       await preview.locator('.arena-athlete').evaluate(img => img.decode())
     }
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath)
+    assert.equal(await page.getAttribute('.diving', 'href'), '/diving/')
     const male = preferences.getByRole('radio', {name:'Male', exact:true})
     const female = preferences.getByRole('radio', {name:'Female'})
     assert.ok(await male.isChecked())
@@ -118,6 +122,7 @@ async function exercise(mobile) {
     await decode(page.locator('.athlete, #choose-arena img'))
     assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
     assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
+    assert.equal(await page.getAttribute('.diving .athlete', 'src'), '/assets/dive-female.webp')
     assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/gym-trampoline-female.webp')
     await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
@@ -280,12 +285,12 @@ async function exercise(mobile) {
     const idleColor = await color(pad('KeyS'))
     assert.equal(await color(pad('Space')), idleColor, 'Jump uses the standard idle style')
     const protocol = mobile ? await page.context().newCDPSession(page) : null
-    const holdPad = async key => {
+    const holdPad = async (key, box) => {
       if (!protocol) {
         await page.keyboard.down(key)
         return () => page.keyboard.up(key)
       }
-      const box = await page.locator(pad(key)).boundingBox()
+      box ??= await page.locator(pad(key)).boundingBox()
       await protocol.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{
         x:box.x + box.width/2, y:box.y + box.height/2
       }]})
@@ -336,32 +341,39 @@ async function exercise(mobile) {
     await tap('#new')
     await page.waitForSelector('#timer')
     await status('#clock', '1:00')
-    const waitForBounce = async minimum => (await page.waitForFunction(minimum => {
+    const waitForBounce = async (minimum, key) => (await page.waitForFunction(({minimum, key}) => {
       const {bounce, phase} = document.querySelector('#stage canvas').dataset
-      return phase === 'air' && Number(bounce) >= minimum && Number(bounce)
-    }, minimum)).jsonValue()
-    const landTwist = async (minimum, shiftKey = false) => {
+      if (phase === 'miss') throw new Error('Missed landing on bounce ' + bounce)
+      if (phase !== 'air' || !(Number(bounce) >= minimum)) return false
+      // A separate browser round trip can cost most of a flight in software.
+      // Send the tap on the same frame that observes the new takeoff.
+      if (key) {
+        dispatchEvent(new KeyboardEvent('keydown', key))
+        dispatchEvent(new KeyboardEvent('keyup', key))
+      }
+      return Number(bounce)
+    }, {minimum, key})).jsonValue()
+    const landTwist = async (shiftKey = false) => {
       const rows = page.locator('#skillTally li')
       const before = await rows.count()
-      let bounce = await waitForBounce(minimum)
       for (let attempt = 0; attempt < 5; attempt++) {
-        await page.evaluate(shiftKey => {
-          dispatchEvent(new KeyboardEvent('keydown', {code:'ArrowUp', shiftKey}))
-          dispatchEvent(new KeyboardEvent('keyup', {code:'ArrowUp', shiftKey}))
-        }, shiftKey)
-        bounce = await waitForBounce(bounce + 1)
+        // Skip any flight already in progress, including the plain bounce
+        // between the two scored twists.
+        const current = Number(await canvas.getAttribute('data-bounce'))
+        const launch = await waitForBounce(current + 1, {code:'ArrowUp', shiftKey})
+        await waitForBounce(launch + 1)
         // A slow frame can miss a twist window. Try on the next takeoff.
-        if (await rows.count() > before) return bounce
+        if (await rows.count() > before) return
       }
       assert.fail('Expected a landed twist within five bounces')
     }
     const releaseJump = await holdPad('Space')
     await page.waitForSelector(pad('Space') + '.held')
     assert.equal(await color(pad('Space')), 'rgb(255, 197, 82)', 'Jump turns gold while held')
-    const nextBounce = await landTwist(1)
+    await landTwist()
     await status('#skillTally li:first-child .skill-name', 'Half twist')
     assert.equal(await page.textContent('#skillTally li:first-child .skill-difficulty'), '0.1')
-    await landTwist(nextBounce + 1, true)
+    await landTwist(true)
     await status('#skillTally li:last-child .skill-name', 'Quarter twist')
     await releaseJump()
     await page.waitForSelector(pad('Space') + '.held', {state:'detached'})
@@ -453,6 +465,265 @@ async function exercise(mobile) {
     }
     await tap('.games-link')
     await page.waitForSelector('.trampoline')
+    // Diving uses the athlete and leotard, with its own pool in place of the arena.
+    const pool = '/diving/?athlete=female&leotard=sofia-2022'
+    assert.equal(await page.getAttribute('.diving', 'href'), pool)
+    if (mobile) await tap('.diving .go')
+    else {
+      await page.locator('.mini').focus()
+      await page.keyboard.press('ArrowRight')
+      assert.ok(await page.locator('.diving:focus-visible').count())
+      await page.keyboard.press('Enter')
+    }
+    await page.waitForURL(origin + pool)
+    await page.waitForSelector('body[data-view=ready]')
+    assert.match(await page.getAttribute('canvas', 'aria-label'), /^Female diver/)
+    await status('#level', '10 m platform')
+    await status('#paceValue','75%')
+    await status('#lockValue','Lock')
+    assert.equal(await page.locator('#tuning input').count(),1)
+    assert.deepEqual(await page.locator('[data-height]').allTextContents(), ['1 m','3 m','5 m','7.5 m','10 m'])
+    assert.deepEqual(await page.locator('.pads span').allTextContents(),
+      ['Puck','Tuck','Pike','Layout','Lean','Back','Twist','Front'])
+    await checkGameControls()
+    if (mobile) {
+      await snap(page, 'landscape-diving')
+      for (const [width,height] of [[480,320],[320,480],[393,852]]) {
+        await page.setViewportSize({width,height})
+        await checkGameControls()
+        await checkControls(page.locator('#starts'),width,height)
+        await checkControls(page.locator('#tuning'),width,height)
+      }
+    }
+    await snap(page, label + '-diving')
+    if (!mobile) {
+      // Begin a charge in the same task as Resume, before the dialog
+      // dispatches its asynchronous close event.
+      await tap('#help')
+      await page.evaluate(() => {
+        document.querySelector('#resume').click()
+        document.body.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight',bubbles:true}))
+      })
+      await status('#motion','Front · 100%')
+      await page.evaluate(() =>
+        document.body.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight',bubbles:true})))
+    }
+    // Try a low-clearance back flip. Confirm the platform offers a lift,
+    // a clip ends the attempt and the same fall can be scrubbed in replay.
+    await page.locator('#pace').fill('45')
+    await page.locator('#pace').blur()
+    await status('#paceValue','45%')
+    // Locate the primary control before timing the presses. Waiting for
+    // a stable tap target during a swing can cost several rendered frames.
+    const button = await page.locator('#dive').boundingBox()
+    const primary = () => mobile ? page.touchscreen.tap(button.x+button.width/2, button.y+button.height/2) :
+      page.keyboard.press('Space')
+    const releaseBack = await holdPad('ArrowLeft')
+    await status('#motion','Back · 100%')
+    await releaseBack()
+    await primary()
+    await page.waitForSelector('canvas[data-phase=lean]')
+    await status('#dive span','Lock')
+    await status('#reference','29°')
+    await snap(page,label+'-diving-lean')
+    // Aim at the platform edge on the return swing.
+    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) <= 6)
+    // All three must be present on the same frame. A platform push can
+    // finish between sequential browser queries on a software renderer.
+    await Promise.all([
+      page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'push' &&
+        document.querySelector('#dive span').textContent === 'Lift' &&
+        document.querySelector('#timing').offsetWidth>0),
+      primary()
+    ])
+    await page.locator('#pace').fill('80')
+    await page.waitForSelector('body[data-view=result]')
+    const locked = await page.textContent('#lockValue')
+    assert.ok(parseInt(locked) <= 20, locked)
+    await status('#verdict','Platform hit')
+    await status('#score','0 / 10')
+    await tap('#replay')
+    await page.waitForSelector('body[data-view=replay]')
+    await page.locator('#seek').fill('0')
+    await page.waitForSelector('canvas[data-phase=lean]')
+    await status('#lockValue','Lock')
+    // Scrub to half a second before impact, whether the diver fell
+    // into the water or settled entirely on the platform.
+    await page.locator('#seek').fill(String(Number(await page.getAttribute('#seek','max'))-320))
+    await page.waitForSelector('canvas[data-phase=fall]')
+    await status('#lockValue',locked)
+    await snap(page,label+'-diving-fall')
+    await tap('#reset')
+    await page.waitForSelector('body[data-view=ready]')
+    await status('#lockValue','Lock')
+    await status('#paceValue','80%')
+    await page.locator('#pace').fill('75')
+    const seekExample = fraction => page.locator('#seek').evaluate((slider,at) => {
+      slider.value = Math.floor(slider.max * at)
+      slider.dispatchEvent(new Event('input'))
+    },fraction)
+    // The lesson holds the third press to tuck on the player's chosen
+    // height. Look at the release cue near the top of the platform dive.
+    await tap('#help')
+    await tap('#lesson')
+    await status('#source','Forward 2½')
+    for (const [at,label] of [[.02,'Hold Front'],[.12,'Release Front'],[.18,'Tap Lean'],[.26,'Tap Lock']]) {
+      await seekExample(at)
+      await status('#inputs',label)
+    }
+    await seekExample(.48)
+    await status('#inputs','Hold Lift')
+    await status('#cue','Release at centre')
+    await status('#aimValue','2½ flips')
+    await snap(page,label+'-diving-lesson')
+    await seekExample(.52)
+    await status('#inputs','Release Lift')
+    await status('#cue','On time')
+    await seekExample(1)
+    await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
+    await tap('#exit')
+    await tap('[data-height="5"]')
+    await status('#level', '5 m platform')
+    await tap('#watch')
+    await page.waitForSelector('body[data-view=replay]')
+    await status('#source', 'Example')
+    // An early twist clears the opening cue without flashing Lift again.
+    await seekExample(.49)
+    await status('#aimValue','1½ flips')
+    await seekExample(.51)
+    await page.waitForSelector('#timing',{state:'hidden'})
+    await seekExample(1)
+    await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
+    await tap('#exit')
+    await tap('[data-height="3"]')
+    await status('#level', '3 m springboard')
+    await status('#dive span','Walk')
+    await status('#startLabel','Walk')
+    await status('#lockValue','Plant')
+    assert.equal(new URL(page.url()).searchParams.get('height'), '3')
+    await tap('#camera')
+    assert.match(await page.getAttribute('#camera', 'aria-label'), /Side/)
+    // Walk immediately. Skipping Plant carries the sweep to its far end
+    // without stopping the approach or spending the lift.
+    await Promise.all([
+      page.waitForFunction(() => document.querySelector('canvas').dataset.phase === 'walk' &&
+        document.querySelector('#dive span').textContent === 'Plant' &&
+        document.querySelector('#reference').textContent === '23°'),
+      primary()
+    ])
+    await status('#dive span','Lift')
+    await status('#lockValue','45°')
+    await page.waitForSelector('body[data-view=result]')
+    await status('#verdict', 'Feet first')
+    await status('#skill', 'Jump · Straight')
+    assert.match(await page.textContent('#hint'),/Plant on step 3/)
+    await status('#liftResult', 'Standard lift')
+    // Watching a clean attempt from the same board preserves the miss.
+    await tap('#learn')
+    await status('#source','Forward 2½')
+    await status('#level','3 m springboard')
+    await seekExample(.15)
+    await status('#inputs','Tap Walk')
+    await seekExample(.33)
+    await status('#inputs','Tap Plant')
+    await status('#cue','Good plant')
+    await status('#lockValue','23°')
+    await snap(page,label+'-diving-plant')
+    await seekExample(1)
+    await page.waitForFunction(() => document.querySelector('#motion').textContent.startsWith('Rip entry'))
+    await tap('#exit')
+    await page.waitForSelector('body[data-view=result]')
+    await status('#verdict','Feet first')
+    await tap('#replay')
+    await status('#source', 'Your dive')
+    await tap('#play')
+    await page.waitForSelector('#play[aria-label="Play replay"]')
+    const before = await page.locator('#seek').evaluate(slider => slider.valueAsNumber)
+    await tap('#next')
+    await page.waitForFunction(frame => document.querySelector('#seek').valueAsNumber === frame+1, before)
+    await tap('#speed')
+    await status('#speed', '0.5×')
+    await tap('#exit')
+    await page.waitForSelector('body[data-view=result]')
+    await status('#dive span', 'Ready')
+    await primary()
+    await page.waitForSelector('body[data-view=ready]')
+    await page.waitForTimeout(900)
+    assert.equal(await page.getAttribute('canvas','data-phase'), 'ready')
+    assert.match(await page.getAttribute('#camera','aria-label'), /Side/)
+    await status('#level', '3 m springboard')
+    await status('#dive span','Walk')
+    // Leave time for separate charge, release and hold inputs even when
+    // rendering all three actions in software on a busy runner.
+    await page.locator('#pace').fill('30')
+    await page.locator('#pace').blur()
+    const frontButton = mobile && await page.locator(pad('ArrowRight')).boundingBox()
+    const back = await holdPad('ArrowLeft')
+    await status('#motion','Back · 100%')
+    await back()
+    await primary()
+    await page.waitForSelector('body[data-view=live]')
+    await status('#dive span','Plant')
+    await page.waitForFunction(() => parseInt(document.querySelector('#aimValue').textContent) >= 20)
+    await primary()
+    // The remaining steps and hurdle continue on the same clock. Plant
+    // leaves both directions available until the feet leave the board.
+    await page.waitForFunction(() => document.querySelector('#dive span').textContent === 'Lift' &&
+      document.querySelectorAll('[data-flip]:enabled').length === 2)
+    assert.ok(parseInt(await page.textContent('#lockValue')) < 45)
+    const front = await holdPad('ArrowRight',frontButton)
+    await status('#motion','Front · 100%')
+    await front()
+    // Hold the third press through takeoff. It is a tuck even when
+    // pressed early. Timing the lift only changes the height.
+    const openBody = await holdPad('Space',button)
+    await page.waitForFunction(() =>
+      document.querySelector('canvas').dataset.phase === 'air' &&
+      document.querySelector('#dive').classList.contains('held') &&
+      ['Hold','Open'].includes(document.querySelector('#dive span').textContent))
+    assert.ok(await page.isDisabled(pad('ArrowLeft')))
+    assert.ok(await page.isDisabled(pad('ArrowRight')))
+    assert.ok(await page.isEnabled(pad('KeyS')))
+    await openBody()
+    await page.waitForSelector('#dive:not(.held)')
+    await tap('#reset')
+    await page.waitForSelector('body[data-view=ready]')
+    await status('#level', '3 m springboard')
+    await page.locator('#pace').fill('75')
+    await tap('#watch')
+    await page.waitForSelector('body[data-view=replay]')
+    await seekExample(.51)
+    await status('#cue','Perfect lift · +0.76 m')
+    await page.waitForSelector('#timing.perfect')
+    if (mobile) {
+      for (const [width,height] of [[320,480],[480,320],[393,852]]) {
+        await page.setViewportSize({width,height})
+        await checkControls(page.locator('#transport'),width,height)
+        const meter = await page.locator('#timing').boundingBox()
+        assert.ok(meter.x >= 0 && meter.x+meter.width <= width)
+      }
+    }
+    // The example holds through 2½ and 3½. The same projected opening
+    // can be inspected or hidden without moving the replay cursor.
+    await seekExample(.62)
+    await status('#cue','Opening')
+    await status('#aimValue','3½ flips')
+    await status('#rightMark','Next 4½')
+    await snap(page,label+'-diving-opening')
+    for (const visible of [false,true]) {
+      await tap('#help')
+      await tap('#windows')
+      await tap('#resume')
+      await page.waitForSelector('#timing',{state:visible?'visible':'hidden'})
+    }
+    await seekExample(.77)
+    await status('#cue','On time')
+    await status('#aimValue','4½ flips')
+    await tap('#exit')
+    await page.waitForSelector('body[data-view=ready]')
+    await tap('.games-link')
+    await page.waitForSelector('.trampoline')
+    if (mobile) await page.setViewportSize({width:852, height:393})
     await tap('#settings')
     await male.check()
     await decode(current.locator('img'))
@@ -484,7 +755,7 @@ async function exercise(mobile) {
       await status('#mode', 'Seat drop')
       await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }
-    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini and return OK')
+    console.log(label, '· Home, venue previews, independent leotards, preferences, High Bounce, Double Mini, Diving and return OK')
   } finally {
     await page.close()
   }

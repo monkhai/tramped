@@ -53,7 +53,7 @@ export function fitSinglet(mesh,joints,state,bind){
   const tension=mesh.material.userData.shirtTension=new Vector2(0,1)
   // The one-piece suit is stretched lengthwise even at rest. Scale the
   // baked fold offsets and the shader's relief by the same amount.
-  const slack=state.female?.24:1
+  const slack=state.female?.24:state.bareLegs?0:1
   const {bindPoint:b,position:p}=mesh.geometry.attributes
   const profile=[]
   for(let i=0;i<b.count;i++){
