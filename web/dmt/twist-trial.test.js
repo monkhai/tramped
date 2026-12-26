@@ -20,8 +20,8 @@ function until(g,stop,act=()=>{}){
   assert.ok(stop(g),g.notice||g.phase)
   return g
 }
-function launch(leg='Mount',shape='KeyF',release=true){
-  const g=new TrialPass({},meter,clips)
+function launch(leg='Mount',shape='KeyF',release=true,settings={}){
+  const g=new TrialPass(settings,meter,clips)
   until(g,g=>g.phase==='bed'&&g.nextLeg===leg&&ms(g)===60,example)
   if(release)g.release('ArrowRight')
   g.press(shape)
@@ -31,7 +31,7 @@ function launch(leg='Mount',shape='KeyF',release=true){
 test('the optional flight keeps the Worlds run, chest setup, bed timing and unshaped launch',()=>{
   const original=livePass(worlds,meter,clips),trial=livePass(trialSettings,meter,clips)
   assert.equal(original.settings.rotationVersion,2)
-  assert.equal(trial.settings.rotationVersion,3)
+  assert.equal(trial.settings.rotationVersion,4)
   assert.equal(original.timeScale,1)
   assert.equal(trial.timeScale,springDefaults.speed)
   for(let i=0;i<900&&trial.phase!=='air';i++){
@@ -52,8 +52,9 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
 })
 
 test('live Trial and replay use the Trampoline clock while older saves keep real time',()=>{
-  for(const settings of [trialSettings,{...trialSettings,speed:1}]){
+  for(const settings of [trialSettings,{...trialSettings,rotationVersion:3,speed:1}]){
     const g=livePass(settings,meter,clips)
+    assert.ok(g.trial)
     const pace=settings.speed??springDefaults.speed
     const review={frames:{length:2000},i:0,speed:1}
     g.press('Space')
@@ -77,6 +78,87 @@ test('finishing a held shape before releasing the arrow keeps the gradual loss o
       return speed(g)
     })
     for(let i=1;i<rates.length;i++)assert.ok(rates[i]<rates[i-1]&&rates[i]>rates[i-1]*.97,rates.join(' '))
+  }
+})
+
+test('an early mount pike closes through the flip without snapping the legs backwards',()=>{
+  for(const fold of [0,5,45,90,95,100,105,110,175]){
+    const g=launch('Mount',fold?'KeyF':'KeyD')
+    let lastSpeed=speed(g),furthest=-Infinity
+    until(g,g=>ms(g)>=fold+320,g=>{
+      if(ms(g)===fold)g.press('KeyD')
+      // Check the leg in world space, including the movement of the hip.
+      // A monotone whole-body angle alone missed the backwards sweep.
+      const leg=meter.sole(g.pose,g.yaw,g.angle,rig=>{
+        const hip=rig.joints.hip.matrixWorld.elements,foot=rig.joints.ankle.matrixWorld.elements
+        return Math.atan2(hip[12]-foot[12],hip[13]-foot[13])*180/Math.PI
+      })
+      if(-g.angle<Math.PI){
+        furthest=Math.max(furthest,leg)
+        assert.ok(furthest-leg<3,`${fold} ms pike reversed by ${furthest-leg}°`)
+      }
+      assert.ok(Math.abs(speed(g)-lastSpeed)<50,`${fold} ms pike at ${ms(g)} ms`)
+      lastSpeed=speed(g)
+    })
+    assert.ok(g.pose.hip>100)
+    assert.ok(speed(g)>774&&speed(g)<854)
+    if(fold>=100)assert.ok(speed(g)>850)
+  }
+})
+
+test('a pike already held at a late arrow release picks up speed from that release',()=>{
+  for(const at of [45,95,100,105]){
+    const g=launch('Mount','KeyD',false)
+    until(g,g=>ms(g)===at)
+    assert.equal(speed(g),0)
+    g.release('ArrowRight')
+    let last=0
+    until(g,g=>ms(g)>=at+200,g=>{
+      assert.ok(speed(g)-last<55)
+      last=speed(g)
+    })
+    assert.equal(g.kicks,1)
+    assert.ok(speed(g)>550)
+  }
+})
+
+test('layout matches Trampoline on both beds and archived full-out triples keep their flight',()=>{
+  function run(leg,version,wrap,open){
+    const g=launch(leg,'KeyF',true,{rotationVersion:version})
+    until(g,g=>ms(g)===600)
+    assert.equal(Math.round(speed(g)),version===3?663:552)
+    until(g,g=>g.phase!=='air',g=>{
+      const t=ms(g)
+      if(t===wrap||t===wrap+100)g.press('ArrowUp')
+      if(t===wrap+50||t===wrap+150)g.release('ArrowUp')
+      if(t===open)g.release('KeyF')
+    })
+    const r=g.steps.find(s=>s.leg===leg)??g.lastLanding
+    assert.equal(r.twist,1)
+    return r
+  }
+  for(const [leg,wrap,open] of [['Mount',970,1540],['Dismount',1225,1500]]){
+    const old=run(leg,3,wrap,open)
+    assert.ok(old.ok&&old.shape==='straight'&&Math.abs(old.flip-3)<.02)
+    assert.ok(old.halves.every(h=>h.at>=2))
+    const trial=run(leg,4,wrap,open)
+    assert.ok(!trial.ok&&trial.flip<2.6)
+    const double=run(leg,4,1000,1175)
+    assert.ok(double.ok&&double.shape==='straight'&&Math.abs(double.flip-2)<.01)
+    assert.ok(double.halves.every(h=>h.at>=1))
+  }
+})
+
+test('a brief fold over F cannot leave a pike boost in the straight position',()=>{
+  for(const leg of ['Mount','Dismount'])for(const fold of [95,100,110]){
+    const g=launch(leg)
+    until(g,g=>ms(g)===fold)
+    g.press('KeyD')
+    g.step()
+    g.release('KeyD')
+    until(g,g=>ms(g)===500)
+    assert.equal(g.activeShape,'straight')
+    assert.ok(speed(g)<=552)
   }
 })
 
@@ -174,7 +256,7 @@ test('all trial examples land by input alone, including Rudy out with F under D'
     }
     if(routine!=='puck'&&routine!=='rudy')continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,3)
+    assert.equal(header.settings.rotationVersion,4)
     assert.equal(header.settings.speed,springDefaults.speed)
     const inputs=rows.filter(r=>r.type==='input')
     if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))

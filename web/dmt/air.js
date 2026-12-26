@@ -1,5 +1,6 @@
 import {SpringFlight} from '../spring-flight.js'
 import {withTrialFlight} from '../twist-trial.js'
+import {impulseRate} from '../timed-flight.js'
 import {boost,blendTime,releaseTick} from '../release-flight.js'
 import {blendRate,shapeTime,wrapTime,kickRate} from './rotation.js'
 import {smooth} from './course.js'
@@ -101,6 +102,91 @@ export class WorldsFlight extends SpringFlight{
 // release window still decide how much the athlete can get out of a fold.
 export class TrialFlight extends withTrialFlight(SpringFlight){
   get trial(){return true}
+  get smoothSet(){return this.settings.rotationVersion>=4}
+  get settingMount(){return this.smoothSet&&this.leg==='Mount'&&!this.twistGoal}
+  get layoutSpeed(){
+    return impulseRate({spin:0,pendingSpin:this.blockCharge*this.fullSpin*(1+boost.straight)})
+  }
+  resetShapes(){
+    super.resetShapes()
+    this.foldReserve=0
+    this.spinRamp=null
+  }
+  changeSpin(from,to){
+    const layout=this.smoothSet&&this.flipped&&!this.kicks&&from==='open'&&to==='straight'
+    super.changeSpin(from,to)
+    if(this.smoothSet&&!this.twistGoal&&to==='straight'&&(from==='pike'||from==='tuck')){
+      // A short fold must not carry its higher rate into a held layout.
+      this.spin=Math.sign(this.spin)*Math.min(this.layoutSpeed,Math.abs(this.spin))
+    }
+    // The extra loaded-bed impulse belongs to a fold after a straight
+    // set. Holding layout or going straight into a wrap cannot spend it.
+    if(layout){
+      const unit=this.rates.pike/(1+boost.pike)
+      this.foldReserve=Math.sign(this.pendingSpin)*this.blockCharge*this.fullSpin*
+        (1+boost.straight)*Math.max(0,unit-1)
+      this.pendingSpin-=this.foldReserve
+    }else if(this.foldReserve){
+      if(from==='straight'&&(to==='pike'||to==='tuck'))this.pendingSpin+=this.foldReserve
+      this.foldReserve=0
+    }
+  }
+  motionStep(dt){
+    const step=super.motionStep(dt)
+    // The incline's longer hip motion lets the flip advance with the
+    // fold. At 100 ms the legs sweep backwards on an early pike.
+    if(this.settingMount&&this.action==='pike')
+      return step*blendTime/shapeTime('pike')
+    return step
+  }
+  updateShape(dt){
+    if(this.smoothSet&&this.flipped&&!this.twistGoal){
+      const {activeShape:from,nextShape:to}=this.spinBlend
+      const form=this.impulseShape
+      const opening=form==='straight'&&(from==='pike'||from==='tuck')
+      const setting=!this.kicks&&(form==='straight'||form==='pike')
+      const mount=this.leg==='Mount'&&(setting||this.foldReserve&&form==='pike')
+      if(form!==to&&(mount||opening)){
+        // Centre the rise on the original 100 ms impulse. A lead in
+        // layout has done part of the work before the pike begins.
+        const lead=from==='straight'?1:to==='straight'?smooth(this.blendElapsed/blendTime):0
+        const duration=opening?blendTime:2*blendTime-releaseTick-.8*blendTime*lead
+        if(!this.spinRamp)this.momentum=this.spin
+        this.spinRamp={start:this.t-dt,duration,opening}
+      }
+    }
+    if(this.spinRamp){
+      // Run the shared controller on its own rate, including any
+      // braking or interruption on the tick a shape completes.
+      this.previousSpin=this.spin
+      this.spin=this.momentum
+    }
+    super.updateShape(dt)
+  }
+  rotationStep(dt){
+    const rate=super.rotationStep(dt)
+    if(!this.spinRamp)return rate
+    this.momentum=rate
+    const {start,duration,opening}=this.spinRamp,elapsed=this.t-start
+    if(elapsed+1e-9>=duration){
+      this.spinRamp=null
+      return rate
+    }
+    // Approach the requested rate until the impulse lands, then finish
+    // at the exact speed earned by the player's set and charge.
+    let goal=rate
+    if(opening)goal=Math.sign(rate)*Math.min(this.layoutSpeed,Math.abs(rate)*.8)
+    else if(!this.kicks||this.straightLead||this.foldReserve&&this.nextShape==='pike'){
+      const gain=this.nextShape==='straight'?1+boost.straight:this.rates[this.nextShape]
+      const request=Math.sign(rate)*this.blockCharge*this.fullSpin*gain
+      goal=impulseRate({spin:0,pendingSpin:request})
+    }
+    // Apply only this tick's share of the remaining change. The target
+    // can move when D interrupts F, without restarting at neutral.
+    const before=smooth((elapsed-dt)/duration)
+    const fraction=(smooth(elapsed/duration)-before)/(1-before)
+    return this.previousSpin+(goal-this.previousSpin)*fraction
+  }
   launchRotation(){
     this.blockCharge=Math.abs(this.armed)
     super.launchRotation()
@@ -112,14 +198,21 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     // On a late arrow release the 100 ms shape transition can already
     // be complete. Apply its first impulse here, once, at the actual
     // release strength. A pending fold will still apply at completion.
-    const {activeShape}=this.spinBlend
+    const {activeShape,nextShape,blendElapsed}=this.spinBlend
     if(activeShape!=='open')this.changeSpin('open',activeShape)
+    if(this.settingMount&&(nextShape==='pike'||nextShape==='straight')){
+      // The shape may have started before the arrow was released.
+      // Begin at release and keep at least one blend to pick up speed.
+      const left=activeShape===nextShape?0:blendTime-blendElapsed
+      this.momentum=this.spin
+      this.spinRamp={start:this.t,duration:Math.max(blendTime,2*left-releaseTick)}
+    }
   }
   shapeBoost(to,state){
     const rates=this.rates
     const unit=rates.pike/(1+boost.pike)
-    // Scale the layout and subsequent shape changes together so a
-    // partial straight lead earns the same advantage on both apparatuses.
+    // Keep the same total gain for partial and full straight-to-pike
+    // transitions. Only a completed layout needs a separate reserve.
     if(state.kicks)return this.blockCharge*unit*super.shapeBoost(to)
     const form=to==='twist'&&this.turns[0]?.shape==='puck'?'puck':to
     const rate=form==='straight'?unit*(1+boost.straight):rates[form]

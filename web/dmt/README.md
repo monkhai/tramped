@@ -28,9 +28,10 @@ Trial uses Trampoline’s 0.732× clock for the entire pass, including the run a
 
 - Keep **F** down through takeoff, add **D** for pike, then tap **↑** three times. Release **D** during the twist to return to layout. Release **F** to open. In game time, the 100 ms opening leads into 150 ms of braking to 1.25% of the wrapped flip speed.
 - **S** and **D** both open to a straight twist. Hold **A** for puck. In Trial, press **H** to reach the sound control.
-- Layout uses Trampoline’s speed ratio to pike, so a fully charged layout turns faster than in Worlds. The quad example releases **S** about 2 seconds after takeoff on screen in Trial (1,465 ms of game time), versus 1.23 seconds in Worlds. Your timing depends on the mount and charge.
+- On the incline, you can hold **D** through takeoff or add it over **F**. The hips close over 300 ms of game time as the flip builds speed. A straight lead still adds rotation to the pike.
+- A fully charged **F** turns at Trampoline’s layout rate on either bed, about 404°/s on screen. Returning from a quick fold to **F** sheds the extra speed. The quad tuck example still releases **S** about 2 seconds after takeoff on screen.
 
-Trial runs save `settings.rotationVersion` as `3`. Replays use the saved speed, including 1× runs from the first trial. The controls below describe regular Worlds.
+Trial saves use `settings.rotationVersion` 4. Version 3 passes retain their earlier rotation and shape timing. Replays use the saved speed, including 1× runs from the first trial. The controls below describe regular Worlds.
 
 ## Half-outs from the incline
 
