@@ -15,9 +15,10 @@ const speed=g=>Math.round(Math.abs(g.spin)*180/Math.PI)
 // Inputs from the timing chart. Release the arrow at the bottom of the
 // bed. Flight times start on the first airborne tick, in simulation ms.
 const lowPoint={2:476,4:1332,5:1783}
-function fly({Game=TwistTrial,jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=1860,brakeMs,act}={}){
+function fly({Game=TwistTrial,jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=1860,brakeMs,flipCarry,act}={}){
   const g=new Game(strongHeightRun.settings,meter,clips)
   if(brakeMs!==undefined)g.settings.brakeMs=brakeMs
+  if(flipCarry!==undefined)g.settings.flipCarry=flipCarry
   g.press('Space')
   for(let i=0;i<3000&&g.count<jump;i++,g.step()){
     if(g.count!==jump-1)continue
@@ -63,7 +64,7 @@ test('at equal height a slower flip leaves more time after the fifth twist',()=>
   }
 })
 
-test('the twist trial uses Free Play arm positions and keeps its own twist clock',()=>{
+test('layout uses Free Play arm timing and puck half twists always pull in during the trial',()=>{
   for(const shape of ['KeyF','KeyA']){
     for(const [taps,pull] of [[[300],false],[[300,400],true],[[300,465],false],[[300,400,570],true]]){
       for(const Game of [PlayableSpring,CoastTrial]){
@@ -75,11 +76,65 @@ test('the twist trial uses Free Play arm positions and keeps its own twist clock
           elbow=Math.max(elbow,pose.elbow)
         }})
         assert.equal(result.twist,taps.length/2)
-        assert.ok(pull?peak>.98&&elbow>120:peak===0&&elbow<10)
+        const bent=pull||Game===CoastTrial&&shape==='KeyA'
+        assert.ok(bent?peak>.98&&elbow>120:peak===0&&elbow<10)
         // Both spacings complete the same turn on the trial clock.
         if(Game===CoastTrial&&shape==='KeyF'&&taps.length===2)assert.deepEqual(fulls,[805])
       }
     }
+  }
+})
+
+test('A holds puck before and after a twist, with bent arms only for halves',()=>{
+  for(const amounts of [[.5],[.25],[.25,.25],[.5,.25],[.25,.5]]){
+    let elbow=poses.straight.elbow,peak=0
+    const {result}=fly({Game:CoastTrial,shape:'KeyA',act(g,ms){
+      if(ms===300||ms===400&&amounts.length>1)g.press('ArrowUp',amounts[(ms-300)/100])
+      if(ms===340||ms===440)g.release('ArrowUp')
+      if(ms<285||ms>850)return
+      const pose=springFrame(g).pose
+      assert.equal(pose.hip,poses.puck.hip)
+      assert.ok(Math.abs(pose.elbow-elbow)<12)
+      elbow=pose.elbow
+      if(!g.turns.length||g.turns[0].straightArms)assert.equal(g.pose.elbow,poses.straight.elbow)
+      if(g.twisting)peak=Math.max(peak,elbow)
+    }})
+    assert.equal(result.twist,amounts.reduce((a,b)=>a+b))
+    assert.equal(result.twistShape,'puck')
+    assert.equal(peak>120,amounts.includes(.5))
+  }
+})
+
+test('A switches a moving twist between puck and layout without changing the twist clock',()=>{
+  for(const key of ['KeyS','KeyD','KeyA','KeyF']){
+    const taps=key==='KeyF'?[300,460,620,780,940,1100]:[300,400,500,600,700,800]
+    let previous
+    const run=change=>fly({Game:CoastTrial,jump:5,taps,act(g,ms){
+      if(ms===50&&key!=='KeyF')g.press(key)
+      if(!change)return
+      if([510,630,755,900].includes(ms)){
+        if(g.keys.has('KeyA'))g.release('KeyA')
+        else g.press('KeyA')
+      }
+      if(ms<475||ms>1020)return
+      const pose=springFrame(g).pose
+      if([485,620,745,870,1020].includes(ms)){
+        const folded=g.keys.has('KeyA')
+        assert.equal(g.twistShape,folded?'puck':'straight')
+        assert.equal(pose.hip,folded?poses.puck.hip:poses.straight.hip)
+        if(key==='KeyF')assert.equal(pose.elbow>120,folded)
+      }
+      if(previous){
+        assert.ok(g.twist>previous.twist)
+        assert.ok(Math.abs(pose.hip-previous.hip)<6)
+        assert.ok(Math.abs(pose.shoulder-previous.shoulder)<5)
+      }
+      previous={twist:g.twist,hip:pose.hip,shoulder:pose.shoulder}
+    }})
+    const baseline=run(false),changed=run(true)
+    assert.equal(changed.result.twist,3)
+    assert.deepEqual(changed.fulls,baseline.fulls)
+    for(let i=0;i<=changed.fulls.at(-1)/5;i++)assert.equal(changed.trace[i][2],baseline.trace[i][2])
   }
 })
 
@@ -125,12 +180,9 @@ test('a full per flip earns three brief boosts, queuing the same three fulls ear
   assert.equal(Math.round(linked.result.flip*360),1058)
 })
 
-// Reproduce the fixed-rate Free Play used to record the original chart.
-// Today's Free Play uses tap spacing and a separate puck control.
+// Use the fixed-rate clock from the original chart with today's shape keys.
 class FixedRateSpring extends PlayableSpring {
   get usesCadenceTwist(){return false}
-  get requestedTwistShape(){return this.heldShape==='tuck'?'puck':'straight'}
-  get followsPuckKeyDuringTwist(){return false}
 }
 
 test('the original five-twist triple on bounce two runs out of airtime in the trial',()=>{
@@ -194,7 +246,7 @@ test('twist timing starts fresh on the next bounce, including turns queued on th
 
 test('plain shapes match Free Play and folded twists keep the pre-cadence timing',()=>{
   for(const options of [{},{shape:'KeyD'},{shape:'KeyD',open:1330,taps:[1330]},
-    {shape:'KeyS',taps:together(3)},{shape:'KeyS'}]){
+    {shape:'KeyA',taps:together(3)},{shape:'KeyS'}]){
     const original=fly({...options,Game:options.taps?FixedRateSpring:PlayableSpring})
     const trial=fly(options)
     assert.deepEqual(trial.trace,original.trace)
@@ -252,10 +304,10 @@ test('the takeoff trial leaves the earlier curve, later folds and other shapes a
 
 const flipRate=([,spin])=>Math.abs(spin)*180/Math.PI
 
-test('400 ms reproduces the earlier braking across five separate half twists',()=>{
+test('400 ms and 5% reproduce the earlier braking across five separate half twists',()=>{
   for(const arrow of ['ArrowRight','ArrowLeft']){
     const options={jump:5,arrow,open:150,taps:[100,525,950,1375,1800]}
-    const {trace}=fly({...options,Game:CoastTrial,brakeMs:400})
+    const {trace}=fly({...options,Game:CoastTrial,brakeMs:400,flipCarry:5})
     const old=fly({...options,Game:TakeoffTrial}).trace
     assert.ok(flipRate(old[1900/5])<3)
     const base=flipRate(trace[95/5])
@@ -278,11 +330,11 @@ test('brake time changes the slowdown after opening and leaves the twist clock a
   const current=run()
   assert.deepEqual(current,run(150))
   assert.deepEqual([250,300,325,350,375,400].map(ms=>Math.round(flipRate(current[ms/5]))),
-    [585,212,69,49,34,28])
+    [585,203,57,36,20,14])
   for(const duration of [0,5,75,150,400]){
     const trace=run(duration)
     assert.deepEqual(trace.slice(0,250/5),current.slice(0,250/5))
-    const target=flipRate(trace[95/5])*.05
+    const target=flipRate(trace[95/5])*.025
     for(let ms=250;ms<=1900;ms+=5){
       const i=ms/5,rate=flipRate(trace[i])
       assert.equal(trace[i][2],current[i][2])
@@ -295,9 +347,7 @@ test('brake time changes the slowdown after opening and leaves the twist clock a
 
 test('zero brake time applies carry once at full opening, including a zero target',()=>{
   for(const percent of [0,20]){
-    const {trace}=fly({Game:CoastTrial,brakeMs:0,jump:5,taps:[100,200],open:1250,
-      act(g,ms){if(ms===0)g.settings.flipCarry=percent}
-    })
+    const {trace}=fly({Game:CoastTrial,brakeMs:0,jump:5,taps:[100,200],open:1250,flipCarry:percent})
     assert.equal(Math.round(flipRate(trace[1345/5])),551)
     assert.equal(Math.round(flipRate(trace[1350/5])),percent===0?0:110)
     assert.equal(Math.round(flipRate(trace[1750/5])),percent===0?0:110)
@@ -306,12 +356,10 @@ test('zero brake time applies carry once at full opening, including a zero targe
 })
 
 test('flip carry changes the end speed without changing the wrap or its twist timing',()=>{
-  const run=percent=>fly({Game:CoastTrial,jump:5,open:150,taps:[100,525,950,1375,1800],
-    act(g,ms){if(ms===0&&percent!==undefined)g.settings.flipCarry=percent}
-  }).trace
+  const run=flipCarry=>fly({Game:CoastTrial,jump:5,open:150,taps:[100,525,950,1375,1800],flipCarry}).trace
   const original=run()
-  assert.deepEqual(run(5),original)
-  for(const percent of [0,.5,2.5,12,24,25]){
+  assert.deepEqual(run(2.5),original)
+  for(const percent of [0,.5,2.5,5,12,24,25]){
     const trace=run(percent)
     assert.deepEqual(trace.slice(0,250/5+1),original.slice(0,250/5+1))
     const target=flipRate(trace[95/5])*percent/100
@@ -342,7 +390,7 @@ test('even the lightest charged layout keeps turning through repeated wraps',()=
     const direction=Math.sign(trace[95/5][1])
     for(let i=650/5;i<=1900/5;i++)assert.ok((trace[i][0]-trace[i-1][0])*direction>0)
     const degrees=(trace[1700/5][0]-trace[700/5][0])*direction*180/Math.PI
-    assert.ok(Math.abs(degrees-13.2)<.1)
+    assert.ok(Math.abs(degrees-6.6)<.1)
   }
 })
 
@@ -364,7 +412,7 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
     for(let i=805/5;i<=1825/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<12)
     // A late opening is still easing on the way down to the bed.
     assert.deepEqual([1825,1850,1875,1900,1925,1950].map(ms=>Math.round(flipRate(trace[ms/5]))),
-      [435,419,378,319,252,184])
+      [435,419,376,316,246,175])
     // Releasing F one tick later across the return to layout shifts the
     // same brake curve by one tick. Once settled, the extra angle is one
     // tick of layout speed minus one tick of the final carry speed.
@@ -376,7 +424,7 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
       assert.ok(Math.abs(extra-expected)<.001)
       assert.ok(Math.abs(flipRate(a[end])-flipRate(b[end]))<.01)
       for(const frames of [a,b]){
-        assert.ok(Math.abs(flipRate(frames[end])/flipRate(frames[1005/5])-.05)<.001)
+        assert.ok(Math.abs(flipRate(frames[end])/flipRate(frames[1005/5])-.025)<.001)
       }
     }
   }
@@ -390,7 +438,7 @@ test('opening keeps the twist clock and leaves untwisted and puck flights alone'
     if(flips)assert.ok(result.ok&&result.to==='feet'&&Math.round(result.flip)===flips&&result.twist===count)
     else assert.equal(result.reason,'Twist unfinished')
   }
-  for(const options of [{open:850},{shape:'KeyD'},{shape:'KeyS',taps:together(3)}]){
+  for(const options of [{open:850},{shape:'KeyD'},{shape:'KeyA',taps:together(3)}]){
     assert.deepEqual(fly({...options,Game:CoastTrial}).trace,fly({...options,Game:TakeoffTrial}).trace)
   }
 })
@@ -409,7 +457,7 @@ test('F held through tuck and pike gives the same rudy timing and gradual flip r
     const pike=run('KeyD',false).trace
     for(const releaseFirst of [true,false]){
       const {trace,result}=run('KeyS',releaseFirst)
-      assert.equal(result.twistShape,releaseFirst?'straight':'puck')
+      assert.equal(result.twistShape,'straight')
       assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-3)<.03)
       assert.equal(result.twist,1.5)
       assert.equal(trace.findIndex(s=>s[2]===1.5)*5,1090)

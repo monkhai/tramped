@@ -27,25 +27,48 @@ export class TwistTrial extends PlayableSpring {
     return activeShape==='pike'||nextShape==='pike'||this.heldShape==='pike'?chart:gentle
   }
   turnCurve(shape){return shape==='straight'?this.twistCurve:null}
-  // Use Free Play's arm motion but keep the trial's flip-speed clock.
+  // Straight twists use tap spacing. Puck uses its own half and quarter poses.
   get usesCadenceTwist(){return false}
   get usesCadenceArms(){return true}
+  armTarget(turn){
+    return turn.shape==='puck'?Number(!turn.straightArms):turn.cadenceFold
+  }
+  planArmReach(turn,last){
+    // Puck starts the reach during preparation. Keep the tap spacing
+    // for a live return to layout without rescheduling the twist.
+    const start=turn.shape==='puck'?turn.start-turn.delay:turn.start
+    super.planArmReach(turn,last,this.armTarget(turn),Math.max(this.t,start))
+  }
+  posture(dt){
+    const turn=this.turns[0]
+    if(turn&&turn.shape!==this.requestedTwistShape){
+      // The arm reach below already animates the switch. Blend only
+      // the underlying body, so a late release cannot reapply bent arms.
+      if(!this.twistPoseChange)this.pose=this.basePose
+      this.puckWeight=0
+    }
+    super.posture(dt)
+  }
+  poseTwistArms(){
+    const turn=this.turns[0]
+    if(turn&&turn.armReach.to!==this.armTarget(turn)){
+      // Change just the reach. The existing release still eases the
+      // hands down if A changes in the last few ticks of the turn.
+      const from=this.armReachAt(turn.armReach)
+      turn.armReach={start:this.t,from,to:this.armTarget(turn),duration:blendTime}
+    }
+    super.poseTwistArms()
+  }
   get bufferBedTwists(){return true}
   requestTwist(amount){
     // Bed taps all start at toe-off, but their spacing still sets the pose.
     if(this.phase==='bed')this.bedTapTimes=[...this.bedTapTimes,this.total+this.buffer]
     return super.requestTwist(amount)
   }
-  get requestedTwistShape(){
-    const turn=this.turns[0]
-    if(turn?.tuckEntry||!turn&&this.heldShape==='tuck')return 'puck'
-    return super.requestedTwistShape
-  }
   planTwist(amount,last){
     const plan=super.planTwist(amount,last)
     const {turn,chain}=plan
     if(!chain){
-      turn.tuckEntry=this.heldShape==='tuck'
       turn.curve=this.turnCurve(turn.shape)
       if(turn.curve===gentle){
         // Sample before the wrap adds its temporary flip boost. Reopening
@@ -164,7 +187,7 @@ export class TakeoffTrial extends TwistTrial {
 
 // A straight twist and its exit share a single open-body speed. Changing
 // the timing of the last tap must not repeatedly brake the same opening.
-export const defaultFlipCarry=5,defaultBrakeMs=150
+export const defaultFlipCarry=2.5,defaultBrakeMs=150
 const shapeFraction=.8
 
 // Most of the slowdown happens in the first half. The tail keeps the
@@ -184,9 +207,9 @@ export class CoastTrial extends TakeoffTrial {
   }
   turnCurve(shape){
     const {activeShape,nextShape}=this.spinBlend
-    // Choose once at the first tap. Holding S over F keeps the puck
-    // pose, while releasing S into F gives a straight twist.
-    if((shape==='straight'||this.keys.has('KeyF'))&&
+    // A tuck opens to a straight twist on the same clock as a pike.
+    // An explicit puck keeps its own timing, even with F held underneath.
+    if(shape==='straight'&&
         (activeShape==='tuck'||nextShape==='tuck'||this.heldShape==='tuck'))return chart
     return super.turnCurve(shape)
   }

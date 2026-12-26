@@ -196,15 +196,19 @@ export class SpringFlight extends TimedFlight {
     return {tap,gap:last?(tap-last.tap)/springDefaults.speed:Infinity}
   }
   planTwistArms(turn,last,{tap,gap}){
-    const start=Math.max(this.t,turn.start)
-    const fold=gap+1e-9<twistArmGap?1:0
+    turn.tap=tap
+    turn.cadenceFold=gap+1e-9<twistArmGap?1:0
+    if(turn.shape==='puck')turn.goal=puckWithStraightArms
+    this.planArmReach(turn,last)
+  }
+  planArmReach(turn,last,fold=turn.cadenceFold,start=Math.max(this.t,turn.start)){
     // Keep an ongoing reach unless the target changes or release began.
     // Short turns need enough time to get both in and back out.
-    turn.tap=tap
     turn.armTime=Math.min(twistArmTime,(turn.end-start)/2)
+    // A queued turn starts after the previous reach has fully released.
+    const from=start>this.t&&this.turns.length&&!last?0:this.armFold
     turn.armReach=last&&last.end-this.t>=last.armTime&&last.armReach.to===fold?
-      last.armReach:{start,from:this.armFold,to:fold,duration:turn.armTime}
-    if(turn.shape==='puck')turn.goal=puckWithStraightArms
+      last.armReach:{start,from,to:fold,duration:turn.armTime}
   }
   planTwist(amount,last){
     if(!this.usesCadenceTwist)return super.planTwist(amount,last)
@@ -252,15 +256,17 @@ export class SpringFlight extends TimedFlight {
     this.twistRate=0
     super.turnBody()
   }
+  armReachAt({start,from,to,duration}){
+    return from+(to-from)*ease((this.t-start)/duration)
+  }
   poseTwistArms(){
     if(!this.usesCadenceArms)return super.poseTwistArms()
     const turn=this.turns[0]
     if(!turn){this.armFold=0;return}
     // Ease both ends of the reach and release before the last degree of yaw.
     const {armTime,end,armReach}=turn
-    const close=ease((this.t-armReach.start)/armReach.duration)
     const hold=ease((end-this.t)/armTime)
-    const pull=this.armFold=(armReach.from+(armReach.to-armReach.from)*close)*hold
+    const pull=this.armFold=this.armReachAt(armReach)*hold
     if(!pull)return
     if(this.twistShape==='puck'){
       this.pose=mixPose(this.basePose,poses.puck,pull)

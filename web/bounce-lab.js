@@ -237,9 +237,6 @@ export class LabFlight extends PlayableSpring {
     super.startSpin(this.setFlip(request))
   }
   get usesCadenceTwist(){return !this.bedTune}
-  get requestedTwistShape(){
-    return this.bedTune&&this.heldShape==='tuck'?'puck':super.requestedTwistShape
-  }
   get extendThroughBraking(){return !this.bedTune}
   twistPreparation(shape,goal){
     if(this.tune?.model!=='timing')return super.twistPreparation(shape,goal)

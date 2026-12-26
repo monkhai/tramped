@@ -85,23 +85,25 @@ Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studi
 
 [Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial adds **Flip carry** and **Brake time** sliders to Free Play. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist and **A** for puck.
 
-In both versions, a single tap keeps the arms straight. Linked taps less than 175 ms apart draw the arms in. Spacing them farther apart lets the arms extend again. The trial also uses the spacing of taps queued on the bed.
+In both versions, a single tap from layout keeps the arms straight. Linked taps less than 175 ms apart draw the arms in. Spacing them farther apart lets the arms extend again. The trial also uses the spacing of taps queued on the bed.
 
 For a straight takeoff into pike, hold **F** and add **D**. The first 95 ms after toe-off gradually build the extra rotation. At full charge, folding immediately gives about 645°/s, folding at 50 ms gives 679°/s and completing the straight takeoff gives 709°/s. Waiting longer leaves less time in pike. [Compare the previous takeoff](http://127.0.0.1:5280/?lab=twist&curve=gentle) with the same twist timing.
 
 Hold **F** through a straight flip. Try six quick **↑** taps together, then try a pair on each flip. A fresh arm wrap from layout adds 6% flip speed for 180 ms and fades back to the original rate by 330 ms. Queued taps extend the wrap. Release **F** to slow the flip even while the twist finishes.
 
-**Flip carry** sets the final flip speed after you release **F** during or after a straight twist. Its range is 0–25% in half-point steps. The default 5% takes a 552°/s layout down to about 28°/s.
+**Flip carry** sets the final flip speed after you release **F** during or after a straight twist. Its range is 0–25% in half-point steps. The default 2.5% takes a 552°/s layout down to about 14°/s.
 
 **Brake time** sets how long it takes to reach that speed after the 100 ms opening. Drag from 0 to 400 ms in 5 ms steps. The default is 150 ms. At 0 ms the speed drops immediately once open. At 0% carry the flip still turns during braking and stops if there is enough time before touchdown.
 
-Both settings apply on the next opening and stay in the URL across retries. Compare [150 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=5&brakeMs=150) with [400 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=5&brakeMs=400) at the same carry. A layout without a twist still drops to 20% after its opening. [Compare the earlier trial](http://127.0.0.1:5280/?lab=twist&curve=takeoff) with the same inputs.
+Both settings apply on the next opening and stay in the URL across retries. Compare [150 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=2.5&brakeMs=150) with [400 ms](http://127.0.0.1:5280/?lab=twist&flipCarry=2.5&brakeMs=400) at the same carry. A layout without a twist still drops to 20% after its opening. [Compare the earlier trial](http://127.0.0.1:5280/?lab=twist&curve=takeoff) with the same inputs.
 
-Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Holding **S** at the first tap keeps the puck pose. Releasing **S** first gives a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
+Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Both open to a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
+
+Hold **A** for puck. Arms stay down when flipping in puck, bend for a half twist and stay straight for a quarter. Release **A** mid-turn to straighten and press it again to return to puck. The twist continues on its original clock.
 
 The faster you flip when you start the first twist from layout, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
 
-[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists without **F** and Double Mini keep their previous timing.
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and Double Mini keep their previous timing.
 
 ### Rotation lab
 

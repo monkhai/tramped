@@ -244,10 +244,15 @@ test('Timing logs the onset and speed of each wrap, including puck and linked ta
     assert.deepEqual({...g.lastTwist,type:'twist',at:row.at},row)
     return row
   }
-  const up=twist(1798,'KeyF'),down=twist(2038,'KeyF'),puck=twist(1798,'KeyS')
+  const up=twist(1798,'KeyF'),down=twist(2038,'KeyF'),puck=twist(1798,'KeyA')
   assert.ok(down.startMs>up.startMs)
   assert.equal(up.shape,'straight')
   assert.equal(puck.shape,'puck')
+  for(const key of ['KeyS','KeyD']){
+    const opened=twist(1798,key)
+    assert.equal(opened.shape,'straight')
+    near(opened.turnsPerSecond,up.turnsPerSecond)
+  }
   near(up.turnsPerSecond,down.turnsPerSecond)
   near(up.turnsPerSecond,3.99,.01)
   near(puck.turnsPerSecond,.86*up.turnsPerSecond,.01)
