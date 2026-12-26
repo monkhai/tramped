@@ -8,6 +8,11 @@
 .ranked-live { display:flex; align-items:center; gap:9px; border-radius:14px; background:#0a1b36ed; color:#fff9eb;
   text-align:left; padding:8px 8px 8px 13px; border:1px solid #b1ccff52; font-size:14px }
 .ranked-live button { width:32px; min-height:32px; padding:0; font-size:20px; color:#dce9fb; background:#294465; border:0 }
+.ranked-live.finished::after {
+  content:"✓"; display:grid; place-items:center; width:32px; height:32px;
+  color:#10203a; background:#ffc265; border-radius:50%; font-size:20px; font-weight:800
+}
+body[data-ranked=trampoline] .deck[inert] .pads { opacity:.32 }
 .ranked-live strong { display:block; margin:0; font-weight:760; font-size:14px; letter-spacing:0; text-transform:none }
 .ranked-marks { display:flex; gap:3px; width:107px; margin-top:6px }
 .ranked-marks i { flex:1; height:5px; border-radius:3px; background:#4b6386 }
@@ -37,6 +42,8 @@
   body:not(.reduce) .ranked-connecting[open] > div { animation:ranked-arrive .2s ease-out }
   body:not(.reduce) .ranked-connecting i { animation:ranked-spin .95s linear infinite }
   body:not(.reduce) .ranked-marks i { transition:background .24s ease }
+  body[data-ranked=trampoline]:not(.reduce) .pads { transition:opacity .3s ease }
+  body:not(.reduce) .ranked-live.finished::after { animation:ranked-arrive .25s ease-out }
 }
 body[data-ranked] :is(.arena-controls,#demo,#reset,#pause,#help,#watch,#again,#retry,#result,#gameStatus),
 body[data-ranked=trampoline] [data-key=KeyA],
@@ -46,6 +53,7 @@ body:not([data-ranked]):is([data-view=live],[data-view=load]) .ranked-slot { dis
 @media(max-width:650px),(max-height:520px){
   .ranked-slot .ranked-start { min-height:36px; font-size:12px; padding:7px 11px }
   .ranked-live { padding:6px 6px 6px 9px; gap:6px }
+  .ranked-live.finished::after { width:28px; height:28px; font-size:18px }
   .ranked-live strong { font-size:12px }
   .ranked-marks { width:78px; gap:2px }
   #timer:not([hidden]) ~ .ranked-slot { margin-top:44px }

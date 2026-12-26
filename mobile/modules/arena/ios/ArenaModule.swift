@@ -1123,23 +1123,41 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         ranking.progress = { [weak self] text in self?.routineTitle(text) }
         ranking.present = { [weak self] in self?.showLeaderboard() }
         routineButton.addAction(UIAction { [weak self] _ in
-            guard let self,self.ready,self.picker==nil,!self.showingHome else{return}
+            guard let self,self.ready,self.picker==nil,!self.showingHome,self.ranking.finish==nil else{return}
             if self.ranking.active {self.ranking.cancel()} else {self.showLeaderboard(start:true)}
         },for:.touchUpInside)
         routineTitle(nil)
         addSubview(routineButton)
     }
     private func routineTitle(_ text:String?) {
+        let locked=ranking.finish != nil
+        // Show a status in the same spot as End routine. UIKit dims the
+        // title of a disabled button, which makes the count unreadable.
+        if routineButton.isUserInteractionEnabled == locked {
+            routineButton.isUserInteractionEnabled = !locked
+            routineButton.accessibilityTraits = locked ? .staticText : .button
+            if locked { clearTouches() }
+            UIView.animate(withDuration:UIAccessibility.isReduceMotionEnabled ? 0:0.3,
+                           delay:0,options:[.beginFromCurrentState]) {
+                for cap in self.caps { cap.alpha=locked ? 0.32:1 }
+                self.meter.alpha=locked ? 0.32:1
+            }
+        }
         var style=UIButton.Configuration.filled()
         style.baseBackgroundColor=text == nil ? orange:navy
         style.baseForegroundColor=text == nil ? panel:.white
         style.cornerStyle = .capsule
-        style.image=UIImage(systemName:text == nil ? "trophy.fill":"xmark.circle")
+        switch ranking.finish {
+        case .outBounce: style.image=UIImage(systemName:"checkmark.circle.fill")
+        case .checking: style.image=UIImage(systemName:"hourglass")
+        case nil: style.image=UIImage(systemName:text == nil ? "trophy.fill":"xmark.circle")
+        }
         style.imagePadding=6
         style.attributedTitle=AttributedString(text ?? ranking.startLabel,
             attributes:AttributeContainer([.font:UIFont.systemFont(ofSize:14,weight:.bold)]))
+        if locked { style.imageColorTransformer=UIConfigurationColorTransformer { _ in orange } }
         routineButton.configuration=style
-        routineButton.accessibilityLabel=text == nil ? ranking.startLabel:"End routine"
+        routineButton.accessibilityLabel=text == nil ? ranking.startLabel:(locked ? "Routine finished":"End routine")
         routineButton.accessibilityValue=text
         arenaButton.isEnabled=text == nil
     }
@@ -1301,7 +1319,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         }
     }
     private func update(_ touch:UITouch,end:Bool=false){
-        guard ready,!missed else{return}
+        guard ready,!missed,ranking.finish==nil else{return}
         let slot=fingers.firstIndex(where:{$0===touch}) ?? fingers.firstIndex(where:{$0==nil})
         guard let slot=slot else{return}
         let old=buttons[slot]

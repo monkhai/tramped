@@ -83,7 +83,9 @@ final class NativeRanking: ObservableObject {
     private var runID: String?
     private var attempt: Task<Void, Never>?
     private var playing = false
-    private var checking = false
+    enum Finish { case outBounce, checking }
+    private(set) var finish: Finish?
+    private var waitingScore: PersonalScore?
     var active: Bool { attempt != nil || playing }
     var practiceOnly: Bool { !device.isSupported || board?.enabled == false }
     var startLabel: String { practiceOnly ? "Practice routine" : "Start routine" }
@@ -171,7 +173,7 @@ final class NativeRanking: ObservableObject {
 
     func dismissScore(retrying: Bool = false) {
         if !retrying { closeIdle() }
-        if let id = runID, let ticket = result?.ticket, let bearer = token {
+        if let id = runID, let ticket = result?.ticket ?? waitingScore?.ticket, let bearer = token {
             Task {
                 // The ticket expires independently if dismissal happens offline.
                 let _: Discarded? = try? await request(body: ["action":"discard","id":id,"ticket":ticket], bearer: bearer)
@@ -179,6 +181,7 @@ final class NativeRanking: ObservableObject {
         }
         token = nil
         runID = nil
+        waitingScore = nil
         result = nil
         message = nil
     }
@@ -220,7 +223,6 @@ final class NativeRanking: ObservableObject {
     func start() {
         guard !active else { return }
         dismissScore(retrying: true)
-        checking = false
         if practiceOnly {
             practice()
             return
@@ -282,7 +284,10 @@ final class NativeRanking: ObservableObject {
                     clock?(true)
                 } else {
                     guard score.state == "verified" || score.state == "incomplete" else { throw URLError(.badServerResponse) }
-                    try await Task.sleep(nanoseconds: 380_000_000)
+                    // The server's idle window starts on the verdict, even
+                    // when the gymnast is still in the air.
+                    if score.retry == true { reuseUntil = ProcessInfo.processInfo.systemUptime + 15 }
+                    if score.state == "incomplete" { try await Task.sleep(nanoseconds: 380_000_000) }
                     conclude(score)
                     return
                 }
@@ -302,30 +307,39 @@ final class NativeRanking: ObservableObject {
     }
 
     func frame(_ text: String, count: Int) {
-        guard playing, !checking else { return }
-        guard let socket else {
-            if (0...10).contains(count) {
-                progress?("Practice · \(count)/10")
-            } else if count == 11, let score = try? JSONDecoder().decode(PersonalScore.self, from: Data(text.utf8)) {
-                checking = true
+        guard playing else { return }
+        if count == -3, finish == .outBounce {
+            finish = .checking
+            if let waitingScore { conclude(waitingScore) }
+            else { progress?("Checking…") }
+            return
+        }
+        guard finish == nil else { return }
+        let title = socket == nil ? "Practice" : "Routine"
+        switch count {
+        case -1:
+            guard let socket else { return }
+            socket.send(.string(text)) { [weak socket] error in
+                if error != nil { socket?.cancel(with: .goingAway, reason: nil) }
+            }
+        case 0...10: progress?("\(title) · \(count)/10")
+        case 11:
+            guard let score = try? JSONDecoder().decode(PersonalScore.self, from: Data(text.utf8)) else {
+                conclude(PersonalScore(unavailable: "The routine was interrupted."))
+                return
+            }
+            finish = score.state == "verified" ? .outBounce : .checking
+            if finish == .outBounce { progress?("\(title) · 10/10") }
+            else if socket != nil { progress?("Checking…") }
+            // The local result only controls playback on a live connection.
+            guard socket == nil else { return }
+            if finish == .outBounce { waitingScore = PersonalScore(practice: score) }
+            else {
                 attempt = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 380_000_000)
                     if !Task.isCancelled { self?.conclude(PersonalScore(practice: score)) }
                 }
-            } else if count != -1 {
-                conclude(PersonalScore(unavailable: "The practice routine was interrupted."))
             }
-            return
-        }
-        switch count {
-        case -1:
-            socket.send(.string(text)) { [weak socket] error in
-                if error != nil { socket?.cancel(with: .goingAway, reason: nil) }
-            }
-        case 0...10: progress?("Routine · \(count)/10")
-        case 11:
-            checking = true
-            progress?("Checking…")
         default: conclude(PersonalScore(unavailable: "The routine was interrupted."))
         }
     }
@@ -342,6 +356,7 @@ final class NativeRanking: ObservableObject {
         socket = nil
         if playing { clock?(false) }
         playing = false
+        finish = nil
         progress?(nil)
     }
 
@@ -355,10 +370,14 @@ final class NativeRanking: ObservableObject {
     }
 
     private func conclude(_ score: PersonalScore) {
+        if finish == .outBounce {
+            waitingScore = score
+            return
+        }
+        waitingScore = nil
         if score.retry == true {
             idle = socket
             socket = nil
-            reuseUntil = ProcessInfo.processInfo.systemUptime + 15
         } else { closeIdle() }
         stop()
         openingGym = false

@@ -226,8 +226,26 @@ assert.deepEqual(counts,[1,2,3,4,5,6,7,8,9,10,11])
 assert.equal(verifier.attempt.result.points,2951)
 assert.equal(verifier.attempt.result.repeats,9)
 assert.deepEqual(practiceResult,verifier.attempt.result)
+// Keep pressing twist, flip and tuck after the ten landings. A single
+// straight out-bounce must finish before iOS can present the card. The
+// verifier would reject any further input sent by the bridge.
+let outPeak=0, contacts=0, airborne=false
+for(let i=0;i<60;i++){
+  const [height,charge,,,missed]=frame(3,-3,1,-1,5,-5)
+  assert.equal(charge,0)
+  assert.equal(missed,0)
+  if(height>0)airborne=true
+  if(height<0&&airborne){contacts++;airborne=false}
+  outPeak=Math.max(outPeak,height)
+  if(i<25)assert.equal(counts.at(-1),11)
+  ms+=80
+}
+assert.ok(outPeak>2&&outPeak<5)
+assert.equal(contacts,1)
+assert.deepEqual(counts.slice(10),[11,-3])
+assert.ok(first[0]<0&&first[0]>-.2)
 ctx.rankedRun(false,ms)
 const previous=counts.length
 frame(3,-3)
 assert.equal(counts.length,previous)
-console.log('iOS control bridge and server agree on 10 linked skills and 29.51 points')
+console.log('iOS finishes 10 linked skills at 29.51, then shows one unscored out-bounce')

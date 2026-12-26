@@ -19,6 +19,8 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     </div>`
   const trigger = slot.querySelector('.ranked-start')
   const live = slot.querySelector('.ranked-live')
+  const end = live.querySelector('button')
+  const deck = document.querySelector('.deck')
   const label = slot.querySelector('strong')
   const marks = slot.querySelector('.ranked-marks')
   const reduce = readOptions().reduce || matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -49,15 +51,26 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
   let current, inGame = false
   let pendingStart = Promise.resolve()
 
+  function lockControls(locked) {
+    if (mini) return
+    deck.inert = locked
+    end.hidden = locked
+    live.classList.toggle('finished',locked)
+  }
   function reset() {
     const old = current
     current = null
     if (old?.id && !old.done && !old.attempt) pendingStart = cancelStart(old.id)
+    // The player can leave during the out-bounce, before the card takes
+    // ownership of a verified posting ticket.
+    if (old?.result?.ticket)
+      request('discard',{id:old.id,ticket:old.result.ticket}).catch(() => {})
     if (old) old.done = true
     clearTimeout(old?.timer)
     clearInterval(old?.pulse)
     old?.socket?.close()
     if (inGame) leave()
+    lockControls(false)
     inGame = false
     delete document.body.dataset.ranked
     connecting.close()
@@ -72,20 +85,26 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     label.textContent = title+' · '+count+'/'+target
     for (const [i,mark] of [...marks.children].entries()) mark.classList.toggle('earned',i<count)
   }
+  function showResult(run) {
+    if (run!==current) return
+    connecting.close()
+    card.show({id:run.id,event,...run.result})
+    run.result = null
+  }
   function conclude(run,result) {
     if (run !== current || run.done) return
     run.done = true
+    run.result = result
     clearTimeout(run.timer)
     clearInterval(run.pulse)
     if (result.retry) run.reuseUntil = performance.now()+15000
     else run.socket?.close()
     if (run.id && !run.attempt) pendingStart = cancelStart(run.id)
-    // Let the final landing settle before showing the server's scorecard.
-    run.timer = setTimeout(() => {
-      if (run!==current) return
-      connecting.close()
-      card.show({id:run.id,event,...result})
-    },run.attempt && !connecting.open ? (mini ? 700 : 380) : 0)
+    // The server can finish before or after the gymnast sticks the landing.
+    const bounce = run.attempt?.game.outBounce
+    if (bounce && !bounce.done) return
+    const delay = run.attempt && !connecting.open && !bounce ? (mini ? 700 : 380) : 0
+    run.timer = setTimeout(() => showResult(run),delay)
   }
   function abort(reason) {
     if (!current || current.done) return
@@ -136,15 +155,22 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
         if (data.state!=='ready') return conclude(run,data)
         if (run.attempt || data.id!==run.id || data.event!==event) return abort('Unexpected attempt. Please try again.')
         clearTimeout(run.timer)
+        lockControls(false)
         const clock = controlClock(run,{
           progress,abort,
           send(frame) {
             if (socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify(frame))
           },
-          checking() {
-            label.textContent = 'Checking…'
+          checking(bounce) {
+            if (bounce) lockControls(true)
+            else label.textContent = 'Checking…'
             clearTimeout(run.timer)
             run.timer = setTimeout(() => abort('Couldn’t verify the landing. Try again.'),8000)
+          },
+          landed() {
+            if (run!==current) return
+            if (run.result) showResult(run)
+            else label.textContent = 'Checking…'
           }
         })
         const game = start(clock)
@@ -177,10 +203,15 @@ export function rankedGame(event,{start,leave,progress:onProgress}) {
     if (current) reset()
   })
   trigger.onclick = begin
-  live.querySelector('button').onclick = () => abort('Attempt ended')
+  end.onclick = () => abort('Attempt ended')
   for (const type of ['keydown','keyup']) addEventListener(type,e => {
     if (card.open || connecting.open) { e.stopImmediatePropagation(); return }
     if (!current?.attempt) return
+    if (current.attempt.game.outBounce) {
+      e.stopImmediatePropagation()
+      if (['Space','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault()
+      return
+    }
     // Trampoline lets players remap every key except Escape. Its normal
     // reset handler already knows how to cancel the ranked attempt.
     if (e.code==='Escape' || (mini && ['KeyV','KeyP','KeyH','Slash','KeyR'].includes(e.code))) {

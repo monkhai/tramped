@@ -140,6 +140,41 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
 
+    func testRoutineOutBounce() {
+        app.buttons["Play Trampoline"].tap()
+        let start = app.buttons["Practice routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let end = app.buttons["End routine"]
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        let twist = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.83))
+        // Tap once in each flight. Follow the actual landing counter rather
+        // than accumulating the simulator's rendering and input delays.
+        for i in 1...10 {
+            twist.tap()
+            if i < 10 {
+                let count = NSPredicate(format: "value == %@", "Practice · \(i)/10")
+                let landed = XCTNSPredicateExpectation(predicate: count, object: end)
+                XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed)
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+        }
+        let finish = app.descendants(matching: .any)["Routine finished"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertFalse(end.exists)
+        XCTAssertEqual(finish.value as? String, "Practice · 10/10")
+        XCTAssertFalse(app.staticTexts["PRACTICE SCORE"].exists)
+        twist.tap()
+        capture("Straight out-bounce after ten skills")
+        XCTAssertTrue(app.staticTexts["PRACTICE SCORE"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["29.51"].exists)
+        XCTAssertFalse(app.buttons["Post score"].exists)
+        app.buttons["Try again"].tap()
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertTrue(end.isEnabled)
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+    }
+
     func testLeaderboard() {
         let trophy = app.buttons["Leaderboard"]
         let gear = app.buttons["Settings"]

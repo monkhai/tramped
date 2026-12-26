@@ -63,9 +63,10 @@ globalThis.rankedRun=(active,now)=>{
     clock=controlClock(ranked,{
       send:frame=>globalThis.arenaRanked(JSON.stringify(frame),-1),
       progress:a=>globalThis.arenaRanked('',a.count),
-      // Only the offline practice card can display this prediction. A
-      // connected routine always waits for the server's own result.
+      // 11 closes scoring. Only the offline practice card can display
+      // this prediction. -3 signals the end of the unscored out-bounce.
       checking:()=>globalThis.arenaRanked(JSON.stringify(ranked.attempt.result),11),
+      landed:()=>globalThis.arenaRanked('',-3),
       abort:()=>{ranked.done=true;globalThis.arenaRanked('',-2)}
     })
   }
@@ -73,7 +74,7 @@ globalThis.rankedRun=(active,now)=>{
 }
 function control(code,on,time){
   needsPose=true
-  if(ranked&&(code==='pause'||code==='resume'||code==='reset'))return
+  if(ranked&&(ranked.attempt.result||code==='pause'||code==='resume'||code==='reset'))return
   if(code==='pause'){directedBounce=false;game.clearKeys();clock.reset();return}
   if(code==='resume'){clock.reset();game.press('Space');return}
   if(!code)return
@@ -226,7 +227,7 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   for(let i=0;i<inputs[0];i++){
     const command=inputs[1+2*i]
     control(codes[Math.abs(command)-1],command>0,inputs[2+2*i])
-    if(command>=1&&command<=6&&game.phase!=='miss')directedBounce=true
+    if(!ranked&&command>=1&&command<=6&&game.phase!=='miss')directedBounce=true
   }
   inputs[0]=0
   canvas.width=aspect*390

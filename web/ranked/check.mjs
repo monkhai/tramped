@@ -61,8 +61,28 @@ async function routine() {
     // limit. Check progress in the DOM and take screenshots at rest.
     if (i===6) assert.equal(await page.locator('#skillTally li').count(),5)
   }
+  // Keep Space held. The server can reply while the athlete is still
+  // rising, but neither the result nor another skill can interrupt the stop.
+  const live = page.locator('.ranked-live.finished')
+  await live.waitFor({timeout:7000})
+  assert.equal(await live.locator('strong').textContent(),'Routine · 10/10')
+  assert.ok(await button('End attempt').isHidden())
+  assert.equal(await page.locator('.deck').evaluate(deck=>deck.inert),true)
+  const canvas = page.locator('canvas[data-bounce="11"]')
+  await page.locator('canvas[data-bounce="11"][data-phase="air"]').waitFor({timeout:3000})
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('KeyR')
+  await page.waitForFunction(()=>Number(document.querySelector('canvas').dataset.centerY)>3,null,{timeout:3000})
+  assert.equal(await canvas.getAttribute('data-twist'),'0')
+  assert.equal(await page.locator('dialog[open]').count(),0)
+  await page.locator('canvas[data-bounce="11"][data-phase="bed"]').waitFor({timeout:4000})
+  assert.equal(await page.locator('dialog[open]').count(),0)
   await wait('Routine complete')
   await page.keyboard.up('Space')
+  assert.equal(await canvas.getAttribute('data-phase'),'bed')
+  assert.equal(await canvas.getAttribute('data-support'),'feet')
+  assert.equal(await page.locator('.card-score').textContent(),'29.51')
   assert.match(await page.locator('.card-detail').innerText(),/9 repeats earned no extra difficulty/)
   await snap('routine-result')
 }
@@ -257,6 +277,7 @@ try {
   assert.doesNotMatch(await page.locator('#leaderboard').innerText(),/Sign in|Your best|View private|\(you\)/i)
   await page.goBack()
   await button('Start routine').waitFor()
+  assert.equal(await page.locator('.deck').evaluate(deck=>deck.inert),false)
   assert.equal(await page.getByLabel('Public nickname').count(),0)
   await page.goto(origin+'/?board=trampoline')
   await page.getByText('FlightFox',{exact:true}).waitFor()

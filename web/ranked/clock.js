@@ -2,7 +2,7 @@ import {tickMs} from './rules.js'
 
 // Web and iOS display a local prediction while the server steps the same
 // control stream. No practice rewinds or gameplay settings enter this clock.
-export function controlClock(run,{send,progress,checking,abort}) {
+export function controlClock(run,{send,progress,checking,landed,abort}) {
   let origin,heartbeat = 0,settled = 0
   function at(time) {
     const a = run.attempt
@@ -10,6 +10,14 @@ export function controlClock(run,{send,progress,checking,abort}) {
     const now = time>1e12 ? time-performance.timeOrigin : time
     const tick = Math.floor((now-origin)/tickMs)
     if (a.result || run.done) {
+      // The verified stream stops at skill ten. Advance only the display,
+      // even when the verdict has already arrived and closed the socket.
+      const finish = a.game.outBounce
+      if (finish && !finish.done) {
+        while (!finish.done && a.tick+settled<tick) { a.game.step(); settled++ }
+        if (finish.done) landed()
+        return true
+      }
       if (!a.game.ended && a.game.phase!=='miss') return false
       while (settled<140 && a.tick+settled<tick) { a.game.step(); settled++ }
       return settled<140
@@ -23,7 +31,11 @@ export function controlClock(run,{send,progress,checking,abort}) {
       send([a.tick])
       heartbeat = a.tick
     }
-    if (a.result) checking()
+    if (a.result) {
+      const bounce = a.event==='trampoline' && a.result.state==='verified'
+      if (bounce) a.game.startOutBounce()
+      checking(bounce)
+    }
     return true
   }
   function edge(game,key,down,amount,stamp) {
