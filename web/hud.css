@@ -21,7 +21,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 button:active{filter:brightness(.94)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
 main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;overflow:hidden}
-header,.brand,nav,.stage-pill,.pads,.titlebar,.tabs,#lengths,.examples{display:flex;align-items:center}
+header,.brand,nav,.stage-pill,.pads,.titlebar,.tabs,#lengths{display:flex;align-items:center}
 header{
   padding:max(8px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 8px max(20px,env(safe-area-inset-left));
   gap:12px;background:#102039;z-index:1
@@ -121,11 +121,16 @@ dialog{max-width:none;width:min(490px,96vw);padding:0;max-height:92vh;max-height
   border-radius:26px;border:1px solid #465d78;box-shadow:0 24px 96px #0a0f1f66;overscroll-behavior:contain}
 dialog::backdrop{background:#071121a6;backdrop-filter:blur(6px)}
 .sheet{padding:24px}
+#menu[open],#menu .sheet{display:flex;flex-direction:column}
+#menu[open]{overflow:hidden}
+#menu .sheet{min-height:0}
+#menu :is(.titlebar,.tabs){flex:none}
+#menu .panel{overflow:auto;overscroll-behavior:contain}
 .titlebar{justify-content:space-between;gap:12px}
 h1{font-size:27px;letter-spacing:-.04em}
-.tabs,#lengths,.examples{gap:6px}
+.tabs,#lengths{gap:6px}
 .tabs{margin:18px 0 16px;padding:4px;background:#0b1b31;border-radius:999px}
-.tabs button,#lengths button,.examples button{flex:1;padding:8px 5px}
+.tabs button,#lengths button{flex:1;padding:8px 5px}
 .tabs button{background:none;border-color:transparent;min-height:40px}
 .tabs [aria-pressed=true],#lengths [aria-pressed=true],.primary,#resume{
   background:var(--sun);color:var(--ink);border-color:var(--sun)
@@ -133,8 +138,10 @@ h1{font-size:27px;letter-spacing:-.04em}
 .panel{font-size:15px;line-height:1.45}
 .panel h2{font-size:13px;font-weight:750;color:var(--sun);margin:18px 0 9px}
 .panel p{font-size:14px;color:#c1cfe0;margin:9px 0}
-.panel a{color:var(--mint);text-underline-offset:3px}
 .panel>button{width:100%;margin-top:12px}
+#menu details{margin-top:12px}
+#menu summary{min-height:44px;padding:12px 4px;cursor:pointer;color:var(--sun);font-weight:700}
+#menu summary:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 #bindings>div{display:flex;align-items:center;justify-content:space-between;padding:3px 0}
 #bindings button{min-width:90px;padding:7px}
 #bindings button[aria-pressed=true]{color:var(--sun);border-color:var(--sun)}
