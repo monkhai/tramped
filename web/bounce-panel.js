@@ -1,6 +1,6 @@
 import {controls,defaults,flightTune,labLog,readTune,
   straightControls,straightDefaults,straightRates,exampleStraight} from './bounce-lab.js'
-import {defaultFlipCarry} from './twist-trial.js'
+import {defaultFlipCarry,defaultBrakeMs} from './twist-trial.js'
 
 const icon=body=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+body+'</svg>'
 const sliders=icon('<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h7m4 0h7"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="12" cy="18" r="2"/>')
@@ -30,33 +30,41 @@ function returnKeysToGame(root){
   root.addEventListener('pointerup',e=>e.target.closest('button,input')?.blur())
 }
 
-// The twist trial needs just one control, with no change to the canvas size.
-export function carrySlider(params,change){
-  const ranges={flipCarry:{label:'Flip carry',min:0,max:25,step:.5,value:defaultFlipCarry,
-    help:'Final flip speed after a twist. Once open, braking takes 400 ms even at 0%.'}}
+// Both values are sampled at the next opening, even if edited in flight.
+export function openingControls(params,change){
+  const ranges={
+    flipCarry:{label:'Flip carry',min:0,max:25,step:.5,value:defaultFlipCarry,unit:'%',
+      help:'Flip speed left after braking. At 0% the flip stops when braking finishes.'},
+    brakeMs:{label:'Brake time',min:0,max:400,step:5,value:defaultBrakeMs,unit:' ms',
+      help:'Time to reach the selected carry after opening. At 0 ms the speed drops immediately.'}
+  }
+  const values={...readTune(params,ranges)}
   const root=document.createElement('aside')
   root.className='coast-control'
-  root.innerHTML=slider('flipCarry',ranges)
-  const input=root.querySelector('input'),output=root.querySelector('output')
-  input.value=readTune(params,ranges).flipCarry
-  function display(){
-    output.value=input.value+'%'
-    input.setAttribute('aria-valuetext',output.value)
-    input.style.setProperty('--fill',100*input.valueAsNumber/input.max+'%')
-  }
-  display()
-  input.oninput=()=>{
+  root.innerHTML=Object.keys(ranges).map(key=>slider(key,ranges)).join('')
+  for(const [key,{unit,max}] of Object.entries(ranges)){
+    const input=root.querySelector('#lab-'+key),output=root.querySelector('output[for="lab-'+key+'"]')
+    input.value=values[key]
+    function display(){
+      output.value=input.value+unit
+      input.setAttribute('aria-valuetext',output.value)
+      input.style.setProperty('--fill',100*input.valueAsNumber/max+'%')
+    }
     display()
-    change(input.valueAsNumber)
+    input.oninput=()=>{
+      display()
+      values[key]=input.valueAsNumber
+      change(key,values[key])
+    }
   }
-  input.onchange=()=>{
+  root.onchange=()=>{
     const url=new URL(location.href)
-    url.searchParams.set('flipCarry',input.value)
+    for(const [key,value] of Object.entries(values))url.searchParams.set(key,value)
     try{history.replaceState(history.state,'',url)}catch{/* Local files may restrict history. */}
   }
   returnKeysToGame(root)
   document.querySelector('.stage-status').prepend(root)
-  return {root,get value(){return input.valueAsNumber}}
+  return {root,values}
 }
 
 function straightMarkup(){

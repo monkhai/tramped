@@ -164,11 +164,11 @@ export class TakeoffTrial extends TwistTrial {
 
 // A straight twist and its exit share a single open-body speed. Changing
 // the timing of the last tap must not repeatedly brake the same opening.
-export const defaultFlipCarry=5
+export const defaultFlipCarry=5,defaultBrakeMs=150
 const shapeFraction=.8
 
-// Blend the familiar 200 ms slowdown with a gentler 400 ms one.
-// The slower part keeps the rate changing smoothly past the midpoint.
+// Most of the slowdown happens in the first half. The tail keeps the
+// rate changing smoothly through the rest of the selected brake time.
 function easeOpening(t){
   const main=MathUtils.smoothstep(t,0,.5)
   const tail=MathUtils.smoothstep(t,0,1)
@@ -192,11 +192,16 @@ export class CoastTrial extends TakeoffTrial {
   }
   openWrap(){
     if(this.wrapExit==='open')return
-    // Sample the slider once per opening. A return from pike or tuck
+    // Sample both sliders once per opening. A return from pike or tuck
     // has already spent part of the wrapped speed on the way to layout.
     const fraction=(this.settings.flipCarry??defaultFlipCarry)/100
     const keep=(this.wrapExit==='fold'?fraction/shapeFraction:fraction)/this.wrapGain
-    this.brake={start:this.t,duration:4*blendTime,keep,opening:true}
+    const duration=(this.settings.brakeMs??defaultBrakeMs)/1000
+    if(duration===0){
+      // An immediate cut still waits for the opening pose to finish.
+      this.brake=null
+      this.spin*=keep
+    }else this.brake={start:this.t,duration,keep,opening:true}
     this.wrapExit='open'
   }
   changeSpin(from,to){
