@@ -1,4 +1,14 @@
 {
   "buildCommand": "npm run build:site",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "functions": {
+    "api/ranked.js": {
+      "includeFiles": "{engine/tramped.wasm,design/transitions/*.json}",
+      "maxDuration": 300
+    },
+    "api/{leaderboard,ios}.js": {
+      "includeFiles": "{engine/tramped.wasm,design/transitions/*.json}",
+      "maxDuration": 120
+    }
+  }
 }

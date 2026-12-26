@@ -399,6 +399,11 @@ private final class Presentations: @unchecked Sendable {
 }
 #endif
 private final class Simulation {
+    var rankedFrame: ((String,Int) -> Void)?
+    func ranked(_ active:Bool) {
+        inputs.drain(events)
+        context.objectForKeyedSubscript("rankedRun")?.call(withArguments:[active,CACurrentMediaTime()*1000])
+    }
     #if !targetEnvironment(simulator)
     private let presentations=Presentations()
     #endif
@@ -506,6 +511,10 @@ private final class Simulation {
             UserDefaults.standard.set("1",forKey:key)
         }
         context.setObject(earn,forKeyedSubscript:"arenaEarn" as NSString)
+        let edge: @convention(block) (String,Int) -> Void = { [weak self] frame,count in
+            self?.rankedFrame?(frame,count)
+        }
+        context.setObject(edge,forKeyedSubscript:"arenaRanked" as NSString)
         let mesh: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in renderMesh(p,Int32(n/8)) } }
         context.setObject(read,forKeyedSubscript:"arenaRead" as NSString)
         context.setObject(mesh,forKeyedSubscript:"arenaMesh" as NSString)
@@ -845,12 +854,15 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private let meter=Meter()
     private let restart=UIButton(type:.system)
     private let arenaButton=UIButton(type:.system)
+    private let routineButton=UIButton(type:.system)
+    private let ranking=NativeRanking()
     private var arenas=[NativeArena]()
     private var selectedArena:NativeArena?
     private var selectedLeotard:NativeArena?
     private var picker:UIViewController?
     private lazy var home=NativeHome(play:{[weak self] in self?.play()},
-        openSettings:{[weak self] in self?.showArenaPicker(settings:true)})
+        openSettings:{[weak self] in self?.showArenaPicker(settings:true)},
+        leaderboard:{[weak self] in self?.ranking.showBoard()})
     private var showingHome=false
     private var pendingGame:[String:String]?
     private let previews=ArenaPreviewImages()
@@ -943,6 +955,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         arenaButton.addTarget(self,action:#selector(showArenas),for:.touchUpInside)
         arenaButton.isHidden=true
         addSubview(arenaButton)
+        setupRanking()
         setupZoom()
         var homeStyle=UIButton.Configuration.filled()
         homeStyle.baseBackgroundColor=navy
@@ -984,6 +997,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         homeButton.frame=CGRect(x:safeAreaInsets.left+16,y:headerTop,width:44,height:44)
         arenaButton.frame=CGRect(x:safeAreaInsets.left+68,y:headerTop,
                                  width:min(194,max(80,usableWidth-width-60)),height:44)
+        routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:174,height:44)
         home.frame=bounds
         zoomPanel.frame=CGRect(x:bounds.width-safeAreaInsets.right-width-16,y:max(14,safeAreaInsets.top+8),width:width,height:44)
         zoomButton.frame=CGRect(x:width-96,y:0,width:96,height:44)
@@ -1017,6 +1031,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         showHome()
     }
     @objc private func showHome(){
+        ranking.openingGym=false
         showingHome=true
         home.isHidden=false
         for child in subviews where child !== home {child.accessibilityElementsHidden=true}
@@ -1028,9 +1043,22 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         home.isHidden=true
         for child in subviews where child !== home {child.accessibilityElementsHidden=false}
         homeButton.isHidden=false
+        guard ranking.openingGym,picker?.isBeingDismissed==false else{return}
+        if !ranking.active {
+            // Entering from Home needs a loaded engine before we can reset it.
+            screen.isPaused=true
+            ranking.start()
+        } else {
+            // Only the first frame of the new routine may uncover the court.
+            picker?.dismiss(animated:true) { [weak self] in
+                self?.picker=nil
+                self?.accessibilityElementsHidden=false
+                self?.ranking.openingGym=false
+            }
+        }
     }
     private func play(){
-        guard picker==nil,showingHome else{return}
+        guard showingHome,picker==nil || ranking.openingGym else{return}
         showingHome=false
         ready=false
         resumeGame()
@@ -1075,6 +1103,109 @@ final class ArenaView: ExpoView, MTKViewDelegate {
     private func preparePreviews(browsing:Bool){
         guard let index=arenas.firstIndex(where:{$0.id==selectedArena?.id}) else{return}
         previews.prepare(arenas,index:index,wide:bounds.width>bounds.height,sport:browsing ? .trampoline:nil)
+    }
+    private func setupRanking() {
+        engine.rankedFrame = { [weak self] frame,count in
+            DispatchQueue.main.async { self?.ranking.frame(frame,count:count) }
+        }
+        ranking.clock = { [weak self] active in
+            guard let self else {return}
+            self.clearTouches()
+            // Drop any HUD callbacks queued before the reset. The serial
+            // worker will reset the gymnast before drawing another frame.
+            self.generation+=1
+            self.worker.async { [engine=self.engine] in engine.ranked(active) }
+            if active {
+                self.ready=false
+                self.screen.isPaused=false
+            }
+        }
+        ranking.progress = { [weak self] text in self?.routineTitle(text) }
+        ranking.present = { [weak self] in self?.showLeaderboard() }
+        routineButton.addAction(UIAction { [weak self] _ in
+            guard let self,self.ready,self.picker==nil,!self.showingHome,self.ranking.finish==nil else{return}
+            if self.ranking.active {self.ranking.cancel()} else {self.showLeaderboard(start:true)}
+        },for:.touchUpInside)
+        routineTitle(nil)
+        addSubview(routineButton)
+    }
+    private func routineTitle(_ text:String?) {
+        let locked=ranking.finish != nil
+        // Show a status in the same spot as End routine. UIKit dims the
+        // title of a disabled button, which makes the count unreadable.
+        if routineButton.isUserInteractionEnabled == locked {
+            routineButton.isUserInteractionEnabled = !locked
+            routineButton.accessibilityTraits = locked ? .staticText : .button
+            if locked { clearTouches() }
+            UIView.animate(withDuration:UIAccessibility.isReduceMotionEnabled ? 0:0.3,
+                           delay:0,options:[.beginFromCurrentState]) {
+                for cap in self.caps { cap.alpha=locked ? 0.32:1 }
+                self.meter.alpha=locked ? 0.32:1
+            }
+        }
+        var style=UIButton.Configuration.filled()
+        style.baseBackgroundColor=text == nil ? orange:navy
+        style.baseForegroundColor=text == nil ? panel:.white
+        style.cornerStyle = .capsule
+        switch ranking.finish {
+        case .outBounce: style.image=UIImage(systemName:"checkmark.circle.fill")
+        case .checking: style.image=UIImage(systemName:"hourglass")
+        case nil: style.image=UIImage(systemName:text == nil ? "trophy.fill":"xmark.circle")
+        }
+        style.imagePadding=6
+        style.attributedTitle=AttributedString(text ?? ranking.startLabel,
+            attributes:AttributeContainer([.font:UIFont.systemFont(ofSize:14,weight:.bold)]))
+        if locked { style.imageColorTransformer=UIConfigurationColorTransformer { _ in orange } }
+        routineButton.configuration=style
+        routineButton.accessibilityLabel=text == nil ? ranking.startLabel:(locked ? "Routine finished":"End routine")
+        routineButton.accessibilityValue=text
+        arenaButton.isEnabled=text == nil
+    }
+    private func showLeaderboard(start:Bool=false) {
+        guard picker==nil else{return}
+        var responder:UIResponder?=self
+        while let current=responder,!(current is UIViewController){responder=current.next}
+        guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
+        pauseGame()
+        ranking.openingGym=start
+        let sheet=UIHostingController(rootView:NativeLeaderboard(ranking:ranking,
+            close:{ [weak self] in self?.closeLeaderboard() },
+            play:{ [weak self] in self?.beginRoutine() },
+            home:{ [weak self] in self?.closeLeaderboard(home:true) }))
+        // Keep Metal attached so it can draw its first frame beneath the board.
+        sheet.modalPresentationStyle = .overFullScreen
+        sheet.modalTransitionStyle = .crossDissolve
+        sheet.overrideUserInterfaceStyle = .dark
+        // The underlying gym also has a Home button. Keep only the visible
+        // overlay in the accessibility tree until dismissal finishes.
+        accessibilityElementsHidden=true
+        sheet.view.accessibilityViewIsModal=true
+        picker=sheet
+        presenter.present(sheet,animated:!start) { [weak self] in
+            if start { self?.ranking.start() }
+        }
+    }
+    private func beginRoutine() {
+        guard !ranking.openingGym else{return}
+        ranking.openingGym=true
+        if showingHome { play() } else { ranking.start() }
+    }
+    private func closeLeaderboard(home goHome:Bool=false) {
+        guard let picker,!picker.isBeingDismissed else{return}
+        if ranking.openingGym {
+            screen.isPaused=true
+            ranking.cancel()
+        }
+        if goHome || !home.isHidden { showHome() }
+        picker.dismiss(animated:true) { [weak self] in
+            guard let self else{return}
+            self.picker=nil
+            self.accessibilityElementsHidden=false
+            self.ranking.openingGym=false
+            self.ranking.dismissScore()
+            self.routineTitle(nil)
+            if !self.showingHome { self.resumeGame() }
+        }
     }
     @objc private func showArenas(){showArenaPicker(settings:false)}
     private func showArenaPicker(settings:Bool){
@@ -1136,12 +1267,16 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         for cap in caps {cap.press(false)}
     }
     @objc private func pauseGame(){
+        if ranking.active {
+            if ranking.openingGym { ranking.interruptStart() }
+            else { ranking.cancel() }
+        }
         screen.isPaused=true
         clearTouches()
         engine.inputs.put(9,0)
     }
     @objc private func resumeGame(){
-        guard picker==nil,!showingHome else{return}
+        guard !showingHome,picker==nil || (ranking.openingGym && !ready && !ranking.active) else{return}
         engine.inputs.put(10,0)
         screen.isPaused=false
     }
@@ -1161,6 +1296,10 @@ final class ArenaView: ExpoView, MTKViewDelegate {
                 if !error.isEmpty {
                     self.started=false
                     self.arenaButton.isHidden=true
+                    if self.ranking.openingGym {
+                        self.showHome()
+                        self.closeLeaderboard()
+                    }
                     self.onStatus(["error":error])
                     print(error);fflush(stdout)
                 } else if let hud=hud {
@@ -1180,7 +1319,7 @@ final class ArenaView: ExpoView, MTKViewDelegate {
         }
     }
     private func update(_ touch:UITouch,end:Bool=false){
-        guard ready,!missed else{return}
+        guard ready,!missed,ranking.finish==nil else{return}
         let slot=fingers.firstIndex(where:{$0===touch}) ?? fingers.firstIndex(where:{$0==nil})
         guard let slot=slot else{return}
         let old=buttons[slot]

@@ -21,7 +21,7 @@ function dropName(from,to,quarters,direction,twistQuarters){
   const count=(Math.floor(quarters/4)||'')+['','¼','½','¾'][quarters%4]
   return count+' '+direction+' to '+to
 }
-function trick(landing){
+export function scoreElement(landing){
   const {ok,flip,twist,direction,shape,from='feet',to='feet'}=landing
   if(!ok)return {label:'Missed landing',difficulty:0}
   const drop=from!=='feet'||to!=='feet'
@@ -93,7 +93,7 @@ export class Score {
   land(event){
     if(!event||this.ended||event.jump<=this.jump)return null
     this.jump=event.jump
-    this.last=trick(event)
+    this.last=scoreElement(event)
     const {difficulty}=this.last
     const skill=difficulty>0||event.ok&&Math.round(event.twist*4)>0
     this.chain=skill?this.chain+1:0

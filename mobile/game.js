@@ -2,7 +2,8 @@ import {surface,lighting} from './surface.js'
 import {useEngine} from '../engine/runtime.js'
 import {stage} from '../web/scene'
 import {bodyMeter,poses} from '../web/flight'
-import {springDefaults,maxStats} from '../web/spring-flight'
+import {Attempt,trampolineSettings} from '../web/ranked/rules.js'
+import {controlClock} from '../web/ranked/clock.js'
 import {PlayableSpring} from '../web/visuals/spring-frame'
 import {session} from '../transition/session'
 import {Score} from '../web/score'
@@ -27,10 +28,10 @@ class MobileFlight extends PlayableSpring {
     return this.dynamics?.solver?.restart(options)??super.createDynamics(options)
   }
 }
-const game=new MobileFlight({...springDefaults,...maxStats,unload:true,recover:true,progressive:true},bodyMeter(),session(poses,__CLIPS__).clips)
+const game=new MobileFlight(trampolineSettings,bodyMeter(),session(poses,__CLIPS__).clips)
 const run={game,board:new Score({minutes:0,storage:null}),started:true,elapsed:0}
 let selectedArena=gym,directedBounce=false
-const clock=inputClock(dt=>{
+const practiceClock=inputClock(dt=>{
   const count=game.count
   advanceSession(run,dt)
   if(directedBounce&&count<game.count&&game.powered){
@@ -38,13 +39,42 @@ const clock=inputClock(dt=>{
     if(selectedArena!==gym)globalThis.arenaEarn?.(selectedArena.id)
   }
 },()=>game)
+let clock=practiceClock,ranked
 game.press('Space')
 const codes=['ArrowLeft','ArrowRight','ArrowUp','KeyD','KeyS','KeyF',null,'reset','pause','resume']
 const inputs=globalThis.inputs=new Float64Array(1+128*2)
 // Inputs can rewrite a recent tick, even when total time hasn't advanced.
 let needsPose=true,lastStep=-1,lastBuffer=0,lastAspect=0,lastZoom=0
+// Only the native owner of the authenticated socket calls this, on the
+// simulation worker. The JS context never sees a device key or access token.
+globalThis.rankedRun=(active,now)=>{
+  if(ranked)ranked.done=true
+  ranked=null
+  directedBounce=false
+  needsPose=true
+  inputs[0]=0
+  game.reset()
+  game.setSafetyPlatforms(!active&&selectedArena!==gym)
+  practiceClock.reset()
+  clock=practiceClock
+  if(active){
+    benchmark=false
+    ranked={attempt:new Attempt('trampoline',game)}
+    clock=controlClock(ranked,{
+      send:frame=>globalThis.arenaRanked(JSON.stringify(frame),-1),
+      progress:a=>globalThis.arenaRanked('',a.count),
+      // 11 closes scoring. Only the offline practice card can display
+      // this prediction. -3 signals the end of the unscored out-bounce.
+      checking:()=>globalThis.arenaRanked(JSON.stringify(ranked.attempt.result),11),
+      landed:()=>globalThis.arenaRanked('',-3),
+      abort:()=>{ranked.done=true;globalThis.arenaRanked('',-2)}
+    })
+  }
+  clock.press(game,'Space',now)
+}
 function control(code,on,time){
   needsPose=true
+  if(ranked&&(ranked.attempt.result||code==='pause'||code==='resume'||code==='reset'))return
   if(code==='pause'){directedBounce=false;game.clearKeys();clock.reset();return}
   if(code==='resume'){clock.reset();game.press('Space');return}
   if(!code)return
@@ -60,7 +90,7 @@ function control(code,on,time){
   if(!on){clock.release(game,code,time);return}
   if(code==='ArrowUp'){clock.twist(game,time);return}
   clock.at(time,true)
-  if(game.phase!=='miss')game.press(code)
+  if(game.phase!=='miss')clock.press(game,code)
 }
 
 const meshes=[],vp=new Matrix4(),unit=new Float32Array(new Matrix4().elements)
@@ -197,7 +227,7 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   for(let i=0;i<inputs[0];i++){
     const command=inputs[1+2*i]
     control(codes[Math.abs(command)-1],command>0,inputs[2+2*i])
-    if(command>=1&&command<=6&&game.phase!=='miss')directedBounce=true
+    if(!ranked&&command>=1&&command<=6&&game.phase!=='miss')directedBounce=true
   }
   inputs[0]=0
   canvas.width=aspect*390

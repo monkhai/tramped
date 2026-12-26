@@ -10,6 +10,9 @@ final class ArenaChecks: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         app.launchArguments = ["-tramped.arena.v1", "gym", "-tramped.leotard.v1", "gym"]
+        if ProcessInfo.processInfo.environment["TRAMPED_LOCAL_BOARD"] == "1" {
+            app.launchArguments.append("--local-leaderboard")
+        }
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
         app.launch()
@@ -118,6 +121,116 @@ final class ArenaChecks: XCTestCase {
         app.buttons["Home"].tap()
         gear.tap()
         original.tap()
+    }
+
+    func testRoutineFromStandings() throws {
+        try XCTSkipUnless(app.launchArguments.contains("--local-leaderboard"), "Requires the local standings service")
+        app.buttons["Leaderboard"].tap()
+        let start = app.buttons["Practice routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let end = app.buttons["End routine"]
+        XCTAssertTrue(end.waitForExistence(timeout: 15))
+        XCTAssertTrue(end.isHittable)
+        XCTAssertFalse(app.buttons["Close leaderboard"].exists)
+        XCTAssertFalse(app.buttons["Play Trampoline"].exists)
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        capture("Routine started from standings")
+        end.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+    }
+
+    func testRoutineOutBounce() {
+        app.buttons["Play Trampoline"].tap()
+        let start = app.buttons["Practice routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let end = app.buttons["End routine"]
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        let twist = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.83))
+        // Tap once in each flight. Follow the actual landing counter rather
+        // than accumulating the simulator's rendering and input delays.
+        for i in 1...10 {
+            twist.tap()
+            if i < 10 {
+                let count = NSPredicate(format: "value == %@", "Practice · \(i)/10")
+                let landed = XCTNSPredicateExpectation(predicate: count, object: end)
+                XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed)
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+        }
+        let finish = app.descendants(matching: .any)["Routine finished"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        XCTAssertFalse(end.exists)
+        XCTAssertEqual(finish.value as? String, "Practice · 10/10")
+        XCTAssertFalse(app.staticTexts["PRACTICE SCORE"].exists)
+        twist.tap()
+        capture("Straight out-bounce after ten skills")
+        XCTAssertTrue(app.staticTexts["PRACTICE SCORE"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["29.51"].exists)
+        XCTAssertFalse(app.buttons["Post score"].exists)
+        app.buttons["Try again"].tap()
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertTrue(end.isEnabled)
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+    }
+
+    func testLeaderboard() {
+        let trophy = app.buttons["Leaderboard"]
+        let gear = app.buttons["Settings"]
+        XCTAssertTrue(trophy.isHittable)
+        XCTAssertFalse(trophy.frame.intersects(gear.frame))
+        capture("Leaderboard on Home")
+        trophy.tap()
+        let close = app.buttons["Close leaderboard"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["LEADERBOARD"].waitForExistence(timeout: 5))
+        if app.launchArguments.contains("--local-leaderboard") {
+            XCTAssertTrue(app.staticTexts["iOS posting is paused. You can still practice."].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.buttons["Practice routine"].exists)
+        }
+        XCTAssertFalse(app.buttons["View private score"].exists)
+        XCTAssertFalse(app.buttons["Sign in"].exists)
+        capture("iOS trampoline standings")
+        close.tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(trophy.waitForExistence(timeout: 5))
+        XCTAssertFalse(trophy.frame.intersects(gear.frame))
+        app.buttons["Play Trampoline"].tap()
+        let start = app.buttons["Practice routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        XCTAssertTrue(start.isHittable)
+        XCTAssertFalse(start.frame.intersects(app.buttons["chooseArena"].frame))
+        capture("Practice routine in the gym")
+        start.tap()
+        let end = app.buttons["End routine"]
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        end.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        // Eight straight jumps with no skill must close even a practice attempt.
+        XCTAssertTrue(app.buttons["Free play"].waitForExistence(timeout: 38))
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertTrue(app.buttons["Home"].isHittable)
+        XCTAssertTrue(app.buttons["View leaderboard"].isHittable)
+        XCTAssertFalse(app.scrollViews.containing(.button, identifier: "Try again").firstMatch.exists)
+        XCTAssertFalse(app.buttons["Post score"].exists)
+        capture("Landscape retry menu")
+        retry.tap()
+        XCTAssertTrue(end.waitForExistence(timeout: 6))
+        XCTAssertTrue(end.isHittable)
+        XCTAssertEqual(end.value as? String, "Practice · 0/10")
+        XCTAssertFalse(retry.exists)
+        capture("Fresh attempt after Try again")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(retry.waitForExistence(timeout: 38))
+        XCTAssertFalse(app.scrollViews.containing(.button, identifier: "Try again").firstMatch.exists)
+        app.buttons["Home"].tap()
+        XCTAssertTrue(trophy.waitForExistence(timeout: 5))
+        XCTAssertTrue(gear.isHittable)
+        XCTAssertFalse(retry.exists)
     }
 
     func testHomeTapAreas() {

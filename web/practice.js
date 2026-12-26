@@ -1,3 +1,5 @@
+import {rankedGame} from './ranked/game.js'
+import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
@@ -19,7 +21,8 @@ const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
-const clock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
+const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
+let clock=practiceClock,ranked
 const arenas=arenaPicker('trampoline',()=>{
   clock.reset()
   player.game.setSafetyPlatforms(arenas.competing)
@@ -72,6 +75,7 @@ function start(minutes){
   closeMenu()
 }
 function recenter(retry=false){
+  if(ranked?.active)return ranked.abort('Attempt ended')
   const keepJump=retry&&!run.example&&run.game.phase==='miss'
   if(run.example)change(player)
   if(run.board.ended){start(run.board.minutes);return}
@@ -110,7 +114,7 @@ function tab(id){
   $(id).scrollTop=0
 }
 function openMenu(){
-  if(!ready||menu.open)return
+  if(!ready||menu.open||ranked?.active||ranked?.open)return
   clear()
   chooseMinutes(player.board.minutes)
   const {score,best}=run.board
@@ -185,6 +189,7 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
 function press(action,timestamp,twist){
+  if(ranked?.active&&action==='KeyA')return
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
@@ -197,7 +202,8 @@ function press(action,timestamp,twist){
   if(run.board.ended)return
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
-  run.game.press(action,twist)
+  if(ranked?.active)clock.press(run.game,action)
+  else run.game.press(action,twist)
   updated=true
 }
 function release(action,timestamp){
@@ -259,6 +265,7 @@ addEventListener('keyup',e=>{
   release(action,e.timeStamp)
 })
 function interrupt(){
+  if(ranked?.active||ranked?.open)return
   clear()
   clock.reset()
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
@@ -356,18 +363,38 @@ async function init(){
   new ResizeObserver(resize).observe(canvas)
   resize()
   function frame(now){
-    if(!menu.open&&!arenas.open&&!document.hidden){
+    if(!menu.open&&!arenas.open&&!document.hidden&&!ranked?.waiting){
       const active=clock.at(now)
       if(updated||active){
         display(world.render(run.game,...cameras[view]))
         updated=false
+        ranked?.painted()
       }
     }
     requestAnimationFrame(frame)
   }
   $('loader').hidden=true
   ready=true
-  if(demoLink==='seat')startDemo(seatDrop)
+  ranked=rankedGame('trampoline',{
+    start(next){
+      closeMenu()
+      const game=new PlayableSpring(trampolineSettings,meter,clips)
+      change({game,board:new Score({storage:null}),elapsed:0,started:false,example:null,hold:0})
+      clock=next
+      return game
+    },
+    progress(attempt){
+      run.board.recentSkills=attempt.landings.map(({label,difficulty},i)=>({
+        number:i+1,label,difficulty:difficulty/10
+      }))
+      updated=true
+    },
+    leave(){
+      clock=practiceClock
+      change(player)
+    }
+  })
+  if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   frame(performance.now())
 }
 init().catch(error=>{

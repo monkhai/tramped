@@ -95,6 +95,7 @@ export function inputClock(advance, liveGame = () => null) {
       else if(flight?.game!==current||flight.jump!==current.count)flight={game:current,jump:current.count,time:now}
       return result
     },
+    press(game,key){ game.press(key) },
     twist(game,timestamp,amount){
       const time=localTime(timestamp)
       if(time<previous){

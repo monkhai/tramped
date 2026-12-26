@@ -2,6 +2,7 @@ import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
   athleteKey, readAthlete, athleteUrl} from './options.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
+import {leaderboard} from './leaderboard.js'
 import {wardrobe,readLeotard,saveLeotard,leotardKey,leotardUrl} from '../arenas/wardrobe.js'
 
 const sound = document.querySelector('#sound')
@@ -40,7 +41,7 @@ const venues = venueBrowser(entry => {
 function updateGames() {
   const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
   trampoline.href = '/trampoline.html' + suffix
-  mini.href = doubleMiniPath() + suffix
+  if (mini.ariaDisabled !== 'true') mini.href = doubleMiniPath() + suffix
   for (const poster of posters) {
     const img = poster.querySelector('.athlete')
     const src = '/assets/' + img.dataset.pose + (athlete === 'female' ? '-female' : '') + '.webp'
@@ -136,13 +137,13 @@ window.addEventListener('storage', e => {
 // Keep ordinary link behavior for keyboard, middle click and open in new tab.
 for (const poster of posters) {
   poster.addEventListener('click', e => {
-    if (e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
+    if (e.defaultPrevented || poster.ariaDisabled === 'true' || e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
     note(poster === mini ? 440 : 330)
     poster.setAttribute('aria-busy', 'true')
   })
 }
 window.addEventListener('keydown', e => {
-  if (dialog.open || e.metaKey || e.altKey || e.ctrlKey) return
+  if (document.querySelector('dialog[open]') || e.metaKey || e.altKey || e.ctrlKey) return
   if (['ArrowLeft', 'ArrowUp'].includes(e.key)) posters[0].focus()
   if (['ArrowRight', 'ArrowDown'].includes(e.key)) posters[1].focus()
 })
@@ -159,3 +160,4 @@ window.addEventListener('pageshow', e => {
 updateGames()
 restore()
 document.querySelector('main').inert = false
+leaderboard(() => athlete)

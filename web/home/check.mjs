@@ -13,6 +13,114 @@ const errors = []
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
 
+async function checkLeaderboard(mobile) {
+  const label = mobile ? 'phone' : 'desktop'
+  const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
+  const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile, locale:'en-US'})
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push([response.status(), new URL(response.url()).pathname])
+  })
+  const dialog = page.getByRole('dialog', {name:'Leaderboard'})
+  const trigger = page.getByRole('button', {name:'Leaderboard', exact:true})
+  const press = control => mobile ? control.tap() : control.click()
+  const checkArtwork = () => dialog.locator('.leaderboard-event img').evaluateAll(images =>
+    Promise.all(images.map(img => img.decode())))
+  const button = name => dialog.getByRole('button', {name, exact:true})
+  const waitForBoard = name => page.waitForFunction(name =>
+    [...document.querySelectorAll('#leaderboard [data-board][aria-pressed=true]')].some(
+      control => control.textContent === name
+    ), name)
+  const selectBoard = async name => {
+    await press(button(name))
+    await waitForBoard(name)
+  }
+  const captureStage = name => snap(page, label + '-ranked-' + name)
+  // Keep layout checks deterministic even when the deployed board is empty.
+  // check:ranked uses a fresh Postgres schema, real WebSockets and guest posting.
+  await page.route('**/api/leaderboard?event=*', route => {
+    const event = new URL(route.request().url()).searchParams.get('event')
+    const names = event==='dmt' ? ['StickShift','RunwayRae'] : ['Skybound','HalfOut','PikePilot','BedScout','AirMilo']
+    const entries = names.map((nickname,i) => ({rank:i+1,nickname,points:(event==='dmt'?1350:3740)-100*i}))
+    return route.fulfill({json:{event,entries,enabled:true}})
+  })
+  try {
+    await page.goto(origin)
+    assert.ok(await trigger.isVisible())
+    assert.ok(await dialog.isHidden())
+    await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    await captureStage('web-home')
+    await press(trigger)
+    await checkArtwork()
+    await dialog.getByText('Skybound').waitFor()
+    await page.waitForTimeout(320)
+    await captureStage('web-board')
+    if (mobile) {
+      for (const [width, height] of [[320, 480], [568, 320], [393, 852]]) {
+        await page.setViewportSize({width, height})
+        assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+        assert.ok(await button('Back to games').isVisible())
+      }
+    }
+    assert.equal(await dialog.getByRole('cell',{name:'36.40'}).count(),1)
+    assert.doesNotMatch(await dialog.innerText(),/Sign in|Your best|View private score/i)
+    assert.ok(await button('Start routine').isEnabled())
+    await selectBoard('Double Mini')
+    await dialog.getByText('StickShift').waitFor()
+    await checkArtwork()
+    await page.waitForTimeout(350)
+    await captureStage('dmt-board')
+    assert.equal(await dialog.getByRole('cell',{name:'12.50'}).count(),1)
+    assert.ok(await button('Start pass').isEnabled())
+    await press(button('Back to games'))
+    await dialog.waitFor({state:'hidden'})
+    await page.waitForFunction(() => document.activeElement?.id === 'open-leaderboard')
+    await press(trigger)
+    await selectBoard('Trampoline')
+    await dialog.getByText('Skybound').waitFor()
+
+    if (!mobile) {
+      const switched = await dialog.evaluate(el => {
+        const first = el.querySelector('[data-board=trampoline]')
+        const second = el.querySelector('[data-board=dmt]')
+        second.click()
+        first.click()
+        second.click()
+        return {
+          board:el.dataset.board,
+          animating:el.querySelector('.leaderboard-content').getAnimations().length > 0
+        }
+      })
+      assert.deepEqual(switched, {board:'trampoline', animating:true})
+      await waitForBoard('Double Mini')
+      await dialog.getByText('StickShift', {exact:true}).waitFor()
+      await page.emulateMedia({reducedMotion:'reduce'})
+      const reduced = await dialog.evaluate(el => {
+        el.querySelector('[data-board=trampoline]').click()
+        return {board:el.dataset.board, animations:el.querySelector('.leaderboard-content').getAnimations().length}
+      })
+      assert.deepEqual(reduced, {board:'trampoline', animations:0})
+    }
+
+    await dialog.getByText('Skybound').waitFor()
+    await page.route('**/trampoline.html?ranked=1', route => route.fulfill({body:'Trampoline'}))
+    await press(button('Start routine'))
+    await page.waitForURL('**/trampoline.html?ranked=1')
+    // Follow the same deep link the scorecard uses. The game posters
+    // must stay out of view until the player explicitly returns Home.
+    await page.goto(origin+'/?board=dmt')
+    await dialog.getByText('StickShift',{exact:true}).waitFor()
+    assert.ok(await page.locator('main').isHidden())
+    await press(button('Back to games'))
+    await dialog.waitFor({state:'hidden'})
+    assert.ok(await page.locator('main').isVisible())
+    assert.ok(await trigger.isVisible())
+    console.log(label, '· Leaderboards, event motion and link into the gym OK')
+  } finally {
+    await page.close()
+  }
+}
+
 async function exercise(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
@@ -496,6 +604,8 @@ try {
     await once(server, 'listening')
   }
   origin = process.env.PREVIEW_URL ? new URL(process.env.PREVIEW_URL).origin : 'http://127.0.0.1:' + server.address().port
+  await checkLeaderboard(true)
+  await checkLeaderboard(false)
   await exercise(true)
   await exercise(false)
   assert.deepEqual(errors, [])

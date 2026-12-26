@@ -6,6 +6,12 @@ Trampoline and Double Mini share two gymnasts, a gym and a set of body shapes. B
 
 Open **Settings → Gymnast** to choose **Male** (the original default) or **Female**. The poster and arena previews update right away. The browser remembers the choice for both games. Append `?athlete=female` or `?athlete=male` to a game or viewer URL to try that model without changing the saved preference.
 
+## Leaderboards
+
+Open the trophy on Home to browse Web standings, or start in the gym. Choose **Start routine** on Trampoline and link ten skills, or **Start pass** on Double Mini and land a mount and a dismount. After the server verifies your landing, enter a public nickname and choose **Post score**. You can also just keep playing. Closing the card discards the chance to post it. Practice stays available offline.
+
+See [leaderboard setup, scoring and moderation](server/README.md) for local Postgres, Neon, deployment and tests. The iPhone app has a separate board with native posting gated on device validation.
+
 ## Standalone games
 
 | Game | First thing to try | Start here |
@@ -42,8 +48,8 @@ npm run play
 | --- | --- |
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
-| A, S, D, F | Hold puck, tuck, pike or layout. Release to open |
-| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Hold A to twist in puck, and release A to straighten during the twist. Tuck and pike open to straight |
+| A, S, D, F | Hold puck (Free Play only), tuck, pike or layout. Release to open |
+| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. In Free Play, hold A to twist in puck and release A to straighten. |
 | C | Cycle cameras |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo or reassign keys |
@@ -76,7 +82,7 @@ The [ten reference sheets](design/reference-turns/README.md) are original artwor
 
 ## Develop
 
-Use Node 22.18 or newer. The project uses Three.js and esbuild. The [asset notes](pose/assets/SOURCES.md) credit the MakeHuman base mesh and describe the fitting process.
+Use Node 24 or newer. The project uses Three.js and esbuild. The [asset notes](pose/assets/SOURCES.md) credit the MakeHuman base mesh and describe the fitting process.
 
 ```sh
 npm ci
