@@ -84,8 +84,8 @@ export function twistDemo(settings){
       if(g.phase==='ready')g.press('Space')
       if(g.count!==1||g.phase!=='air')return
       const ms=Math.round(g.t*1000)
-      if(ms===50||ms===160)g.press('ArrowUp')
-      if(ms===100||ms===210)g.release('ArrowUp')
+      if(ms===50||ms===90)g.press('ArrowUp')
+      if(ms===70||ms===110)g.release('ArrowUp')
     }
   }
 }

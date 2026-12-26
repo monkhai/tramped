@@ -24,6 +24,8 @@ export class Pass extends SpringFlight{
     super({...maxStats,unload:true,...options,auto:false,recover:false,progressive:false},meter,clips)
   }
   createDynamics(){return new MiniBed()}
+  // Half-outs on Double Mini use the existing release window and timing.
+  get usesCadenceTwist(){return false}
   reset(){
     super.reset()
     this.x=start

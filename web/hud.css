@@ -21,7 +21,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 button:active{filter:brightness(.94)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
 main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;overflow:hidden}
-header,.brand,nav,.stage-pill,.pads,.titlebar,.tabs,#lengths,.examples{display:flex;align-items:center}
+header,.brand,nav,.stage-pill,.pads,.titlebar,.tabs,#lengths{display:flex;align-items:center}
 header{
   padding:max(8px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 8px max(20px,env(safe-area-inset-left));
   gap:12px;background:#102039;z-index:1
@@ -35,6 +35,7 @@ nav>button:last-child{background:#2a4261}
 #demo svg{width:17px;height:17px}
 
 #stage{min-height:0;position:relative;isolation:isolate;background:#ead9c1;overflow:hidden}
+.practice-stage{container-type:size}
 canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
 .stage-status{
   position:absolute;top:14px;inset-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));
@@ -60,18 +61,38 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
   color:white;background:#0e1c2deb
 }
 #gameStatus:empty{display:none}
-#skillTally{
-  grid-column:3;grid-row:1;justify-self:end;width:max-content;max-width:min(250px,100%);
-  max-height:min(48dvh,330px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-  margin:0;padding:3px 10px;list-style:none;pointer-events:auto;
-  background:#0e1c2deb;border-radius:16px;color:white;font-size:12px
+.skill-tally{
+  margin:0;padding:0 14px;list-style:none;
+  background:#0e1c2df5;border:1px solid #ffffff26;border-radius:16px;color:white;
+  font-size:15px;line-height:1.3
 }
-#skillTally:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
-#skillTally li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0}
-#skillTally li+li{border-top:1px solid #ffffff26}
+.stage-status>.skill-tally{
+  grid-column:3;grid-row:1;justify-self:end;width:min(292px,100%)
+}
+#pausedSkillTally{
+  max-height:min(42dvh,350px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+#pausedSkillTally:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
+.skill-tally li{
+  display:grid;grid-template-columns:minmax(2ch,max-content) minmax(0,1fr) max-content;
+  align-items:baseline;gap:10px;padding:7px 0
+}
+.skill-tally li+li{border-top:1px solid #ffffff26}
+.skill-number{color:var(--fog);font-weight:600}
 .skill-name{overflow-wrap:anywhere}
-.skill-difficulty{flex:none;color:var(--mint);text-align:right}
-.skill-link{margin-left:4px;color:var(--sun);font-size:10px}
+.skill-difficulty{color:var(--mint);text-align:right}
+.stage-status .skill-tally .skill-name{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
+}
+@container (max-height:565px){
+  .stage-status>.skill-tally{font-size:14px;line-height:1.2}
+  .stage-status .skill-tally li{padding-block:clamp(0px,calc(5cqh - 19px),7px)}
+}
+@container (max-height:390px){
+  .stage-status>.skill-tally{font-size:clamp(11px,7cqh,14px);line-height:1.2}
+  .stage-status .skill-tally li{padding-block:clamp(0px,calc(5cqh - 10px),7px)}
+  .stage-status .skill-tally .skill-name{-webkit-line-clamp:1}
+}
 #retry{pointer-events:auto;background:var(--sun);color:var(--ink);border-color:var(--sun)}
 
 .deck{
@@ -100,11 +121,16 @@ dialog{max-width:none;width:min(490px,96vw);padding:0;max-height:92vh;max-height
   border-radius:26px;border:1px solid #465d78;box-shadow:0 24px 96px #0a0f1f66;overscroll-behavior:contain}
 dialog::backdrop{background:#071121a6;backdrop-filter:blur(6px)}
 .sheet{padding:24px}
+#menu[open],#menu .sheet{display:flex;flex-direction:column}
+#menu[open]{overflow:hidden}
+#menu .sheet{min-height:0}
+#menu :is(.titlebar,.tabs){flex:none}
+#menu .panel{overflow:auto;overscroll-behavior:contain}
 .titlebar{justify-content:space-between;gap:12px}
 h1{font-size:27px;letter-spacing:-.04em}
-.tabs,#lengths,.examples{gap:6px}
+.tabs,#lengths{gap:6px}
 .tabs{margin:18px 0 16px;padding:4px;background:#0b1b31;border-radius:999px}
-.tabs button,#lengths button,.examples button{flex:1;padding:8px 5px}
+.tabs button,#lengths button{flex:1;padding:8px 5px}
 .tabs button{background:none;border-color:transparent;min-height:40px}
 .tabs [aria-pressed=true],#lengths [aria-pressed=true],.primary,#resume{
   background:var(--sun);color:var(--ink);border-color:var(--sun)
@@ -112,8 +138,10 @@ h1{font-size:27px;letter-spacing:-.04em}
 .panel{font-size:15px;line-height:1.45}
 .panel h2{font-size:13px;font-weight:750;color:var(--sun);margin:18px 0 9px}
 .panel p{font-size:14px;color:#c1cfe0;margin:9px 0}
-.panel a{color:var(--mint);text-underline-offset:3px}
 .panel>button{width:100%;margin-top:12px}
+#menu details{margin-top:12px}
+#menu summary{min-height:44px;padding:12px 4px;cursor:pointer;color:var(--sun);font-weight:700}
+#menu summary:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 #bindings>div{display:flex;align-items:center;justify-content:space-between;padding:3px 0}
 #bindings button{min-width:90px;padding:7px}
 #bindings button[aria-pressed=true]{color:var(--sun);border-color:var(--sun)}
@@ -130,7 +158,8 @@ h1{font-size:27px;letter-spacing:-.04em}
   nav{gap:5px}
   .stage-status{top:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .stage-pill{grid-column:1;justify-self:start;font-size:14px}
-  #skillTally{grid-column:2}
+  .stage-status>.skill-tally{grid-column:2;padding-inline:8px}
+  .stage-status .skill-tally li{gap:6px}
   .feedback,.stage-corner{bottom:10px}
   .deck{padding:10px max(7px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left))}
   .pads{gap:4px}
