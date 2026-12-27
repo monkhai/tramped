@@ -83,10 +83,7 @@ export function flightShadow(key,renderer){
 export const windowShadow=`
   #include <shadowmap_pars_fragment>
   #ifdef USE_SHADOWMAP
-    float windowShadow(sampler2D depths,vec2 size,float amount,float bias,float radius,vec4 p,float incidence) {
-      // A standard material multiplies direct irradiance by max(N.L,0).
-      // Skip both blocker search and penumbra for an unlit surface.
-      if(incidence<=0.)return 1.;
+    float windowShadow(sampler2D depths,vec2 size,float amount,float bias,float radius,vec4 p) {
       vec3 q=p.xyz/p.w;
       q.z+=bias;
       if(q.x<.0 || q.x>1. || q.y<.0 || q.y>1. || q.z>1.)return 1.;
@@ -115,6 +112,6 @@ export const windowShadow=`
       }
       return 1.-amount*dark/24.;
     }
-    #define getShadow(tex,size,amount,bias,radius,p) windowShadow(tex,size,amount,bias,radius,p,dot(geometryNormal,directLight.direction))
+    #define getShadow windowShadow
   #endif
 `
