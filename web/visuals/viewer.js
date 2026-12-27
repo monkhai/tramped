@@ -1,4 +1,5 @@
 import {names,turntable} from './turntable.js'
+import {watchResolution} from '../frames.js'
 import {readAthlete,athleteUrl,viewerOptions} from '../home/options.js'
 import {degrees,angles} from './stills.js'
 import registration from './registration.json' with {type:'json'}
@@ -72,6 +73,7 @@ function paint(bearing){
 function draw(){
   queued=false
   if(!view)return
+  resolutionChanged()
   const [w,h]=size(canvas)
   view.draw(name,angle,w,h,{pitch,zoom,offset})
   const closest=nearest()
@@ -194,6 +196,7 @@ addEventListener('keydown',e=>{
   }
 })
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+const resolutionChanged=watchResolution(request)
 const sizes=new ResizeObserver(request)
 sizes.observe(canvas);sizes.observe(reference)
 choose(name)

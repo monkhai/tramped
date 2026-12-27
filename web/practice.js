@@ -378,19 +378,24 @@ function advance(seconds){
 async function init(){
   displayKeys()
   const world=await stage(canvas,false,arenas)
+  let ratio
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
-    const scale=Math.min(devicePixelRatio,2,1760/Math.max(width,height))
-    world.resize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
-    invalidate()
+    ratio=devicePixelRatio
+    const scale=Math.min(ratio,2,1760/Math.max(width,height))
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale))
+    if(canvas.width===w&&canvas.height===h)return false
+    world.resize(w,h)
+    return true
   }
-  new ResizeObserver(resize).observe(canvas)
+  new ResizeObserver(()=>{if(resize())invalidate()}).observe(canvas)
   resize()
   function frame(now,updated){
     if(!menu.open&&!arenas.open&&!document.hidden){
       // Draw a still first frame under the blur without starting the clock.
       const active=!ranked?.waiting&&clock.at(now)
       if(updated||active){
+        if(updated&&ratio!==devicePixelRatio)resize()
         display(world.render(run.game,...cameras[view]))
         ranked?.painted()
       }

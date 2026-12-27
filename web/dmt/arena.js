@@ -94,19 +94,20 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
   let warm=!!document.querySelector('.games-link')
-  let prevW,prevH,lastPose,lastLegs,lastWrap,body
+  let prevW,prevH,prevRatio,lastPose,lastLegs,lastWrap,body
   return (g,mode=0)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
     if(!width||!height)return
-    if(width!==prevW||height!==prevH){
+    if(width!==prevW||height!==prevH||devicePixelRatio!==prevRatio){
       camera.aspect=width/height
-      renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
-        Math.sqrt((embedded?950000:3000000)/(width*height))))
-      renderer.setSize(width,height,false)
+      const scale=Math.min(devicePixelRatio,embedded?1.65:1.8,
+        Math.sqrt((embedded?950000:3000000)/(width*height)))
+      renderer.setDrawingBufferSize(width,height,scale)
       prevW=width
       prevH=height
+      prevRatio=devicePixelRatio
     }
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion

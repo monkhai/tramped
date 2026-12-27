@@ -39,7 +39,8 @@ function clock(){
   }
   window.requestAnimationFrame=fn=>{pending.set(++id,fn);return id}
   window.cancelAnimationFrame=id=>pending.delete(id)
-  window.loaded=()=>pending.size>0
+  // Trampoline can finish its first draw and sleep without scheduling a second.
+  window.loaded=()=>pending.size>0||!!document.querySelector('#stage canvas[data-phase=ready]')
   window.step=(dt,read=false)=>{
     time+=dt
     const batch=[...pending.values()]
@@ -195,6 +196,20 @@ async function exercise(origin,dmt,baseline){
       if(!baseline)assert.equal((await tick(20)).triangles,0)
       await page.evaluate(()=>document.getElementById('retry').click())
       assert.notEqual((await tick(50,true)).phase,'miss')
+    }
+    if(!baseline){
+      // Change density without changing the layout, then focus the resting game.
+      const client=await page.context().newCDPSession(page)
+      await client.send('Emulation.setDeviceMetricsOverride',{
+        mobile:false,...page.viewportSize(),deviceScaleFactor:1.25
+      })
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+      await tick(0)
+      const [css,actual]=await page.evaluate(()=>{
+        const canvas=document.querySelector('#stage canvas')
+        return [canvas.clientWidth,canvas.width]
+      })
+      assert.ok(Math.abs(css*1.25-actual)<=1,'game did not adjust to the new display scale')
     }
     assert.deepEqual(errors,[])
     assert.equal(await page.evaluate(()=>{

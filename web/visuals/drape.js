@@ -295,28 +295,33 @@ function handPull(side,round){
 // spanning ±8 mm. Use one pair of coordinates for the open and extended
 // cuts, and a second for the partially and fully compressed ones.
 function pattern(side){
-  const data=new Uint8Array(width*height*4)
+  const data=new Uint8Array(width*height*4).fill(128)
   const cuts=[
     [openHip,openKnee,shin],
     [extendedHip,extendedKnee,stretchedShin],
     [halfHip,halfKnee,stretchedShin],
     [closedHip,closedKnee,shin]
   ]
+  // Reuse one 2 MiB field for all four cuts on this side.
+  const panel=reliefField(width,height,origin)
+  const edge=Float64Array.from({length:width},(_,col)=>s(Math.min(col,256-col),0,10))
   for(const [channel,[hip,knee,leg]] of cuts.entries()){
-    const panel=reliefField(width,height,origin)
+    if(channel)panel.field.fill(0)
     waistband(panel,side,channel>=2)
     hip(panel,side)
     knee(panel,side)
     leg(panel,side,channel===3)
     for(let row=0;row<height;row++){
       const d=row-origin,w=s(d,-98,-89)*(1-s(d,822,838))
+      if(!w)continue
+      const gain=channel===0?.93+.04*s(d,490,690):channel===1?.56+.28*s(d,540,710):channel===2?.84:1
+      // Fade folds into the join above the fork to keep the seam smooth.
+      const seam=s(d,16,135)
       for(let col=0;col<width;col++){
-        const i=row*width+col
-        // The two trouser halves join above the fork. End each fold
-        // without a step in height or normal across that join.
-        const span=Math.min(1,Math.max(s(d,16,135),s(Math.min(col,256-col),0,10)))
-        const value=panel.field[i]*(channel===0?.93+.04*s(d,490,690):channel===1?.56+.28*s(d,540,710):channel===2?.84:1)
-        data[4*i+channel]=128+Math.round(clamp(value*16*w*span,-127,127))
+        const i=row*width+col,h=panel.field[i]
+        if(!h)continue
+        const span=Math.max(seam,edge[col])
+        data[4*i+channel]=128+Math.round(clamp(h*gain*16*w*span,-127,127))
       }
     }
   }

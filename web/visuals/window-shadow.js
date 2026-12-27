@@ -6,10 +6,20 @@ import {Box3,Frustum,Matrix4,Quaternion,Sphere} from 'three'
 // on the export resolution or a particular viewport size.
 export const lightWidth=2.90,near=.25,far=11
 
-// Tile-based GPUs can discard depth instead of writing it out to memory.
-// Three stores this shadow in the colour texture, which must survive even
-// on a frame that reuses the map. Only discard the temporary depth test.
-export function transientDepth(scene,renderer,shadow){
+export function prepareRenderer(scene,renderer,shadow){
+  // All materials are installed by the first draw. Queue the programs
+  // together so the driver can link the next one during texture uploads.
+  // Restore the scene hook immediately, including for nested renders.
+  const {onBeforeRender,onAfterRender}=scene
+  scene.onBeforeRender=function(view,world,camera){
+    this.onBeforeRender=onBeforeRender
+    onBeforeRender?.apply(this,arguments)
+    renderer.compile(scene,camera)
+  }
+
+  // Tile-based GPUs can discard depth instead of writing it out to memory.
+  // Three stores this shadow in the colour texture, which must survive even
+  // on a frame that reuses the map. Only discard the temporary depth test.
   const gl=renderer.getContext()
   const screen=[gl.DEPTH],light=[gl.DEPTH_ATTACHMENT]
   const setTarget=renderer.setRenderTarget
@@ -20,7 +30,8 @@ export function transientDepth(scene,renderer,shadow){
       gl.invalidateFramebuffer(gl.FRAMEBUFFER,light)
     return setTarget.call(this,next,face,level)
   }
-  scene.onAfterRender=()=>{
+  scene.onAfterRender=function(){
+    onAfterRender?.apply(this,arguments)
     if(renderer.autoClear&&renderer.autoClearDepth&&renderer.getRenderTarget()===null)
       gl.invalidateFramebuffer(gl.FRAMEBUFFER,screen)
   }

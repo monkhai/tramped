@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BoxGeometry,DirectionalLight,Group,Mesh,PerspectiveCamera,Vector3} from 'three'
 import {samePose} from './visuals/positions.js'
-import {flightShadow,transientDepth} from './visuals/window-shadow.js'
+import {flightShadow,prepareRenderer} from './visuals/window-shadow.js'
 import {contactLight} from './visuals/contact-light.js'
 import {createBed} from '../studies/trampoline/bed.js'
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
@@ -31,6 +31,41 @@ test('one frame per display tick, no callbacks at rest, and wake on a new input'
   requests.shift()(40)
   assert.equal(requests.length,0)
   assert.deepEqual(draws,[[10,true],[20,false],[30,true],[40,true]])
+})
+
+test('a scale change wakes a still view once and active frames catch silent changes',t=>{
+  const requests=[],draws=[],queries=[],screen=new EventTarget()
+  globalThis.requestAnimationFrame=fn=>requests.push(fn)
+  globalThis.devicePixelRatio=1
+  globalThis.addEventListener=screen.addEventListener.bind(screen)
+  globalThis.matchMedia=media=>{
+    const query=Object.assign(new EventTarget(),{media})
+    queries.push(query)
+    return query
+  }
+  t.after(()=>{
+    for(const key of ['requestAnimationFrame','devicePixelRatio','addEventListener','matchMedia'])delete globalThis[key]
+  })
+  const {start}=frameLoop()
+  start((time,dirty)=>{draws.push(dirty);return time===1||time===2},0)
+  assert.equal(requests.length,0)
+  globalThis.devicePixelRatio=1.25
+  queries[0].dispatchEvent(new Event('change'))
+  assert.equal(queries[1].media,'(resolution: 1.25dppx)')
+  screen.dispatchEvent(new Event('resize'))
+  assert.equal(requests.length,1)
+  requests.shift()(1)
+  globalThis.devicePixelRatio=1.5
+  requests.shift()(2)
+  requests.shift()(3)
+  assert.equal(requests.length,0)
+  globalThis.devicePixelRatio=1
+  queries[0].dispatchEvent(new Event('change'))
+  assert.equal(requests.length,0,'old media query is detached')
+  screen.dispatchEvent(new Event('focus'))
+  requests.shift()(4)
+  assert.deepEqual(draws,[true,true,true,false,true])
+  assert.equal(requests.length,0)
 })
 
 test('a copied pose reuses its mesh only while all channels agree',()=>{
@@ -76,6 +111,38 @@ test('the colour and depth shaders use the same one-float bed updates as the con
   }
 })
 
+test('link the assembled scene once and preserve existing scene hooks',()=>{
+  const calls=[],camera=new PerspectiveCamera(),target={}
+  const scene={
+    onBeforeRender(view,world,active,output){
+      assert.equal(this,scene)
+      assert.equal(view,renderer)
+      assert.equal(world,scene)
+      assert.equal(active,camera)
+      assert.equal(output,target)
+      calls.push('before')
+    },
+    onAfterRender(){calls.push('after')}
+  }
+  const before=scene.onBeforeRender
+  const renderer={
+    getContext:()=>({}),
+    compile(world,active){
+      assert.equal(scene.onBeforeRender,before)
+      assert.equal(world,scene)
+      assert.equal(active,camera)
+      calls.push('compile')
+    }
+  }
+  prepareRenderer(scene,renderer,{})
+  assert.deepEqual(calls,[])
+  for(let i=0;i<2;i++){
+    scene.onBeforeRender(renderer,scene,camera,target)
+    scene.onAfterRender(renderer,scene,camera,target)
+  }
+  assert.deepEqual(calls,['before','compile','after','before','after'])
+})
+
 test('discard only disposable depth while the right framebuffer is still bound',()=>{
   const scene={},shadow={map:null},calls=[]
   let target=null
@@ -87,7 +154,7 @@ test('discard only disposable depth while the right framebuffer is still bound',
       target=next
       return [face,level]
     }}
-  transientDepth(scene,renderer,shadow)
+  prepareRenderer(scene,renderer,shadow)
   const map=shadow.map={depthBuffer:true}
   renderer.setRenderTarget(map)
   renderer.setRenderTarget(map)

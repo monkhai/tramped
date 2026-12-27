@@ -6,7 +6,7 @@ import femaleShading from './female-shading.bin'
 import texture from './weave.png'
 import fiber from './fiber.png'
 import femaleFiber from './female-fiber.png'
-import {lightWidth,near,far,flightShadow,transientDepth} from './window-shadow.js'
+import {lightWidth,near,far,flightShadow,prepareRenderer} from './window-shadow.js'
 import {unzlibSync} from 'three/addons/libs/fflate.module.js'
 
 // The reference renderer and the Metal bake use the original byte arrays.
@@ -62,7 +62,7 @@ export function lighting(scene,renderer,exporting){
   rim.position.set(-3,4,-3)
   const fill=new T.HemisphereLight(0xfffaf6,0xffebe4,2.1)
   scene.add(key,key.target,rim,fill)
-  if(!exporting)transientDepth(scene,renderer,key.shadow)
+  if(!exporting)prepareRenderer(scene,renderer,key.shadow)
   const offset=new T.Vector3(3.3,4.4,2.8)
   const flight=flightShadow(key,renderer)
   return (position,camera,apparatus,person,changed)=>{
