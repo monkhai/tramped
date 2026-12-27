@@ -126,18 +126,32 @@ async function measure({hz,dmt,skills}){
       if(ms>=twistAt){press('ArrowUp');twistAt=Infinity}
     }
   }
+  // Count typed-array source bytes copied by set() during each game step.
+  // This is separate from WebGL uploads and excludes plain JS arrays.
+  const typed=Object.getPrototypeOf(Uint8Array.prototype),set=typed.set
+  let setBytes=0
+  typed.set=function(source,offset){
+    if(ArrayBuffer.isView(source))setBytes+=source.byteLength
+    return set.call(this,source,offset)
+  }
   const count=hz*(dmt?10:16), period=1000/hz, start=now()
   for(let i=0;i<count;i++){
     const remaining=start+i*period-now()
     if(remaining>0)await wait(remaining)
-    await collect(3)
+    // Chromium can deliver timer results several frames at a time. Leave
+    // 12 frames of headroom (100 ms at 120 Hz) to avoid stalling input.
+    // Drain every outstanding query before reporting the rate.
+    await collect(12)
     if(skills)play(400+i*period)
     const query=gl.createQuery()
+    setBytes=0
     gl.beginQuery(timer.TIME_ELAPSED_EXT,query)
     const frame=window.step(period)
     gl.endQuery(timer.TIME_ELAPSED_EXT)
+    frame.setBytes=setBytes
     pending.push({query,frame})
   }
+  typed.set=set
   await collect(0)
   const elapsed=now()-start
   const tally=document.querySelectorAll('#skillTally li').length
@@ -148,7 +162,8 @@ async function measure({hz,dmt,skills}){
   return {renderer,width:canvas.width,height:canvas.height,msaa:gl.getParameter(gl.SAMPLES),
     hz,skills:skills?tally:undefined,frames:samples.length,fps:+(samples.length*1000/elapsed).toFixed(1),
     gpuMs:+mean('gpu').toFixed(3),p95Ms:+times[Math.floor(times.length*.95)].toFixed(3),
-    draws:+mean('draws').toFixed(1),triangles:Math.round(mean('triangles')),bytes:Math.round(mean('bytes'))}
+    draws:+mean('draws').toFixed(1),triangles:Math.round(mean('triangles')),
+    bytes:Math.round(mean('bytes')),setBytes:Math.round(mean('setBytes'))}
 }
 
 async function exercise(origin,dmt,baseline){

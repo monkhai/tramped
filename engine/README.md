@@ -69,9 +69,10 @@ All calls are synchronous and use caller-owned memory. Use the encoders for vari
 | `npm test` | Existing games and studios, exact JS and Wasm comparisons for beds, contacts, poses, transitions and surface geometry |
 | `npm run test:wasm` | Game and apparatus tests with the browser engine selected at startup |
 | `npm run check:release` | Both browser paths against [the pre-extraction release](https://github.com/monkhai/tramped/commit/d342b22206fda02f4eb14158e6411698fec8fc89), including delayed releases from 25 to 480 Hz |
+| `BASELINE_ROOT=/path/to/checkout npm run check:release` | Compare both paths with a separate recent checkout using its own Free Play controller. This includes exact gameplay states, named skills, turns and bed values, plus the interpolated display pose within two machine epsilons of relative error. Run `npm ci` in both checkouts first. |
 | `npm run check:frames` | The sixth landing before and after, the return from a seat drop, screen motion through jump seven, 10 spring and 14 Double Mini approach and entry frames against the JS fallback, 10 archived Release frames with the current trampoline and gym, 8 archived Double Mini frames with the current apparatus, and 9 archived Tumbling frames |
 | `npm run check:contact` | Movement of the fitted 3D gymnast through eight landing sequences and flight sampling at 13 display cadences |
-| `npm run check:contact -- --sweep` | Also sample contact every 1 ms, test both sides of each tick, and compare 64 pike timings and 600 flip holds with the archived controller |
+| `npm run check:contact -- --sweep` | Also sample contact every 1 ms, test both sides of each tick, and compare 64 pike timings and 600 flip holds with the archived controller or the checkout at `BASELINE_ROOT` |
 | `npm run proof:contact` | Machine-checked bounds on landing and side camera motion. See [setup, results and assumptions](../proofs/README.md) |
 | `npm --prefix mobile test` | iOS packing, controls, spring values and JavaScriptCore rendering on macOS |
 | `npm run bench:engine` | Node simulation timings with only the spring implementation changed |

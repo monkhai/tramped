@@ -213,8 +213,9 @@ function checkSeatWindow(world,Reference){
 // Hold a flip arrow 20 ms into contact number two, release on every
 // possible tick from 5 to 750 ms later. Measure all valid outcomes. A
 // missed landing goes to the separate fall controller and is counted too.
-async function sweep(world,tmp){
-  const {SpringFlight:Reference}=await import(pathToFileURL(join(tmp,'web/spring-flight.js')))
+async function sweep(world,baseline){
+  const {SpringFlight:Reference}=await import(pathToFileURL(join(baseline,'web/spring-flight.js')))
+  assert.notEqual(Reference,SpringFlight,'Use a separate baseline checkout')
   checkSeatWindow(world,Reference)
   const rows={feet:[],front:[],back:[]}
   let missed=0,ticks=0
@@ -272,7 +273,7 @@ async function sweep(world,tmp){
     assert.ok(worst('travel').travel<.095,JSON.stringify(worst('travel')))
     assert.ok(worst('reverse').reverse<.010,JSON.stringify(worst('reverse')))
   }
-  console.log(missed,'misses of',total,'attempts,',ticks,'ticks matched the archived controller')
+  console.log(missed,'misses of',total,'attempts,',ticks,'ticks matched the reference controller')
   assert.equal(total,600)
   assert.equal(missed,365)
   assert.deepEqual([rows.feet.length,rows.front.length,rows.back.length],[52,92,91])
@@ -282,7 +283,9 @@ await withRelease(async tmp=>{
   const before=await scene(tmp,true),after=await scene(tmp,false)
   if(process.argv.includes('--sweep')){
     checkFractions(after)
-    await sweep(after,tmp)
+    // Compare controller decisions with the chosen checkout. The historical
+    // scene above is still needed to reproduce the original contact jitter.
+    await sweep(after,process.env.BASELINE_ROOT||tmp)
   }
   const check=(...args)=>run(before,after,...args)
   const plain=check('High Bounce',high,straight,30,1)
