@@ -28,7 +28,7 @@ async function page(id,path,source,styles,script){
   const back=id==='trampoline'?'../Start.html':'../../Start.html'
   const html=(await read(source)).replace('<!-- LOGO -->',()=>logo)
     .replace(/<div class="brand">(.+?)<\/div>/,
-      '<a class="brand" href="'+back+'" title="Change competition kit" aria-label="Change competition kit" style="color:inherit;text-decoration:none">$1</a>')
+      '<a class="brand" data-kit-home href="'+back+'" title="Change competition kit" aria-label="Change competition kit" style="color:inherit;text-decoration:none">$1</a>')
     .replace('/* STYLE */',()=>css).replace('/* LICENSE */',()=>license)
     .replace(/<script>\/\* (BUNDLE|GAME) \*\/<\/script>/,
       '<script data-page="'+id+'" src="'+script+'"></script>')

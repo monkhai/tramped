@@ -19,6 +19,7 @@ const sports=[
 
 export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}={}){
   const home=document.querySelector('.games-link')
+  const kitHome=document.querySelector('a[data-kit-home]')
   const book=badgeBook(storage)
   const controls=document.createElement('div')
   controls.className='arena-controls'
@@ -141,7 +142,18 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     choose.querySelector('small').textContent=selected===gym?'Arenas':selected.series===worlds?'Worlds':'Europeans'
   }
   function reflect(){
-    const link=url=>leotardUrl(athleteUrl(arenaUrl(url,selected),athlete),leotard)
+    function link(url){
+      if(!kitHome)return leotardUrl(athleteUrl(arenaUrl(url,selected),athlete),leotard)
+      // The portable wardrobe opens on a women's competition kit. Carry
+      // even the men's and training defaults between files, since each
+      // local page can have different saved settings.
+      const next=new URL(url)
+      next.searchParams.set('athlete',athlete)
+      next.searchParams.set('leotard',leotard.id)
+      next.searchParams.set('arena',selected.id)
+      return next
+    }
+    if(kitHome)kitHome.href=link(kitHome.href)
     const url=link(location.href)
     if(!storage&&url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}

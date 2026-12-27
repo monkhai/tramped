@@ -204,7 +204,7 @@ try{
   await page.keyboard.press('Escape')
   console.log('Double Mini · shared badges, keyboard jump, camera, visible leotard swap on a paused replay, portrait selection')
 
-  // The hosted poster also has a separate Double Mini layout for touch.
+  // The touch URL shares the desktop Double Mini page and replay controls.
   await page.setViewportSize({width:390,height:844})
   await page.locator('.games-link').click()
   const suffix='?arena='+championships[6].id+'&athlete=female&leotard='+championships[3].id
@@ -220,8 +220,9 @@ try{
   await ready()
   await verify(championships[6])
   await page.locator('#watch').click()
-  await page.locator('body[data-view=demo]').waitFor()
-  await page.locator('#playback').click()
+  await page.locator('body[data-view=replay]').waitFor()
+  await page.getByRole('button',{name:'Pause replay'}).click()
+  await page.getByRole('button',{name:'Play replay'}).waitFor()
   const paused=await page.locator('#seek').inputValue()
   await page.setViewportSize({width:852,height:393})
   await pick(championships[1])

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {arenas} from '../../web/arenas/catalog.js'
+import {arenas,gym} from '../../web/arenas/catalog.js'
 import {kitCredit} from '../../web/arenas/finals.js'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const start=process.argv[2]?pathToFileURL(resolve(process.argv[2],'Start.html')):
@@ -51,6 +51,10 @@ try{
       assert.equal(await model.evaluate(c=>c.getContext('webgl2').getError()),0)
     }
   }
+  async function openArenas(){
+    await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=ready]'))
+    await page.click('#chooseArena')
+  }
   // Check the actual fitted kit, both game paths, and both ways back.
   for(const [sport,athlete,entry] of [['trampoline','women','birmingham-2023'],['dmt','men','tokyo-2019']]){
     await page.click('#'+athlete)
@@ -58,9 +62,8 @@ try{
     const i=arenas.findIndex(e=>e.id===entry)
     await buttons.nth(i).click()
     await page.click('#'+sport)
-    await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=ready]'))
+    await openArenas()
     assert.equal(new URL(page.url()).pathname,new URL(sport==='dmt'?'games/dmt/index.html':'games/index.html',start).pathname)
-    await page.click('#chooseArena')
     await page.click('#choose-leotard')
     assert.equal(await page.locator('.kit-caption span').textContent(),kitCredit(arenas[i],athlete==='women'))
     await page.keyboard.press('Escape')
@@ -71,8 +74,44 @@ try{
     assert.equal(await page.locator('#'+athlete).getAttribute('aria-pressed'),'true')
     assert.equal(await buttons.nth(i).getAttribute('aria-pressed'),'true')
   }
+  // A kit changed in play must replace the selection on the logo link.
+  // Leave that print saved on the Trampoline page before switching sports.
+  await page.click('#women')
+  await ready()
+  await buttons.nth(arenas.findIndex(e=>e.id==='pamplona-2025')).click()
+  await page.click('#trampoline')
+  await openArenas()
+  await page.click('#choose-leotard')
+  const sofia=arenas.findIndex(e=>e.id==='sofia-2022')
+  await page.locator('.kit-strip button').nth(sofia).click()
+  await page.click('.kit-use')
+  await page.locator('.brand').click()
+  await ready()
+  assert.equal(await page.locator('#women').getAttribute('aria-pressed'),'true')
+  assert.equal(await buttons.nth(sofia).getAttribute('aria-pressed'),'true')
+
+  // Explicit defaults must survive the trip via Double Mini even if
+  // Trampoline remembers the previous event and the wardrobe defaults
+  // to the women's Pamplona kit.
+  await page.click('#men')
+  await ready()
+  await buttons.nth(arenas.indexOf(gym)).click()
+  await page.click('#dmt')
+  await openArenas()
+  const other=page.locator('a[data-sport="trampoline"]')
+  const url=new URL(await other.evaluate(a=>a.href))
+  assert.deepEqual(Object.fromEntries(url.searchParams),{athlete:'male',leotard:gym.id,arena:gym.id})
+  await other.click()
+  await openArenas()
+  assert.equal(await page.locator('#choose-leotard strong').textContent(),'Tramped')
+  assert.equal(await page.locator('#chooseArena strong').textContent(),gym.city)
+  await page.keyboard.press('Escape')
+  await page.locator('.brand').click()
+  await ready()
+  assert.equal(await page.locator('#men').getAttribute('aria-pressed'),'true')
+  assert.equal(await buttons.nth(arenas.indexOf(gym)).getAttribute('aria-pressed'),'true')
   assert.deepEqual(errors,[])
-  console.log('Offline archive passed for both gymnasts, '+arenas.length+' kits each, both games and return navigation.')
+  console.log('Offline archive passed for both gymnasts, '+arenas.length+' kits each, in-game changes, switching sports and return navigation.')
 }finally{
   await browser.close()
 }

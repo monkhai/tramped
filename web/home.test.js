@@ -54,7 +54,7 @@ test('gymnast links keep the venue and can override storage without writing to i
 for (const [path, template] of Object.entries({
   'trampoline.html':'template.html',
   'dmt/index.html':'dmt/template.html',
-  'dmt/touch.html':'../mobile/dmt/template.html'
+  'dmt/touch.html':'dmt/template.html'
 })) {
   test('the hosted header replaces only the brand on ' + path, () => {
     assert.ok(path in games)
