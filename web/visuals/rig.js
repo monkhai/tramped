@@ -4,6 +4,7 @@ import {fitHead} from './head.js'
 import {fitSock} from './feet.js'
 import {fittedPose,fitArms} from './positions.js'
 import {fitUpper} from './anatomy.js'
+import {bindGeometry} from './buffers.js'
 import {fitFemaleUpper} from './female.js'
 import {pelvis} from './pelvis.js'
 import {fitLeg} from './trousers.js'
@@ -14,25 +15,21 @@ import {bedGrid} from '../../engine/surface.js'
 function bindTorso(bind,rig,state){
   const {skin,body}=bodyPackets(bind)
   const n=bind.weights.length
-  const job=math.bindMesh(body,3*n+140,skin)
+  const job=bindGeometry(bind.geometry,body,3*n+140,skin)
   job.data[2]=body.length
   const inputs=torsoInputs(job.weights,job.data,bind.transforms,rig.joints,rig.sides,state)
-  const points=job.floats(0,n*3)
-  bind.draw=(xyz,lift,angle,curl)=>{
+  bind.draw=(_,lift,angle,curl)=>{
     if(!inputs.prepare(lift,angle,curl))return false
     job.run()
-    xyz.set(points)
     inputs.save()
     bind.setTension()
     return true
   }
-  bind.plant=(xyz,matrix,heightAt,weight)=>{
+  bind.plant=(_,matrix,heightAt,weight)=>{
     const grid=bedGrid(heightAt)
     if(!grid)return false
     inputs.plant(grid,matrix,weight)
-    points.set(xyz)
     job.runMesh()
-    xyz.set(points)
     return true
   }
 }
@@ -46,6 +43,7 @@ export function displayRig(athlete){
     // Keep the one-piece waist overlap on the pelvis in deep folds.
     waistStart:female?.105:undefined,pelvis:female?pelvis:null,
     binding,body:(m,j,s)=>{
+      if(binding)binding.geometry=m.geometry
       const deform=fitUpper(m,j,s,state,binding)
       if(female)fitFemaleUpper(m)
       return deform

@@ -96,7 +96,13 @@ function control(code,on,time){
 const meshes=[],vp=new Matrix4(),unit=new Float32Array(new Matrix4().elements)
 function collect(m,items){
   if(!m.isMesh)return
-  if(m.readyMesh){items.push(m.readyMesh);return}
+  if(m.readyMesh){
+    // The bed and athlete bind their final position views after creation.
+    // Metal copies from those views into the next free page on each change.
+    if(m.readyMesh.dynamic)m.readyMesh.pos=m.geometry.attributes.position.array
+    items.push(m.readyMesh)
+    return
+  }
   const a=m.geometry.attributes,mat=m.material,n=a.position.count
   const rgb=new Float32Array(n*3),color=mat.color
   for(let i=0;i<n;i++){

@@ -1,5 +1,6 @@
 import {MathUtils,Color} from 'three'
-import {refreshNormals} from '../../pose/normals.js'
+import {refreshNormals,refreshBounds} from '../../pose/normals.js'
+import {bindGeometry} from './buffers.js'
 import {math} from '../../engine/runtime.js'
 import {footPacket} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
@@ -59,7 +60,7 @@ function toeBox(z,d){
 export function fitSock(mesh,ankle,side,state){
   const {geometry:g,material}=mesh
   const {position:p,uv,color}=g.attributes
-  const xyz=p.array,flat=xyz.slice(),extended=xyz.slice(),loaded=xyz.slice()
+  const flat=p.array.slice(),extended=p.array.slice(),loaded=p.array.slice()
   const squeeze=new Float32Array(p.count),rise=squeeze.slice()
   const knit=new Color(0xe5e2ef)
   let t0,profile
@@ -121,8 +122,8 @@ export function fitSock(mesh,ankle,side,state){
       -.075*seam(x-.025-.023*cos(phi),.0014)*sole;
   `
   const stride=p.count/pointCount(uv)
-  const job=math?.bindMesh?.(footPacket({flat,extended,squeeze,rise}),2*p.count)
-  const points=job?.floats(0,xyz.length)
+  const job=math?.bindMesh&&bindGeometry(g,footPacket({flat,extended,squeeze,rise}),2*p.count)
+  const xyz=p.array
   let previous=-1,lastSqueeze=-1,wasPlanted=false
   return ()=>{
     const k=s(-ankle.rotation.z,9*radians,73*radians)
@@ -137,7 +138,6 @@ export function fitSock(mesh,ankle,side,state){
     else if(job){
       job.data[2]=k;job.data[3]=close
       job.run()
-      xyz.set(points)
     }
     else for(let i=0;i<xyz.length;i++)xyz[i]=flat[i]+(extended[i]-flat[i])*k
     if(close&&(!job||planted))for(let i=0;i<p.count;i++){
@@ -155,7 +155,7 @@ export function fitSock(mesh,ankle,side,state){
       n.setXYZ(i,x*inv,y*inv,z*inv)
       n.setXYZ(j,x*inv,y*inv,z*inv)
     }
-    g.computeBoundingSphere()
+    refreshBounds(g)
   }
 }
 

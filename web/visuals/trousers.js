@@ -3,6 +3,7 @@ import {cutPattern} from './drape.js'
 import {fitLegs,legSurface} from './legs.js'
 import {fitPelvis} from './pelvis.js'
 import {math} from '../../engine/runtime.js'
+import {bindGeometry} from './buffers.js'
 import {legPacket,updateLeg} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
 const bell=(v,w)=>Math.exp(-v*v/(w*w))
@@ -229,23 +230,19 @@ export function fitLeg(thigh,knee,ankle,side,state){
     let previousLean,previousSit,lastTuck,lastPike
     let uvFrom,uvTo,recolor
     if(math?.bindMesh&&hinges){
-      const job=math.bindMesh(packet(),7*n)
-      const xyz=job.floats(0,3*n),tex=job.floats(3*n,2*n),rgb=job.floats(11*n,3*n)
+      const job=bindGeometry(g,packet(),7*n)
+      uv.array=job.floats(3*n,2*n)
+      color.array=job.floats(11*n,3*n)
       job.floats(8*n,3*n).set(base)
       job.data[22]=1
       finish.bend=()=>{
         updateLeg(job.data,thigh,knee,ankle,state,true)
         job.run()
-        position.array.set(xyz)
         if(uvFrom<uvTo){
-          uv.array.set(tex.subarray(uvFrom,uvTo),uvFrom)
           uv.addUpdateRange(uvFrom,uvTo-uvFrom)
           uv.needsUpdate=true
         }
-        if(recolor){
-          color.array.set(rgb)
-          color.needsUpdate=true
-        }
+        if(recolor)color.needsUpdate=true
       }
     }
     finish.beforeBend=()=>{

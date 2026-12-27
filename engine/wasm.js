@@ -41,19 +41,35 @@ export function createKernel(bytes){
   // Bind immutable cuts and weights once. These larger buffers have a
   // fixed lifetime tied to the mesh. They never alias the physics scratch
   // space and are collected when the game releases its mesh.
-  function bindMesh(input,extra,skin){
+  // Keep the final surface, its normals and its fixed triangles in the
+  // mesh's own memory. Grow it once, before handing out any typed views.
+  const surfaces=new WeakMap()
+  function bindMesh(input,extra,skin,positions,indices){
     const worker=instantiate()
     const offset=base+(skin?.byteLength??0)
     const length=input.length+extra
-    const data=storage(worker,offset,length)
+    const tail=positions?4+Math.ceil((positions.byteLength+indices.byteLength)/8):0
+    const data=storage(worker,offset,length+tail).subarray(0,length)
     const {buffer}=data
     data.set(input)
     const weights=skin&&new Float64Array(buffer,base,skin.length)
     if(skin)weights.set(skin)
+    const floats=(start,count)=>new Float32Array(buffer,offset+input.byteLength+4*start,count)
+    let surface
+    if(positions){
+      const end=offset+data.byteLength
+      const p=floats(0,positions.length)
+      const bounds=new Float64Array(buffer,end,4)
+      const n=new Float32Array(buffer,end+32,p.length)
+      const index=new indices.constructor(buffer,end+32+n.byteLength,indices.length)
+      p.set(positions)
+      index.set(indices)
+      surface={p,n,index}
+      surfaces.set(p,{worker,bounds,n,index})
+    }
     const runMesh=()=>worker.arenaMesh(offset,length)
     return {
-      data,weights,
-      floats:(start,count)=>new Float32Array(buffer,offset+input.byteLength+4*start,count),
+      data,weights,floats,surface,
       run:skin?()=>worker.arenaTorso(base,skin.length,offset,length):runMesh,
       runMesh
     }
@@ -63,6 +79,11 @@ export function createKernel(bytes){
     normals(p,n,indices){
       if(!(p instanceof Float32Array&&n instanceof Float32Array&&p.length===n.length&&
           (indices instanceof Uint16Array||indices instanceof Uint32Array)))return false
+      const bound=surfaces.get(p)
+      if(bound&&n===bound.n&&indices===bound.index){
+        bound.worker.arenaNormals(p.byteOffset,n.byteOffset,indices.byteOffset,p.length/3,indices.length,indices.BYTES_PER_ELEMENT)
+        return true
+      }
       const width=indices.BYTES_PER_ELEMENT,output=base+p.byteLength,index=output+n.byteLength
       reserve(2*p.byteLength+indices.byteLength)
       new Float32Array(memory.buffer,base,p.length).set(p)
@@ -73,10 +94,17 @@ export function createKernel(bytes){
     },
     bounds(p,sphere){
       if(!(p instanceof Float32Array))return false
-      reserve(p.byteLength+32)
-      new Float32Array(memory.buffer,base+32,p.length).set(p)
-      core.arenaBounds(base+32,p.length/3,base)
-      const output=new Float64Array(memory.buffer,base,4)
+      const bound=surfaces.get(p)
+      let output
+      if(bound){
+        output=bound.bounds
+        bound.worker.arenaBounds(p.byteOffset,p.length/3,output.byteOffset)
+      }else{
+        reserve(p.byteLength+32)
+        new Float32Array(memory.buffer,base+32,p.length).set(p)
+        core.arenaBounds(base+32,p.length/3,base)
+        output=new Float64Array(memory.buffer,base,4)
+      }
       sphere.center.fromArray(output)
       sphere.radius=output[3]
       return true

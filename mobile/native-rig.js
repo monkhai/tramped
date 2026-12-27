@@ -58,7 +58,7 @@ function attach(spec,parents,load=read){
     const {mode,dynamic,width,height}=spec
     const entry=m.readyMesh={m,pos,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
     if(!dynamic)entry.norm=load(spec.norm)
-    entry.uv=dynamic&&mode===4?new Float32Array(spec.vertices*2):load(spec.uv)
+    if(!dynamic||mode!==4)entry.uv=load(spec.uv)
     for(const slot of ['index','texture','rgb','extra'])entry[slot]=load(spec[slot])
   }
   parents?.[spec.parent].add(m)
@@ -118,12 +118,14 @@ function poseBatch(legs,torso,table){
 
 function legMesh(mesh,sock,index,side,state,batch){
   const pos=mesh.geometry.attributes.position,feet=sock.geometry.attributes.position
+  const leg=batch.parts[index],foot=read('foot'+index,2*feet.count)
+  const points=output(leg,'leg'+index,pos.count*5,batch.table)
+  pos.array=points.subarray(0,pos.count*3)
+  mesh.readyMesh.uv=points.subarray(pos.count*3)
+  feet.array=output(foot,'foot'+index,feet.count*3)
   // Initial support is sampled before the first visible pose, in the same
   // neutral inspection stance as the original display rig.
-  feet.array.set(read('flat'+index))
-  const leg=batch.parts[index],foot=read('foot'+index,2*feet.count)
-  const points=output(leg,'leg'+index,pos.count*5,batch.table),uv=points.subarray(pos.count*3)
-  const xyz=points.subarray(0,pos.count*3),sole=output(foot,'foot'+index,feet.count*3)
+  unpack(data.table['flat'+index],0,feet.array)
   const {thigh,knee,ankle}=side
   let first=true
   const prepare=()=>{
@@ -131,25 +133,19 @@ function legMesh(mesh,sock,index,side,state,batch){
     if(first||foot[2]!==point||foot[3]!==squeeze){
       foot[2]=point;foot[3]=squeeze
       globalThis.arenaMesh(foot)
-      feet.array.set(sole)
       feet.needsUpdate=true
     }
     if(!updateLeg(leg,thigh,knee,ankle,state,first))return
     first=false
     batch.work[1]|=1<<index
   }
-  const flush=()=>{
-    pos.array.set(xyz)
-    mesh.readyMesh.uv.set(uv)
-    pos.needsUpdate=true
-  }
-  return {prepare,flush}
+  return {prepare,flush(){pos.needsUpdate=true}}
 }
 
 function upperMesh(mesh,bones,joints,sides,state,batch){
   const p=mesh.geometry.attributes.position,n=p.count
   const skin=batch.parts[2],body=batch.parts[3]
-  const out=output(body,'body',n*3,batch.table)
+  p.array=output(body,'body',n*3,batch.table)
   const transforms=bones.map(transform),chest=transforms[3].t
   const armRotation=new T.Quaternion()
   const curl=[0,0]
@@ -162,7 +158,6 @@ function upperMesh(mesh,bones,joints,sides,state,batch){
     inputs.plant(grid,mesh.matrixWorld.elements,weight)
     batch.work[1]=8
     globalThis.arenaMesh(batch.work)
-    p.array.set(out)
     p.needsUpdate=true
   }
   const prepare=()=>{
@@ -173,7 +168,6 @@ function upperMesh(mesh,bones,joints,sides,state,batch){
     if(inputs.prepare(lift,angle,curl))batch.work[1]|=4
   }
   const flush=()=>{
-    p.array.set(out)
     p.needsUpdate=true
     inputs.save()
   }

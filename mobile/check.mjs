@@ -230,13 +230,13 @@ for(const name of ['male','female']){
     checked.add(key)
   }
   let leg=0,foot=0
-  useEngine({...kernel,bindMesh(input,extra,skin){
+  useEngine({...kernel,bindMesh(input,extra,skin,...surface){
     if(skin){
       compare('skin',skin)
       compare('body',input)
     }else if(input[0]===2)compare('leg'+leg++,input)
     else if(input[0]===3)compare('foot'+foot++,input)
-    return kernel.bindMesh(input,extra,skin)
+    return kernel.bindMesh(input,extra,skin,...surface)
   }})
   try{displayRig(name)}finally{useEngine(null)}
   assert.equal(checked.size,6,name+' must bind both legs, both feet, skin and torso')

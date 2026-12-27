@@ -10,6 +10,8 @@ import {measure,sockSupport} from '../web/anatomy.js'
 import {stillPose} from '../web/visuals/stills.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 import {verifyWasm} from './source.mjs'
+import {footPacket} from './packets.js'
+import {Sphere} from 'three'
 
 function rig(api,athlete){
   useEngine(api)
@@ -26,6 +28,39 @@ function update({api,rig},{pose,wrap,legs,name}){
 
 const bytes=arr=>Buffer.from(arr.buffer,arr.byteOffset,arr.byteLength)
 test('C++ and Wasm sources match the embedded module',()=>verifyWasm())
+test('bound surfaces survive scratch growth and respect replacement indices',()=>{
+  const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+  const flat=new Float32Array([0,0,0,1,0,0,0,1,0])
+  const extended=flat.map(v=>v*2)
+  const input=footPacket({flat,extended,squeeze:new Float32Array(3),rise:new Float32Array(3)})
+  for(const Type of [Uint16Array,Uint32Array]){
+    const job=kernel.bindMesh(input,6,null,flat,new Type([0,1,2]))
+    const {p,n,index}=job.surface
+    assert.equal(p.buffer,job.data.buffer)
+    assert.equal(n.buffer,p.buffer)
+    assert.equal(index.buffer,p.buffer)
+    job.data[2]=1
+    job.run()
+    assert.deepEqual(p,extended)
+    const sphere=new Sphere()
+    kernel.bounds(new Float32Array(3*100000),sphere)
+    assert.ok(kernel.bounds(p,sphere))
+    assert.deepEqual(sphere.center.toArray(),[1,1,0])
+    assert.equal(sphere.radius,Math.SQRT2)
+    assert.ok(kernel.normals(p,n,index))
+    assert.equal(n[2],1)
+    assert.ok(kernel.normals(p,n,new Type([2,1,0])))
+    assert.equal(n[2],-1)
+    const other=new Float32Array(n.length)
+    assert.ok(kernel.normals(p,other,index))
+    assert.equal(other[2],1)
+    assert.equal(n[2],-1)
+    job.data[2]=0
+    job.run()
+    assert.deepEqual(p,flat)
+    assert.deepEqual(index,new Type([0,1,2]))
+  }
+})
 test('the heel, arch and toe contact patches match at every degree through a twisting stride',t=>{
   t.after(()=>useEngine(null))
   const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
