@@ -1,5 +1,6 @@
 import '../../engine/browser.js'
 import {frameLoop} from '../../web/frames.js'
+import {attr} from '../../web/hud.js'
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
@@ -13,15 +14,14 @@ import {pads,controls} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
 import {available,position,guide,stages,atGreen,details} from './feedback.mjs'
 
-const {start:startFrames,invalidate}=frameLoop()
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v}
-const attr=(el,key,v)=>{if(el.getAttribute(key)!==String(v))el.setAttribute(key,v)}
 const select=(btn,on)=>attr(btn,'aria-pressed',on)
 const show=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
 const icon=(id,name)=>attr($(id),'href','#'+name)
 const buttons=[...document.querySelectorAll('[data-key]')]
 const help=$('helpSheet'),canvas=document.querySelector('canvas')
+const {start:startFrames,invalidate}=frameLoop(canvas)
 const panel=document.querySelector('.readout')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)

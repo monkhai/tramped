@@ -1,7 +1,7 @@
 // Moving a window between screens can change the backing scale without
 // changing the CSS box. Wake a resting scene and re-arm for the new scale.
 // Also check on frames we already requested, in case no event was sent.
-export function watchResolution(invalidate){
+export function watchDisplay(canvas,invalidate){
   let ratio,query
   function changed(){
     if(ratio===devicePixelRatio)return false
@@ -13,6 +13,7 @@ export function watchResolution(invalidate){
   }
   function wake(){if(changed())invalidate()}
   changed()
+  canvas.addEventListener('webglcontextrestored',invalidate)
   addEventListener('resize',wake)
   addEventListener('focus',wake)
   return changed
@@ -21,9 +22,9 @@ export function watchResolution(invalidate){
 // A stationary scene needs no display-link callbacks. A change requests one
 // frame, then the game returns true while motion or a live clock remains.
 // Queue at most one callback even when several inputs arrive in a frame.
-export function frameLoop(){
+export function frameLoop(canvas){
   let draw,queued=false,dirty=true
-  const resolutionChanged=typeof matchMedia==='function'?watchResolution(invalidate):()=>false
+  const resolutionChanged=canvas?watchDisplay(canvas,invalidate):()=>false
   function invalidate(){dirty=true;request()}
   function request(){
     if(!draw||queued)return

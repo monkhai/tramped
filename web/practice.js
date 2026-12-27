@@ -1,5 +1,6 @@
 import '../engine/browser.js'
 import {frameLoop} from './frames.js'
+import {attr,flipCharge} from './hud.js'
 import {rankedGame} from './ranked/game.js'
 import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
@@ -14,10 +15,10 @@ import {session} from '../transition/session.js'
 import {Score,formatDifficulty} from './score.js'
 import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
 
-const {start:startFrames,invalidate}=frameLoop()
 const $=id=>document.getElementById(id)
 const all=s=>[...document.querySelectorAll(s)]
 const canvas=document.querySelector('canvas'),menu=$('menu'),tally=$('skillTally')
+const {start:startFrames,invalidate}=frameLoop(canvas)
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const flipPads=pads.filter(button=>button.dataset.flip)
@@ -303,13 +304,7 @@ function showTime(board){
   }
 }
 function showCharge(power){
-  for(const button of flipPads){
-    const charge=Math.max(0,power*Number(button.dataset.flip))
-    const fill=charge*100+'%'
-    if(button.style.getPropertyValue('--charge')===fill)continue
-    button.style.setProperty('--charge',fill)
-    button.classList.toggle('full-charge',charge>=1)
-  }
+  for(const button of flipPads)flipCharge(button,power)
 }
 function display(stats){
   const {game:s,board}=run
@@ -328,23 +323,21 @@ function display(stats){
   for(const b of pads){
     const held=s.keys.has(b.dataset.key)
     b.classList.toggle('held',held)
-    if(b.getAttribute('aria-pressed')!==String(held))b.setAttribute('aria-pressed',String(held))
+    attr(b,'aria-pressed',held)
   }
-  canvas.dataset.phase=s.phase
-  canvas.dataset.centerX=stats.x.toFixed(5)
-  canvas.dataset.centerY=stats.com.toFixed(5)
-  canvas.dataset.footX=stats.footX.toFixed(5)
-  canvas.dataset.bedX=stats.bedX?.toFixed(5)??''
-  canvas.dataset.support=s.support
-  canvas.dataset.fall=s.fall?(s.fall.settled?'resting':'falling'):''
-  canvas.dataset.controls='release'
-  canvas.dataset.feel='spring'
-  canvas.dataset.bounce=s.count
-  canvas.dataset.flipRate=String(s.phase==='air'?s.rotation*180/Math.PI:0)
-  canvas.dataset.twist=String(Math.round(s.twist*360))
-  canvas.dataset.twistShape=s.twisting?s.twistShape:''
-  canvas.dataset.preparing=s.preparing?s.turns[0].shape:''
-  canvas.dataset.view=String(view)
+  attr(canvas,'data-phase',s.phase)
+  attr(canvas,'data-center-x',stats.x.toFixed(5))
+  attr(canvas,'data-center-y',stats.com.toFixed(5))
+  attr(canvas,'data-foot-x',stats.footX.toFixed(5))
+  attr(canvas,'data-bed-x',stats.bedX?.toFixed(5)??'')
+  attr(canvas,'data-support',s.support)
+  attr(canvas,'data-fall',s.fall?(s.fall.settled?'resting':'falling'):'')
+  attr(canvas,'data-bounce',s.count)
+  attr(canvas,'data-flip-rate',s.phase==='air'?s.rotation*180/Math.PI:0)
+  attr(canvas,'data-twist',Math.round(s.twist*360))
+  attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')
+  attr(canvas,'data-preparing',s.preparing?s.turns[0].shape:'')
+  attr(canvas,'data-view',view)
 }
 function advance(seconds){
   const {game:s,board,example}=run
@@ -378,6 +371,8 @@ function advance(seconds){
 async function init(){
   displayKeys()
   const world=await stage(canvas,false,arenas)
+  canvas.dataset.controls='release'
+  canvas.dataset.feel='spring'
   let ratio
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()

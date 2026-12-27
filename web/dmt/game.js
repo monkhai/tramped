@@ -1,5 +1,6 @@
 import '../../engine/browser.js'
 import {frameLoop} from '../frames.js'
+import {attr,flipCharge} from '../hud.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
@@ -14,11 +15,12 @@ import {activate,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
 
-const {start:startFrames,invalidate}=frameLoop()
+const canvas=document.querySelector('canvas')
+const {start:startFrames,invalidate}=frameLoop(canvas)
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const visible=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
-const current=(id,on)=>$(id).setAttribute('aria-pressed',String(on))
+const current=(id,on)=>attr($(id),'aria-pressed',on)
 const meter=bodyMeter(),sound=gymSound(),clips=session(poses,__CLIPS__).clips
 const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
@@ -95,19 +97,15 @@ function display(s){
   showSkills(s.steps)
   const action=primaryAction(s)
   text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Lift'))
-  $('primary').setAttribute('aria-label',$('action').textContent)
-  $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
+  attr($('primary'),'aria-label',$('action').textContent)
+  attr($('primary'),'aria-disabled',!!review||!action&&view!=='result')
   const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
   for(const b of buttons){
     const key=b.dataset.key,held=key==='Space'&&!review?actionHeld:s.keys.has(key)
     b.classList.toggle('held',held)
-    b.setAttribute('aria-pressed',String(held))
-    if(key!=='Space')b.setAttribute('aria-disabled',String(!!review||s.ready||s.ended))
-    if(b.dataset.flip){
-      const charge=Math.max(0,power*Number(b.dataset.flip))
-      b.style.setProperty('--charge',charge*100+'%')
-      b.classList.toggle('full-charge',charge>=1)
-    }
+    attr(b,'aria-pressed',held)
+    if(key!=='Space')attr(b,'aria-disabled',!!review||s.ready||s.ended)
+    if(b.dataset.flip)flipCharge(b,power)
   }
   if(s.run&&!review){
     // Zoom the last few metres into a wider timing band.
@@ -132,7 +130,7 @@ function display(s){
     const i=Math.floor(review.i)
     $('seek').value=i
     text('play',review.play?'Ⅱ':'▶')
-    $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
+    attr($('play'),'aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
     text('source',review.demo?'Example':'Your pass')
     text('time',(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
@@ -367,7 +365,7 @@ function loop(now,dirty){
   if(ranked?.active)return clock.running
   return review?review.play:game.phase!=='ready'
 }
-arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
+arena(canvas,game.window,{embedded:true,arenas}).then(draw=>{
   render=draw
   ready=true
   ranked=rankedGame('dmt',{

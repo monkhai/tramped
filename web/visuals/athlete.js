@@ -51,6 +51,8 @@ export async function performanceAthlete(athlete){
 export function lighting(scene,renderer,exporting){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
+  // A restored context has no cached depth, even if the pose hasn't moved.
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{renderer.shadowMap.needsUpdate=true})
   const key=new T.DirectionalLight(0xfff5ed,1.85)
   key.castShadow=true
   key.shadow.mapSize.setScalar(exporting?2048:1024)

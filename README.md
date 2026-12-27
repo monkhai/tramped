@@ -100,6 +100,8 @@ After building the site, run `npm run check:site`, `npm run check:load` and `npm
 
 For a hardware comparison, use `npm run check:gpu` at 60 Hz or `npm run check:gpu -- 120` at 120 Hz. Run on an idle machine with Chromium hardware acceleration and WebGL 2 timer queries available. The check drives 16 seconds of Trampoline and 10 seconds of a Double Mini replay with the same inputs at each rate. Set `BASELINE_ROOT` as above to test both builds. Match the renderer, resolution and sample count before comparing results. The output includes the achieved frame rate, mean and 95th-percentile GPU milliseconds, draw calls, triangles and uploaded buffer bytes per frame.
 
+For active controls in both games, run `npm run check:gpu -- 60 --skills` or `npm run check:gpu -- 120 --skills`. This version twists on successive Trampoline bounces, then runs a Double Mini pass through the hurdle and two skills. It checks the skill tally before reporting timings. WebGL timer queries cover the submitted frame. Whole-system GPU activity also includes the browser compositor and other apps.
+
 The games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
 
 The browser and iOS trampoline games share the [landing and frame interpolation code](proofs/README.md). Run `npm run check:contact` to reproduce the original jitter and measure the correction. Add `-- --sweep` for the 600 release timings.

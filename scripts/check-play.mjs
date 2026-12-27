@@ -11,7 +11,8 @@ import {gameServer} from '../web/serve.mjs'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const {BASELINE_ROOT,CHROMIUM_PATH}=process.env
 const profile=process.argv[2]==='--gpu'
-const hz=Number(process.argv[3]??60)
+const skills=profile&&process.argv.includes('--skills')
+const hz=Number(process.argv.slice(3).find(arg=>arg!=='--skills')??60)
 if(profile)assert.ok(hz===60||hz===120,'Expected a target of 60 or 120 Hz')
 const browser=await chromium.launch({executablePath:CHROMIUM_PATH,
   args:profile?['--enable-gpu',...(process.platform==='darwin'?['--use-angle=metal']:[])]:
@@ -53,9 +54,29 @@ function clock(){
   }
 }
 
+// Read within the draw that produced each image. Once an idle game returns
+// control to the browser, WebGL is free to clear the default framebuffer.
+async function restoredFrame(){
+  const canvas=document.querySelector('#stage canvas'),gl=canvas.getContext('webgl2')
+  const loss=gl.getExtension('WEBGL_lose_context')
+  if(!loss)throw Error('Context recovery test needs WEBGL_lose_context')
+  const before=window.step(0,true)
+  await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(Error('WebGL context did not return')),10000)
+    canvas.addEventListener('webglcontextlost',()=>setTimeout(()=>loss.restoreContext(),50),{once:true})
+    canvas.addEventListener('webglcontextrestored',()=>{
+      clearTimeout(timeout)
+      resolve()
+    },{once:true})
+    loss.loseContext()
+  })
+  const after=window.step(0,true)
+  return before.draws>0&&after.draws>0&&before.image===after.image
+}
+
 // This runs in the page. Keep input and simulation time deterministic, pace
 // submissions by wall time and measure the GPU itself without reading pixels.
-async function measure({hz,dmt}){
+async function measure({hz,dmt,skills}){
   const canvas=document.querySelector('#stage canvas'),gl=canvas.getContext('webgl2')
   const debug=gl.getExtension('WEBGL_debug_renderer_info')
   const renderer=debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
@@ -85,11 +106,32 @@ async function measure({hz,dmt}){
     window.step(1000/60)
     if(i%3===0)await wait(10)
   }
+  // Use the same keyboard actions as the ranked checks, on the simulation
+  // clock. A slow GPU must not move the hurdle or change a twist's timing.
+  const pass=[[3800,'Space'],[5500,'ArrowUp'],[5750,'Space'],[7750,'ArrowUp']]
+  let bounce=0,twistAt=Infinity
+  function press(code){
+    for(const event of ['keydown','keyup']){
+      window.dispatchEvent(new KeyboardEvent(event,{code,key:code,cancelable:true}))
+    }
+  }
+  function play(ms){
+    if(dmt){
+      if(pass.length&&ms>=pass[0][0])press(pass.shift()[1])
+    }else{
+      if(canvas.dataset.phase==='air'&&Number(canvas.dataset.bounce)>bounce){
+        bounce=Number(canvas.dataset.bounce)
+        twistAt=ms+380
+      }
+      if(ms>=twistAt){press('ArrowUp');twistAt=Infinity}
+    }
+  }
   const count=hz*(dmt?10:16), period=1000/hz, start=now()
   for(let i=0;i<count;i++){
     const remaining=start+i*period-now()
     if(remaining>0)await wait(remaining)
     await collect(3)
+    if(skills)play(400+i*period)
     const query=gl.createQuery()
     gl.beginQuery(timer.TIME_ELAPSED_EXT,query)
     const frame=window.step(period)
@@ -98,12 +140,13 @@ async function measure({hz,dmt}){
   }
   await collect(0)
   const elapsed=now()-start
-  const advanced=dmt?Number(document.getElementById('seek').value)>1000:Number(canvas.dataset.bounce)>0
+  const tally=document.querySelectorAll('#skillTally li').length
+  const advanced=skills?tally>=(dmt?2:4):dmt?Number(document.getElementById('seek').value)>1000:Number(canvas.dataset.bounce)>0
   if(gl.getError()!==gl.NO_ERROR||!advanced||samples.length<count/2)throw Error('Expected active WebGL gameplay')
   const mean=key=>samples.reduce((n,f)=>n+f[key],0)/samples.length
   const times=samples.map(f=>f.gpu).sort((a,b)=>a-b)
   return {renderer,width:canvas.width,height:canvas.height,msaa:gl.getParameter(gl.SAMPLES),
-    hz,frames:samples.length,fps:+(samples.length*1000/elapsed).toFixed(1),
+    hz,skills:skills?tally:undefined,frames:samples.length,fps:+(samples.length*1000/elapsed).toFixed(1),
     gpuMs:+mean('gpu').toFixed(3),p95Ms:+times[Math.floor(times.length*.95)].toFixed(3),
     draws:+mean('draws').toFixed(1),triangles:Math.round(mean('triangles')),bytes:Math.round(mean('bytes'))}
 }
@@ -114,7 +157,7 @@ async function exercise(origin,dmt,baseline){
   const errors=[],pixels=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.addInitScript(clock)
-  const route=dmt?'dmt/?athlete=female&watch=1':'trampoline.html'
+  const route=dmt?(skills?'dmt/?athlete=female':'dmt/?athlete=female&watch=1'):'trampoline.html'
   let triangles=0,bytes=0,frames=0
   const tick=async(ms,read=false)=>{
     const frame=await page.evaluate(([ms,read])=>window.step(ms,read),[ms,read])
@@ -137,7 +180,8 @@ async function exercise(origin,dmt,baseline){
     await tick(0)
     if(profile){
       if(!dmt)await page.keyboard.down('Space')
-      const result=await page.evaluate(measure,{hz,dmt})
+      else if(skills)await page.keyboard.press('Space')
+      const result=await page.evaluate(measure,{hz,dmt,skills})
       assert.deepEqual(errors,[])
       console.log(baseline?'before':'after',route,JSON.stringify(result))
       return []
@@ -204,7 +248,7 @@ async function exercise(origin,dmt,baseline){
         mobile:false,...page.viewportSize(),deviceScaleFactor:1.25
       })
       await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
-      await tick(0)
+      assert.ok(await page.evaluate(restoredFrame),'restoring an idle WebGL context must repaint the same frame')
       const [css,actual]=await page.evaluate(()=>{
         const canvas=document.querySelector('#stage canvas')
         return [canvas.clientWidth,canvas.width]

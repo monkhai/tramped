@@ -7,6 +7,7 @@ import {contactLight} from './visuals/contact-light.js'
 import {createBed} from '../studies/trampoline/bed.js'
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {frameLoop} from './frames.js'
+import {attr,flipCharge} from './hud.js'
 
 test('one frame per display tick, no callbacks at rest, and wake on a new input',t=>{
   const requests=[],draws=[]
@@ -46,7 +47,8 @@ test('a scale change wakes a still view once and active frames catch silent chan
   t.after(()=>{
     for(const key of ['requestAnimationFrame','devicePixelRatio','addEventListener','matchMedia'])delete globalThis[key]
   })
-  const {start}=frameLoop()
+  const canvas=new EventTarget()
+  const {start}=frameLoop(canvas)
   start((time,dirty)=>{draws.push(dirty);return time===1||time===2},0)
   assert.equal(requests.length,0)
   globalThis.devicePixelRatio=1.25
@@ -66,6 +68,28 @@ test('a scale change wakes a still view once and active frames catch silent chan
   requests.shift()(4)
   assert.deepEqual(draws,[true,true,true,false,true])
   assert.equal(requests.length,0)
+  canvas.dispatchEvent(new Event('webglcontextrestored'))
+  assert.equal(requests.length,1)
+  requests.shift()(5)
+  assert.equal(draws.at(-1),true)
+  assert.equal(requests.length,0)
+})
+
+test('held controls, released keys and charge changes notify the display only on transitions',()=>{
+  const values=new Map(),writes=[]
+  function write(key,value){values.set(key,value);writes.push([key,value])}
+  const button={
+    getAttribute:key=>values.get(key)??null,setAttribute:write,
+    dataset:{flip:'-1'},classList:{toggle:write},
+    style:{getPropertyValue:key=>values.get(key)??'',setProperty:write}
+  }
+  for(const power of [0,0,-.5,-.5,-1,-1,1]){
+    attr(button,'aria-pressed',power<0)
+    flipCharge(button,power)
+  }
+  assert.deepEqual(writes.filter(([key])=>key==='aria-pressed').map(([,v])=>v),['false','true','false'])
+  assert.deepEqual(writes.filter(([key])=>key==='--charge').map(([,v])=>v),['0%','50%','100%','0%'])
+  assert.equal(values.get('full-charge'),false)
 })
 
 test('a copied pose reuses its mesh only while all channels agree',()=>{
