@@ -97,8 +97,8 @@ export function fitSock(mesh,ankle,side,state){
     rise[i]=.0048*s(u,-.3,.72)*s(d,.113,.198)*s(contactLine,.012,.061)+.0061*s(d,.177,.213)
     // When standing, lift only the top of the knit over the digits.
     // Preserve the loaded sole and the ankle used for contact.
-    const restPad=toeBox(side*flat[i*3+2],t+.006)
     const ball=s(t,.124,.160)*(1-s(t,.20,.209))
+    const restPad=ball?toeBox(side*flat[i*3+2],t+.006):0
     flat[i*3]-=.0033*restPad*ball*top+.0018*bell(t-.156,.014)*top
     flat[i*3+1]+=.0033*(restPad-.38)*ball*s(t,.131,.199)
     flat[i*3+2]=side*(inner(.041+side*flat[i*3+2])-.041)

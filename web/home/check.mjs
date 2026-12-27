@@ -10,6 +10,11 @@ if (capture) await mkdir(capture, {recursive:true})
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
 const server = process.env.PREVIEW_URL ? null : gameServer({site:true})
 const errors = []
+function assetPath(path) {
+  const url = new URL(path, origin)
+  assert.match(url.search, /^\?v=[a-f0-9]{16}$/)
+  return url.pathname
+}
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
 
@@ -228,7 +233,7 @@ async function exercise(mobile) {
       const view = page.viewportSize().width > page.viewportSize().height ? 'landscape' : 'portrait'
       await page.waitForFunction(path => {
         const stage = document.querySelector('.arena-stage')
-        return stage.firstElementChild.dataset.src === path && stage.querySelectorAll('[data-src]').length === 3
+        return stage.firstElementChild.dataset.src?.split('?')[0] === path && stage.querySelectorAll('[data-src]').length === 3
       }, '/arenas/' + [id, sport, view].join('-') + '.webp')
       await preview.locator('.arena-athlete').evaluate(img => img.decode())
     }
@@ -244,9 +249,9 @@ async function exercise(mobile) {
     }
     assert.ok(await female.isChecked())
     await decode(page.locator('.athlete, #choose-arena img'))
-    assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
-    assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
-    assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/gym-trampoline-female.webp')
+    assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck-female.webp')
+    assert.equal(assetPath(await page.getAttribute('.mini .athlete', 'src')), '/assets/entry-female.webp')
+    assert.equal(assetPath(await current.locator('.arena-athlete').getAttribute('src')), '/arenas/gym-trampoline-female.webp')
     await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
     else {
@@ -360,18 +365,18 @@ async function exercise(mobile) {
     assert.ok(await female.isChecked())
     await decode(current.locator('img'))
     assert.equal(await selection.textContent(), 'Sofia 2022')
-    assert.ok((await current.locator('.arena-athlete').getAttribute('src')).endsWith('sofia-2022-trampoline-female.webp'))
+    assert.ok(assetPath(await current.locator('.arena-athlete').getAttribute('src')).endsWith('sofia-2022-trampoline-female.webp'))
     await snap(page, label + '-selected')
     await tap('#choose-arena')
     await venue('Nanjing 2026')
     await tap('[data-sport=dmt]')
     await painted('nanjing-2026', 'dmt')
     const wearer = preview.locator('.arena-athlete')
-    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
+    assert.ok(assetPath(await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
     const neighbour = await preview.locator('.arena-stage > :nth-child(3)').elementHandle()
     await tap('[aria-label="Next arena"]')
     await venue('Pamplona 2025')
-    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
+    assert.ok(assetPath(await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
     await painted('pamplona-2025', 'dmt')
     assert.ok(await neighbour.evaluate(node => node === document.querySelector('.arena-stage > :first-child')))
     await snap(page, label + '-cross-preview')
@@ -586,11 +591,11 @@ async function exercise(mobile) {
     await male.check()
     await decode(current.locator('img'))
     assert.equal(await selection.textContent(), 'Sofia 2022')
-    assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/sofia-2022-trampoline-athlete.webp')
+    assert.equal(assetPath(await current.locator('.arena-athlete').getAttribute('src')), '/arenas/sofia-2022-trampoline-athlete.webp')
     await tap('.done')
     await page.reload()
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath + '?arena=nanjing-2026&leotard=sofia-2022')
-    assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp')
+    assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck.webp')
     assert.ok(await page.isChecked('#reduce'))
     if (!mobile) {
       await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
@@ -614,7 +619,7 @@ async function exercise(mobile) {
       assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
-      assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp',
+      assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck.webp',
         'A shared view must leave the saved preference intact')
       const suffix = '?start=1&feel=spring&bed=return&stats=max&demo=seat#demo'
       await page.goto(origin + '/' + suffix)

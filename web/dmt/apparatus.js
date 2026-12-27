@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {refreshNormals} from '../../pose/normals.js'
 import {batch,geometry,satin,decal,V,paint} from './materials.js'
 import {bed,clamp,fromBed,end,bedLength,bedWidth,mat,matLength,matHeight,matWidth,runway,trackHeight,smooth} from './course.js'
 import {displacement} from './rebound.js'
@@ -129,7 +130,7 @@ function sheet(root,m){
     updateHardware(g,p)
     colors.needsUpdate=p.needsUpdate=true
     geom.boundingSphere=null
-    geom.computeVertexNormals()
+    refreshNormals(geom)
   }
 }
 function matCover(entry){
@@ -224,7 +225,7 @@ function cushions(root,m,entry){
     }
     pos.needsUpdate=true
     cover.boundingSphere=null
-    cover.computeVertexNormals()
+    refreshNormals(cover)
   }
 }
 function track(root,m,window,entry){

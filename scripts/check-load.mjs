@@ -22,12 +22,10 @@ async function serve(create) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-async function visit(origin, route, athlete, before) {
-  const comparing = route === 'turntable.html' && athlete === 'male'
+// Use the same navigation path even for a blocked worker. Unthrottled
+// Chromium can rasterize the rounded HUD borders in different tiles.
+async function testPage() {
   const page = await browser.newPage({viewport:{width:960,height:620}, reducedMotion:'reduce'})
-  const errors = []
-  page.on('pageerror', e => errors.push(e.message))
-  page.on('response', response => { if (response.status() >= 400) errors.push(response.url()) })
   const network = await page.context().newCDPSession(page)
   await network.send('Network.enable')
   // The local preview sends uncompressed HTTP. Keep network conditions and
@@ -35,8 +33,25 @@ async function visit(origin, route, athlete, before) {
   await network.send('Network.emulateNetworkConditions', {
     offline:false, latency:30, downloadThroughput:2_500_000, uploadThroughput:1_250_000
   })
-  await page.addInitScript(comparing => {
+  return page
+}
+
+async function visit(origin, route, athlete, before) {
+  const home = route === ''
+  const comparing = route === 'turntable.html' && athlete === 'male'
+  const page = await testPage()
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('response', response => { if (response.status() >= 400) errors.push(response.url()) })
+  await page.addInitScript(({home,comparing}) => {
     const observer = new MutationObserver(() => {
+      if (home) {
+        const posters = document.querySelectorAll('main:not([inert]) .poster .athlete[src]')
+        if (posters.length !== 2) return
+        observer.disconnect()
+        Promise.all([...posters].map(image => image.decode())).then(() => { window.firstScene = performance.now() })
+        return
+      }
       if (comparing && !document.querySelector('#painting[width]')) return
       if (document.querySelector('#stage canvas[data-phase=ready],body[data-view=ready],#loading[hidden]')) {
         window.firstScene = performance.now()
@@ -44,36 +59,49 @@ async function visit(origin, route, athlete, before) {
       }
     })
     observer.observe(document, {attributes:true, subtree:true, childList:true})
-  }, comparing)
-  const name = (before ? 'before-' : 'after-') + route.split(/[./]/)[0] + '-' + athlete
+  }, {home,comparing})
+  const name = (before ? 'before-' : 'after-') + (home ? 'home' : route.split(/[./]/)[0]) + '-' + athlete
   let pixels
   try {
     for (const visit of ['cold','repeat']) {
       await page.goto(origin + '/' + route + '?athlete=' + athlete + '&visit=' + visit, {timeout:60000})
       await page.waitForFunction(() => window.firstScene, null, {timeout:60000})
-      const {ms,bytes,art,gameBytes} = await page.evaluate(() => {
+      const {ms,bytes,art,gameBytes,staticBytes} = await page.evaluate(() => {
         const resources = performance.getEntriesByType('resource')
         const game = resources.filter(r => new URL(r.name).pathname.startsWith('/game/'))
         const total = entries => entries.reduce((sum,r) => sum + r.transferSize, 0)
         return {
           ms:Math.round(window.firstScene),
           bytes:total(performance.getEntriesByType('navigation')) + total(resources),
-          art:game.filter(r => !r.name.endsWith('.js')).map(r => new URL(r.name).pathname
+          art:game.filter(r => /\.(webp|png|bin)$/.test(r.name)).map(r => new URL(r.name).pathname
             .slice(6).replace(/-[A-Z0-9]{8}\./,'.')).sort(),
-          gameBytes:total(game)
+          gameBytes:total(game),
+          staticBytes:total(resources.filter(r => !new URL(r.name).pathname.startsWith('/api/')))
         }
       })
       console.log(name, visit, ms + ' ms', bytes + ' B', gameBytes + ' B from /game/')
       assert.deepEqual(errors, [])
       if (!before) {
         const prefix = athlete === 'female' ? 'female-' : ''
-        const expected = ['weave.webp', prefix+'fiber.webp', prefix+'shading.bin']
+        const expected = home ? [] : ['weave.webp', prefix+'fiber.webp', prefix+'shading.bin']
         if (comparing) expected.push('seat.webp')
         assert.deepEqual(art, expected.sort())
-        if (visit === 'repeat') assert.equal(gameBytes, 0, 'reuse immutable assets')
-        else assert.ok(bytes < 5_250_000, 'cold navigation exceeded its budget')
+        if (visit === 'repeat') {
+          assert.equal(staticBytes, 0, 'reuse all versioned styles, scripts and images')
+          assert.ok(bytes < 16_000, 'repeat visit should only transfer entry HTML')
+        } else assert.ok(bytes < (home ? 650_000 : 5_250_000), 'cold navigation exceeded its budget')
       }
       if (visit === 'cold') {
+        // Measure readiness first. On Home the two filtered posters can
+        // finish in either order. Repaint the whole page once so both
+        // builds get the same damage rectangle for the pixel comparison.
+        if (home) await page.evaluate(async () => {
+          const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          document.documentElement.style.visibility = 'hidden'
+          await paint()
+          document.documentElement.style.removeProperty('visibility')
+          await paint()
+        })
         const shot = await page.screenshot({animations:'disabled',
           path:SITE_SCREENSHOTS && resolve(SITE_SCREENSHOTS,name+'.png')})
         pixels = PNG.sync.read(shot).data
@@ -85,20 +113,57 @@ async function visit(origin, route, athlete, before) {
   }
 }
 
+// The host may block workers or implement createImageBitmap without
+// accepting WebP. Compare the actual scene to the accelerated path in
+// the same browser. Use an independent context for every configuration.
+async function fallback(origin, route, athlete, reference, mode) {
+  const page = await testPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(mode => {
+    window.rejections = window.workerRejections = 0
+    if (mode === 'blocked') {
+      window.Worker = class { constructor() { window.workerRejections++; throw new DOMException('Blocked by policy', 'SecurityError') } }
+      window.createImageBitmap = () => {
+        window.rejections++
+        return Promise.reject(new DOMException('Unsupported bitmap', 'InvalidStateError'))
+      }
+    } else {
+      window.Worker = window.createImageBitmap = undefined
+    }
+  }, mode)
+  try {
+    await page.goto(origin + '/' + route + '?athlete=' + athlete + '&visit=cold', {timeout:60000})
+    await page.waitForSelector('#stage canvas[data-phase=ready],body[data-view=ready]')
+    const shot = await page.screenshot({animations:'disabled'})
+    assert.deepEqual(errors, [])
+    if (mode === 'blocked') assert.ok(await page.evaluate(() => window.rejections >= 1 && window.workerRejections >= 1), 'bitmap and worker fallbacks were used')
+    assert.ok(PNG.sync.read(shot).data.equals(reference), route + ' fallback changed the scene')
+    console.log(route, mode, 'fallback, identical first frame')
+  } finally {
+    await page.close()
+  }
+}
+
 try {
   const current = await serve(gameServer)
   const old = baseline && await serve(baseline.gameServer)
   console.log('Chromium', browser.version(), '20 Mbps, 30 ms latency, uncompressed HTTP')
-  for (const [route,athlete] of [['trampoline.html','male'], ['dmt/','female'], ['turntable.html','female'], ['turntable.html','male']]) {
+  const games = [['trampoline.html','male'], ['dmt/','female']]
+  for (const [route,athlete] of [['','male'], ...games, ['turntable.html','female'], ['turntable.html','male']]) {
     const original = old && await visit(old, route, athlete, true)
     const pixels = await visit(current, route, athlete, false)
+    if (process.argv.includes('--fallbacks') && games.some(([game]) => game === route)) {
+      const modes = ['blocked','unavailable']
+      for (const mode of modes) await fallback(current, route, athlete, pixels, mode)
+    }
     if (original) {
       let changed = 0
       for (let i=0; i<pixels.length; i+=4) {
         if (pixels.readUInt32LE(i) !== original.readUInt32LE(i)) changed++
       }
-      assert.equal(changed, 0, route + ' changed ' + changed + ' pixels')
-      console.log(route, 'identical first frame')
+      assert.equal(changed, 0, (route || 'Home') + ' changed ' + changed + ' pixels')
+      console.log(route ? route + ' identical first frame' : 'Home identical after full repaint')
     }
   }
 } finally {

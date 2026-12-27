@@ -64,7 +64,7 @@ async function previewTours(page,sample){
           await page.locator('[aria-label="Next arena"]').evaluate(b=>b.click())
           await page.waitForFunction(path=>{
             const stage=document.querySelector('.arena-stage')
-            return stage.firstElementChild.dataset.src===path&&stage.querySelectorAll('[data-src]').length===3
+            return stage.firstElementChild.dataset.src?.split('?')[0]===path&&stage.querySelectorAll('[data-src]').length===3
           },'/arenas/'+[entry.id,sport,view].join('-')+'.webp')
         }
         await sample([pass,sport,view].join(' '))

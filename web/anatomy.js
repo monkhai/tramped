@@ -68,9 +68,10 @@ export function sockSupport(rig) {
   const n=meshes[0].geometry.attributes.position.array.length
   if(math?.bindSupport&&n===meshes[1].geometry.attributes.position.array.length){
     if(entry.backend!==math||entry.count!==n){
-      // Six bounds per group of 32 vertices, per foot. Distant groups
-      // can be rejected without approximating the heel or toe contact.
-      entry.job=math.bindSupport(36+2*n+12*Math.ceil(n/96))
+      // Share the two levels of bounds and last contact indices with
+      // arenaSupport. Both feet can change orientation on every query.
+      const blocks=Math.ceil(n/(3*16)),groups=Math.ceil(blocks/16)
+      entry.job=math.bindSupport(36+2*n+12*(blocks+groups)+2)
       entry.count=n
       entry.backend=math
       entry.job.data[34]=n

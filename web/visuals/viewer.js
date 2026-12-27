@@ -107,9 +107,10 @@ function remember(){
 }
 function layout(){
   if(compare&&!images[name]){
-    const img=images[name]=new Image()
+    const warm=globalThis.trampedPainting
+    const img=images[name]=warm?.getAttribute('src')===art[name]?warm:new Image()
     img.onload=request
-    img.src=art[name]
+    if(img!==warm)img.src=art[name]
   }
   el('views').classList.toggle('tall',tall.includes(name))
   el('views').classList.toggle('single',!compare)

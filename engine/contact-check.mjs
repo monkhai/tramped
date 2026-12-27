@@ -45,9 +45,13 @@ async function scene(tmp,archived){
           shadowMap={}
           domElement=new EventTarget()
           getContext(){return {}}
+          compile(){}
+          initTexture(){}
           render(){}
         }
-        export class TextureLoader {async loadAsync(){return {}}}
+        // Contact tests need the fitted rig, but run without a DOM or a GPU.
+        export class ImageLoader {async loadAsync(){return {}}}
+        export class TextureLoader extends ImageLoader {}
       `}))
     }}]
   })

@@ -5,6 +5,17 @@ import source from './athlete.metal'
 globalThis.artRevision=__ART_REV__
 if(!__PACKED__)globalThis.arenaSource=source
 export const lighting=globalThis.metalLight=new Float32Array(32+30*4)
+export function writeLight({shapeA,shapeB,shapeC},detail){
+  shapeA.value.toArray(lighting,0)
+  shapeB.value.toArray(lighting,4)
+  shapeC.value.toArray(lighting,8)
+  lighting[12]=detail.overheadReach.value
+  detail.jointFold.value.toArray(lighting,13)
+  lighting[15]=detail.elbowBend.value
+  detail.studyA.value.toArray(lighting,16)
+  detail.studyB.value.toArray(lighting,20)
+  detail.studyC.value.toArray(lighting,24)
+}
 export function surface(mesh){
   const a=mesh.geometry.attributes,mat=mesh.material
   const n=a.position.count

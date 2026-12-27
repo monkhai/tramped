@@ -1,5 +1,4 @@
-import {MathUtils} from 'three'
-const {smoothstep:s}=MathUtils
+import {smoothstep as s,clamp} from 'three/src/math/MathUtils.js'
 const bell=(x,w)=>Math.exp(-x*x/(w*w))
 
 // Distances and radii are in millimetres. The first column runs down
@@ -19,7 +18,7 @@ function section(d){
   let k=0
   while(k<sections.length-2&&d>sections[k+1][0])k++
   const a=sections[k],b=sections[k+1],l=sections[Math.max(0,k-1)],r=sections[Math.min(k+2,sections.length-1)]
-  const span=b[0]-a[0],t=MathUtils.clamp((d-a[0])/span,0,1)
+  const span=b[0]-a[0],t=clamp((d-a[0])/span,0,1)
   return [1,2,3].map(j=>{
     const m=(b[j]-l[j])/(b[0]-l[0]),n=(r[j]-a[j])/(r[0]-a[0])
     return .001*(a[j]*(1-t)**2*(1+2*t)+b[j]*t*t*(3-2*t)+span*t*(1-t)*((1-t)*m-t*n))
@@ -54,7 +53,7 @@ export function legPoint(d,f,u,profile=section(d*1000)){
   return [limbX,limbZ]
 }
 
-export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
+export function fitLegs(rows,stride,side,x,z,tucked,piked,light,cos,sin){
   for(let r=0;r<rows.length;r++){
     const d=rows[r][0],profile=section(d*1000),foot=s(d,.790,.82)
     for(let j=0;j<stride;j++){
@@ -66,8 +65,7 @@ export function fitLegs(rows,stride,side,x,z,tucked,piked,color,cos,sin){
       tucked[i]=-.00265*bell(d-.623,.056)*bell(Math.atan2(u,f)-.29,.92)
       piked[i]=-.00335*bell(d-.662,.053)*bell(Math.atan2(.53*f+.85*u,-.85*f+.53*u),.86)
       const inside=s(d,.057,.182)*(1-s(side*z[i],-.002,.015))
-      const light=(1-.21*inside)*(1-.075*back*bell(d-.446,.047))*(1+.046*foot)
-      color.setXYZ(i,light,light,light)
+      light[i]=(1-.21*inside)*(1-.075*back*bell(d-.446,.047))*(1+.046*foot)
     }
   }
 }

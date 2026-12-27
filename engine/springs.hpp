@@ -35,12 +35,21 @@ extern "C" void arenaStep(double* d,int size){
    if(d[27]&&!n.player&&n.p.y<.52){double e=.52-n.p.y;n.f.y+=48000*e*e;}
    n.v=n.v+n.f*(h/n.mass);n.w=n.w+n.inertia(n.t)*h;
  }
+ // sin(t) >= t - t³/6 for 0 <= t <= 0.5, so sin²(t) > .91 t²
+ // for positive limits in this range. Only reject well inside the cone.
+ const double limit=d[19],inside=limit>=0&&limit<=.5?.91*limit*limit:0.;
  for(int i=0;i<nodes;i++){
    auto& n=b[i];V up=n.q.rot({0,1,0}),axis=up.cross({0,1,0});
-   double s=axis.len(),theta=asin(min(1.,s));
-   if(theta>d[19] && s>1e-9){
-     axis=axis*(1/s);V second=axis.cross({0,-1,0});double len=second.len();
-     joints[nj++]={&n,{axis,second/V{len,len,len}},(theta-d[19])/h};
+   if(axis.x*axis.x+axis.z*axis.z>=inside){
+     double s=axis.len(),theta=asin(min(1.,s));
+     if(theta>limit && s>1e-9){
+       axis=axis*(1/s);V second=axis.cross({0,-1,0});double len=second.len();
+       auto& j=joints[nj++];
+       j.b=&n;j.target=(theta-limit)/h;
+       j.axis[0]=axis;j.axis[1]=second/V{len,len,len};
+       // Orientation and inertia stay fixed through all twelve iterations.
+       for(int k=0;k<2;k++)j.denominator[k]=j.axis[k].dot(n.inertia(j.axis[k]));
+     }
    }
    if(d[3]||fabs(n.p.x-center.x)>reach||fabs(n.p.y-center.y)>reach||fabs(n.p.z)>reach)continue;
    V u=a.q.inv().rot(up),ru={rad.x*u.x,rad.y*u.y,rad.z*u.z};
@@ -96,7 +105,7 @@ extern "C" void arenaStep(double* d,int size){
      auto& j=joints[i];auto& n=*j.b;
      for(int k=0;k<2;k++){
        V ax=j.axis[k];double dw=(k?0:j.target)-ax.dot(n.w);
-       n.w=n.w+n.inertia(ax*(dw/ax.dot(n.inertia(ax))));
+       n.w=n.w+n.inertia(ax*(dw/j.denominator[k]));
      }
    }
  }

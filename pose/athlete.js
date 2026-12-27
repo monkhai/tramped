@@ -1,23 +1,27 @@
+import {createSkeleton,node} from './skeleton.js'
 import {addBody} from './body.js'
 import {addLeg} from './trousers.js'
+import {bump,refine} from './rings.js'
 import {stance} from './stance.js'
 import * as THREE from 'three'
 import {refreshNormals,refreshBounds} from './normals.js'
 
-const rad = Math.PI / 180
 const tau = Math.PI * 2
 const shade = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .83 })
 const smooth = THREE.MathUtils.smoothstep
-const bump = (n,center,width)=>Math.exp(-(((n-center)/width)**2))
 
-// A tiny repeating knit relief, separate from the large colour pattern.
-function cloth(material, u, v) {
+// All four swatches use the same yarn, with a different UV scale.
+let yarn
+function knit(){
   const size=64, data=new Uint8Array(size*size)
   for(let i=0;i<data.length;i++){
     const x=(i%size)*Math.PI/3.2, y=Math.floor(i/size)*Math.PI/4
     data[i]=128+29*Math.cos(x+.55*Math.cos(y))+39*Math.sin(y)*Math.sin(x)+13*Math.sin(i*23)
   }
-  const weave = new THREE.DataTexture(data,size,size,THREE.RedFormat)
+  return data
+}
+function cloth(material, u, v) {
+  const weave = new THREE.DataTexture(yarn??=knit(),64,64,THREE.RedFormat)
   weave.minFilter=THREE.LinearMipmapLinearFilter
   weave.magFilter=THREE.LinearFilter
   weave.generateMipmaps=true
@@ -30,44 +34,6 @@ function cloth(material, u, v) {
   material.roughness=.65
   return material
 }
-function fan(at,depth,width,offset,count=16) {
-  return Array.from({length:count},(_,i)=>[at,depth,width,offset,0,(i+.5)/count])
-}
-
-// Monotone slopes keep the sculpted sections smooth without overshooting at
-// knuckles, cuffs or the duplicate rings used to wrap a tightly folded knee.
-function refine(rows,spacing) {
-  const result=[]
-  const derivative=(a,b,c,k)=>{
-    if(!a || !c || b[0]===a[0] || b[0]===c[0]) return 0
-    const p=((b[k]||0)-(a[k]||0))/(b[0]-a[0])
-    const q=((c[k]||0)-(b[k]||0))/(c[0]-b[0])
-    return p*q<=0?0:2*p*q/(p+q)
-  }
-  rows.forEach((a,i)=>{
-    result.push(a)
-    const b=rows[i+1]
-    if(!b)return
-    const d=b[0]-a[0], count=Math.ceil(d/spacing)
-    for(let j=1;j<count;j++){
-      const t=j/count, r=[a[0]+t*d]
-      for(let k=1;k<=4;k++){
-        r.push((a[k]||0)*(1-t)**2*(1+2*t)+(b[k]||0)*t*t*(3-2*t)+
-          d*t*(1-t)*((1-t)*derivative(rows[i-1],a,b,k)-t*derivative(a,b,rows[i+2],k)))
-      }
-      result.push(r)
-    }
-  })
-  return result
-}
-
-function node(parent, x=0, y=0, z=0) {
-  const o = new THREE.Group()
-  o.position.set(x,y,z)
-  parent.add(o)
-  return o
-}
-
 function surface(parent, geometry, material = shade) {
   const mesh = new THREE.Mesh(geometry, material)
   mesh.castShadow = true
@@ -79,7 +45,7 @@ function surface(parent, geometry, material = shade) {
 // A row is [distance along bone, depth radius, width radius, front offset, side offset].
 // Cross-sections at a hinge fan out over the outside of the bend. They keep the
 // same radius as the limb folds, so a bent knee doesn't pinch into a thin line.
-function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=shade, sectionZ, shift, centerZ, sculpt, rise, spacing, finish, extension=0} = {}) {
+export function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=shade, sectionZ, shift, centerZ, sculpt, rise, spacing, finish, extension=0} = {}) {
   if(spacing) rows=refine(rows,spacing)
   const axis = down ? -1 : 1
   const bends = hinges.map(([pivot,joint,transition])=>{
@@ -100,31 +66,43 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
   const colors = new THREE.BufferAttribute(new Float32Array(3*(count+extension)),3)
   const uv = new THREE.BufferAttribute(new Float32Array(2*(count+extension)),2)
   const profileX = new Float32Array(count), profileZ = new Float32Array(count)
-  const indices = []
+  const Index=count>65535?Uint32Array:Uint16Array
+  const indices = new Index((rows.length-1)*steps*6)
+  let at=0
   const sin = Array.from({length:stride},(_,i)=>Math.sin(tau*i/steps))
   const cos = Array.from({length:stride},(_,i)=>Math.cos(tau*i/steps))
   const c = new THREE.Color()
   rows.forEach(([d,depth,width,x=0,z=0],i) => {
+    c.set(typeof tint==='function' ? tint(d) : tint)
     for (let j=0;j<=steps;j++) {
       const k=i*stride+j
-      c.set(typeof tint==='function' ? tint(d,cos[j],sin[j]) : tint)
-      const [offset,light=1]=sculpt ? sculpt(d,cos[j],sin[j]) : [0]
-      c.multiplyScalar(light)
-      profileX[k]=x+(depth+offset)*cos[j]
-      profileZ[k]=sectionZ ? sectionZ(d,width+offset,sin[j]) : z+sin[j]*(width+offset)
-      colors.setXYZ(k,c.r,c.g,c.b)
+      // A prepared panel supplies the finished profile on the first bend.
+      // Bare legs replace both the profile and its colour in fitLegs.
+      if(finish?.light){
+        const light=finish.light[k]
+        colors.setXYZ(k,c.r*light,c.g*light,c.b*light)
+      }else if(!finish?.bare){
+        const [offset,light=1]=sculpt ? sculpt(d,cos[j],sin[j]) : [0]
+        profileX[k]=x+(depth+offset)*cos[j]
+        profileZ[k]=sectionZ ? sectionZ(d,width+offset,sin[j]) : z+sin[j]*(width+offset)
+        colors.setXYZ(k,c.r*light,c.g*light,c.b*light)
+      }
       uv.setXY(k,j/steps,d)
       if (i && j) {
         const a=k-stride-1,b=k-1,h=k-stride
-        if(down) indices.push(a,h,b,h,k,b)
-        else indices.push(a,b,h,h,b,k)
+        indices[at++]=a
+        indices[at++]=down?h:b
+        indices[at++]=down?b:h
+        indices[at++]=h
+        indices[at++]=down?k:b
+        indices[at++]=down?b:k
       }
     }
   })
   g.setAttribute('position',coords)
   g.setAttribute('color',colors)
   g.setAttribute('uv',uv)
-  g.setIndex(indices)
+  g.setIndex(new THREE.BufferAttribute(indices,1))
   surface(parent,g,material)
   const lateral=t=>centerZ ? centerZ(t) : 0
   const shape=finish?.(g,rows,stride,material,profileX,profileZ,{rows,stride,bends,rise,cos,lateral})
@@ -190,89 +168,22 @@ function loft(parent, rows, tint, {down=false, steps=24, hinges=[], material=sha
     shape?.finishNormals?.(n)
     refreshBounds(g)
   }
-  bend()
+  // The sock needs only its positions for the sole press. Its normals
+  // follow that press. The legs run bend() with the first actual pose.
+  if(!hinges.length)bendRows()
   return bend
 }
 
 // Optional render-only finishers act on the mesh before normals are
 // calculated. A measuring rig can use exactly the original surfaces.
 export function createAthlete(finish) {
-  const root = new THREE.Group()
-  root.name = 'Gymnast'
-  const hip=node(root), base=node(hip)
-  const lumbar=node(base,0,.155)
-  const middle=node(lumbar,0,.105)
-  const chest=node(middle,0,.11)
-  const neck=node(chest,0,.22)
-  const head=node(neck, .013, .28)
-  const joints={hip,lumbar,middle,chest,neck,head}
-  const bend=[]
-  const sides = [1,-1].map(s=>{
-    const thigh=node(base,0,0,s*.078)
-    const knee=node(thigh,0,-.445,-s*.021)
-    const ankle=node(knee,0,-.43,-s*.016)
-    const toe=node(ankle,.18,-.055,0)
-    const shoulder=node(chest,0,.16,.188*s)
-    const elbow=node(shoulder,0,-.30)
-    const wrist=node(elbow,0,-.255)
-    const hand=node(wrist,0,-.179)
-    if(s===1) Object.assign(joints,{shoulder,elbow,wrist,hand,knee,ankle,toe})
-    bend.push(addLeg(base,thigh,knee,ankle,s,{loft,fan,bump,smooth,node,cloth,finish}))
-    return {s,thigh,knee,ankle,shoulder,elbow,wrist,hand,toe}
-  })
-  for(const [name,joint] of Object.entries(joints))joint.name=name
-
-  const {deform,dress}=addBody(root,base,joints,sides,finish)
-  bend.push(deform)
-
-  function applyPose(p={}, transformsOnly=false, minimumCurl=0, stride=null) {
-    const a=k=>(p[k]??0)*rad
-    // Keep pelvis tilt distinct from hip flexion. Positive back angles
-    // round the torso forward and negative angles arch it backward.
-    hip.rotation.set(a('leanSide'),a('leanTwist'),0,'YXZ')
-    base.rotation.z=-a('lean')
-    for(const key of ['lumbar','middle','chest','neck']){
-      joints[key].rotation.set(a(key+'Side'),a(key+'Twist'),-a(key),'ZXY')
-    }
-    // Let each clavicle rise on an arc during the overhead reach. The
-    // chest-to-shoulder distance stays fixed, including during scrubbing.
-    const lift=.064*smooth(a('shoulder'),65*rad,175*rad)
-    const high=.16*Math.cos(lift)+.188*Math.sin(lift)
-    const wide=.188*Math.cos(lift)-.16*Math.sin(lift)
-    for(const {s,thigh,knee,ankle,shoulder,elbow,wrist} of sides){
-      // X points forward, Y up, Z to the side. Mirroring only the two
-      // off-plane axes keeps the arms and legs paired around the midline.
-      thigh.rotation.set(-s*a('hipSide'),-s*a('hipTwist'),a('hip')+a('lean'),'ZXY')
-      knee.rotation.set(-s*a('kneeSide'),-s*a('kneeTwist'),-a('knee'),'ZXY')
-      ankle.rotation.set(-s*a('ankleSide'),-s*a('ankleTwist'),-a('ankle'),'ZXY')
-      shoulder.position.set(0,high,s*wide)
-      shoulder.rotation.set(-s*a('spread'),-s*a('shoulderTwist'),a('shoulder'),'ZXY')
-      elbow.rotation.set(-s*a('elbowSide'),-s*a('elbowTwist'),a('elbow'),'ZXY')
-      if(stride){
-        // Independent sagittal joint angles during a running stride.
-        const limb=s>0?stride.near:stride.far
-        for(const [joint,angle] of [[thigh,limb.hip+(p.lean??0)],[knee,-limb.knee],[ankle,-limb.ankle],
-            [shoulder,limb.shoulder],[elbow,limb.elbow]]){
-          joint.rotation.z+=(angle*rad-joint.rotation.z)*stride.weight
-        }
-      }
-      wrist.rotation.set(-s*a('wristSide'),-s*a('wristTwist'),a('wrist'),'ZXY')
-    }
-    finish?.arms?.(sides,p)
-    root.updateMatrixWorld(true)
-    if(!transformsOnly&&!finish?.contactsOnly){
-      for(const {knee,ankle,wrist,hand} of sides){
-        const point=new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld)
-        const shin=new THREE.Line3(new THREE.Vector3().setFromMatrixPosition(knee.matrixWorld),
-          new THREE.Vector3().setFromMatrixPosition(ankle.matrixWorld))
-        const dist=shin.closestPointToPoint(point,true,new THREE.Vector3()).distanceTo(point)
-        wrist.userData.curl(Math.max(minimumCurl,(1-smooth(dist,.095,.235))*smooth(a('knee'),.25,1.4)))
-      }
-      for(const update of bend)update()
-    }
-  }
+  const rig=createSkeleton(finish,addBody,(base,thigh,knee,ankle,s)=>
+    addLeg(base,thigh,knee,ankle,s,{loft,bump,smooth,node,cloth,finish}))
+  const {root,applyPose}=rig
   // Record the garment and skin coordinates once with the arms at rest.
   // They follow the same vertices through bends and twists in the editor.
+  // The live renderer captures its own fitted study in shadeAthlete.
+  if(finish?.deferStudy)return rig
   if(!finish?.contactsOnly){
     applyPose(stance)
     root.traverse(mesh=>{
@@ -283,5 +194,5 @@ export function createAthlete(finish) {
     })
   }
   applyPose()
-  return {root,joints,applyPose,sides,dress}
+  return rig
 }

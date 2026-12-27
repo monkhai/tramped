@@ -29,37 +29,18 @@ function lossless(path) {
   return artwork.get(path)
 }
 
-// Each source column has a fixed decimal precision. Store its exact integer
-// deltas, grouping bytes by significance so repeated high bytes compress.
-export function packRows(rows) {
-  const width = rows[0].length
-  if (rows.some(row => row.length !== width)) throw Error('Uneven mesh rows')
-  const plane = rows.length * width
-  const data = Buffer.allocUnsafe(4 * plane)
-  let i = 0, previous = 0
-  const scales = rows[0].map((_, column) => {
-    let scale = 1
-    while (scale < 1e6 && rows.some(row => Math.round(row[column]*scale)/scale !== row[column])) scale *= 10
-    for (const row of rows) {
-      const value = row[column]
-      const n = Math.round(value * scale)
-      if (n / scale !== value || n <= -2147483648 || n > 2147483647) throw Error('Inexact mesh coordinate')
-      const current = Object.is(value, -0) ? -2147483648 : n
-      const change = current - previous
-      const delta = (change << 1) ^ (change >> 31)
-      for (let lane=0; lane<4; lane++) data[i + lane*plane] = delta >>> (8*lane)
-      previous = current
-      i++
-    }
-    return scale
-  })
-  return [deflateSync(data, {level:9}).toString('base64'), scales]
+// Preserve the original text, including signed zero and arbitrary precision.
+// All page variants parse the same JSON after a standard zlib round trip.
+export function packMesh(json) {
+  return deflateSync(json, {level:9}).toString('base64')
 }
 
-export async function pageHTML(name, script) {
+export async function pageHTML(name, script, publishStyle) {
   const {template, styles} = pages[name]
   const [html, license, ...css] = await Promise.all([template, '../node_modules/three/LICENSE', ...styles].map(read))
-  return html.replace('/* STYLE */', () => css.join(''))
+  const text = css.join('')
+  const style = publishStyle ? '<link rel="stylesheet" href="' + await publishStyle(text) + '">' : '<style>' + text + '</style>'
+  return html.replace('<style>/* STYLE */</style>', () => style)
     .replace('/* LICENSE */', () => license)
     .replace(/<script>\/\* (?:GAME|BUNDLE) \*\/<\/script>/, () => script)
 }
@@ -72,13 +53,9 @@ export async function bundleOptions(hosted) {
     define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:'true'},
     plugins:[{name:'game-art', setup(b) {
       b.onLoad({filter:/\/pose\/assets\/(body|pelvis)\.json$/}, async ({path}) => {
-        const mesh = JSON.parse(await readFile(path, 'utf8'))
-        const fields = Object.entries(mesh).map(([key, value]) => {
-          const source = Array.isArray(value) ? 'meshRows(...' + JSON.stringify(packRows(value)) + ')' : JSON.stringify(value)
-          return JSON.stringify(key) + ':' + source
-        })
+        const data = packMesh(await readFile(path))
         return {
-          contents:"import {meshRows} from './mesh.js';export default {" + fields.join(',') + '}',
+          contents:"import {readMesh} from './mesh.js';export default readMesh(" + JSON.stringify(data) + ")",
           loader:'js', resolveDir:fileURLToPath(web('home/'))
         }
       })
@@ -89,15 +66,34 @@ export async function bundleOptions(hosted) {
       b.onLoad({filter:/.*/, namespace:'painting'}, async ({pluginData}) => ({
         contents:await lossless(pluginData), loader:loader['.webp']
       }))
-      b.onLoad({filter:/shading\.bin$/}, async ({path}) => {
-        // Adjacent vertices usually have similar brightness. Byte deltas
-        // wrap modulo 256, so the browser restores every value exactly.
-        const data = await readFile(path)
-        for (let i=data.length-1; i>0; i--) data[i] -= data[i-1]
-        return {contents:deflateSync(data), loader:loader['.bin']}
-      })
+      b.onLoad({filter:/shading\.bin$/}, async ({path}) => ({
+        contents:deflateSync(await readFile(path), {level:9}),
+        loader:loader['.bin']
+      }))
     }}]
   }
+}
+
+const workerOptions = {
+  entryPoints:[fileURLToPath(web('home/court.js'))], bundle:true, target:['es2021','safari16'],
+  format:'iife', minify:true
+}
+
+export function artWorker(options) {
+  return build({...workerOptions, ...options})
+}
+
+async function inlineCourt(lane) {
+  const worker = await artWorker({write:false})
+  const launch = await build({
+    stdin:{
+      contents:"import {warmCourt} from './warm.js';warmCourt(" + lane + ", null, " +
+        JSON.stringify(worker.outputFiles[0].text) + ")",
+      resolveDir:fileURLToPath(web('home/'))
+    },
+    bundle:true, target:workerOptions.target, minify:true, format:'iife', write:false
+  })
+  return launch.outputFiles[0].text.replaceAll('</script', '<\\/script')
 }
 
 export async function standalone(name, destination) {
@@ -106,7 +102,11 @@ export async function standalone(name, destination) {
     legalComments:'inline'
   })
   const script = bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')
-  const page = await pageHTML(name, '<script>' + script + '</script>')
+  let page = await pageHTML(name, '<script>' + script + '</script>')
+  if (name !== 'turntable') {
+    const launch = await inlineCourt(name !== 'trampoline')
+    page = page.replace('<title>', () => '<script>' + launch + '</script>\n<title>')
+  }
   await writeFile(destination, page)
   return Buffer.byteLength(page)
 }

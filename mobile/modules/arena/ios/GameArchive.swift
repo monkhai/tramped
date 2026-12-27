@@ -12,6 +12,7 @@ struct GameArchive {
         let catalog: [NativeArena]
         let source: Data
         let sourceBytes: Int
+        let warm: [String:[[Int]]]?
     }
 
     let bytes: Data

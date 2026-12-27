@@ -15,6 +15,8 @@ import {springFrame} from './visuals/spring-frame.js'
 import {stillPose,setStill,angles,names,degrees} from './visuals/stills.js'
 import {makeClip,sample} from '../transition/motion.js'
 import {shadeAthlete,weights,openLight} from './visuals/shading.js'
+import {preparePanel} from './visuals/panel-fields.js'
+import {pelvis} from './visuals/pelvis.js'
 import {cutPattern} from './visuals/drape.js'
 import {selectDetails} from './visuals/surface.js'
 import {resolution} from './visuals/charts.js'
@@ -26,6 +28,35 @@ import schema from './visuals/shading.json' with {type:'json'}
 const near=(a,b,d=.00001)=>assert.ok(Math.abs(a-b)<=d,a+' expected '+b+' ± '+d)
 const point=node=>new Vector3().setFromMatrixPosition(node.matrixWorld)
 const palm=({s,wrist})=>new Vector3(0,0,-s).transformDirection(wrist.matrixWorld)
+
+test('Transferred clothing and the synchronous fit produce identical legs across pose changes',()=>{
+  for(const athlete of ['male','female']){
+    const cut=athlete==='female'?pelvis:null
+    const panels={}
+    for(const side of [-1,1]){
+      const data=preparePanel(side,cut)
+      const buffers=[...Object.values(data),...Object.values(data.fields)]
+        .filter(ArrayBuffer.isView).map(a=>a.buffer)
+      panels[side]=structuredClone(data,{transfer:buffers})
+    }
+    const warmed=displayRig(athlete,{panels}),direct=displayRig(athlete)
+    const legs=rig=>rig.sides[0].thigh.parent.children.filter(m=>m.geometry?.attributes.cutPoint)
+    const a=legs(warmed),b=legs(direct)
+    assert.equal(a.length,2)
+    assert.equal(b.length,2)
+    for(const pose of ['standing','pike','tuck','straight']){
+      for(const rig of [direct,warmed])rig.applyPose(stillPose(pose))
+      for(let i=0;i<2;i++){
+        for(const key of ['cutPoint','cutHeight','color','position','normal']){
+          const array=m=>m.geometry.attributes[key].array
+          const left=array(a[i]),right=array(b[i])
+          assert.equal(left.length,right.length)
+          assert.ok(left.every((v,j)=>Object.is(v,right[j])),[athlete,pose,i,key].join(' '))
+        }
+      }
+    }
+  }
+})
 
 test('Seated wrists extend behind the hips with down-facing palms and fingers along the legs',()=>{
   const r=displayRig()
@@ -637,6 +668,29 @@ test('The female pelvis shares the upper thigh edges and stays closed when eithe
   const version=a.version
   drive(80)
   assert.equal(a.version,version)
+})
+
+test('Deferring the editor stance produces the same fitted surface and both hand grips',async()=>{
+  for(const athlete of ['male','female']){
+    const data=await readFile(new URL('visuals/'+(athlete==='female'?'female-':'')+'shading.bin',import.meta.url))
+    const original=displayRig(athlete),live=displayRig(athlete,{deferStudy:true})
+    for(const rig of [original,live])shadeAthlete(rig,data)
+    const meshes=rig=>rig.root.getObjectsByProperty('isMesh',true).map(mesh=>mesh.geometry)
+    const a=meshes(original),b=meshes(live)
+    assert.equal(b.length,a.length)
+    for(const pose of ['study','pike','tuck']){
+      if(pose!=='study')for(const rig of [original,live])rig.applyPose(stillPose(pose))
+      for(const [i,g] of a.entries()){
+        const expected=g.attributes,actual=b[i].attributes
+        const keys=pose==='study'?Object.keys(expected):['position','normal']
+        for(const key of keys){
+          const x=expected[key].array,y=actual[key].array
+          assert.ok(Buffer.from(x.buffer,x.byteOffset,x.byteLength).equals(
+            Buffer.from(y.buffer,y.byteOffset,y.byteLength)),[athlete,pose,i,key].join(' '))
+        }
+      }
+    }
+  }
 })
 
 test('Both gymnasts keep the same skeleton and grounded soles across all ten light studies',async()=>{

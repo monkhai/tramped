@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import {createHash} from 'node:crypto'
-import {inflateSync} from 'node:zlib'
+import {brotliDecompressSync,inflateSync} from 'node:zlib'
 import {arenas} from '../web/arenas/catalog.js'
 import {displayRig} from '../web/visuals/rig.js'
 import {createKernel} from '../engine/wasm.js'
@@ -152,10 +152,17 @@ for(const {id} of arenas){
 console.log('All venues include both room orientations and both gymnast cutouts for each sport')
 
 const manifest=fs.readFileSync('game.generated.json','utf8')
-const {catalog,maps,signature,source,sourceBytes,shader}=JSON.parse(manifest)
+const {catalog,maps,signature,source,sourceBytes,shader,warm}=JSON.parse(manifest)
 const {rooms,athletes,table,checks}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
 const binary=fs.readFileSync('game.generated.bin')
 const asset=([offset,count])=>binary.subarray(offset,offset+count)
+// Verify every stream independently of the Apple decoder.
+for(const [offset,{bytes,length,hash}] of Object.entries(checks)){
+  const payload=asset([Number(offset),length||bytes])
+  const unpacked=length?brotliDecompressSync(payload):payload
+  assert.equal(unpacked.length,bytes)
+  assert.equal(createHash('sha256').update(unpacked).digest('hex'),hash,'stream at '+offset)
+}
 assert.equal(binary.subarray(0,32).toString(),signature)
 assert.equal(source[0]+source[1],binary.length)
 const program=inflateSync(asset(source))
@@ -164,10 +171,22 @@ assert.doesNotMatch(program.toString(),/gl_FragColor|texture2D\(|float windowSha
   'Exclude WebGL shaders from the JavaScriptCore program')
 assert.equal(asset(shader).toString(),ctx.arenaSource)
 assert.ok(Buffer.byteLength(manifest)<20_000,'Keep images and game code off the Expo bridge')
-const bodyOffsets=name=>athletes[name].table.body[0].flat().map(column=>column[0])
-const originalBody=new Set(bodyOffsets('male'))
-const shared=bodyOffsets('female').filter(offset=>originalBody.has(offset))
-assert.ok(shared.length>originalBody.size/2,'Both fits should reference their shared torso and hand data')
+// The prefetch index must cover only the selected rig, once per file
+// range, even when multiple meshes use the same data.
+for(const name of ['male','female']){
+  const wanted=new Set()
+  for(const [offset,n,type,length] of Object.values(athletes[name].table)){
+    const bytes=n*globalThis[type].BYTES_PER_ELEMENT
+    if(length&&bytes>=32768){
+      assert.ok(offset>=32&&offset+length<=source[0])
+      wanted.add(JSON.stringify([offset,length,bytes]))
+    }
+  }
+  assert.ok(wanted.size>0)
+  assert.equal(warm[name].length,wanted.size)
+  assert.deepEqual(new Set(warm[name].map(row=>JSON.stringify(row))),wanted)
+  assert.ok(warm[name].reduce((total,row)=>total+row[2],0)<=20*1024*1024,'Exceeds Metal prefetch budget')
+}
 assert.equal(maps.length,3)
 for(const [i,map] of maps.entries())assert.deepEqual(asset(map),Buffer.from(ctx.artMaps[i]))
 assert.deepEqual(catalog.map(a=>a.id),arenas.map(a=>a.id))
@@ -195,7 +214,7 @@ const packed=total([...unique.values()])
 // Better compression of the most frequent meshes changes the ratio of
 // compressed sizes. Check sharing and the bytes we ship independently.
 assert.ok(unique.size<streams.length*.16,'Arenas should share repeated streams')
-assert.ok(packed<5.5*1048576,'Shared venue data exceeds 5.5 MiB')
+assert.ok(packed<5*1048576,'Shared venue data exceeds 5 MiB')
 console.log(catalog.length+' leotard previews, '+Object.keys(rooms).length+' competition prints, '+(packed/1048576).toFixed(2)+' MiB shared venue data')
 
 // The packer uses a pinned skeleton. Compare its actual bind data with
@@ -217,24 +236,9 @@ for(const name of ['male','female']){
   }
   function compare(key,input){
     const stream=athletes[name].table[key]??table[key]
-    // The native renderer check restores each stream from the binary and
-    // checks this same digest after applying the inverse byte filter.
-    function matches([start],array){
-      const web=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
-      assert.equal(createHash('sha256').update(web).digest('hex'),checks[start].hash,name+' '+key+' differs from the web fit')
-    }
-    if(key==='body'||key.startsWith('leg')){
-      let at=0
-      for(const columns of stream[0]){
-        const count=columns[0][1]
-        for(const [c,column] of columns.entries()){
-          assert.equal(column[1],count)
-          matches(column,Float64Array.from({length:count},(_,r)=>input[at+r*columns.length+c]))
-        }
-        at+=count*columns.length
-      }
-      assert.equal(at,input.length)
-    }else matches(stream,input)
+    // The native renderer checks the same digest after decoding the archive.
+    const web=Buffer.from(input.buffer,input.byteOffset,input.byteLength)
+    assert.equal(createHash('sha256').update(web).digest('hex'),checks[stream[0]].hash,name+' '+key+' differs from the web fit')
     checked.add(key)
   }
   let leg=0,foot=0

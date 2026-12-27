@@ -11,7 +11,7 @@ import {stillPose} from '../web/visuals/stills.js'
 import {createTrampoline} from '../studies/trampoline/model.js'
 import {verifyWasm} from './source.mjs'
 import {footPacket} from './packets.js'
-import {Sphere} from 'three'
+import {BufferAttribute,Matrix4,Sphere} from 'three'
 
 function rig(api,athlete){
   useEngine(api)
@@ -61,6 +61,50 @@ test('bound surfaces survive scratch growth and respect replacement indices',()=
     assert.deepEqual(index,new Type([0,1,2]))
   }
 })
+test('ring, fan and irregular normal updates preserve the original triangle and rounding order',()=>{
+  const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+  const grid=[0,1,3,1,4,3,1,2,4,2,5,4,3,4,6,4,7,6,4,5,7,5,8,7]
+  const reverse=grid.map((value,i)=>i%3===0?value:grid[i+(i%3===1?1:-1)])
+  const fan=[1,2,0,1,0,8,3,4,0,3,0,2,5,6,0,5,0,4,7,8,0,7,0,6]
+  for(const Type of [Uint16Array,Uint32Array]){
+    for(const triangles of [grid,reverse,[...reverse,8,4,9,4,5,9],
+      grid.with(16,2),fan,fan.with(18,3).with(21,3),fan.with(13,4)]){
+      const vertices=1+Math.max(...triangles)
+      const initial=new Float32Array(vertices*3)
+      const {p,n,index}=kernel.bindMesh(new Float64Array(0),Math.ceil(initial.length/2),
+        null,initial,new Type(triangles)).surface
+      const expected=new Float32Array(initial.length)
+      for(const scale of [1,1e-7,0,1e6]){
+        for(let i=0;i<p.length;i++)p[i]=scale*Math.sin(i*1.23+.7)
+        // A copy takes the generic scratch path, even with identical indices.
+        kernel.normals(p,expected,index.slice())
+        kernel.normals(p,n,index)
+        assert.deepEqual(n,expected)
+      }
+    }
+  }
+})
+
+test('mesh bounds include every vertex, including a single point',()=>{
+  const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+  const sphere=new Sphere()
+  for(let count=1;count<=41;count++){
+    const p=Float32Array.from({length:3*count},(_,i)=>Math.sin(.723*i)*Math.cos(i*.117)*i)
+    const center=[0,1,2].map(axis=>{
+      const v=p.filter((_,i)=>i%3===axis)
+      return (Math.min(...v)+Math.max(...v))*.5
+    })
+    let r2=0
+    for(let i=0;i<p.length;i+=3){
+      const [x,y,z]=center.map((v,j)=>v-p[i+j])
+      r2=Math.max(r2,x*x+y*y+z*z)
+    }
+    kernel.bounds(p,sphere)
+    assert.deepEqual(sphere.center.toArray(),center)
+    assert.equal(sphere.radius,Math.sqrt(r2))
+  }
+})
+
 test('the heel, arch and toe contact patches match at every degree through a twisting stride',t=>{
   t.after(()=>useEngine(null))
   const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
@@ -74,6 +118,39 @@ test('the heel, arch and toe contact patches match at every degree through a twi
     const expected=ref.sole(...args)
     useEngine(kernel)
     assert.deepEqual(fast.sole(...args),expected,degree+'°')
+  }
+})
+
+test('a refit or a new supporting foot replaces the previous minimum, including partial boxes',t=>{
+  t.after(()=>useEngine(null))
+  const kernel=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+  const count=259
+  const clouds=[0,1].map(side=>{
+    const p=new BufferAttribute(new Float32Array(count*3),3)
+    for(let i=0;i<count;i++)p.setXYZ(i,side+i/count,.03+i*.0001,0)
+    p.setY(count-1,0)
+    p.setY(17,.001)
+    return {isMesh:true,material:{name:'Rib knit socks'},matrixWorld:new Matrix4(),
+      geometry:{attributes:{position:p}}}
+  })
+  const model={sides:clouds.map(mesh=>({ankle:{traverse:visit=>visit(mesh)}}))}
+  const legacy={bindSupport:()=>kernel.bindSupport(36+count*6+12*Math.ceil(count/32))}
+  for(const api of [kernel,legacy]){
+    clouds[0].matrixWorld.identity()
+    clouds[0].geometry.attributes.position.setY(143,.05)
+    for(const i of [0,1,2,3]){
+      clouds[1].matrixWorld.makeTranslation(0,i===1?-.1:.002,0)
+      if(i===2){
+        const p=clouds[0].geometry.attributes.position
+        p.setY(143,-.25)
+        p.needsUpdate=true
+      }
+      if(i===3)clouds[0].matrixWorld.makeRotationZ(Math.PI)
+      useEngine(null)
+      const expected=sockSupport(model)
+      useEngine(api)
+      assert.deepEqual(sockSupport(model),expected)
+    }
   }
 })
 test('repeated holds reuse the torso while seated hands follow the latest bed shape',t=>{

@@ -1,10 +1,12 @@
 import {BufferAttribute,DynamicDrawUsage,MeshDepthMaterial,RGBADepthPacking,Sphere,Vector4} from 'three'
+import {bedStream} from '../../engine/surface.js'
 
 // The solver moves the bed vertically. The contact solver and bounds still
 // need its live XYZ array, but WebGL only needs a fresh Y per vertex.
 function heightStream(bed){
   const geometry=bed.geometry,points=geometry.attributes.position
-  const heights=new BufferAttribute(new Float32Array(points.count),1).setUsage(DynamicDrawUsage)
+  const stream=bedStream(points)
+  const heights=new BufferAttribute(stream?.values??new Float32Array(points.count),1).setUsage(DynamicDrawUsage)
   geometry.setAttribute('position',new BufferAttribute(points.array,3))
   geometry.setAttribute('bedHeight',heights)
   geometry.computeBoundingBox()
@@ -18,15 +20,20 @@ function heightStream(bed){
     version=points.version
     // Collect the live bounds here so the camera and shadow passes don't
     // have to scan the same grid again. X and Z keep the rest footprint.
-    let low=Infinity,high=-Infinity
-    for(let i=0;i<points.count;i++){
-      const y=points.array[3*i+1]
-      heights.array[i]=y
-      low=Math.min(low,y)
-      high=Math.max(high,y)
+    if(stream){
+      box.min.y=stream.bounds[0]
+      box.max.y=stream.bounds[1]
+    }else{
+      let low=Infinity,high=-Infinity
+      for(let i=0;i<points.count;i++){
+        const y=points.array[3*i+1]
+        heights.array[i]=y
+        low=Math.min(low,y)
+        high=Math.max(high,y)
+      }
+      box.min.y=low
+      box.max.y=high
     }
-    box.min.y=low
-    box.max.y=high
     geometry.boundingBox=box
     geometry.boundingSphere=box.getBoundingSphere(sphere)
     heights.needsUpdate=true

@@ -10,6 +10,10 @@ export {TRAMPOLINE}
 // Local coordinates are metres. The origin is at the centre of the flat
 // bed. Positive input depth presses down toward the floor at Y = -1.15.
 export function createTrampoline({detail='game'}={}){
+  return assembleTrampoline(detail,{createBed,createPads,createSupports})
+}
+
+export function assembleTrampoline(detail,{createBed,createPads,createSupports}){
   const root=new T.Group()
   root.name='Tramped · competition trampoline'
   const {bed,deform,setSurface:updateSurface,heightAt}=createBed(TRAMPOLINE)

@@ -23,28 +23,50 @@ async function lightData(source){
     }else source=new Uint8Array(await response.arrayBuffer())
   }
   if(!packed)return source
-  data??=unzlibSync(source)
-  for(let i=1;i<data.length;i++)data[i]+=data[i-1]
-  return data
+  return data??unzlibSync(source)
 }
 
 // Both the game and the turntable render the same meshes. The simulation
 // uses the unmodified measuring rig, even while this surface is flexing.
-export async function performanceAthlete(athlete){
+async function prepareRig(athlete){
+  const work=globalThis.trampedPanels
+  delete globalThis.trampedPanels
+  const panels=work && work.athlete===athlete ? await work.task : undefined
+  return displayRig(athlete,{deferStudy:true,panels})
+}
+
+export async function performanceAthlete(athlete,view){
   const female=athlete==='female'
-  const loader=new T.TextureLoader()
-  const art=Promise.all([lightData(female?femaleShading:shading),
-    loader.loadAsync(texture),loader.loadAsync(female?femaleFiber:fiber)])
-  const rig=displayRig(athlete)
-  const [data,...maps]=await art
-  for(const map of maps){
-    // These PNGs contain one 8-bit grayscale channel. All fabric and
-    // skin samples read .r, including the mip chain at gameplay distance.
+  const early=globalThis.trampedMaps
+  delete globalThis.trampedMaps
+  const sources=[texture,female?femaleFiber:fiber]
+  for(const [url,task] of early??[])if(!sources.includes(url))task.then(bitmap=>bitmap?.close())
+  const maps=sources.map(()=>{
+    const map=new T.Texture()
     map.format=T.RedFormat
     map.flipY=false
     map.anisotropy=4
-  }
-  shadeAthlete(rig,data,...maps)
+    return map
+  })
+  // Compile materials while the images decode. A blocked bitmap API
+  // falls back to the standard image loader and the same cached WebP.
+  const images=sources.map(async (url,i)=>{
+    const map=maps[i]
+    map.image=await early?.get(url)??await new T.ImageLoader().loadAsync(url)
+    map.needsUpdate=true
+    view?.renderer.initTexture(map)
+  })
+  const light=lightData(female?femaleShading:shading)
+  const ready=Promise.all([light,prepareRig(athlete)]).then(([data,rig])=>{
+    shadeAthlete(rig,data,...maps)
+    if(view){
+      const {renderer,camera,scene,arenas}=view
+      arenas?.dress?.(rig)
+      renderer.compile(rig.root,camera,scene)
+    }
+    return rig
+  })
+  const [rig]=await Promise.all([ready,...images])
   return rig
 }
 

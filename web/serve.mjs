@@ -34,12 +34,14 @@ export function gameServer({site=false,db=site?liveDatabase():null}={}){
     if(!['GET','HEAD'].includes(request.method))return end(405)
     if(path==='/favicon.ico')return end(204)
     const hashed=site && path.startsWith('/game/') && gameAsset.test(path.slice(6))
+    const versioned=site && /^\/(?:assets\/|arenas\/|(?:home|return)\.css$)/.test(path) &&
+      /\?v=[a-f0-9]{16}$/.test(request.url)
     const target=hashed?new URL('../dist'+path,import.meta.url):files.get(path)
     if(!target)return end(404)
     try{
       const page=await readFile(target)
       response.writeHead(200,{'Content-Type':mime[path.split('.').at(-1)]??'text/html; charset=utf-8',
-        'Cache-Control':hashed?'public, max-age=31536000, immutable':'no-store',
+        'Cache-Control':hashed||versioned?'public, max-age=31536000, immutable':'no-store',
         'X-Content-Type-Options':'nosniff','Content-Length':page.length})
       response.end(request.method==='HEAD'?undefined:page)
     }catch{end(hashed?404:503)}

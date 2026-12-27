@@ -225,3 +225,24 @@ function seatArms(sides,p){
     wrist.quaternion.slerp(palm,p.sit)
   })
 }
+
+// Fit identical movement to a fresh mesh or a rig restored from the bake.
+export function fitMotion(rig,state){
+  const neckHeight=rig.joints.neck.position.y
+  const pose=rig.applyPose
+  rig.applyPose=(p,transformsOnly=false,wrap=0,stride=null)=>{
+    // The run and the landing solve each leg independently. A deeply
+    // bent supporting knee must never trigger the airborne tuck fit.
+    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p,wrap)
+    Object.assign(state,next)
+    state.planted=stride?.hipY!==undefined
+    // Flexion brings the base of the skull closer to the shoulders as
+    // the neck curves. A single rigid pivot leaves a gap under the jaw.
+    rig.joints.neck.position.y=neckHeight-.025*next.grab
+    // A loose running fist uses the fitted fingers, leaving both arms free.
+    if(stride?.grip)state.hold=stride.grip
+    pose(next,transformsOnly,0,stride)
+    return next
+  }
+  rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
+}

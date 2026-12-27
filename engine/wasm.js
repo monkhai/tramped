@@ -31,12 +31,14 @@ export function createKernel(bytes){
     if(pages>0)worker.memory.grow(pages)
     return new Float64Array(worker.memory.buffer,offset,length)
   }
-  // The feet move with the ankle matrices. Keep their profile in place
-  // between queries, even when a different rig or bed grows its buffers.
-  function bindSupport(length){
+  // A live bed or foot profile owns its buffer. The immutable connections
+  // and the working state stay in place, even when another job grows.
+  // step() and support() still accept arbitrary caller-owned packets.
+  function bind(name,length){
     const worker=instantiate()
     const data=storage(worker,base,length)
-    return {data,run:()=>worker.arenaSupport(base,length)}
+    const run=worker[name]
+    return {data,run:()=>run(base,length)}
   }
   // Bind immutable cuts and weights once. These larger buffers have a
   // fixed lifetime tied to the mesh. They never alias the physics scratch
@@ -65,7 +67,8 @@ export function createKernel(bytes){
       p.set(positions)
       index.set(indices)
       surface={p,n,index}
-      surfaces.set(p,{worker,bounds,n,index})
+      const layout=worker.arenaNormalLayout(index.byteOffset,p.length/3,index.length,index.BYTES_PER_ELEMENT)
+      surfaces.set(p,{worker,bounds,n,index,layout})
     }
     const runMesh=()=>worker.arenaMesh(offset,length)
     return {
@@ -75,13 +78,16 @@ export function createKernel(bytes){
     }
   }
   return {
-    bindMesh,bindSupport,
+    bindMesh,
+    bindSupport:length=>bind('arenaSupport',length),
+    bindBed:length=>bind('arenaStep',length),
     normals(p,n,indices){
       if(!(p instanceof Float32Array&&n instanceof Float32Array&&p.length===n.length&&
           (indices instanceof Uint16Array||indices instanceof Uint32Array)))return false
       const bound=surfaces.get(p)
       if(bound&&n===bound.n&&indices===bound.index){
-        bound.worker.arenaNormals(p.byteOffset,n.byteOffset,indices.byteOffset,p.length/3,indices.length,indices.BYTES_PER_ELEMENT)
+        bound.worker.arenaBoundNormals(p.byteOffset,n.byteOffset,indices.byteOffset,p.length/3,
+          indices.length,indices.BYTES_PER_ELEMENT,bound.layout)
         return true
       }
       const width=indices.BYTES_PER_ELEMENT,output=base+p.byteLength,index=output+n.byteLength

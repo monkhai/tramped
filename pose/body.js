@@ -4,38 +4,59 @@ import {makeKit} from './leotard.js'
 import {refreshNormals,refreshBounds} from './normals.js'
 
 const smooth=T.MathUtils.smoothstep
-const average=rows=>rows[0].map((_,k)=>rows.reduce((v,r)=>v+r[k],0)/rows.length)
+function average(rows){
+  const out=rows[0].slice()
+  for(let k=0;k<out.length;k++){
+    let sum=0
+    for(let j=0;j<rows.length;j++)sum+=rows[j][k]
+    out[k]=sum/rows.length
+  }
+  return out
+}
 
 // Subdivide the fitted MakeHuman quads once. Interpolating the weights with
 // the positions keeps the smooth edge loops at the wrists and the shoulders.
 function subdivide({vertices,faces}) {
-  const neighbors=vertices.map(()=>new Set()), corners=vertices.map(()=>[])
-  const refined=vertices.slice(), indices=[], edges=new Map()
+  const neighbors=vertices.map(()=>[]),corners=vertices.map(()=>[])
+  const refined=vertices.slice(),edges=new Map()
+  const sides=faces.reduce((sum,face)=>sum+face.length,0)
+  const Index=vertices.length+faces.length+sides>65535?Uint32Array:Uint16Array
+  const indices=new Index(6*sides),ring=[]
+  let at=0
   for(const face of faces) {
     const center=refined.push(average(face.map(i=>vertices[i])))-1
-    const ring=face.map((i,j)=>{
-      const k=face[(j+1)%face.length],key=Math.min(i,k)*vertices.length+Math.max(i,k)
-      neighbors[i].add(k)
-      neighbors[k].add(i)
+    for(let j=0;j<face.length;j++){
+      const i=face[j],k=face[(j+1)%face.length],key=Math.min(i,k)*vertices.length+Math.max(i,k)
       corners[i].push(refined[center])
-      if(edges.has(key)){
-        const e=edges.get(key)
-        refined[e]=average([refined[e],average([vertices[i],vertices[k],refined[center]])])
-        return e
+      const e=edges.get(key)
+      const v=vertices[i],w=vertices[k],c=refined[center]
+      if(e===undefined){
+        // First visit to an edge also fixes both neighbour lists in
+        // summation order. Every subsequent face reuses this midpoint.
+        neighbors[i].push(k)
+        neighbors[k].push(i)
+        ring[j]=refined.length
+        edges.set(key,ring[j])
+        refined.push(average([v,w,c]))
+      }else{
+        const target=refined[e]
+        for(let t=0;t<target.length;t++)target[t]=(target[t]+(v[t]+w[t]+c[t])/3)/2
+        ring[j]=e
       }
-      const e=refined.push(average([vertices[i],vertices[k],refined[center]]))-1
-      edges.set(key,e)
-      return e
-    })
-    face.forEach((i,j)=>{
-      const next=ring[j],prev=ring[(j+ring.length-1)%ring.length]
-      indices.push(i,next,center,i,center,prev)
-    })
+    }
+    for(let j=0;j<face.length;j++){
+      indices[at++]=face[j]
+      indices[at++]=ring[j]
+      indices[at++]=center
+      indices[at++]=face[j]
+      indices[at++]=center
+      indices[at++]=ring[(j+face.length-1)%face.length]
+    }
   }
   for(let i=0;i<vertices.length;i++){
-    const n=neighbors[i].size
+    const n=neighbors[i].length
     if(n!==corners[i].length)continue
-    const f=average(corners[i]), a=average([...neighbors[i]].map(j=>vertices[j]))
+    const f=average(corners[i]),a=average(neighbors[i].map(j=>vertices[j]))
     refined[i]=vertices[i].map((p,k)=>(f[k]+a[k]+(n-2)*p)/n)
   }
   return {refined,indices}
@@ -158,7 +179,7 @@ export function addBody(root,baseNode,joints,sides,finish){
     const shoulder=u>.00001&&y>.255?shoulders[z>0?0:1]:null
     return {links,finger,shoulder}
   })
-  g.setIndex(indices)
+  g.setIndex(new T.BufferAttribute(indices,1))
   g.setAttribute('position',positions)
   g.setAttribute('bindPoint',rest)
   g.setAttribute('color',color)

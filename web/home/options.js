@@ -31,8 +31,18 @@ export function readAthlete(search = location.search) {
   return value === 'female' ? 'female' : 'male'
 }
 
+// The site builder versions these two image collections separately.
+export function pictureUrl(file) {
+  return '/assets/' + file + (typeof __ASSETS__ === 'undefined' ? '' : __ASSETS__)
+}
+
 export function posterUrl(pose, athlete) {
-  return '/assets/' + pose + (athlete === 'female' ? '-female' : '') + '.webp'
+  return pictureUrl(pose + (athlete === 'female' ? '-female' : '') + '.webp')
+}
+
+export function previewUrl(id, sport, view) {
+  return '/arenas/' + id + '-' + sport + '-' + view + '.webp' +
+    (typeof __PREVIEWS__ === 'undefined' ? '' : __PREVIEWS__)
 }
 
 export function viewerOptions(params, athlete, poses) {

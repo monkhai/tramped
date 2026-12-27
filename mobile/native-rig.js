@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {transform} from 'arena-transform'
-import {updateLeg,torsoInputs} from '../engine/packets.js'
+import {createSkeleton} from '../pose/skeleton.js'
+import {assembleTrampoline} from '../studies/trampoline/model.js'
+import {bindBedMesh} from '../studies/trampoline/bed.js'
+import {legStorage,updateLeg,torsoInputs} from '../engine/packets.js'
 import {bedGrid} from '../engine/surface.js'
 
 // Only static inputs are baked. Positions, UVs, normals and lights still
@@ -14,36 +17,20 @@ if(!globalThis.arenaRead(0,signature)||String.fromCharCode(...signature)!==data.
   throw Error('Mismatched Tramped graphics. Rebuild the app bundle.')
 // Inflate straight into the final typed array, including when the kernel
 // reserves output space after it. No full-room scratch copy or resident atlas.
-function unpack([offset,n,t,length,filter],reserve=0,destination){
+function unpack([offset,n,t,length],reserve=0,destination){
   const result=destination??new types[t](n+reserve)
   const target=result.length===n?result:result.subarray(0,n)
-  const ok=length?globalThis.arenaInflate(offset,length,target,filter):globalThis.arenaRead(offset,target)
+  const ok=length?globalThis.arenaInflate(offset,length,target):globalThis.arenaRead(offset,target)
   if(!ok)throw Error('Missing art data at '+offset)
   return result
 }
 function read(name,reserve=0){
   return unpack(data.table[name],reserve)
 }
-// Restore the kernel's row order once on selection. The two fits reference
-// shared streams directly, so neither needs the other's full packet in RAM.
-function readPacket([blocks,length],target){
-  let at=0
-  const scratch=new Float64Array(Math.max(...blocks.map(b=>b.length>1?b[0][1]:0)))
-  for(const columns of blocks){
-    const count=columns[0][1],width=columns.length
-    if(width===1)unpack(columns[0],0,target.subarray(at,at+count))
-    else for(let c=0;c<width;c++){
-      unpack(columns[c],0,scratch)
-      for(let r=0;r<count;r++)target[at+r*width+c]=scratch[r]
-    }
-    at+=count*width
-  }
-  if(at!==length)throw Error('Incomplete pose packet')
-}
 function output(packet,key,n,table=data.table){
   return new Float32Array(packet.buffer,packet.byteOffset+table[key][1]*8,n)
 }
-function attach(spec,parents,load=read){
+function attach(spec,parents,load=read,table){
   const m=new T.Mesh()
   m.name=spec.name
   m.material.name=spec.material
@@ -57,22 +44,54 @@ function attach(spec,parents,load=read){
   if(spec.mode!==undefined){
     const {mode,dynamic,width,height}=spec
     const entry=m.readyMesh={m,pos,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
-    if(!dynamic)entry.norm=load(spec.norm)
-    if(!dynamic||mode!==4)entry.uv=load(spec.uv)
-    for(const slot of ['index','texture','rgb','extra'])entry[slot]=load(spec[slot])
+    // Static athlete columns can go from the mapped archive directly to
+    // Metal. Retain typed arrays for live positions and index compaction.
+    function attribute(key){
+      const ref=spec[key]
+      if(table&&globalThis.arenaAttribute){
+        const [offset,n,type,length]=table[ref]
+        if(length&&type==='Float32Array'){
+          const job=globalThis.arenaAttribute(offset,length,4*n)
+          if(job){(entry.prepared??={})[key]=job;return}
+        }
+      }
+      entry[key]=load(ref)
+    }
+    if(!dynamic)attribute('norm')
+    if(!dynamic||mode!==4)attribute('uv')
+    attribute('rgb')
+    attribute('extra')
+    entry.index=load(spec.index)
+    // The app consumes room images only through Metal. Hand it a checked
+    // job instead of pinning a second RGBA copy in the JavaScript heap.
+    const image=load===read?data.table[spec.texture]:load===unpack?spec.texture:null
+    if(width>1 && image?.[3] && mode!==6 && globalThis.arenaTexture){
+      const [offset,count,type,length]=image
+      if(type!=='Uint8Array'||count!==width*height*4)throw Error('Invalid room texture')
+      entry.upload=globalThis.arenaTexture(offset,length,width,height)
+      if(!entry.upload)throw Error('Missing room texture at '+offset)
+    }else entry.texture=load(spec.texture)
   }
   parents?.[spec.parent].add(m)
   return m
 }
-export function createSupports(){
+// Game logic and spring motion stay shared with the browser. Only mesh
+// construction changes when restoring the baked trampoline and contact rig.
+export function createAthlete(finish){
+  return createSkeleton(finish,nativeRig)
+}
+export function createTrampoline(){
+  return assembleTrampoline('game',{createSupports,createPads,createBed:dimensions=>bindBedMesh(dimensions,bedMesh)})
+}
+function createSupports(){
   const group=new T.Group()
   for(const spec of data.supports)attach(spec,[group])
   return group
 }
-export function createPads(){
+function createPads(){
   return attach(data.pads)
 }
-export function bedMesh(width,height,widthSegments,heightSegments){
+function bedMesh(width,height,widthSegments,heightSegments){
   const m=attach(data.bed)
   // The sole-contact solver samples this same grid. Deformation and
   // spring extension still run through the shared trampoline code.
@@ -99,9 +118,9 @@ function measureOnly(sides){
 }
 // The three independent mesh jobs share one bridge call. Each gets its own
 // disjoint view, with a private output and scratch region after its bind data.
-function poseBatch(legs,torso,table){
-  const count=torso.geometry.attributes.position.count
-  const sizes=[legs[0].geometry.attributes.position.count*4,legs[1].geometry.attributes.position.count*4,0,count*3+140]
+function poseBatch(legs,{table,bodySlots}){
+  const sizes=legs.map(leg=>legStorage(leg.geometry.attributes.position.count))
+  sizes.push(0,bodySlots)
   const keys=['leg0','leg1','skin','body']
   const offsets=[8]
   for(let i=0;i<4;i++)offsets.push(offsets[i]+table[keys[i]][1]+sizes[i])
@@ -109,8 +128,7 @@ function poseBatch(legs,torso,table){
   work[0]=6;work.set(offsets,2)
   const parts=keys.map((key,i)=>{
     const p=work.subarray(offsets[i],offsets[i+1])
-    if(key==='skin')unpack(table[key],0,p)
-    else readPacket(table[key],p)
+    unpack(table[key],0,p)
     return p
   })
   return {work,parts,table}
@@ -125,7 +143,7 @@ function legMesh(mesh,sock,index,side,state,batch){
   feet.array=output(foot,'foot'+index,feet.count*3)
   // Initial support is sampled before the first visible pose, in the same
   // neutral inspection stance as the original display rig.
-  unpack(data.table['flat'+index],0,feet.array)
+  feet.array.set(foot.subarray(8,8+feet.array.length))
   const {thigh,knee,ankle}=side
   let first=true
   const prepare=()=>{
@@ -185,7 +203,7 @@ export function nativeRig(root,base,joints,sides,finish){
   const legs=[],feet=[]
   let torso
   for(const spec of athlete.objects){
-    const m=attach(spec,bindings,load)
+    const m=attach(spec,bindings,load,athlete.table)
     if(spec.mode===3)torso=m
     else if(spec.mode===4)legs.push(m)
     else if(spec.dynamic)feet.push(m)
@@ -196,7 +214,7 @@ export function nativeRig(root,base,joints,sides,finish){
   root.updateMatrixWorld(true)
   const bones=[base,joints.lumbar,joints.middle,joints.chest,joints.neck,
     ...sides.flatMap(s=>[s.shoulder,s.elbow,s.wrist])]
-  const batch=poseBatch(legs,torso,athlete.table)
+  const batch=poseBatch(legs,athlete)
   if(finish.state.female)finish.state.hips={1:sides[0].thigh,[-1]:sides[1].thigh}
   const a=legMesh(legs[0],feet[0],0,sides[0],finish.state,batch)
   const b=legMesh(legs[1],feet[1],1,sides[1],finish.state,batch)

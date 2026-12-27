@@ -22,8 +22,8 @@ export const games = {
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
   ...Object.keys(games), 'turntable.html']
 
-// Only esbuild's content-addressed files can be cached across releases.
-export const gameAsset = /^[a-z-]+-[A-Z0-9]{8}\.(js|png|webp|bin)$/
+// Only versioned static resource URLs can survive a deployment.
+export const gameAsset = /^[a-z-]+-[A-Z0-9]{8}\.(js|css|png|webp|bin)$/
 
 // Standalone games have no enclosing site. Replace only their header brand
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.
@@ -31,7 +31,7 @@ export function hostedGame(page, route) {
   const event = route === 'trampoline.html' ? 'trampoline'
     : 'mini'
   const brand = /<div class="brand"[^>]*>[^\n]*?<\/div>/
-  if (!brand.test(page) || !page.includes('</style>')) {
+  if (!brand.test(page) || !page.includes('</head>')) {
     throw Error('Missing game header in ' + route)
   }
   const home = `<a class="games-link ${event}" href="/" aria-label="Back to games" title="Back to games">
@@ -42,7 +42,7 @@ export function hostedGame(page, route) {
     </picture>
     ${event === 'trampoline' ? '' : '<span>Double Mini</span>'}
   </a>`
-  return page.replace(brand, home).replace('</style>', `</style>
-<link rel="stylesheet" href="/return.css">
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">`)
+  return page.replace(brand, home).replace('</head>', `<link rel="stylesheet" href="/return.css">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>`)
 }

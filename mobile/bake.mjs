@@ -1,32 +1,19 @@
 // Build-time only. Record the actual rig, cloth cuts and bind data from the
 // approved web scene. The phone reuses these immutable inputs across poses.
-import {readFileSync} from 'node:fs'
 import {bodyPackets,footPacket} from '../engine/packets.js'
 import {createHash} from 'node:crypto'
 import {packStream} from './streams.mjs'
 import {bakeArenas} from './bake-arenas.mjs'
 
 export function captureEdits(path,art){
-  const main=path.startsWith(art)
+  if(!path.startsWith(art))return []
   if(path.endsWith('/pose/athlete.js')){
-    if(!main)return [['  return {root,joints,applyPose,sides,dress}', '  arenaBake.meter={root,joints,sides}\n  return {root,joints,applyPose,sides,dress}']]
     // Keep the pinned skeleton, but build its leg buffers with the same
     // ring counts, attached pelvis and hinge definitions as the web.
     const loft=/function loft\([\s\S]*?\n\}/
-    return [[loft,readFileSync('../pose/athlete.js','utf8').match(loft)[0]]]
+    return [[loft,"import {loft} from 'arena-loft'"]]
   }
-  // Use the web fit's own packet inputs so the sleeve and waist shaping
-  // are captured together with the skin, without duplicating its rules.
-  if(path.endsWith('/web/visuals/rig.js'))
-    return [['fitUpper(m,j,s,state,binding)','fitUpper(m,j,s,state,arenaBake)']]
-  if(!main&&!path.endsWith('/web/scene.js')&&!path.endsWith('/web/visuals/trousers.js'))return []
   const records={
-    'web/scene.js':[['  person.add(rig.root)',`  arenaBake.rig=rig;arenaBake.gym=gym
-  arenaBake.frame=trampoline.root
-  arenaBake.flatBed=trampoline.bed.geometry.attributes.position.array.slice()
-  arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty("isMesh",true)[0].geometry.attributes.position.array.slice())
-  person.add(rig.root)`]],
-    'web/visuals/trousers.js':[['    const base=color.array.slice()', '    arenaBake.legs.push(packet())\n    const base=color.array.slice()']],
     'web/visuals/feet.js':[['  let previous=-1,lastSqueeze=-1','  arenaBake.feet.push({side,flat,extended,squeeze,rise})\n  let previous=-1,lastSqueeze=-1']],
     'pose/body.js':[['  const next=new Float32Array(positions.array.length)','  arenaBake.cap=relax\n  const next=new Float32Array(positions.array.length)'],
       ['  const curl=[0,0]','  Object.assign(arenaBake,{weights,rest,transforms})\n  const curl=[0,0]']]
@@ -57,68 +44,31 @@ function packBuffers(start=0){
   }
   // Shared meshes, flags and colour planes recur across rooms. Keep one
   // independent stream per unique byte sequence for random access on device.
-  // A zero compressed length means a raw copy.
-  function stream(array,width){
+  // The table stores [offset, elements, type, Brotli length]. Zero means raw.
+  function stream(array){
     const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
     const key=createHash('sha256').update(bytes).digest('hex')
     if(!streams.has(key)){
-      const {bytes:packed,filter}=packStream(array,width,key)
+      const packed=packStream(bytes)
       const at=append(packed),length=packed.length<bytes.length?packed.length:0
-      streams.set(key,[at,length,filter])
-      checks[at]={hash:key,bytes:bytes.length,length,filter}
+      streams.set(key,[at,length])
+      checks[at]={hash:key,bytes:bytes.length,length}
     }
-    const [offset,length,filter]=streams.get(key)
-    return [offset,array.length,array.constructor.name,length,filter]
+    const [offset,length]=streams.get(key)
+    return [offset,array.length,array.constructor.name,length]
   }
   function save(name,array,target=table){
     if(target[name])throw Error('Duplicate buffer '+name)
     // 'extra' begins with three uchar4 values stored in the same byte plane.
     if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
       throw Error('Invalid numeric data for '+name)
-    // Match the 12-float material record in surface.js.
-    const width=name.endsWith('extra')?12*4:undefined
-    target[name]=stream(array,width)
+    target[name]=stream(array)
     return name
   }
   // PNGs, swatches and badges are already compressed. Swift can give the
   // system decoders a slice of the file without copying through JSCore.
   const artwork=bytes=>[append(bytes),bytes.byteLength]
   return {parts,table,save,stream,artwork,checks,get size(){return offset}}
-}
-
-// Many arm, hand and leg coefficients are identical across fits or sides,
-// interleaved with a few that differ. Share matching columns and keep the
-// header and variable-width neighbour lists contiguous.
-function packPacket(packet,sections,stream){
-  if(!packet.every(Number.isFinite))throw Error('Invalid numeric data in pose packet')
-  const blocks=[]
-  let cursor=0
-  for(const {start,end,count} of sections){
-    const width=(end-start)/count
-    if(!Number.isInteger(width)||width<2)continue
-    if(cursor<start)blocks.push([stream(packet.subarray(cursor,start))])
-    const columns=[]
-    for(let c=0;c<width;c++){
-      const field=new Float64Array(count)
-      for(let r=0;r<count;r++)field[r]=packet[start+r*width+c]
-      columns.push(stream(field))
-    }
-    blocks.push(columns)
-    cursor=end
-  }
-  if(cursor<packet.length)blocks.push([stream(packet.subarray(cursor))])
-  return [blocks,packet.length]
-}
-
-// See legPacket in engine/packets.js. The hinge header precedes eleven
-// coefficients per vertex, a rise column and the optional pelvis.
-function legSections(leg){
-  const rows=leg[2],stride=leg[3],count=rows*stride,extra=leg[23]
-  const start=32+rows*8+stride*2,end=start+count*11
-  if(end+count+extra*7!==leg.length)throw Error('Unexpected leg packet layout')
-  const sections=[{start,end,count}]
-  if(extra)sections.push({start:end+count,end:leg.length,count:extra})
-  return sections
 }
 
 function reference(src,athlete){
@@ -143,6 +93,20 @@ function meshSpec(item,i,bones,save){
   return mesh
 }
 
+// File ranges are independent of the JS binding layout. Include only the
+// larger streams for the requested gymnast and leave venue choices lazy.
+function warmStreams(athletes,checks){
+  function offsets(table){
+    const found=new Set()
+    for(const [offset] of Object.values(table))found.add(offset)
+    return Array.from(found).flatMap(offset=>{
+      const {length,bytes}=checks[offset]
+      return length && bytes>=32768 ? [[offset,length,bytes]] : []
+    })
+  }
+  return Object.fromEntries(Object.entries(athletes).map(([name,athlete])=>[name,offsets(athlete.table)]))
+}
+
 export function bake(src){
   const male=reference(src,'male'),{b,ctx}=male
   const asset=packBuffers(32)
@@ -164,8 +128,9 @@ export function bake(src){
   const bed=meshSpec(frame[7],'bed',[b.frame],save)
   bed.pos=save('flatBed',b.flatBed)
   for(let i=0;i<2;i++){
-    save('foot'+i,footPacket(b.feet[i]))
-    save('flat'+i,b.flat[i])
+    const foot=footPacket(b.feet[i])
+    if(!b.flat[i].every((x,j)=>Object.is(x,foot[8+j])))throw Error('Foot packet has a different neutral pose')
+    save('foot'+i,foot)
   }
   const maps=ctx.artMaps.map(asset.artwork)
   const shader=asset.artwork(Buffer.from(ctx.arenaSource))
@@ -175,14 +140,13 @@ export function bake(src){
     const rig=b.rig,bones=[rig.root,rig.joints.neck,rig.joints.hip.children[0],...rig.sides.map(v=>v.ankle)]
     const table={}
     const store=(key,array)=>save(key,array,table)
-    const sections=[]
-    const {skin,body}=bodyPackets(b,sections)
+    const {skin,body,bodySlots}=bodyPackets(b)
     store('skin',skin)
-    table.body=packPacket(body,sections,asset.stream)
-    for(const [i,leg] of b.legs.entries())table['leg'+i]=packPacket(leg,legSections(leg),asset.stream)
+    store('body',body)
+    for(const [i,leg] of b.legs.entries())store('leg'+i,leg)
     const objects=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,store))
     if(objects.length!==9||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
-    return {table,objects,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
+    return {table,objects,bodySlots,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
   }
   const athletes={male:packAthlete(male),female:packAthlete(reference(src,'female'))}
   const {rooms,catalog}=bakeArenas(asset.stream,asset.artwork)
@@ -190,5 +154,6 @@ export function bake(src){
   const hash=createHash('sha256')
   for(const part of parts)hash.update(part)
   const signature=hash.digest('hex').slice(0,32)
-  return {parts,maps,shader,catalog,checks:asset.checks,cache:{table,objects,supports,pads,bed,meter,athletes,rooms,signature,bytes:offset}}
+  const warm=warmStreams(athletes,asset.checks)
+  return {parts,maps,shader,catalog,warm,checks:asset.checks,cache:{table,objects,supports,pads,bed,meter,athletes,rooms,signature,bytes:offset}}
 }

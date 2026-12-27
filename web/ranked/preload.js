@@ -1,6 +1,6 @@
 import {rankedSocket} from './api.js'
 import '../home/preload.js'
-import {readArena} from '../home/options.js'
+import {readArena, previewUrl} from '../home/options.js'
 
 // The same venue still used on Home can stand in for the first frame
 // while the 3D renderer loads. No second full-screen loading page.
@@ -9,7 +9,7 @@ const event = location.pathname.startsWith('/dmt') ? 'dmt' : 'trampoline'
 const requested = params.get('arena') ?? readArena()
 const arena = __VENUES__.includes(requested) ? requested : 'gym'
 const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
-document.documentElement.style.setProperty('--venue-still',`url(/arenas/${arena}-${event}-${view}.webp)`)
+document.documentElement.style.setProperty('--venue-still',`url(${previewUrl(arena,event,view)})`)
 
 // Start the one socket alongside the download for explicit ranked links.
 // Hand the renderer the first message if it arrived before the gym did.

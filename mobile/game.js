@@ -1,6 +1,8 @@
 import {surface,lighting} from './surface.js'
 import {useEngine} from '../engine/runtime.js'
-import {stage} from '../web/scene'
+import {createView,mountGym,playStage} from '../web/play-stage.js'
+import {createAthlete} from '../pose/athlete.js'
+import {performanceAthlete,createTrampoline,createArenaRoom} from 'arena-scene'
 import {bodyMeter,poses} from '../web/flight'
 import {Attempt,trampolineSettings} from '../web/ranked/rules.js'
 import {controlClock} from '../web/ranked/clock.js'
@@ -10,7 +12,6 @@ import {Score} from '../web/score'
 import {advanceSession,inputClock} from '../web/input-clock'
 import {Color,Group,Matrix4} from 'three'
 import {arenaById,gym} from '../web/arenas/catalog.js'
-import {createArenaRoom} from 'arena-rooms'
 
 // On restart reuse the native buffers. The comparison build runs the web bed.
 if(globalThis.arenaStep)useEngine({
@@ -28,7 +29,9 @@ class MobileFlight extends PlayableSpring {
     return this.dynamics?.solver?.restart(options)??super.createDynamics(options)
   }
 }
-const game=new MobileFlight(trampolineSettings,bodyMeter(),session(poses,__CLIPS__).clips)
+const meterRig=createAthlete({contactsOnly:true})
+if(!__PACKED__)arenaBake.meter=meterRig
+const game=new MobileFlight(trampolineSettings,bodyMeter(meterRig),session(poses,__CLIPS__).clips)
 const run={game,board:new Score({minutes:0,storage:null}),started:true,elapsed:0}
 let selectedArena=gym,directedBounce=false
 const practiceClock=inputClock(dt=>{
@@ -183,7 +186,22 @@ const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
 }}}
 let athlete=globalThis.athlete==='female'?'female':'male'
 lighting[31]=Number(athlete==='female')
-let world=stage(canvas,false,__PACKED__?venues:undefined,athlete)
+function stage(id){
+  const arenas=__PACKED__?venues:undefined
+  const view=createView(canvas,canvas.renderer,arenas)
+  const rig=performanceAthlete(id)
+  const trampoline=createTrampoline()
+  const room=mountGym(trampoline,arenas)
+  if(!__PACKED__){
+    arenaBake.rig=rig
+    arenaBake.gym=room
+    arenaBake.frame=trampoline.root
+    arenaBake.flatBed=trampoline.bed.geometry.attributes.position.array.slice()
+    arenaBake.flat=rig.sides.map(s=>s.ankle.getObjectsByProperty('isMesh',true)[0].geometry.attributes.position.array.slice())
+  }
+  return playStage(view,trampoline,room,rig)
+}
+let world=stage(athlete)
 // Rebuild only the display scene. Keep the current venue, solver, score
 // and input clock alive when resuming a paused run in a different kit.
 globalThis.selectAthlete=id=>{
@@ -191,7 +209,7 @@ globalThis.selectAthlete=id=>{
   athlete=id
   lighting[31]=Number(id==='female')
   meshes.length=0
-  world=stage(canvas,false,venues,id)
+  world=stage(id)
   needsPose=true
   return true
 }

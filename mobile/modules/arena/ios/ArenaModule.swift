@@ -16,15 +16,115 @@ private func support(_ p:UnsafeMutableRawPointer,_ n:Int32)
 private func massProperties(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaSkin")
 private func skin(_ p:UnsafeMutableRawPointer,_ n:Int32)
-@_silgen_name("arenaNormals")
-private func normals(_ p:UnsafeMutableRawPointer,_ n:UnsafeMutableRawPointer,_ indices:UnsafeMutableRawPointer,_ count:Int32,_ size:Int32,_ indexBytes:Int32)
+@_silgen_name("arenaNormalLayout")
+private func normalLayout(_ indices:UnsafeRawPointer,_ count:Int32,_ size:Int32,_ indexBytes:Int32)->Int32
+@_silgen_name("arenaBoundNormals")
+private func normals(_ p:UnsafeMutableRawPointer,_ n:UnsafeMutableRawPointer,_ indices:UnsafeMutableRawPointer,_ count:Int32,_ size:Int32,_ indexBytes:Int32,_ layout:Int32)
 
 @_silgen_name("arenaMesh")
 private func renderMesh(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaSmooth")
 private func smoothShoulders(_ p:UnsafeMutableRawPointer,_ n:Int32)
 @_silgen_name("arenaDecode")
-private func decodeStream(_ p:UnsafeMutableRawPointer,_ n:Int,_ source:UnsafeRawPointer,_ length:Int,_ filter:Int32)->Int32
+private func decodeStream(_ p:UnsafeMutableRawPointer,_ n:Int,_ source:UnsafeRawPointer,_ length:Int)->Int32
+
+// Decode the selected gymnast in parallel with JSCore initialization.
+// Immutable attributes are already in their final shared Metal allocation.
+// Pose packets are copied into their contiguous work area and then released.
+// No JavaScriptCore values escape the simulation queue.
+private final class PreparedStream: NSObject {
+    private let done = DispatchGroup()
+    private var buffer: MTLBuffer?
+    private let offset: Int, length: Int, size: Int
+
+    private init?(_ row: [Int], fileSize: Int, budget: Int) {
+        guard row.count == 3, row[0] >= 32, row[0] < fileSize,
+              row[1] > 0, row[1] <= fileSize-row[0],
+              row[2] > 0, row[2] <= budget else { return nil }
+        offset = row[0]
+        length = row[1]
+        size = row[2]
+        super.init()
+        done.enter()
+    }
+
+    private func decode(_ gpu: MTLDevice, _ data: Data) {
+        defer { done.leave() }
+        guard let target = gpu.makeBuffer(length:size, options:.storageModeShared) else { return }
+        let ok = data.withUnsafeBytes { src in
+            decodeStream(target.contents(), size, src.baseAddress!.advanced(by:offset), length)
+        }
+        if ok == 1 { buffer = target }
+    }
+
+    func matches(_ packed: Int, _ count: Int) -> Bool {
+        length == packed && size == count
+    }
+
+    func take() -> MTLBuffer? {
+        done.wait()
+        defer { buffer = nil }
+        return buffer
+    }
+
+    static func start(_ gpu: MTLDevice, _ game: GameArchive, _ athlete: Gymnast) -> [Int:PreparedStream] {
+        guard let rows = game.index.warm?[athlete.rawValue] else { return [:] }
+        let data = game.bytes
+        var budget = 20 * 1024 * 1024
+        var result = [Int:PreparedStream]()
+        var streams = [PreparedStream]()
+        for row in rows {
+            guard let offset = row.first, result[offset] == nil,
+                  let stream = PreparedStream(row, fileSize:data.count, budget:budget) else { continue }
+            budget -= stream.size
+            result[offset] = stream
+            streams.append(stream)
+        }
+        // Give each queue a mix of large and small streams. The room,
+        // textures and material compiler already have their own jobs.
+        let tasks = streams.sorted { $0.length > $1.length }
+        let workers = min(2, tasks.count)
+        for i in 0..<workers {
+            DispatchQueue.global(qos:.userInitiated).async {
+                for j in stride(from:i, to:tasks.count, by:workers) { tasks[j].decode(gpu,data) }
+            }
+        }
+        return result
+    }
+}
+
+// Room images are never sampled on the CPU. Start them as soon as the scene
+// requests a surface, and wait only when encoding its first mipmap. The job
+// owns the file mapping and returns an opaque handle to JavaScriptCore. No
+// JSValue or context is accessed on the decoding queue.
+private final class RoomTexture: NSObject {
+    private let complete=DispatchGroup()
+    private var texture:MTLTexture?
+    init?(_ device:MTLDevice,_ data:Data,_ offset:Int,_ length:Int,_ width:Int,_ height:Int){
+        guard offset>=0,offset<=data.count,length>0,length<=data.count-offset,
+              (1...4096).contains(width),(1...4096).contains(height) else{return nil}
+        super.init()
+        DispatchQueue.global(qos:.userInitiated).async(group:complete){ [self] in
+            let count=width*height*4
+            let pixels=UnsafeMutableRawPointer.allocate(byteCount:count,alignment:64)
+            defer { pixels.deallocate() }
+            guard data.withUnsafeBytes({ raw in
+                decodeStream(pixels,count,raw.baseAddress!.advanced(by:offset),length)
+            })==1 else{return}
+            let desc=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm_srgb,
+                width:width,height:height,mipmapped:true)
+            desc.storageMode = .shared
+            texture=device.makeTexture(descriptor:desc)
+            texture?.replace(region:MTLRegionMake2D(0,0,width,height),mipmapLevel:0,
+                             withBytes:pixels,bytesPerRow:width*4)
+        }
+    }
+    func get() throws -> MTLTexture {
+        complete.wait()
+        guard let texture else{throw CocoaError(.fileReadCorruptFile)}
+        return texture
+    }
+}
 
 // Copy JavaScriptCore typed arrays before making another VM call.
 private func bytes(_ v: JSValue, _ f: (UnsafeMutableRawPointer,Int)->Void) {
@@ -50,6 +150,7 @@ private final class Mesh {
     private(set) var clipped=false
     private var indexed=true
     private var indexType:MTLIndexType = .uint32
+    private var layout:Int32=0
     // Immutable geometry is shared. Reuse a dynamic page only after all the
     // commands which could read it have retired from the three-frame queue.
     private var pages=[[MTLBuffer]]()
@@ -57,7 +158,7 @@ private final class Mesh {
     var revision:Float = -1
     let count:Int
     let instances:Int
-    init(_ o:JSValue,_ device:MTLDevice,_ blit:MTLBlitCommandEncoder) {
+    init(_ o:JSValue,_ device:MTLDevice,_ blit:MTLBlitCommandEncoder) throws {
         dynamic=o.forProperty("dynamic").toBool()
         mode=o.forProperty("mode").toInt32()
         count=Int(o.forProperty("index").forProperty("length").toInt32())
@@ -66,6 +167,7 @@ private final class Mesh {
         // these reads entirely, so reuse a valid binding for unused slots.
         let hasNormal = mode == 0 || (2...6).contains(mode)
         let hasUV = mode == 1 || mode == 2 || (4...7).contains(mode) || mode == 9
+        let prepared = o.hasProperty("prepared") ? o.forProperty("prepared") : nil
         for k in ["pos","norm","rgb","uv","instances","world","index","extra"] {
             if (k=="norm" && !hasNormal) || (k=="uv" && !hasUV) {
                 streams.append(nil)
@@ -79,11 +181,19 @@ private final class Mesh {
                 buffers.append(device.makeBuffer(length:buffers[0].length,options:.storageModeShared)!)
                 continue
             }
+            if let prepared, prepared.hasProperty(k) {
+                guard let job = prepared.forProperty(k).toObject() as? PreparedStream,
+                      let buffer = job.take() else { throw CocoaError(.fileReadCorruptFile) }
+                streams.append(nil)
+                buffers.append(buffer)
+                continue
+            }
             let value=o.forProperty(k)!
             let active=k=="world" || (k=="pos" && dynamic) || (k=="uv" && mode==4) || (k=="instances" && instances>1)
             streams.append(active ? value:nil)
             bytes(value){p,n in
                 if k=="index" {
+                    if dynamic {layout=normalLayout(p,Int32(buffers[0].length/12),Int32(count),4)}
                     let input=UnsafeBufferPointer(start:p.assumingMemoryBound(to:UInt32.self),count:n/4)
                     // The large room batch is already in triangle order.
                     if !dynamic && input.count==buffers[0].length/12 && input.indices.allSatisfy({ input[$0]==UInt32($0) }) {
@@ -105,6 +215,7 @@ private final class Mesh {
             // Release CPU copies of immutable scene attributes after upload.
             if !active {o.setValue(NSNull(),forProperty:k)}
         }
+        if prepared != nil { o.deleteProperty("prepared") }
         // Fixed frames and pads use world bounds. Keep one local box for
         // the wound wire so each moving spring can use its own transform.
         if (mode==0 || mode==5) && !dynamic {
@@ -128,6 +239,13 @@ private final class Mesh {
                 }
                 pages.append(next)
             }
+        }
+        if o.hasProperty("upload") {
+            guard let job=o.forProperty("upload").toObject() as? RoomTexture else{throw CocoaError(.fileReadCorruptFile)}
+            texture=try job.get()
+            o.setValue(NSNull(),forProperty:"upload")
+            blit.generateMipmaps(for:texture)
+            return
         }
         let w=Int(o.forProperty("width").toInt32()), h=Int(o.forProperty("height").toInt32())
         let desc=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:mode==6 ? .rgba8Unorm : .rgba8Unorm_srgb,width:w,height:h,mipmapped:w>1)
@@ -197,7 +315,7 @@ private final class Mesh {
     // thread. Each job accesses independent Metal buffers with no JS calls.
     func updateNormals(){
         normals(buffers[0].contents(),buffers[1].contents(),buffers[6].contents(),
-                Int32(buffers[0].length/12),Int32(count),indexType == .uint16 ? 2:4)
+                Int32(buffers[0].length/12),Int32(count),indexType == .uint16 ? 2:4,layout)
     }
     func draw(_ encoder:MTLRenderCommandEncoder, leotard:MTLTexture? = nil){
         encoder.setVertexBuffer(buffers[7],offset:0,index:7)
@@ -549,6 +667,8 @@ private final class Simulation {
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
+        var prepared = PreparedStream.start(gpu,game,athlete)
+        defer { prepared.removeAll() }
         artMaps=game.index.maps
         let weave=Texture(gpu,artMaps[0]),detail=Texture(gpu,artMaps[athlete == .female ? 2:1])
         slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
@@ -589,17 +709,32 @@ private final class Simulation {
             }
             return copied
         }
-        let inflateStream: @convention(block) (Int,Int,JSValue,Int32) -> Bool = { offset,length,value,filter in
+        let inflateStream: @convention(block) (Int,Int,JSValue) -> Bool = { offset,length,value in
             guard offset>=0,offset<=data.count,length>0,length<=data.count-offset else{return false}
             var valid=false
             bytes(value){ dest,n in
+                if let job = prepared.removeValue(forKey:offset), job.matches(length,n),
+                   let buffer = job.take() {
+                    memcpy(dest,buffer.contents(),n)
+                    valid = true
+                    return
+                }
                 valid=data.withUnsafeBytes { raw in
-                    decodeStream(dest,n,raw.baseAddress!.advanced(by:offset),length,filter)==1
+                    decodeStream(dest,n,raw.baseAddress!.advanced(by:offset),length)==1
                 }
             }
             return valid
         }
         context.setObject(inflateStream,forKeyedSubscript:"arenaInflate" as NSString)
+        let attribute: @convention(block) (Int,Int,Int) -> AnyObject? = { offset,length,n in
+            guard let stream = prepared[offset], stream.matches(length,n) else { return nil }
+            return prepared.removeValue(forKey:offset)
+        }
+        context.setObject(attribute,forKeyedSubscript:"arenaAttribute" as NSString)
+        let texture: @convention(block) (Int,Int,Int,Int) -> AnyObject? = { [gpu] offset,length,w,h in
+            RoomTexture(gpu,data,offset,length,w,h)
+        }
+        context.setObject(texture,forKeyedSubscript:"arenaTexture" as NSString)
         let earn: @convention(block) (String) -> Void = { id in
             let key=NativeArena.badgeKey(id)
             guard UserDefaults.standard.string(forKey:key) != "1" else{return}
@@ -826,13 +961,19 @@ private final class Simulation {
             let blit=cmd.makeBlitCommandEncoder()!
             // A gymnast swap keeps the current room. Its immutable CPU
             // buffers were released after the original Metal upload.
-            if roomMeshes.isEmpty || refreshRoom {
-                roomMeshes=(0..<roomCount).map {Mesh(objects.atIndex($0),gpu,blit)}
-            }
-            if meshes.isEmpty {
-                for i in roomCount..<Int(objects.forProperty("length").toInt32()) {
-                    meshes.append(Mesh(objects.atIndex(i),gpu,blit))
+            do {
+                if roomMeshes.isEmpty || refreshRoom {
+                    roomMeshes=try (0..<roomCount).map {try Mesh(objects.atIndex($0),gpu,blit)}
                 }
+                if meshes.isEmpty {
+                    for i in roomCount..<Int(objects.forProperty("length").toInt32()) {
+                        meshes.append(try Mesh(objects.atIndex(i),gpu,blit))
+                    }
+                }
+            } catch {
+                blit.endEncoding()
+                self.error="Mesh upload: "+error.localizedDescription
+                return nil
             }
             blit.endEncoding()
             refreshRoom=false

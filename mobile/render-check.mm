@@ -6,11 +6,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <vector>
 #include <zlib.h>
 
 #include "../engine/tramped.h"
-extern "C" int arenaDecode(uint8_t*,size_t,const uint8_t*,size_t,int);
+extern "C" int arenaDecode(uint8_t*,size_t,const uint8_t*,size_t);
 
 static void require(bool ok,const char* message){
   if(!ok){fprintf(stderr,"%s\n",message);exit(1);}
@@ -25,6 +26,25 @@ static void* bytes(JSValue* v,size_t& n){
   require(p!=nullptr&&n>0,"Invalid buffer");
   return (uint8_t*)p+offset;
 }
+// Swift narrows dynamic indices before drawing. Compare that fast path
+// against the original UInt32 topology on real, already posed meshes.
+static void checkNormals(JSValue* mesh){
+  size_t size;
+  auto input=static_cast<const uint32_t*>(bytes(mesh[@"index"],size));
+  // Copy before looking up the next array in JSCore.
+  std::vector<uint32_t> source(input,input+size/4);
+  std::vector<uint16_t> indices(source.begin(),source.end());
+  require(std::equal(indices.begin(),indices.end(),source.begin()),"Index overflow");
+  int length=int(indices.size());
+  auto p=static_cast<const ArenaPoint*>(bytes(mesh[@"pos"],size));
+  int n=int(size/sizeof(ArenaPoint));
+  std::vector<ArenaPoint> ordinary(n),fast(n);
+  arenaNormals(p,ordinary.data(),source.data(),n,length,4);
+  int layout=arenaNormalLayout(indices.data(),n,length,2);
+  arenaBoundNormals(p,fast.data(),indices.data(),n,length,2,layout);
+  require(!memcmp(ordinary.data(),fast.data(),n*sizeof(ArenaPoint)),"Dynamic normals changed");
+}
+
 static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male",NSString* arena=@"gym"){
   auto vm=[JSContext new];
   vm.exceptionHandler=^(JSContext*,JSValue* ex){
@@ -46,10 +66,10 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
     memcpy(p,(const char*)data.bytes+size_t(offset),n);
     return YES;
   };
-  vm[@"arenaInflate"]=^BOOL(size_t offset,size_t length,JSValue* v,int filter){
+  vm[@"arenaInflate"]=^BOOL(size_t offset,size_t length,JSValue* v){
     size_t n;auto p=(Bytef*)bytes(v,n);
     if(offset>data.length||length>data.length-offset)return NO;
-    return arenaDecode(p,n,(const Bytef*)data.bytes+offset,length,filter);
+    return arenaDecode(p,n,(const Bytef*)data.bytes+offset,length);
   };
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
@@ -297,6 +317,7 @@ static void checkMotion(JSContext* ref,JSContext* fast){
       }
       require(difference(left[@"world"],right[@"world"],16)<1.e-5,"Mesh placement changed");
       require(difference(left[@"instances"],right[@"instances"])<1.e-6,"Spring placement changed");
+      if([right[@"dynamic"] toBool])checkNormals(right);
       if(!frame||[left[@"dynamic"] toBool]){
         largest=std::max(largest,difference(left[@"pos"],right[@"pos"]));
         require(largest<1.e-5,"Mesh shape changed");
@@ -334,13 +355,15 @@ static void checkStreams(NSDictionary* checks,NSData* data){
   require(checks.count>0,"Missing stream references");
   for(NSString* key in checks)@autoreleasepool{
     NSDictionary* record=checks[key];
-    const int size=[record[@"bytes"] intValue],filter=[record[@"filter"] intValue];
+    const int size=[record[@"bytes"] intValue];
     const size_t offset=key.integerValue,length=[record[@"length"] unsignedIntegerValue];
     require(size>0&&offset<=data.length&&(length?length:size)<=data.length-offset,"Invalid stream range");
     const Bytef* src=(const Bytef*)data.bytes+offset;
     std::vector<Bytef> out(size);
     if(length){
-      require(arenaDecode(out.data(),size,src,length,filter),"Bad stream encoding");
+      require(!arenaDecode(out.data(),size,src,length/2),"Accepted truncated mesh or room");
+      require(!arenaDecode(out.data(),size-1,src,length),"Accepted short mesh or room buffer");
+      require(arenaDecode(out.data(),size,src,length),"Bad stream encoding");
       src=out.data();
     }
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
