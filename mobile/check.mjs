@@ -1,5 +1,6 @@
 import vm from 'node:vm'
 import {createHash} from 'node:crypto'
+import {inflateSync} from 'node:zlib'
 import {arenas} from '../web/arenas/catalog.js'
 import {displayRig} from '../web/visuals/rig.js'
 import {createKernel} from '../engine/wasm.js'
@@ -148,12 +149,16 @@ for(const {id} of arenas){
 console.log('All venues include both room orientations and both gymnast cutouts for each sport')
 
 const manifest=fs.readFileSync('game.generated.json','utf8')
-const {catalog,maps,signature,source,shader}=JSON.parse(manifest)
+const {catalog,maps,signature,source,sourceBytes,shader}=JSON.parse(manifest)
 const {rooms,athletes,table,checks}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
 const binary=fs.readFileSync('game.generated.bin')
 const asset=([offset,count])=>binary.subarray(offset,offset+count)
 assert.equal(binary.subarray(0,32).toString(),signature)
 assert.equal(source[0]+source[1],binary.length)
+const program=inflateSync(asset(source))
+assert.equal(program.length,sourceBytes)
+assert.doesNotMatch(program.toString(),/gl_FragColor|texture2D\(|float windowShadow/,
+  'Exclude WebGL shaders from the JavaScriptCore program')
 assert.equal(asset(shader).toString(),ctx.arenaSource)
 assert.ok(Buffer.byteLength(manifest)<20_000,'Keep images and game code off the Expo bridge')
 const bodyOffsets=name=>athletes[name].table.body[0].flat().map(column=>column[0])

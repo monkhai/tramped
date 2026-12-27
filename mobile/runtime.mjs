@@ -1,9 +1,14 @@
 import {readFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
 
 // Keep the web game's two distinct skeletons. We omit only procedural mesh
 // construction, retaining the original joint transforms and shape functions.
 export function installRuntime(b,graphics,transform){
+  // The live scene uses Three's transforms, geometry and math. Only Metal
+  // draws it, so JavaScriptCore doesn't need the WebGL shader library.
+  const core=fileURLToPath(import.meta.resolve('three/src/Three.Core.js'))
+  b.onResolve({filter:/^three$/},()=>({path:core}))
   b.onResolve({filter:/^arena-rig$/},()=>({path:resolve('native-rig.js')}))
   b.onResolve({filter:/^arena-transform$/},()=>({path:'transform',namespace:'precomputed'}))
   b.onLoad({filter:/.*/,namespace:'precomputed'},()=>{

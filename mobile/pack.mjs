@@ -19,8 +19,15 @@ const capturing=!cache
 function transform(path,edits){
   if(capturing)edits.push(...captureEdits(path,graphics))
   else if(path.endsWith('/web/visuals/shading.js'))edits.push(
+    ["import {studioLight} from './studio-light.js'",''],
     [/  const cloth=rig.root[\s\S]*?  const tuck=order/,'  const tuck=order'],
     [/  rig\.applyPose\(stillPose[\s\S]*?  const pose=rig.applyPose/,'  const pose=rig.applyPose']
+  )
+  // Keep the detail weights and per-pose uniform updates. The bake already
+  // recorded the UVs, and Metal has its own compiled material programs.
+  else if(path.endsWith('/web/visuals/surface.js'))edits.push(
+    [/import \{chart\}[\s\S]*?export function selectDetails/,'export function selectDetails'],
+    [/  const prepare=m=>\{[\s\S]*?  return \{prepare,update\}/,'  return {update}']
   )
   let contents=source(path)
   for(const [needle,replacement] of edits){
