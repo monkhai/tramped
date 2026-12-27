@@ -229,11 +229,13 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
       status.textContent=name(selected)+' badge earned!'
       timer=setTimeout(label,2500)
     },
-    mount(training,install){
+    mount(training,install,look){
       replace=entry=>{
         const competition=entry!==gym
-        const group=competition?championship(entry,sport):training()
+        const group=competition?championship(entry,sport,{look}):training({daylight:look?.daylight})
+        if(!competition)look?.background(group)
         install(group,competition?entry:null)
+        look?.venue(group,competition?entry:null,sport)
         if(room.children.length)disposeRoom(room.children[0])
         room.add(group)
       }

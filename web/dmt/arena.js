@@ -10,9 +10,9 @@ import {launchHeight} from './approach.js'
 import {smooth,trackHeight,floor,mat} from './course.js'
 
 const lerp=T.MathUtils.lerp
-function training(){
+function training({daylight}={}){
   const scene=new T.Group()
-  const gym=createGym({lane:true})
+  const gym=createGym({lane:true,daylight})
   gym.position.y=1.15
   scene.add(gym)
   for(const x of [-bayWidth,bayWidth]){
@@ -66,7 +66,7 @@ function view(camera,g,mode,x,y,competing){
   camera.updateProjectionMatrix()
 }
 
-export async function arena(canvas,window,{embedded=false,arenas}={}){
+export async function arena(canvas,window,{embedded=false,arenas,look}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
@@ -76,9 +76,9 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   let update
   function install(group,entry){
     camera.far=entry?110:65
-    update=apparatus(group,materials(entry,shadowTexture),window,entry)
+    update=apparatus(group,materials(entry,shadowTexture),window,entry,look)
   }
-  if(arenas)scene.add(arenas.mount(training,install))
+  if(arenas)scene.add(arenas.mount(training,install,look))
   else{
     scene.add(training())
     install(scene)
@@ -88,24 +88,40 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   arenas?.dress?.(rig)
   person.add(rig.root)
   scene.add(person)
+  look?.light(scene,rig)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
-  let warm=!!document.querySelector('.games-link')
-  let prevW,prevH,lastPose,lastLegs,lastWrap,body
+  let warm=!!look||!!document.querySelector('.games-link')
+  function draw(){
+    if(look)look.draw(renderer,scene,camera)
+    else renderer.render(scene,camera)
+  }
+  let prevW,prevH,prevRatio,lastPose,lastLegs,lastWrap,body
   return (g,mode=0)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
     if(!width||!height)return
-    if(width!==prevW||height!==prevH){
+    if(width!==prevW||height!==prevH||prevRatio!==devicePixelRatio){
       camera.aspect=width/height
-      renderer.setPixelRatio(Math.min(devicePixelRatio,embedded?1.65:1.8,
-        Math.sqrt((embedded?950000:3000000)/(width*height))))
-      renderer.setSize(width,height,false)
+      const scale=look?look.scale(width,height,devicePixelRatio):Math.min(devicePixelRatio,embedded?1.65:1.8,
+        Math.sqrt((embedded?950000:3000000)/(width*height)))
+      renderer.setDrawingBufferSize(width,height,scale)
       prevW=width
       prevH=height
+      prevRatio=devicePixelRatio
     }
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion
+    // The runway camera stays level below 2 m. At recovery it holds
+    // the original touchdown point as the athlete steps away.
+    const focusX=g.landingX??x
+    let y=motion.y??g.airY
+    const early=look&&!warm
+    const startY=y??1
+    if(early){
+      view(camera,g,mode,focusX,startY,arenas?.competing)
+      look.prepare(renderer,scene,camera)
+    }
     const legs=stride(g)
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
@@ -122,7 +138,6 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
       lastLegs=legs
       lastWrap=wrap
     }
-    let y=motion.y??g.airY
     let anchor=x,patch
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)
@@ -151,22 +166,28 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     shadow.position.set(sx,shadowY+.008,0)
     shadow.visible=g.phase!=='ready'&&(sx<0||sx>=mat)
     const lift=Math.max(0,y-shadowY-1)
-    shadow.material.opacity=.48/(1+lift*1.8)
+    shadow.material.opacity=(look?.19:.48)/(1+lift*1.8)
     shadow.scale.setScalar(.87+.54*lift)
-    // Keep the mat fixed in the frame so the direction and distance of
-    // a recovery step are visible against the original touchdown point.
-    const focusX=g.landingX??x
     light(g.phase==='ready'?bedAim:person.position)
-    view(camera,g,mode,focusX,y,arenas?.competing)
-    // The ready camera faces an empty bed. Draw the rig in view once
-    // before the first frame is presented so the GPU uploads its textures
-    // and compiles its skinning shaders before a timed run can start.
-    if(warm&&g.phase==='ready'){
+    if(!early||Math.max(2,startY)!==Math.max(2,y))view(camera,g,mode,focusX,y,arenas?.competing)
+    // From Ready the gymnast is offscreen. A direct link to the replay
+    // starts at the other end of the runway with the bed offscreen.
+    // Warm both in one view before presenting the first real frame.
+    if(warm){
       warm=false
+      const startX=person.position.x
       person.position.x=bedAim.x
-      renderer.render(scene,camera)
-      person.position.x=anchor
+      if(g.phase!=='ready'){
+        light(bedAim)
+        view(camera,{phase:'ready'},mode,0,0,arenas?.competing)
+      }
+      draw()
+      person.position.x=startX
+      if(g.phase!=='ready'){
+        light(person.position)
+        view(camera,g,mode,focusX,y,arenas?.competing)
+      }
     }
-    renderer.render(scene,camera)
+    draw()
   }
 }

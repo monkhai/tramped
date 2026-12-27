@@ -16,9 +16,13 @@ function steel(wound=false){
       '#include <begin_vertex>\nspringCoord=position;')
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 ray=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+      #ifdef TRAMPED_HALL
+      vec3 room=hallSteel(ray,normal,geometryViewDir,material);
+      #else
       vec3 room=mix(vec3(.27,.236,.189),vec3(.033,.035,.051),smoothstep(-.43,.03,ray.y));
       room+=vec3(.59,.61,.65)*smoothstep(.03,.3,ray.y)*(1.-smoothstep(.47,.77,ray.y));
       room+=vec3(.12,.11,.10)*smoothstep(.58,.98,ray.y);
+      #endif
       outgoingLight=(outgoingLight+room*.83)*${wound?'1.0':'.63'};
       ${wound?`
         // Filter the winding pitch at the same rate as the fabric weave.

@@ -63,6 +63,8 @@ export const bodiceFinish=`
   float sideLight=max(0.,dot(normal,normalize(vec3(.68,.23,.70))));
   float pearl=pow(faceLight,18.)+.66*pow(sideLight,13.);
   float twinkle=pow(abs(sin(7.*faceLight+4.*sideLight+stonePhase)),12.);
+  float footprint=max(fwidth(91.*h),fwidth(84.*z));
+  twinkle=mix(twinkle,.226,smoothstep(.48,1.22,footprint));
   outgoingLight+=fabric*(vec3(.049,.069,.108)*pearl
     +vec3(.84,.94,1.)*stones*(.16+1.5*twinkle));
   outgoingLight=waistLight(outgoingLight,normal,geometryViewDir,waistDye,
@@ -110,7 +112,7 @@ export function competitionKit(surface,female){
         float sleeveBeads=crystalRows(vec2(roll*3.51+.5,h*95.),field*outside);
         float compress=h-.231-.17*armX;
         float pinch=exp(-pow(abs(compress)/.037,2.))*smoothstep(-.023,.031,armX);
-        float wrinkle=pinch*sin(395.*compress+1.7*sin(63.*armZ));
+        float wrinkle=elbowBend*pinch*sin(395.*compress+1.7*sin(63.*armZ));
         vec3 arms=mix(vec3(.027,.047,.111),vec3(.067,.096,.17),smoothstep(.018,.513,h));
         arms*=1.-.16*wrinkle+.053*weave;
         textile=mix(arms,bodyPrint.rgb,bodyPanel);

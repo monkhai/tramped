@@ -56,6 +56,24 @@ test('the 292 cm sheet preserves the 285 cm scoring span along the incline',()=>
   near((uv.getX(n-1)-uv.getX(1))*2.92,2.85)
 })
 
+test('the moving webbing keeps the same shading normals on impact and release',()=>{
+  const {update,bed}=model()
+  const heights=Float64Array.from({length:40},(_,i)=>
+    -.28*Math.exp(-.4*(i%10-3.5)**2-.6*(Math.floor(i/10)-1)**2))
+  const surface={columns:10,rows:4,heights}
+  const {normal}=bed.attributes
+  for(const state of [{phase:'bed',surface,plant:1.1},{phase:'ready'}]){
+    const before=normal.version
+    update(state)
+    assert.ok(normal.version>before)
+    const reference=bed.clone()
+    reference.computeVertexNormals()
+    const expected=reference.attributes.normal.array
+    for(let i=0;i<expected.length;i++)near(normal.array[i],expected[i],1e-6)
+    reference.dispose()
+  }
+})
+
 test('98 springs, four reinforced corners and three end cable passes follow the bed and recover',()=>{
   const {root,update,bed}=model()
   const springs=root.getObjectByName('Galvanized springs')

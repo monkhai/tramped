@@ -10,11 +10,11 @@ const arena = __VENUES__.includes(requested) ? requested : 'gym'
 const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
 document.documentElement.style.setProperty('--venue-still',`url(/arenas/${arena}-${event}-${view}.webp)`)
 
-// Fetch the three assets this gymnast will need alongside the renderer.
-for (const href of [__ART__.weave,...__ART__[readAthlete()]]) {
+// Fetch the two rooms and only the selected gymnast alongside the renderer.
+for (const href of [...__ART__.shared,...__ART__[readAthlete()]]) {
   const link = document.createElement('link')
   link.rel = 'preload'
-  link.as = href.endsWith('.png') ? 'image' : 'fetch'
+  link.as = href.endsWith('.bin') ? 'fetch' : 'image'
   link.crossOrigin = 'anonymous'
   link.href = href
   document.head.append(link)

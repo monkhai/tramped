@@ -120,6 +120,10 @@ const detail=`
   skinTone=vec3(.655,.302,.142)*clavicle;
   skinTone+=vec3(.022,.014,.009)*deltoid;
   skinTone*=1.+.059*pores+.019*variation+striation;
+  #ifdef TRAMPED_HALL
+  // Occlusion below the jaw continues onto the top of the moving neck.
+  skinTone*=1.-.43*neck*smoothstep(.563,.637,h)*(.74+.26*smoothstep(-.04,.03,x));
+  #endif
   skinTone*=1.-.065*neck+.222*neckLine*neck-.211*throat+.075*bicep-.317*armpit
     -.11*crease+.046*lateralDimple-.097*elbow-.57*crook+.24*roll+.221*headTop;
   skinTone*=1.+.26*tendon-.032*elbowPlane+.084*wristTendon+.355*clavicleLine-.219*aboveCollar+.221*neckCord;
@@ -228,10 +232,11 @@ const detail=`
   float wrinkle=clamp(93.*min(drape,0.)+71.*max(drape,0.),-.58,.35);
   textile*=exp(clamp(knitGrain+wrinkle,-.61,.42));
   float seamWidth=max(.00051,aa*.95);
-  float hemLine=gauss(cut-trimWidth+.001,seamWidth)*armFinish;
+  float seamCoverage=armFinish*.00051/seamWidth;
+  float hemLine=gauss(cut-trimWidth+.001,seamWidth)*seamCoverage;
   float hemRoll=gauss(cut-.0021,.0023)*armFinish;
   float stitch=.64+.36*thread((z+.71*h+1.08*x)*2140.);
-  float topStitch=gauss(cut-trimWidth-.0018,seamWidth)*armFinish;
+  float topStitch=gauss(cut-trimWidth-.0018,seamWidth)*seamCoverage;
   float edgeShadow=gauss(cut+.00062,.00188)*armFinish;
   textile*=1.+.26*hemRoll-.26*stitch*topStitch-.19*hemLine;
   skinTone*=1.-.52*edgeShadow;

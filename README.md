@@ -52,7 +52,7 @@ npm run play
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | A, S, D, F | Hold puck (Free Play only), tuck, pike or layout. Release to open |
 | ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. In Free Play, hold A to twist in puck and release A to straighten. |
-| C | Cycle cameras |
+| C | Cycle cameras. Press four times from the starting view for a fixed shot of the bed and the whole jump. |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo or reassign keys |
 
@@ -95,6 +95,8 @@ npm run build
 Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate both pages after cloning.
 
 For the hosted site, `npm run build:site` splits the two games into shared, content-hashed files under `dist/game/`. The browser loads the selected gymnast's artwork first and can reuse the renderer and assets when switching events. The standalone pages still work offline.
+
+The [desktop rendering notes](design/materials/desktop.md) link the competition footage, camera angles and frame-time checks. Both games use WebGPU at startup when available to calculate lighting for the gym and competition halls. WebGL 2 draws the action. Browsers without WebGPU can still play offline.
 
 The games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
 

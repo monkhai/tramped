@@ -1,6 +1,6 @@
 # Leotard and leg studies
 
-The game uses the same articulated gymnast on the web and in the iPhone renderer. Two original paintings, [leotard.png](leotard.png) and [legs.png](legs.png), supply small variations in surface colour and relief. The face stays blank. The game's shaders add the steel-blue panels, stripes and crystal trails. The embroidered crest comes from the [Tramped mark](../../web/home/assets/mark.svg).
+The game uses the same articulated gymnast on the web and in the iPhone renderer. Two original paintings, [leotard.png](leotard.png) and [legs.png](legs.png), supply small variations in surface colour and relief. The face stays blank in the paintings. The [desktop games](desktop.md) add a fitted portrait. The game's shaders add the steel-blue panels, stripes and crystal trails. The embroidered crest comes from the [Tramped mark](../../web/home/assets/mark.svg).
 
 ## Hip fit
 

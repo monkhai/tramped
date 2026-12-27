@@ -12,7 +12,7 @@ These original studies were made with OpenAI image generation over orthographic 
 | [Leotard](leotard.png) | Front, side, back | Stretch knit, sleeve creases and hair |
 | [Legs](legs.png) | Front, diagonal, outside, back, inside | Knees, calf relief and skin texture |
 
-The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The face stays blank.
+The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The study head stays blank. The [desktop games](desktop.md) fit a portrait to it after registering the lighting data.
 
 ## Two gymnasts
 

@@ -93,7 +93,7 @@ test('the site server exposes only the release pages and their assets', async t 
     const page = await (await request('/'+path,'GET')).text()
     assert.ok(page.length<125000,'hosted pages must not include the offline renderer or both athlete kits')
     assert.match(page,/<script type="module" src="\/game\/(trampoline|dmt)-[A-Z0-9]{8}\.js">/)
-    const urls = new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.(?:png|bin|js)/g))
+    const urls = new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.(?:png|bin|js|webp)/g))
     assert.ok(urls.size>=7)
     for (const url of urls) {
       const response = await request(url)
@@ -103,4 +103,29 @@ test('the site server exposes only the release pages and their assets', async t 
     }
   }
   assert.equal(shared.size,1,'both sports must share the renderer')
+})
+
+test('desktop games share one immutable set of venue and athlete artwork', async t => {
+  if (!existsSync(new URL('../dist/trampoline.html', import.meta.url))) return t.skip('Build the hosted games first')
+  const server=gameServer({site:true,db:null}).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const request=path=>fetch('http://127.0.0.1:'+server.address().port+path)
+  let shared
+  for(const path of ['/trampoline.html','/dmt/']){
+    const page=await (await request(path)).text()
+    const files=[...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.webp/g))].sort()
+    assert.deepEqual(files.map(name=>name.slice(6,-14)).sort(),
+      ['canopy','grandstand','officials','portrait','portrait-female'])
+    if(shared)assert.deepEqual(files,shared)
+    shared=files
+    assert.match(page,/\/game\/head-[A-Z0-9]{8}\.bin/)
+    for(const asset of files){
+      const response=await request(asset)
+      assert.equal(response.status,200)
+      assert.equal(response.headers.get('content-type'),'image/webp')
+      assert.match(response.headers.get('cache-control'),/immutable/)
+      await response.body.cancel()
+    }
+  }
 })

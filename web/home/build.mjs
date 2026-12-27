@@ -42,7 +42,7 @@ const output = await build({
   entryPoints:{trampoline:fileURLToPath(source('../practice.js')),dmt:fileURLToPath(source('../dmt/game.js'))},
   bundle:true, platform:'browser', target:['es2021','safari16'], format:'esm', splitting:true,
   minify:true, outdir:gameDir, publicPath:'/game', metafile:true, entryNames:'[name]-[hash]',chunkNames:'shared-[hash]',
-  ...engineBundle,loader:{...engineBundle.loader,'.bin':'file','.png':'file'},
+  ...engineBundle,loader:{...engineBundle.loader,'.bin':'file','.png':'file','.webp':'file'},
   define:{__CLIPS__:JSON.stringify(await savedClips())}
 })
 const files = Object.keys(output.metafile.outputs).map(path=>basename(path))
@@ -54,9 +54,9 @@ function asset(name) {
 const shared = files.filter(file=>file.startsWith('shared-')).map(file=>
   '<link rel="modulepreload" href="/game/'+file+'">').join('\n')
 const art = {
-  male:[asset('shading'),asset('fiber')],
-  female:[asset('female-shading'),asset('female-fiber')],
-  weave:asset('weave')
+  male:[asset('shading'),asset('fiber'),asset('portrait')],
+  female:[asset('female-shading'),asset('female-fiber'),asset('portrait-female')],
+  shared:['weave','canopy','officials','grandstand','head'].map(asset)
 }
 const early = await build({
   entryPoints:[fileURLToPath(source('../ranked/preload.js'))], bundle:true, target:['es2021','safari16'],

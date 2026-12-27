@@ -7,7 +7,7 @@ const path=name=>fileURLToPath(new URL(name,import.meta.url))
 const read=name=>readFile(path(name),'utf8')
 const saved=await savedClips()
 const bundle=await build({entryPoints:[path('./practice.js')],bundle:true,platform:'browser',
-  target:['es2021','safari16'],...engineBundle,minify:true,write:false,
+  target:['es2021','safari16'],...engineBundle,loader:{...engineBundle.loader,'.webp':'dataurl'},minify:true,write:false,
   define:{__CLIPS__:JSON.stringify(saved)},format:'iife',legalComments:'inline'})
 const script=bundle.outputFiles[0].text.replaceAll('</script','<\\/script')
 const license=await read("../node_modules/three/LICENSE")
@@ -16,8 +16,8 @@ const page=(await read('./template.html')).replace('/* BUNDLE */',()=>script)
   .replace('/* LICENSE */',()=>license)
 await writeFile(path('./index.html'),page)
 
-// Embed the reference paintings in the viewer only. Free Play needs just
-// the baked mesh detail, and each page can still open directly from disk.
+// The viewer carries the full reference paintings. Free Play embeds the
+// smaller textures and lighting data. Neither needs a local server.
 const study=await build({entryPoints:[path('./visuals/viewer.js')],bundle:true,platform:'browser',
   target:['es2021','safari16'],loader:{'.png':'dataurl','.bin':'binary'},minify:true,write:false,
   format:'iife',legalComments:'inline'})

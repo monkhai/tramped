@@ -33,7 +33,7 @@ export function gameServer({site=false,db=site?liveDatabase():null}={}){
     if(site&&path==='/api/ios')return ios(request,response)
     if(!['GET','HEAD'].includes(request.method))return end(405)
     if(path==='/favicon.ico')return end(204)
-    const gameAsset=site && /^\/game\/[a-z-]+-[A-Z0-9]{8}\.(js|png|bin)$/.test(path)
+    const gameAsset=site && /^\/game\/[a-z-]+-[A-Z0-9]{8}\.(js|png|bin|webp)$/.test(path)
     const target=gameAsset ? new URL('../dist'+path,import.meta.url) : files.get(path)
     if(!target)return end(404)
     try{

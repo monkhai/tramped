@@ -1,5 +1,6 @@
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
+import {gameLighting} from '../visuals/game-light.js'
 import {arena} from './arena.js'
 import {Pass} from './pass.js'
 import {gymSound} from './sound.js'
@@ -338,8 +339,13 @@ document.addEventListener('visibilitychange',()=>{
   dirty=true
 })
 addEventListener('resize',()=>{dirty=true})
+let density=devicePixelRatio
 function loop(now){
   requestAnimationFrame(loop)
+  if(density!==devicePixelRatio){
+    density=devicePixelRatio
+    dirty=true
+  }
   if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
@@ -364,7 +370,9 @@ function loop(now){
   dirty=false
   ranked?.painted()
 }
-arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
+gameLighting(arenas.athlete).then(look=>
+  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look})
+).then(draw=>{
   render=draw
   ready=true
   ranked=rankedGame('dmt',{

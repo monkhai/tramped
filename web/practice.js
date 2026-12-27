@@ -1,6 +1,7 @@
 import {rankedGame} from './ranked/game.js'
 import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
+import {gameLighting} from './visuals/game-light.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
@@ -353,17 +354,24 @@ function advance(seconds){
 }
 async function init(){
   displayKeys()
-  const world=await stage(canvas,false,arenas)
+  const look=await gameLighting(arenas.athlete)
+  const world=await stage(canvas,false,arenas,arenas.athlete,look)
+  let density
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
-    const scale=Math.min(devicePixelRatio,2,1760/Math.max(width,height))
-    world.resize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
+    density=devicePixelRatio
+    const scale=look.scale(width,height,density)
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale))
+    if(canvas.width===w&&canvas.height===h)return
+    world.resize(w,h)
     updated=true
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
   function frame(now){
     if(!menu.open&&!arenas.open&&!document.hidden){
+      // Moving between displays need not change the CSS content box.
+      if(density!==devicePixelRatio)resize()
       // Draw a still first frame under the blur without starting the clock.
       const active=!ranked?.waiting&&clock.at(now)
       if(updated||active){
