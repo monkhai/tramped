@@ -1,0 +1,112 @@
+import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
+import {training,championship,hallAtlas,chart,roomType} from './format.js'
+import {terraceProjection,terraceRows} from './terrace.js'
+import {openTunnels} from './tunnel.js'
+import {storage} from './storage.js'
+import {seating,upholstery} from './seats.js'
+import {decks} from './decks.js'
+import {ribbon} from './ribbon.js'
+import {court} from './floor.js'
+
+// The bake looks out from a common optical centre into four off-axis
+// frusta. Draw the boundaries in metres, leaving all of the near field
+// (equipment, floor, markings and the jumper) free to move in depth.
+export function shell(room,map,event,curtain){
+  const {half,rear,near,top}=room,mid=(near-rear)*.5,depth=near+rear
+  const point=new T.Vector3()
+  const project=event&&terraceProjection(room,curtain)
+  function panel(name,w,h,x,y,z,rx,ry){
+    const raked=event&&name!=='vault'
+    const face=new T.PlaneGeometry(w,h,raked&&z!==near?56:1,raked?terraceRows:1)
+    face.rotateX(rx).rotateY(ry).translate(x,y,z)
+    const {uv,position}=face.attributes
+    const [u,v,du,dv]=chart(hallAtlas,name)
+    for(let i=0;i<uv.count;i++){
+      let height=uv.getY(i)
+      if(project){
+        const elevation=project(point.fromBufferAttribute(position,i))
+        if(raked)height=elevation
+        position.setXYZ(i,point.x,point.y,point.z)
+      }
+      uv.setXY(i,u+du*uv.getX(i),v+dv*height)
+    }
+    if(raked)face.computeVertexNormals()
+    return face
+  }
+  const geometry=mergeGeometries([
+    panel('front',2*half,top,0,top/2,-rear,0,0),
+    panel('left',depth,top,-half,top/2,mid,0,Math.PI/2),
+    panel('right',depth,top,half,top/2,mid,0,-Math.PI/2),
+    panel('vault',2*half,depth,0,top,mid,Math.PI/2,0),
+    // A very wide oblique view can see around the end of a return.
+    // Repeat the opposite wall behind the camera. Only the two outer
+    // vertices on each row are needed to meet the side walls.
+    panel('front',2*half,top,0,top/2,near,0,Math.PI)
+  ])
+  const surface=new T.MeshBasicMaterial({map,toneMapped:false,fog:false})
+  if(event)surface.color.setScalar(curtain?1.03:1.26)
+  const roomMesh=new T.Mesh(geometry,surface)
+  roomMesh.name=event?'Competition hall':'Training hall'
+  return roomMesh
+}
+
+// The lower seats are geometric. The upper bank is far enough away
+// to keep its path-traced light and texture on the tiered shell. Change
+// the blue dye in the same bays, preserving luminance, grey rail glints
+// and the coloured light on the acoustic ceiling.
+function upperSeats({geometry,material},entry){
+  if(!upholstery(entry,0,-28))return
+  const position=geometry.attributes.position
+  const dye=new T.BufferAttribute(new Float32Array(position.count*3),3)
+  const {smoothstep}=T.MathUtils
+  for(let i=0;i<position.count;i++){
+    const y=position.getY(i)
+    const weight=smoothstep(y,7.43,7.88)*(1-smoothstep(y,12.05,12.74))
+    if(!weight)continue
+    const c=upholstery(entry,position.getX(i),position.getZ(i))
+    dye.setXYZ(i,weight*c.r,weight*c.g,weight*c.b)
+  }
+  geometry.setAttribute('color',dye)
+  material.vertexColors=true
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      vec3 rec709=vec3(.2126,.7152,.0722);
+      vec3 lit=diffuseColor.rgb;
+      float blue=smoothstep(.003,.031,lit.b-2.1*lit.r-.75*lit.g);
+      diffuseColor.rgb+=.75*blue*(dot(lit,rec709)*vColor-dot(vColor,rec709)*lit);
+    `)
+  }
+}
+
+function texture(image){
+  const map=new T.Texture(image)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=4
+  map.needsUpdate=true
+  return map
+}
+
+export function venue(images,background,entry,sport,transmission,reflection){
+  const type=roomType(entry)
+  const root=new T.Group(),space=entry?championship:training
+  root.name=entry?entry.venue+' · '+entry.year:'Training centre'
+  if(sport==='trampoline')root.position.y=-TRAMPOLINE.height
+  const atlas=texture(images[type])
+  const wall=shell(space,atlas,!!entry,type==='drape')
+  openTunnels(wall.geometry,type)
+  if(type==='bowl')upperSeats(wall,entry)
+  if(entry)wall.add(seating(images.seats[type],type,entry))
+  background(wall)
+  root.add(wall)
+  const equipment=entry?null:storage(images.gear)
+  reflection?.mount(equipment,root.position.y,sport==='dmt')
+  root.add(court(space,atlas,texture(images.floor),entry,sport,transmission,reflection))
+  if(equipment)root.add(equipment)
+  else{
+    ribbon(root,entry,sport)
+    if(sport==='trampoline')decks(root,entry)
+  }
+  return root
+}

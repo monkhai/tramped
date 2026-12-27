@@ -3,8 +3,19 @@
 // CADENCE=1 instead traces the browser playing at its actual refresh rate.
 import {once} from 'node:events'
 import {strict as assert} from 'node:assert'
-import {gameServer} from '../web/serve.mjs'
-const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
+import {pathToFileURL} from 'node:url'
+
+// Both modes use the same passage and five seconds of playback. Double
+// Mini needs overlapping windows for the approach and landing compression.
+export function playback(peak,landing){
+  const count=600,warmup=36,stepMs=50
+  // Clicking the Trampoline demo resets its clock. The first synthetic
+  // callback establishes time zero, even when that step is a 50 ms seek.
+  // Double Mini has already drawn replay frame zero before measure().
+  const passage=(steps,reset=0)=>({skipMs:steps*stepMs,startMs:steps*stepMs+warmup*1000/120-reset})
+  return {count,warmup,stepMs,peak,landing,durationMs:count*1000/120,
+    trampoline:passage(peak?248:0,peak?stepMs:1000/120),dmt:passage(landing?98:peak?58:0)}
+}
 
 function stats(a){
   if(!a.length)return null
@@ -13,46 +24,106 @@ function stats(a){
   return {samples:a.length,median:q(.5),p95:q(.95),p99:q(.99),max:q(1)}
 }
 
-function gaps(times){
-  if(times.length<2)return null
+// Keep the original strict comparison against the observed upper bound.
+// Only count a definite crossing when the lower bound clears it too.
+// Compare unrounded values before stats() sorts or rounds anything.
+export function completion(brackets){
+  const lower=brackets.map(b=>b.lower),upper=brackets.map(b=>b.upper)
+  const missed=upper.filter(t=>t>1000/120).length
+  const confirmedMissed=lower.filter(t=>t>1000/120).length
+  const overTwoFrames=upper.filter(t=>t>2000/120).length
+  const confirmedOverTwoFrames=lower.filter(t=>t>2000/120).length
+  return {missed,confirmedMissed,indeterminateMissed:missed-confirmedMissed,
+    overTwoFrames,confirmedOverTwoFrames,indeterminateOverTwoFrames:overTwoFrames-confirmedOverTwoFrames,
+    completionMs:stats(upper),completionLowerMs:stats(lower),
+    bracketWidthMs:stats(brackets.map(b=>b.upper-b.lower))}
+}
+
+// Retain the entire gap if it crosses either edge of the sample. Report
+// the actual span too, so a stall never disappears into a clipped edge.
+function gaps(times,begin,end){
   times.sort((a,b)=>a-b)
-  const delta=times.slice(1).map((t,i)=>t-times[i])
-  return {...stats(delta),hz:+(delta.length*1000/(times.at(-1)-times[0])).toFixed(1),
-    over12_5ms:delta.filter(x=>x>12.5).length}
+  const delta=[]
+  for(let i=1;i<times.length;i++){
+    if(times[i]>begin&&times[i-1]<end)delta.push(times[i]-times[i-1])
+  }
+  if(!delta.length)return null
+  const span=delta.reduce((sum,t)=>sum+t,0)
+  // On macOS Chrome can assign two frames the same presentation time,
+  // with up to one microsecond of rounding in the trace. Keep every event
+  // in the raw rate and the gap count. Report distinct times separately.
+  const coincident=delta.filter(ms=>ms<.002).length
+  return {...stats(delta),spanMs:+span.toFixed(2),hz:+(delta.length*1000/span).toFixed(1),
+    coincident,distinctHz:+((delta.length-coincident)*1000/span).toFixed(1),
+    over12_5ms:delta.filter(x=>x>12.5).length,
+    missed120HzSlots:delta.reduce((sum,t)=>sum+Math.max(0,Math.round(t*120/1000)-1),0)}
 }
 
 // Use compositor feedback timestamps, separately from rAF callbacks.
 // In headless mode the display is virtual. WINDOWED=1 runs on the host
 // display with its current settings and a temporary browser profile.
-async function cadence(browser,page){
-  await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=replay]'))
-  await page.evaluate(()=>document.getElementById('demo')?.click())
-  await page.waitForTimeout(450)
+export async function cadence(browser,page,plan){
+  await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=replay]')&&
+    !document.querySelector('#transport[aria-busy=true]'))
   const trace=await browser.newBrowserCDPSession()
   const presented=[]
+  let marker
   trace.on('Tracing.dataCollected',({value})=>{
-    for(const event of value)if(event.name==='Display::FrameDisplayed')presented.push(event.ts/1000)
+    for(const event of value){
+      if(event.name==='Display::FrameDisplayed')presented.push(event.ts/1000)
+      if(event.name==='bench-render-origin')marker=event.ts/1000
+    }
   })
-  await trace.send('Tracing.start',{categories:'disabled-by-default-display.framedisplayed',transferMode:'ReportEvents'})
-  const sample=await page.evaluate(async()=>{
+  // Anchor Chrome's monotonic trace timestamps to the page's rAF clock.
+  // Starting the trace after a wall-clock sleep can shift the passage.
+  await trace.send('Tracing.start',{categories:'disabled-by-default-display.framedisplayed,blink.user_timing',transferMode:'ReportEvents'})
+  const sample=await page.evaluate(async({trampoline,dmt,durationMs})=>{
     const gl=document.querySelector('canvas').getContext('webgl2')
-    const times=[]
+    const anchor=performance.mark('bench-render-origin').startTime
+    const demo=document.getElementById('demo')
+    if(demo)demo.click()
+    else{
+      // ?watch autoplays during navigation and trace setup. Use the
+      // normal replay transport to pause on zero for one native callback.
+      const seek=document.getElementById('seek')
+      seek.value='0'
+      seek.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    const next=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+    let first=await next()
+    if(!demo){
+      document.getElementById('play').click()
+      // Match the synthetic passage to the replay clock, including a
+      // restart from frame zero after a seek. No gameplay frame is skipped.
+      const controls=document.getElementById('transport')
+      for(let i=0;controls.getAttribute('aria-busy')==='true';i++){
+        if(i>=12)throw Error('Double Mini replay did not start')
+        first=await next()
+      }
+    }
+    const passage=demo?trampoline:dmt
+    const begin=first+passage.startMs,end=begin+durationMs
+    const times=[first]
     await new Promise(resolve=>{
       function frame(t){
         times.push(t)
-        if(t-times[0]<5000)requestAnimationFrame(frame)
-        else resolve()
+        if(t<end)requestAnimationFrame(frame)
+        else requestAnimationFrame(resolve) // allow presentation feedback to arrive
       }
       requestAnimationFrame(frame)
     })
-    return {times,size:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError()}
-  })
+    return {times,begin,end,anchor,passage,size:[gl.drawingBufferWidth,gl.drawingBufferHeight],error:gl.getError()}
+  },plan)
   const done=new Promise(resolve=>trace.once('Tracing.tracingComplete',resolve))
   await trace.send('Tracing.end')
   await done
   await trace.detach()
+  if(presented.length&&marker==null)throw Error('Missing cadence trace clock marker')
+  const offset=marker==null?0:marker-sample.anchor
   return {size:sample.size,error:sample.error,windowed:process.env.WINDOWED==='1',
-    callbackMs:gaps(sample.times),displayMs:gaps(presented)}
+    peak:plan.peak,landing:plan.landing,...sample.passage,durationMs:plan.durationMs,
+    callbackMs:gaps(sample.times,sample.begin,sample.end),
+    displayMs:gaps(presented,sample.begin+offset,sample.end+offset)}
 }
 
 function clock(){
@@ -66,7 +137,7 @@ function clock(){
   }
 }
 
-async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
+export async function measure({count,warmup,stepMs,trampoline,dmt,durationMs,batch,timed,peak,landing,deadlines,pipeline}){
   const canvas=document.querySelector('canvas')
   const gl=canvas.getContext('webgl2')
   const info=gl.getExtension('WEBGL_debug_renderer_info')
@@ -84,9 +155,12 @@ async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
     channel.port2.postMessage(0)
   })
   function submit(start,target){
+    // A first poll may already succeed. The fence cannot have signalled
+    // before insertion, but it can signal before flush() returns.
+    const lower=target==null?null:performance.now()
     const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
     gl.flush()
-    fences.push({fence,start,target,timeout:performance.now()+5000})
+    fences.push({fence,start,target,lower,timeout:performance.now()+5000})
   }
   // WebGL exposes the fence only after returning to the event loop.
   // Poll oldest first, yielding to the next draw at its scheduled time.
@@ -94,14 +168,20 @@ async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
     while(fences.length>keep&&performance.now()<until){
       await yieldTask()
       const {fence,start,target,timeout}=fences[0]
-      if(performance.now()>timeout)throw Error('GPU completion timed out')
+      const poll=performance.now()
+      if(poll>timeout)throw Error('GPU completion timed out')
       const status=gl.clientWaitSync(fence,0,0)
-      if(status===gl.TIMEOUT_EXPIRED)continue
+      // Use the time *before* the negative poll. A deschedule during
+      // the call, or a whole intervening draw, is not proof of GPU work.
+      if(status===gl.TIMEOUT_EXPIRED){
+        fences[0].lower=poll
+        continue
+      }
       gl.deleteSync(fence)
       if(status===gl.WAIT_FAILED)throw Error('GPU completion failed')
       const end=performance.now()
       if(start!=null&&batch===1)work.push(end-start)
-      if(target!=null)latency.push(end-target)
+      if(target!=null)latency.push({lower:fences[0].lower-target,upper:end-target})
       fences.shift()
     }
   }
@@ -110,13 +190,18 @@ async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
   const firstDrawMs=Math.round(performance.now())
   const demo=document.getElementById('demo')
   if(demo)demo.click()
-  // The run-up and opening bounces don't cover inverted twists, full
-  // camera travel or the second bed strike. Seek before the warmup.
-  // Double Mini needs two overlapping windows to include both the
-  // approach and the compression of the landing cover after dismount.
-  const skip=demo?(peak?248:0):landing?98:peak?58:0
-  for(let i=0;i<skip;i++)window.drawFrame(50)
-  for(let i=0;i<36;i++)window.drawFrame()
+  else{
+    // Finish the opening hold on the synthetic clock. Polling at the
+    // browser driver's 50 ms startup interval would inflate firstDrawMs.
+    const controls=document.getElementById('transport')
+    for(let i=0;controls?.getAttribute('aria-busy')==='true';i++){
+      if(i>=12)throw Error('Double Mini replay did not start')
+      window.drawFrame()
+    }
+  }
+  const passage=demo?trampoline:dmt
+  for(let t=0;t<passage.skipMs;t+=stepMs)window.drawFrame(stepMs)
+  for(let i=0;i<warmup;i++)window.drawFrame()
   submit()
   await drain()
   const begin=performance.now()
@@ -163,7 +248,7 @@ async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
   return {
     renderer:info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
     size:[gl.drawingBufferWidth,gl.drawingBufferHeight],
-    samples:gl.getParameter(gl.SAMPLES),firstDrawMs,batch,peak,skipMs:skip*50,
+    samples:gl.getParameter(gl.SAMPLES),firstDrawMs,batch,peak,landing,...passage,durationMs,
     fps:Number((count*1000/elapsed).toFixed(1)),cpuMs:cpu,gpuMs:gpu,
     latency,work,submitted,
     end:demo?{bounce:canvas.dataset.bounce,y:canvas.dataset.centerY}:document.getElementById('time').textContent,
@@ -171,54 +256,58 @@ async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
   }
 }
 
-const server=gameServer()
-const pipeline=process.env.PIPELINE==='1'
-const deadlines=pipeline||process.env.DEADLINES==='1'
-const batch=deadlines?1:Number(process.env.BATCH??12)
-assert.ok(Number.isInteger(batch)&&batch>0&&batch<=60,'BATCH must be between 1 and 60')
-const realTime=process.env.CADENCE==='1'
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:process.env.WINDOWED!=='1',
-  args:['--enable-gpu',...process.platform==='darwin'?['--use-angle=metal']:[]]})
-try{
-  server.listen(0,'127.0.0.1')
-  await once(server,'listening')
-  console.log('Chromium',browser.version())
-  const routes=process.argv.slice(2)
-  if(!routes.length)routes.push('/','/?arena=birmingham-2023','/?arena=sofia-2022&athlete=female',
-    '/dmt/?watch','/dmt/?arena=tokyo-2019&athlete=female&watch')
-  for(const route of routes){
-    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:Number(process.env.DPR||1)})
-    const errors=[]
-    page.on('console',m=>{if(m.type()==='error'||m.text().includes('Using CPU lighting'))errors.push(m.text())})
-    page.on('pageerror',e=>errors.push(e.message))
-    if(!realTime)await page.addInitScript(clock)
-    await page.goto('http://127.0.0.1:'+server.address().port+route)
-    if(!realTime)await page.waitForFunction(()=>window.drawFrame(),null,{polling:50})
-    const result=realTime?await cadence(browser,page):
-      await page.evaluate(measure,{count:600,batch,timed:!deadlines&&process.env.TIMERS!=='0',
-        peak:process.env.PEAK==='1',landing:process.env.LANDING==='1',deadlines,pipeline})
-    if(!realTime){
-      result.cpuMs=stats(result.cpuMs)
-      result.gpuMs=stats(result.gpuMs)
-      if(batch===1)result.workMs=stats(result.work)
-      delete result.work
-      if(deadlines){
-        assert.equal(result.latency.length,600)
-        result.pipeline=pipeline
-        result.submitMs=stats(result.submitted)
-        result.completionMs=stats(result.latency)
-        result.missed=result.latency.filter(t=>t>1000/120).length
-        result.overTwoFrames=result.latency.filter(t=>t>2000/120).length
+async function main(){
+  const {gameServer}=await import('../web/serve.mjs')
+  const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
+  const server=gameServer()
+  const plan=playback(process.env.PEAK==='1',process.env.LANDING==='1')
+  const pipeline=process.env.PIPELINE==='1'
+  const deadlines=pipeline||process.env.DEADLINES==='1'
+  const batch=deadlines?1:Number(process.env.BATCH??12)
+  assert.ok(Number.isInteger(batch)&&batch>0&&batch<=60,'BATCH must be between 1 and 60')
+  const realTime=process.env.CADENCE==='1'
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,headless:process.env.WINDOWED!=='1',
+    args:['--enable-gpu',...process.platform==='darwin'?['--use-angle=metal']:[]]})
+  try{
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    console.log('Chromium',browser.version())
+    const routes=process.argv.slice(2)
+    if(!routes.length)routes.push('/','/?arena=birmingham-2023','/?arena=sofia-2022&athlete=female',
+      '/dmt/?watch','/dmt/?arena=tokyo-2019&athlete=female&watch')
+    for(const route of routes){
+      const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:Number(process.env.DPR||1)})
+      const errors=[]
+      page.on('console',m=>{if(m.type()==='error'||m.text().includes('Using CPU lighting'))errors.push(m.text())})
+      page.on('pageerror',e=>errors.push(e.message))
+      if(!realTime)await page.addInitScript(clock)
+      await page.goto('http://127.0.0.1:'+server.address().port+route)
+      if(!realTime)await page.waitForFunction(()=>window.drawFrame(),null,{polling:50})
+      const result=realTime?await cadence(browser,page,plan):
+        await page.evaluate(measure,{...plan,batch,timed:!deadlines&&process.env.TIMERS!=='0',deadlines,pipeline})
+      if(!realTime){
+        result.cpuMs=stats(result.cpuMs)
+        result.gpuMs=stats(result.gpuMs)
+        if(batch===1)result.workMs=stats(result.work)
+        delete result.work
+        if(deadlines){
+          assert.equal(result.latency.length,plan.count)
+          result.pipeline=pipeline
+          result.submitMs=stats(result.submitted)
+          Object.assign(result,completion(result.latency))
+        }
+        delete result.submitted
+        delete result.latency
       }
-      delete result.submitted
-      delete result.latency
+      console.log(route,JSON.stringify(result))
+      assert.deepEqual(errors,[])
+      assert.equal(result.error,0)
+      await page.close()
     }
-    console.log(route,JSON.stringify(result))
-    assert.deepEqual(errors,[])
-    assert.equal(result.error,0)
-    await page.close()
+  }finally{
+    await browser.close()
+    server.close()
   }
-}finally{
-  await browser.close()
-  server.close()
 }
+
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)await main()

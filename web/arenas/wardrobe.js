@@ -1,5 +1,6 @@
 import {arenas,arenaById,gym} from './catalog.js'
 import {leotardArt} from './leotards.js'
+import {kitCredit} from './finals.js'
 
 // An event identifies the inspiration for a print, independently of the room.
 export const leotardKey='tramped.leotard.v1'
@@ -63,12 +64,12 @@ function browse(equipped,equip,female){
   const [back,,use]=dialog.querySelector('.kit-toolbar').children
   const stage=dialog.querySelector('.kit-stage')
   const [previous,hero,next]=stage.children
-  const [series,title,winner]=dialog.querySelector('.kit-caption').children
+  const [series,title,credit]=dialog.querySelector('.kit-caption').children
   const strip=dialog.querySelector('.kit-strip')
   let index=arenas.indexOf(equipped)
   const buttons=arenas.map((entry,i)=>{
     const item=document.createElement('button')
-    item.setAttribute('aria-label',leotardName(entry)+(entry.winner?', '+entry.winner:''))
+    item.setAttribute('aria-label',leotardName(entry)+(entry===gym?'':', '+kitCredit(entry,female)))
     item.title=item.getAttribute('aria-label')
     item.innerHTML='<canvas width="96" height="120" aria-hidden="true"></canvas>'+(entry.year??'Home')
     leotardArt(item.firstChild,entry,true,female)
@@ -84,7 +85,7 @@ function browse(equipped,equip,female){
     leotardArt(hero,entry,true,female)
     series.textContent=entry.series??'Training'
     title.textContent=leotardName(entry)
-    winner.textContent=entry.winner?entry.winner+' · '+entry.team:'Original leotard'
+    credit.textContent=kitCredit(entry,female)
     use.setAttribute('aria-label','Use '+leotardName(entry)+' leotard')
     buttons.forEach((b,j)=>{
       b.setAttribute('aria-pressed',j===index)

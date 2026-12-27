@@ -1,7 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {batch,galvanized,paint,satin,vinyl} from '../dmt/materials.js'
-import {mat,matLength,matWidth,runway} from '../dmt/course.js'
+import {batch,paint,satin,vinyl} from '../dmt/materials.js'
 import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 import {createSupports} from '../../studies/trampoline/supports.js'
 import {padCorner,platformPad,platformWedge} from './platforms.js'
@@ -9,22 +8,10 @@ import {stands} from './stands.js'
 
 // Batch the rigid fittings into one instanced draw and the printed panels
 // into one draw per artwork. Only the active apparatus needs a shadow pass.
-function fixtures(root,entry,look,x0=0,z0=0){
+function fixtures(root,entry){
   const padded=batch(root)
-  let blue,foam,steel
-  function tube(a,b,r){
-    steel??=galvanized()
-    padded.rod(new T.Vector3(...a),new T.Vector3(...b),r,steel)
-  }
-  function cushion(x,y,z,w,h,d,angle=0){
-    blue??=look?.upholstery(entry.pad,x0,z0,false)??satin(entry.pad,{bumpMap:vinyl(),bumpScale:.0018,roughness:.55})
-    return padded.box(x,y,z,w,h,d,blue,padCorner,angle)
-  }
-  function cover(x,y,z,w,h,d,color){
-    if(!look)return box(x,y,z,w,h,d,color)
-    foam??=look.upholstery(color,x0,z0,true)
-    return padded.box(x,y,z,w,h,d,foam,.012)
-  }
+  const blue=satin(entry.pad,{bumpMap:vinyl(),bumpScale:.0018,roughness:.55})
+  const cushion=(x,y,z,w,h,d,angle=0)=>padded.box(x,y,z,w,h,d,blue,padCorner,angle)
   const boxes=[],panels=new Map()
   const transform=new T.Object3D(),tint=new T.Color()
   function box(x,y,z,w,h,d,color,yaw=0,roll=0){
@@ -40,7 +27,8 @@ function fixtures(root,entry,look,x0=0,z0=0){
     if(!panels.has(map))panels.set(map,[])
     panels.get(map).push(g)
   }
-  function hardware(){
+  function finish(){
+    padded.flush()
     const cube=new T.BoxGeometry(),{normal,position}=cube.attributes
     const colors=[]
     for(let i=0;i<normal.count;i++){
@@ -52,20 +40,15 @@ function fixtures(root,entry,look,x0=0,z0=0){
     mesh.name='Rigging, railings and deck hardware'
     boxes.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
     root.add(mesh)
-  }
-  function finish(){
-    padded.flush()
-    if(boxes.length)hardware()
     for(const [map,parts] of panels){
-      const mat=new T.MeshBasicMaterial({map,vertexColors:true,...(map.userData.blend?
-        {transparent:true,depthWrite:false,blending:map.userData.blend}:{alphaTest:.4})})
+      const mat=new T.MeshBasicMaterial({map,vertexColors:true,alphaTest:.4})
       root.add(new T.Mesh(mergeGeometries(parts),mat))
     }
   }
-  return {root,box,plane,cushion,cover,finish,tube:look?tube:null}
+  return {root,box,plane,cushion,finish}
 }
 
-function carpet({plane},entry,centre,beds,grain,look){
+function carpet({plane},entry,centre,beds,grain){
   const map=paint(1536,768,(c,w,h,random)=>{
     c.fillStyle=entry.floor
     c.fillRect(0,0,w,h)
@@ -75,11 +58,10 @@ function carpet({plane},entry,centre,beds,grain,look){
     }
     c.fillStyle=edge;c.fillRect(0,0,w,h)
     for(let x=0;x<w;x+=48){
-      c.fillStyle=look?'#06152f0b':'#06152f13';c.fillRect(x,0,1,h)
+      c.fillStyle='#06152f13';c.fillRect(x,0,1,h)
       c.fillStyle=random()>.5?'#ffffff04':'#07112503'
       c.fillRect(x,0,48,h)
     }
-    look?.spill(c,w,h,entry)
     // Bake the broad lamp falloff and narrow foot shadows in field metres.
     c.save()
     c.translate(w/2,h/2);c.scale(w/96,h/48)
@@ -91,28 +73,11 @@ function carpet({plane},entry,centre,beds,grain,look){
       }
     }
     shade(0,-13.85,80,1.25,2,.66)
-    if(look){
-      shade(0,-11.84,11.5,2.21,.78,1.5)
-      // Sideboards and carpeted podium interrupt the apron light.
-      for(const s of [-1,1])shade(s*10.55,-13.54,9.16,.36,1.08,1.29)
-      if(beds.length===1){
-        const length=matLength+2
-        const x=mat+length/2-centre
-        shade(x,0,length,matWidth,.38,.79)
-        shade(-runway/2-centre,0,runway,1,.096,.84)
-      }
-    }
-    else for(let j=-3;j<=3;j++)if(j)shade(j*8,-11.46,7.43,.97,.48,.96)
+    for(let j=-3;j<=3;j++)if(j)shade(j*8,-11.46,7.43,.97,.48,.96)
     for(const z of beds){
       shade(0,z,8,1.95,1.18,.47)
       for(const s of [-1,1]){
         shade(s*TRAMPOLINE.footX,z,.1,2*TRAMPOLINE.footZ,.19,1.3)
-        if(look){
-          shade(s*TRAMPOLINE.footX,z,.35,2*TRAMPOLINE.footZ,.55,.66)
-          for(const dx of [-.85,.85])for(const side of [-1,1]){
-            shade(s*platformPad.x+dx,z+1.244*side,.18,.13,.15,2.3)
-          }
-        }
         for(const d of [-1,1])shade(s*3.53,z+d*1.24,1.77,.05,.28,.62)
         shade(0,z+s*2.55,11.64,2,.22,.52)
         shade(s*5.16,z,1.36,3.05,.20,.52)
@@ -175,7 +140,7 @@ function flatBed({root,box,plane,cushion},entry,x,z){
   root.add(supports)
 }
 
-function platforms({box,plane,cushion,tube},entry,x,z){
+function platforms({box,plane,cushion},entry,x,z){
   const blue=entry.pad,edge=new T.Color(blue).multiplyScalar(.56)
   const piping=new T.Color(blue).multiplyScalar(1.65)
   // Wedge above the end rail, padded top and a tubular safety platform.
@@ -194,25 +159,10 @@ function platforms({box,plane,cushion,tube},entry,x,z){
     box(mid,1.083,z+1.326,1.862,.018,.012,edge)
     for(const sign of [-1,1]){
       box(mid,1,z+sign*1.27,1.84,.047,.045,'#aab5c1')
-      const u=z+sign*1.24
-      if(tube){
-        // The cross braces pass on opposite sides of a central pin.
-        tube([mid-.85,.08,u],[mid+.85,.974,u],.019)
-        tube([mid+.85,.08,u-.043],[mid-.85,.974,u-.043],.019)
-        tube([mid,.527,u-.074],[mid,.527,u+.034],.032)
-        tube([mid-.92,1.025,u+.047],[mid+.92,1.025,u+.047],.022)
-      }else{
-        box(mid,.526,u,.038,1.93,.04,'#84919d',0,s*1.06)
-        box(mid,.526,u,.044,1.93,.04,'#c0c9ce',0,-s*1.06)
-      }
+      box(mid,.526,z+sign*1.24,.038,1.93,.04,'#84919d',0,s*1.06)
+      box(mid,.526,z+sign*1.24,.044,1.93,.04,'#c0c9ce',0,-s*1.06)
       for(const dx of [-.85,.85]){
-        if(tube){
-          const v=mid+dx
-          tube([v,.06,u],[v,1,u],.023)
-          tube([v,.073,u],[v,.122,u],.029)
-          tube([v,.875,u],[v,.952,u],.027)
-          tube([v,.974,u-.065],[v,.974,u+.04],.019)
-        }else box(mid+dx,.505,z+sign*1.244,.045,1,.045,'#b2bdcb')
+        box(mid+dx,.505,z+sign*1.244,.045,1,.045,'#b2bdcb')
         box(mid+dx,.032,z+sign*1.244,.14,.061,.104,'#202a37')
       }
     }
@@ -222,9 +172,9 @@ function platforms({box,plane,cushion,tube},entry,x,z){
 
 // Join the two banks of end mats to the long strips beside the apparatus.
 // The strip between the live and spare trampoline is shared.
-function floorMat({box,cover},entry,x,z,w,d){
+function floorMat({box},entry,x,z,w,d){
   box(x,.09,z,w-.006,.178,d-.006,entry.matEdge??entry.pad)
-  cover(x,.19,z,w-.011,.032,d-.009,entry.mat)
+  box(x,.19,z,w-.011,.032,d-.009,entry.mat)
   box(x,.172,z+d/2,w-.015,.01,.007,'#153079')
   for(const s of [-1,1])box(x+.36*s,.097,z+d/2,.155,.048,.009,'#153579')
 }
@@ -236,30 +186,23 @@ function surround(f,entry,x,z,shared=false){
   }
 }
 
-export function championship(entry,sport,{grain=true,look}={}){
-  const root=new T.Group(),far=look?new T.Group():root
+export function championship(entry,sport,{grain=true}={}){
+  const root=new T.Group(),f=fixtures(root,entry)
   root.name=entry.venue+' · '+entry.year
   const centre=sport==='dmt'?-4:0
   const z=sport==='trampoline'?-5.1:-6.5
-  const f=fixtures(far,entry,look,centre,z),near=look?fixtures(root,entry,look):f
-  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z],grain,look)
-  stands(f,entry,centre,look)
-  if(look)look.officials(f,near,entry,sport,centre)
-  else judges(f,entry,centre)
+  carpet(f,entry,centre,sport==='trampoline'?[0,z]:[z],grain)
+  stands(f,entry,centre)
+  judges(f,entry,centre)
   if(sport==='trampoline'){
     root.position.y=-TRAMPOLINE.height
-    platforms(near,entry,0,0)
-    surround(near,entry,0,0)
+    platforms(f,entry,0,0)
+    surround(f,entry,0,0)
   }
   flatBed(f,entry,centre,z)
   platforms(f,entry,centre,z)
   surround(f,entry,centre,z,sport==='trampoline')
   f.finish()
-  if(look){
-    look.background(far)
-    root.add(far)
-    near.finish()
-  }
   return root
 }
 
@@ -280,6 +223,7 @@ export function releaseGraphics(root){
     for(const mat of [obj.material].flat()){
       resources.add(mat)
       for(const prop of Object.values(mat))if(prop?.isTexture)resources.add(prop)
+      for(const map of mat.userData?.shaderTextures??[])if(map?.isTexture)resources.add(map)
     }
   })
   for(const res of resources)res.dispose()

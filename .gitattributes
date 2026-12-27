@@ -1,6 +1,9 @@
 # Packed vertex brightness contains no NULs. Git otherwise sees one long text line.
 web/visuals/shading.bin binary
 web/visuals/female-shading.bin binary
+# Packed lighting samples and body data must survive line-ending conversion.
+web/film/assets/*.bin binary
+web/cast/*.bin binary
 # Keep the embedded source stamp reproducible across platforms.
 engine/*.h text eol=lf
 engine/*.hpp text eol=lf

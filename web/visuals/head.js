@@ -103,21 +103,16 @@ function polishFace(m){
       '#include <begin_vertex>','#include <begin_vertex>\n headLocal=position;faceAxis=normal;')
     shader.fragmentShader='varying vec3 headLocal,faceAxis;\n'+shader.fragmentShader
       .replace('#include <opaque_fragment>',`
+        #ifndef TRAMPED_HALL
         vec3 cells=fract(floor(headLocal*912.)*vec3(.113,.105,.097));
         cells+=dot(cells,cells.yzx+35.21);
         float surface=fract((cells.x+cells.y)*cells.z)-.5;
         float edge=1.-clamp(dot(geometryViewDir,normal),0.,1.);
         float light=pow(max(0.,dot(normal,normalize(vec3(-.52,.54,.69)))),7.);
-        #ifdef TRAMPED_HALL
-        // The registered portrait already contains the features. The
-        // full-body study has a different ear position and hairline.
-        float skin=0.;
-        surface*=1.-smoothstep(.0008,.0028,length(fwidth(headLocal)));
-        #else
         float skin=skinSample(headLocal+vec3(0.,.59,0.),normalize(faceAxis),1.);
-        #endif
         outgoingLight*=vec3(1.075,1.049,1.017)*(1.+surface*.026)*exp(clamp(.64*skin,-.08,.08));
         outgoingLight+=vec3(1.,.835,.69)*(.127*edge*edge+.112*light)*vColor.r;
+        #endif
         #include <opaque_fragment>
       `)
   }
@@ -142,12 +137,10 @@ export function fitHead(neck,female){
   hair.material.bumpScale=.00033
   hair.material.color.setRGB(.76,.69,.61)
   hair.material.onBeforeCompile=shader=>{
-    shader.uniforms.portrait={value:hair.material.userData.portrait}
-    shader.vertexShader='varying vec3 crown,localCurl;\n'+shader.vertexShader.replace(
+    shader.vertexShader='varying vec3 crown;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
-        localCurl=position;
         crown=normalMatrix*((position-vec3(.012,.176,0.))*vec3(.83,.715,1.21));`)
-    shader.fragmentShader='varying vec3 crown,localCurl; uniform sampler2D portrait;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='varying vec3 crown;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 H=normalize(vec3(-.49,.64,.69)),root=normalize(crown);
       float key=.5+.5*dot(root,H);
       float u=vMapUv.x,v=vMapUv.y;
@@ -168,20 +161,6 @@ export function fitHead(neck,female){
       float streak=exp(-parallel*parallel*10.)*smoothstep(.26,.89,normal.z);
       float cover=smoothstep(-.14,.7,dot(normal,root));
       float gloss=(.137*sheen+.041*streak+.092*sheen*streak)*(.22+.78*key);
-      #ifdef TRAMPED_HALL
-      // Integrate the curved fibres across each pixel and diffuse
-      // specular streaks across the individual brown strands.
-      // Project a small sample of the portrait curls onto the clumps.
-      // Mirror it across tile boundaries in the head's own coordinates.
-      vec2 card=vec2(localCurl.x+.72*localCurl.z,localCurl.y-.41*localCurl.z);
-      vec2 patchUV=abs(fract(5.8*card+.17)*2.-1.);
-      vec2 at=(vec2(1118.,103.)+patchUV*242.)/vec2(1774.,887.);
-      float sampleLight=texture2D(portrait,at).r;
-      float detail=clamp(sqrt(sampleLight)*5.9,.29,1.9);
-      wave=.13*broad+.195*fine+.099*spark+.66*grain;
-      gloss*=.31*detail;
-      outgoingLight*=vec3(.81,.70,.65)*detail;
-      #endif
       outgoingLight*=vec3(.753,.637,.579)*(.49+.53*key+.247*cover)*max(.28,1.+wave);
       outgoingLight+=vec3(1.,.82,.67)*(.009*key*key*cover+gloss*max(.0,.91+1.49*wave));
       #include <opaque_fragment>

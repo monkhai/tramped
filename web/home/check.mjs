@@ -431,7 +431,8 @@ async function exercise(mobile) {
       assert.equal(await page.isVisible('#gameStatus'), false)
     }
     const checkGameControls = async () => {
-      assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
+      // The ranked exit lives in the same nav, hidden during free play.
+      assert.ok(await page.locator('nav > button:not(.ranked-end[hidden]), .pads button').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
         return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
@@ -589,6 +590,10 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp')
     assert.ok(await page.isChecked('#reduce'))
     if (!mobile) {
+      // Check requests, including cache hits, within this navigation.
+      const studyFiles = () => page.evaluate(() => performance.getEntriesByType('resource')
+        .map(r => new URL(r.name).pathname.match(/^\/game\/([a-z-]+)-[A-Z0-9]{8}\.(?:bin|webp|png)$/)?.[1])
+        .filter(Boolean).sort())
       await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
       await page.waitForSelector('#loading', {state:'hidden'})
       assert.equal(await page.getAttribute('#compare', 'aria-pressed'), 'false')
@@ -599,6 +604,13 @@ async function exercise(mobile) {
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Pike at 61 degrees/)
       assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
       assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')
+      assert.deepEqual(await studyFiles(), ['female','knee','lighting','textile','womens-arm'])
+      await page.selectOption('#gymnast', 'male')
+      await page.waitForFunction(() => document.getElementById('model').getAttribute('aria-label').startsWith('Male gymnast. Pike'))
+      assert.equal((await studyFiles()).includes('pike'), false)
+      await page.locator('#compare').click()
+      await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('/game/pike-')))
+      assert.deepEqual([...new Set(await studyFiles())], ['elbow','female','knee','lighting','male','pike','textile','womens-arm'])
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
       assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp',

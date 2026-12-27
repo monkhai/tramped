@@ -1,5 +1,5 @@
 import {bed,along,smooth} from './course.js'
-import {offsetAt} from './apparatus.js'
+import {bedProfile,offsetAt} from './apparatus.js'
 
 const mix=(a,b,t)=>a+(b-a)*t
 
@@ -34,7 +34,7 @@ export function entryAnchor(g,rig,center,hip){
   const softness=.44+.26*(1-smooth((g.plant-.21)/.19))
   const level=g.hullY<0?g.hullY/(1-softness*g.hullY):g.hullY
   const patch=hip.contact?{level,strength:hip.a}:null
-  const h=patch?heightAtPlant(g,rig,hip.x,patch):hip.y
+  const h=patch?heightAtPlant(bedProfile(g),rig,hip.x,patch):hip.y
   return {
     x:mix(g.x,hip.x+center.x,hip.a),
     y:mix(g.airY,h+center.y,hip.a),patch

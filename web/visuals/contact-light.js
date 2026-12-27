@@ -50,7 +50,7 @@ export function contactLight({bed,heightAt},rig){
       .replace('#include <opaque_fragment>',`
         // Light transmitted between the open tapes loses contrast at
         // grazing angles. Keep the actual openings visible from above.
-        float grazing=1.-abs(dot(nonPerturbedNormal,normalize(vViewPosition)));
+        float grazing=1.-abs(dot(normal,normalize(vViewPosition)));
         diffuseColor.a+=diffuseColor.a*(1.-diffuseColor.a)*.64*grazing;
         outgoingLight*=vec3(1.165,1.215,1.284);
         outgoingLight*=mix(vec3(.76,.84,.99),vec3(1.),bodyLight)*bodyLight;

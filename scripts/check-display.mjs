@@ -18,6 +18,21 @@ async function check(path){
   const canvas=page.locator('#stage > canvas')
   const capture=async()=>PNG.sync.read(await canvas.screenshot())
   const initial=await capture()
+  // The same stationary scene fills the window without resetting a run
+  // or swallowing the next ordinary keyboard action.
+  await canvas.dblclick()
+  await page.waitForFunction(()=>document.querySelector('canvas').height===innerHeight)
+  assert.deepEqual(await canvas.boundingBox(),{x:0,y:0,...viewport})
+  assert.equal(await page.locator('header,.deck').first().isVisible(),false)
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(h=>document.querySelector('canvas').height===h,initial.height)
+  assert.equal(await page.locator('dialog[open]').count(),0)
+  assert.equal(await page.locator('.deck').isVisible(),true)
+  await page.keyboard.press('Backquote')
+  await page.waitForFunction(()=>document.querySelector('canvas').height===innerHeight)
+  await canvas.dblclick()
+  await page.waitForFunction(h=>document.querySelector('canvas').height===h,initial.height)
+  assert.deepEqual((await capture()).data,initial.data)
   const cdp=await page.context().newCDPSession(page)
   for(const dpr of [2,1]){
     await cdp.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:dpr,mobile:false})
@@ -54,6 +69,7 @@ async function check(path){
   await page.setViewportSize({width:1440,height:900})
   for(const direction of ['Next','Previous']){
     await page.locator('[aria-label="'+direction+' arena"]').click({timeout:3000})
+    await page.locator('#chooseArena[aria-busy=true]').waitFor({state:'detached'})
     await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
     assert.equal(await canvas.evaluate(c=>c.getContext('webgl2').getError()),0)
   }
@@ -61,7 +77,70 @@ async function check(path){
   await page.close()
 }
 
+// Give shader creation a deliberately slow first interval. It may not
+// consume recorded ticks, even when opened directly from the selector.
+async function checkReplayStart(){
+  const page=await browser.newPage({viewport})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.addInitScript(()=>{
+    const pending=[]
+    let clock=0
+    window.requestAnimationFrame=fn=>pending.push(fn)
+    window.stepPicture=ms=>{
+      clock=(clock||performance.now())+ms
+      for(const fn of pending.splice(0))fn(clock)
+      return document.body?.dataset.view
+    }
+  })
+  try{
+    await page.goto(new URL('../web/dmt/index.html?watch',import.meta.url).href)
+    await page.waitForFunction(()=>window.stepPicture(10)==='replay',null,{polling:30})
+    const result=await page.evaluate(()=>{
+      const $=id=>document.getElementById(id)
+      const frame=()=>Number($('seek').value)
+      function begin(){
+        const held=[frame()]
+        for(let i=0;i<8&&$('transport').hasAttribute('aria-busy');i++){
+          window.stepPicture(i?1000/120:500)
+          held.push(frame())
+        }
+        window.stepPicture(1000/120)
+        return {held,next:frame()}
+      }
+      const cold=begin()
+      $('play').click()
+      window.stepPicture(30)
+      $('next').click()
+      window.stepPicture(30)
+      const stepped=frame()
+      $('seek').value=0
+      $('seek').dispatchEvent(new Event('input',{bubbles:true}))
+      window.stepPicture(30)
+      $('play').click()
+      const restart=begin()
+      $('closeReplay').click()
+      window.stepPicture(10)
+      $('watch').click()
+      window.stepPicture(10)
+      $('closeReplay').click()
+      const view=window.stepPicture(10)
+      return {cold,stepped,restart,view,busy:$('transport').hasAttribute('aria-busy')}
+    })
+    for(const {held,next} of [result.cold,result.restart]){
+      assert.ok(held.length>1&&held.every(i=>i===0))
+      assert.equal(next,1)
+    }
+    assert.equal(result.stepped,2)
+    assert.equal(result.view,'ready')
+    assert.equal(result.busy,false)
+    assert.deepEqual(errors,[])
+    console.log('Double Mini replay starts',result)
+  }finally{await page.close()}
+}
+
 try{
+  await checkReplayStart()
   await check('index.html?arena=birmingham-2023')
   await check('dmt/index.html?arena=tokyo-2019&athlete=female')
 }finally{

@@ -72,17 +72,6 @@ function vinyl(){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.30,.55),min(1.,thread)*.66);
         if(casing.y==0.)diffuseColor.rgb=original;
       `)
-      .replace('#include <normal_fragment_maps>',`
-        #include <normal_fragment_maps>
-        #ifdef TRAMPED_HALL
-        // Tension wrinkles change the direction of the reflected banks.
-        // Leave the printed patch smooth and taper away subpixel folds.
-        float ripple=.0011*sin(16.*cutUV.x+9.*cutUV.y)+.0027*pull*stretch;
-        ripple+=.0026*wrinkles*exp(-7.*d)*(1.-smoothstep(.013,.034,fwidth(cutUV.x)));
-        float relief=casing.y>0.?ripple-.0017*groove-.00074*piping:0.;
-        normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,relief),faceDirection);
-        #endif
-      `)
       .replace('#include <opaque_fragment>',`
         float grazing=1.-saturate(dot(normal,normalize(vViewPosition)));
         float polish=stroke(border-.005,.0025)*upper;

@@ -1,18 +1,19 @@
 import test from 'node:test'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {Mesh,Scene,PerspectiveCamera,Texture,Vector3,SRGBColorSpace} from 'three'
+import {DataUtils,Mesh,Scene,PerspectiveCamera,Texture,Vector3} from 'three'
 import {displayRig} from './visuals/rig.js'
 import {shadeAthlete} from './visuals/shading.js'
-import {fitPortrait} from './visuals/portrait.js'
+import {dressHair} from './film/groom.js'
 import {radiance} from './visuals/radiance.js'
+import {splitLighting} from './film/irradiance.js'
 import {lens} from './visuals/lens.js'
 import {measure} from './anatomy.js'
 import {names,stillPose} from './visuals/stills.js'
 
 const asset=name=>readFileSync(new URL('./visuals/'+name+'.bin',import.meta.url))
 for(const athlete of ['male','female']){
-  test(athlete+' portrait carries pose lighting and preserves pivots, support and inertia',()=>{
+  test(athlete+' keeps the blank head and preserves pivots, support and inertia',()=>{
     const rig=displayRig(athlete)
     shadeAthlete(rig,asset(rig.female?'female-shading':'shading'),new Texture(),new Texture())
     const head=rig.joints.neck.getObjectByName('Featureless study head')
@@ -23,16 +24,16 @@ for(const athlete of ['male','female']){
       return {...measure(rig),head:rig.joints.head.matrixWorld.clone()}
     }
     const states=poses.map(sample)
-    const portrait=new Texture()
-    fitPortrait(rig,portrait,asset('head'))
-    assert.ok(head.material.customProgramCacheKey().endsWith(rig.female?'-portrait-front':'-portrait-atlas'))
-    assert.equal(head.material.map,portrait)
-    assert.equal(portrait.colorSpace,SRGBColorSpace)
-    assert.equal(portrait.flipY,false)
-    assert.deepEqual(poses.map(sample),states)
     const g=head.geometry
-    const {position,normal,uv}=g.attributes
-    for(const attr of ['color','shadeA','shadeB','shadeC','normal','uv']){
+    const unmodified=g.attributes.position.array.slice()
+    dressHair(rig)
+    assert.equal(head.material.map,null)
+    assert.equal(head.geometry,g)
+    assert.deepEqual(g.attributes.position.array,unmodified)
+    assert.ok(!g.attributes.lid&&!g.attributes.profile&&!g.attributes.jaw)
+    assert.deepEqual(poses.map(sample),states)
+    const {position,normal}=g.attributes
+    for(const attr of ['color','shadeA','shadeB','shadeC','normal']){
       const channel=g.attributes[attr]
       assert.equal(channel.count,position.count)
       assert.ok(channel.array.some(v=>v!==0))
@@ -40,46 +41,53 @@ for(const athlete of ['male','female']){
     assert.ok(g.index.array.every(v=>v<position.count))
     g.computeBoundingBox()
     const {min,max}=g.boundingBox
-    assert.ok(max.x>.124&&max.x<.148&&min.x>-.105)
+    assert.ok(max.x>.115&&max.x<.124&&min.x>-.105)
     assert.ok(max.y<.28&&min.y>0&&max.z<.096&&min.z>-.096)
     const axis=new Vector3()
     for(let i=0;i<position.count;i++){
       assert.ok(Number.isFinite(axis.fromBufferAttribute(normal,i).lengthSq()))
-      assert.ok(Number.isFinite(uv.getX(i)+uv.getY(i)))
     }
   })
 }
 
 test('portable light probe has distinct, continuous gym and arena lobes without WebGPU',async()=>{
-  const {pixels,size}=await radiance(null)
+  const {probes:rooms}=splitLighting(readFileSync(new URL('./film/assets/lighting.bin',import.meta.url)))
+  assert.ok(rooms.every(room=>room.length===128*64*4))
+  const {pixels,size}=await radiance(null,rooms)
+  assert.ok(pixels instanceof Uint16Array)
   const side=size+2
-  assert.equal(pixels.length,side*side*6*4)
+  assert.equal(pixels.length,rooms.length*side*side*3*4)
   function sample(room,lobe,x,y){
     const offset=((room*side+y)*3*side+lobe*side+x)*4
-    return pixels.slice(offset,offset+3)
+    return Array.from(pixels.subarray(offset,offset+3),DataUtils.fromHalfFloat)
   }
-  for(let i=3;i<pixels.length;i+=4)assert.equal(pixels[i],255)
+  for(let i=3;i<pixels.length;i+=4)assert.equal(pixels[i],0x3c00)
   // Both halves of an octahedron edge meet at the same direction. The
   // near and far taps should agree after bilinear filtering at the fold.
-  for(let room=0;room<2;room++)for(let i=1;i<=size;i++){
+  for(let room=0;room<rooms.length;room++)for(let i=1;i<=size;i++){
     for(const k of [0,size])for(const swap of [false,true]){
       const edge=j=>{
         const rgb=d=>swap?sample(room,2,j,k+d):sample(room,2,k+d,j)
         return (rgb(0)[1]+rgb(1)[1])/2
       }
-      assert.ok(Math.abs(edge(i)-edge(side-1-i))<2)
+      assert.equal(edge(i),edge(side-1-i))
     }
   }
   const down=room=>sample(room,2,size/2,1)
   assert.ok(down(0)[0]>down(0)[2],'wood reflects warm light')
   assert.ok(down(1)[2]>down(1)[0],'competition floor reflects cool light')
   assert.notDeepEqual(sample(1,0,16,27),sample(1,2,16,27))
-  // Opposite rays at the same elevation see the lighting bridge behind
-  // the judging platform and an unlit wall behind the game camera.
-  const y=.37/1.37
-  const bridge=sample(1,0,1+Math.floor(size*(1-y*.5)),size)
-  const wall=sample(1,0,1+size/2,1+Math.floor(size*(.5+y*.5)))
-  assert.ok(bridge[2]>wall[2]*1.5)
+  // A broad convolution of the pitch-black rafters should not create
+  // more contrast than a sharp, polished reflection of the strip lights.
+  function range(room,lobe){
+    const values=[]
+    for(let i=1;i<=size;i++)for(let j=1;j<=size;j++)values.push(sample(room,lobe,i,j)[1])
+    assert.ok(values.every(v=>v>=0&&Number.isFinite(v)))
+    return Math.max(...values)-Math.min(...values)
+  }
+  const peaks=rooms.map((_,room)=>range(room,0))
+  for(const room of rooms.keys())assert.ok(peaks[room]>range(room,2)*1.3)
+  assert.equal(new Set(peaks).size,rooms.length,'each room has its own specular response')
 })
 
 test('a browser that declines the adapter still gets all lighting data',async()=>{

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {displayRig} from './rig.js'
+import {castRig,displayRig} from './rig.js'
 import {shadeAthlete} from './shading.js'
 import shading from './shading.bin'
 import femaleShading from './female-shading.bin'
@@ -8,18 +8,22 @@ import fiber from './fiber.png'
 import femaleFiber from './female-fiber.png'
 import {lightWidth,near,far} from './window-shadow.js'
 
-// Standalone builds include Uint8Arrays. Only the hosted site loads the
-// selected athlete's lighting data from a shared content-hashed URL.
+// Original study tools can supply bytes or a path to the light field.
 async function lightData(source){
+  if(typeof source==='function')return source()
   if(typeof source!=='string')return source
   const response=await fetch(source)
   if(!response.ok)throw Error('Could not load gymnast lighting')
   return new Uint8Array(await response.arrayBuffer())
 }
 
-// Both the game and the turntable render the same meshes. The simulation
-// uses the unmodified measuring rig, even while this surface is flexing.
-export async function performanceAthlete(athlete){
+// The game and turntable use the same surface over the measuring rig.
+// Select the loader at build time so the offline games don't embed the
+// original study's light fields and texture sheets behind an early return.
+export const performanceAthlete=typeof __FILM_CAST__!=='undefined'&&__FILM_CAST__?
+  async athlete=>castRig(athlete):studyAthlete
+
+async function studyAthlete(athlete){
   const female=athlete==='female'
   const loader=new T.TextureLoader()
   const art=Promise.all([lightData(female?femaleShading:shading),
@@ -34,7 +38,7 @@ export async function performanceAthlete(athlete){
   return rig
 }
 
-export function lighting(scene,renderer,exporting){
+export function lighting(scene,renderer,exporting,offset=new T.Vector3(3.3,4.4,2.8)){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const key=new T.DirectionalLight(0xfff5ed,1.85)
@@ -48,7 +52,6 @@ export function lighting(scene,renderer,exporting){
   rim.position.set(-3,4,-3)
   const fill=new T.HemisphereLight(0xfffaf6,0xffebe4,2.1)
   scene.add(key,key.target,rim,fill)
-  const offset=new T.Vector3(3.3,4.4,2.8)
   return position=>{
     key.target.position.copy(position)
     key.position.copy(position).add(offset)

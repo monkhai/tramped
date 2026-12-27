@@ -63,6 +63,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   // Hosted links carry both choices. Old shared runs stay independent of
   // the venue and leotard saved on the recipient's home screen.
   let selected=arenaById(params.get('arena')??storage?.getItem(arenaKey)),replace,timer
+  let prepareRoom,pending
   let leotard=home?arenaById(params.get('leotard')):readLeotard(params,storage),applyPrint
   const showLeotard=wardrobe(dialog.querySelector('#choose-leotard'),entry=>{
     leotard=entry
@@ -168,7 +169,39 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     }
   }
   function select(entry){
-    if(entry===selected)return
+    // Next/previous can be pressed again during a download. Keep playing
+    // in the current hall until the final request is ready. A stale
+    // response must never change physics, badge credit or the URL.
+    if(entry===pending)return
+    pending=undefined
+    choose.removeAttribute('aria-busy')
+    if(entry===selected){
+      status.textContent=name(selected)
+      label()
+      return
+    }
+    const ready=prepareRoom?.(entry)
+    if(!ready){installRoom(entry);return}
+    pending=entry
+    clearTimeout(timer)
+    choose.setAttribute('aria-busy','true')
+    choose.querySelector('small').textContent='Loading…'
+    status.textContent='Loading '+name(entry)
+    ready.then(()=>{
+      if(entry!==pending)return
+      pending=undefined
+      choose.removeAttribute('aria-busy')
+      installRoom(entry)
+    },()=>{
+      if(entry!==pending)return
+      pending=undefined
+      choose.removeAttribute('aria-busy')
+      choose.querySelector('small').textContent='Arena unavailable'
+      status.textContent='Could not load '+name(entry)+'. Still in '+name(selected)+'.'
+      timer=setTimeout(label,3500)
+    })
+  }
+  function installRoom(entry){
     replace(entry)
     selected=entry
     if(home)saveArena(entry.id)
@@ -178,7 +211,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   }
   function cycle(step,e){
     if(e.detail)e.currentTarget.blur()
-    select(arenas[(arenas.indexOf(selected)+step+arenas.length)%arenas.length])
+    select(arenas[(arenas.indexOf(pending??selected)+step+arenas.length)%arenas.length])
   }
   prev.onclick=e=>cycle(-1,e)
   next.onclick=e=>cycle(1,e)
@@ -230,10 +263,10 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
       timer=setTimeout(label,2500)
     },
     mount(training,install,look){
+      prepareRoom=look?.prepareRoom
       replace=entry=>{
         const competition=entry!==gym
-        const group=competition?championship(entry,sport,{look}):training({daylight:look?.daylight})
-        if(!competition)look?.background(group)
+        const group=look?look.room(competition?entry:null,sport):competition?championship(entry,sport):training()
         install(group,competition?entry:null)
         look?.venue(group,competition?entry:null,sport)
         if(room.children.length)disposeRoom(room.children[0])

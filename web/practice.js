@@ -3,6 +3,8 @@ import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
 import {gameLighting} from './visuals/game-light.js'
 import {stage} from './scene.js'
+import {pictureOnly} from './film/picture.js'
+import {rankedSpring} from './film/ranked-picture.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
@@ -354,9 +356,9 @@ function advance(seconds){
 }
 async function init(){
   displayKeys()
-  const look=await gameLighting(arenas.athlete)
+  const look=await gameLighting(arenas.athlete,{entry:arenas.current})
   const world=await stage(canvas,false,arenas,arenas.athlete,look)
-  let density
+  let density,rankedView
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
     density=devicePixelRatio
@@ -374,8 +376,10 @@ async function init(){
       if(density!==devicePixelRatio)resize()
       // Draw a still first frame under the blur without starting the clock.
       const active=!ranked?.waiting&&clock.at(now)
-      if(updated||active){
-        display(world.render(run.game,...cameras[view]))
+      const picture=rankedView?rankedView(ranked.waiting?null:clock.pictureFraction(now),updated):
+        updated||active?run.game:null
+      if(picture){
+        display(world.render(picture,...cameras[view]))
         updated=false
         ranked?.painted()
       }
@@ -388,6 +392,7 @@ async function init(){
     start(next){
       closeMenu()
       const game=new PlayableSpring(trampolineSettings,meter,clips)
+      rankedView=rankedSpring(game)
       change({game,board:new Score({storage:null}),elapsed:0,started:false,example:null,hold:0})
       clock=next
       return game
@@ -399,15 +404,18 @@ async function init(){
       updated=true
     },
     leave(){
+      rankedView=null
       clock=practiceClock
       change(player)
     }
   })
+  pictureOnly(canvas,ranked,resize)
   if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   frame(performance.now())
 }
 init().catch(error=>{
   $('loader').hidden=true
-  $('gameStatus').textContent='Could not load the gym. WebGL 2 required.'
+  $('gameStatus').textContent=/WebGL context/i.test(error?.message)?
+    'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.'
   console.error(error)
 })

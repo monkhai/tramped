@@ -21,11 +21,10 @@ function wide(camera,competition){
   camera.updateProjectionMatrix()
 }
 
-// The far hall lies entirely behind the play area from every game camera.
-// Render it at a coarser sample pitch for a soft focus falloff. Reproject
-// from the actual camera on a pan, including parallax between seating rows.
-// Hold the image while only the athlete, spring bed or scoring HUD changes.
-export function lens(probe){
+// Separate only the distant walls, seats and ceiling. The equipment,
+// perimeter, floor and moving apparatus share a full-resolution depth
+// buffer. Hold the hall image until the camera or venue changes.
+export function lens(probe,release,restore){
   const size=new T.Vector2(),last=new T.Matrix4(),projection=new T.Matrix4()
   const image=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace,samples:2,resolveDepthBuffer:false})
   let dirty=true,attached=false,lost=false
@@ -48,18 +47,20 @@ export function lens(probe){
         // later tries to delete handles from the previous context.
         image.dispose()
         probe?.dispose()
+        release?.()
         releaseGraphics(scene)
       })
       renderer.domElement.addEventListener('webglcontextrestored',()=>{
         lost=false
         dirty=true
-        draw(renderer,scene,camera)
+        if(restore)restore(renderer,scene,camera)
+        else draw(renderer,scene,camera)
       })
     }
     if(lost)return
     renderer.getDrawingBufferSize(size)
     camera.updateMatrixWorld()
-    const w=Math.ceil(size.x*.58),h=Math.ceil(size.y*.58)
+    const w=Math.ceil(size.x*.78),h=Math.ceil(size.y*.78)
     if(dirty||w!==image.width||h!==image.height||
        !last.equals(camera.matrixWorldInverse)||!projection.equals(camera.projectionMatrix)){
       dirty=true
@@ -86,16 +87,17 @@ export function lens(probe){
   function prepare(renderer,scene,camera){
     if(hall(renderer,scene,camera))renderer.getContext().flush()
   }
-  function draw(renderer,scene,camera){
+  function draw(renderer,scene,camera,sensor,sample){
     hall(renderer,scene,camera)
     if(lost)return
     const clear=scene.background
     try{
       scene.background=image.texture
-      renderer.render(scene,camera)
+      if(sensor)sensor.draw(renderer,scene,camera,sample)
+      else renderer.render(scene,camera)
     }finally{
       scene.background=clear
     }
   }
-  return {prepare,draw,background,wide,scale}
+  return {prepare,draw,background,wide,scale,get lost(){return lost}}
 }

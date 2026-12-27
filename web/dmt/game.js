@@ -9,6 +9,10 @@ import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
 import {frame,replay,stepFrame} from './replay.js'
+import {sampleReplay} from '../film/replay.js'
+import {pictureOnly} from '../film/picture.js'
+import {liveSample} from '../film/live-sample.js'
+import {RankedPass} from '../film/ranked-pass.js'
 import {activate,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
@@ -25,9 +29,13 @@ const keyboard=new Set()
 const controller=pads(send)
 let actionHeld=false
 let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+// The example always uses the desktop defaults. Build it once during
+// setup so the renderer can prepare the incline before a player arrives.
+const preview=replay(game.settings,meter,null,clips)
 let render
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
-const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
+const live=liveSample()
+const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed),live.beforeStep),()=>game)
 let clock=practiceClock,ranked
 const replayKeys=buttons.map(b=>{
   const key=b.querySelector('kbd').cloneNode(true)
@@ -150,12 +158,12 @@ function cancelInputs(){
   }
   dirty=true
 }
-function reset(){
+function reset(Game=Pass){
   controller.clear()
   keyboard.clear()
   actionHeld=false
-  review=null
-  game=new Pass({},meter,clips)
+  clearReplay()
+  game=new Game({},meter,clips)
   clock.reset()
   dirty=true
   previous=null
@@ -179,15 +187,27 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
-  const frames=replay(game.settings,meter,demo?null:game.inputs,clips)
+  const frames=demo?preview:replay(game.settings,meter,game.inputs,clips)
   review={frames,play:true,i:0,speed:1,demo}
+  startReplayClock()
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
   dirty=true
 }
-function endReplay(){
+// The cold WebGL draw and the first layout of the transport can take
+// longer than many video frames. Present frame zero, then allow the canvas
+// and controls to settle before using the next rAF interval as elapsed time.
+function startReplayClock(){
+  review.opening=4
+  $('transport').setAttribute('aria-busy','true')
+}
+function clearReplay(){
   review=null
+  $('transport').removeAttribute('aria-busy')
+}
+function endReplay(){
+  clearReplay()
   dirty=true
   clock.reset()
 }
@@ -200,6 +220,7 @@ function seek(i){
 function toggle(){
   if(review.i>=review.frames.length-1)review.i=0
   review.play=!review.play
+  if(review.play&&review.i===0)startReplayClock()
   dirty=true
 }
 function guide(){
@@ -347,16 +368,19 @@ function loop(now){
     dirty=true
   }
   if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(review?.opening){
+    previous=now
+    if(--review.opening===0)$('transport').removeAttribute('aria-busy')
+    if(!dirty)return
+  }
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
   if(review){
     if(!review.play&&!dirty)return
     const end=review.frames.length-1
-    const was=Math.floor(review.i)
     if(review.play)review.i=Math.min(end,review.i+dt*game.timeScale*review.speed/stepFrame)
     if(review.i===end)review.play=false
-    if(was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
@@ -365,23 +389,36 @@ function loop(now){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(s,camera)
+  // Interpolate only the picture. Frame stepping, score, controls and
+  // sound keep the exact tick recorded by the original pass.
+  const picture=review?(review.play?sampleReplay(review.frames,review.i):s):
+    clock===practiceClock?live.sample(s,game):
+      game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
+  if(!picture)return
+  render(picture,camera,{
+    source:review?.frames??game,
+    time:review?(picture===s?Math.floor(review.i):review.i)*stepFrame:picture.total,
+    speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale
+  })
   display(s)
   dirty=false
   ranked?.painted()
 }
-gameLighting(arenas.athlete).then(look=>
-  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look})
+gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
+  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look,preview})
 ).then(draw=>{
   render=draw
   ready=true
   ranked=rankedGame('dmt',{
-    start(next){ reset();clock=next;return game },
+    start(next){ reset(RankedPass);clock=next;return game },
     leave(){ clock=practiceClock;reset() }
   })
+  pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
   if(new URLSearchParams(location.search).has('watch')&&!ranked?.pending)showReplay(true)
-  requestAnimationFrame(loop)
+  if(review)loop(performance.now())
+  else requestAnimationFrame(loop)
 }).catch(error=>{
-  text('loader','Could not load the gym. WebGL 2 required.')
+  text('loader',/WebGL context/i.test(error?.message)?
+    'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.')
   console.error(error)
 })

@@ -1,23 +1,36 @@
 import * as T from 'three'
-import {officials,spectators} from '../arenas/people.js'
-import {upholstery,spill} from '../arenas/upholstery.js'
-import grandstand from '../arenas/grandstand.webp'
-import crew from '../arenas/officials.webp'
-import male from './portrait.webp'
-import female from './portrait-female.webp'
-import canopy from './canopy.webp'
-import anatomy from './head.bin'
-import {fitPortrait} from './portrait.js'
-import {radiance,probeShader} from './radiance.js'
-import {daylight} from './daylight.js'
+import gym from '../film/assets/gym.webp'
+import bowl from '../film/assets/bowl.webp'
+import drape from '../film/assets/drape.webp'
+import timber from '../film/assets/timber.webp'
+import floor from '../film/assets/floor.webp'
+import gear from '../film/assets/storage.bin'
+import bowlSeats from '../film/assets/bowl-seats.bin'
+import drapeSeats from '../film/assets/drape-seats.bin'
+import timberSeats from '../film/assets/timber-seats.bin'
+import {interiors,training,championship,roomType} from '../film/format.js'
+import {roomLibrary} from '../film/rooms.js'
+import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
+import {venue} from '../film/hall.js'
+import {firstDrop,track} from '../film/camera.js'
+import {reach} from '../film/reach.js'
+import {dressHardware} from '../film/hardware.js'
+import {dressPads} from '../film/padding.js'
+import {weaveBed} from '../film/webbing.js'
+import {bedShadow} from '../film/bed-shadow.js'
+import {castOnLane,footContact} from '../film/runner-shadow.js'
+import {castOnCourt} from '../film/transmission.js'
+import {createReflection,storageReflection} from '../film/reflection.js'
+import {response,sensor} from '../film/sensor.js'
+import {sunlight} from '../film/sunlight.js'
+import {roomDepth} from '../film/focus.js'
+import {createFootRoll} from '../film/foot-roll.js'
+import {dressDouble} from '../film/double.js'
+import {createTension} from '../film/tension.js'
+import {appearance,bytes,shoulder} from './appearance.js'
+import {probeShader} from './radiance.js'
 import {lens} from './lens.js'
 
-// Compress highlights in linear RGB without changing hue or lifting
-// black. This leaves coloured mats and the red scoring marks saturated.
-const shoulder=`
-  float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
-  if(peak>.8)outgoingLight*=(1.-.04/(peak-.6))/peak;
-`
 // Three normalizes the two screen-space tangents in perturbNormalArb.
 // Divide the height difference by the distance covered in each direction
 // to keep the same crease at different resolutions and camera distances.
@@ -52,81 +65,55 @@ const steel=`
   }
 `
 
-// Cast soft body shadows onto the runway, moving webbing and deforming
-// cover. The broad penumbra fits the vertex grid. Resolve each sole in
-// the fragment shader so a planted shoe stays in contact between vertices.
-function footContact(shader,joints){
-  shader.uniforms.runner={value:joints}
-  const shared='uniform vec3 runner[9]; varying vec3 surfacePoint; varying float shade;\n'
-  shader.vertexShader=shared+`
-    float occlusion(vec3 p,vec3 a,vec3 b,float radius){
-      vec3 axis=b-a,delta=p-a;
-      float t=clamp(dot(delta.xz,axis.xz)/max(.00001,dot(axis.xz,axis.xz)),0.,1.);
-      vec3 gap=delta-t*axis;
-      float h=max(.0,-gap.y-radius);
-      // The higher a limb rises above the receiving surface, the
-      // farther its shadow falls from it and the softer the outline.
-      vec2 offset=gap.xz+vec2(.21,.18)*h;
-      float width=radius*1.48+.23*h;
-      return exp(-dot(offset,offset)/(width*width)-.70*h);
-    }
-  `+shader.vertexShader.replace('#include <begin_vertex>',`
-    #include <begin_vertex>
-    surfacePoint=(modelMatrix*vec4(transformed,1.)).xyz;
-    float body=occlusion(surfacePoint,runner[6],runner[7],.18);
-    body=max(body,occlusion(surfacePoint,runner[7],runner[8],.13));
-    for(int i=0;i<2;i++){
-      body=max(body,occlusion(surfacePoint,runner[6],runner[4+i],.107));
-      body=max(body,occlusion(surfacePoint,runner[4+i],runner[i*2],.083));
-    }
-    shade=1.-.41*body;
-  `)
-  shader.fragmentShader=shared+shader.fragmentShader
-    .replace('#include <opaque_fragment>',`
-      outgoingLight*=shade;
-      for(int i=0;i<4;i+=2){
-        vec3 v=runner[i+1]-runner[i],p=surfacePoint-runner[i];
-        float u=clamp(dot(p.xz,v.xz)/max(.00001,dot(v.xz,v.xz)),0.,1.);
-        vec3 d=p-u*v;
-        float gap=max(0.,-d.y-mix(.061,.026,u));
-        float width=.066+.55*gap;
-        outgoingLight*=1.-.61*exp(-dot(d.xz,d.xz)/(width*width)-8.*gap);
-      }
-      #include <opaque_fragment>
-    `)
-}
-
-// The standalone bundle already contains the quad stream. On the hosted
-// site both athletes use the same immutable file.
-async function loadHead(){
-  if(typeof anatomy!=='string')return anatomy
-  const data=await new T.FileLoader().setResponseType('arraybuffer').loadAsync(anatomy)
-  return new Uint8Array(data)
-}
-
 // Materials and the active arena have different lifetimes. Own the probe
 // here so switching arena can dispose every old mesh and printed texture.
-export async function gameLighting(athlete){
+export async function gameLighting(athlete,{cutout=false,entry}={}){
   const loader=new T.ImageLoader()
-  const [portrait,audience,staff,trees,shape,{pixels,size}]=await Promise.all([
-    loader.loadAsync(athlete==='female'?female:male),
-    loader.loadAsync(grandstand),loader.loadAsync(crew),loader.loadAsync(canopy),loadHead(),radiance()
+  const art={gym,bowl,drape,timber},models={gym:gear,bowl:bowlSeats,drape:drapeSeats,timber:timberSeats}
+  const {images,load,prepareRoom}=roomLibrary(type=>loader.loadAsync(art[type]),type=>bytes(models[type]))
+  // The optional still exporter mounts every venue synchronously. Games
+  // request only the initial venue, then fetch other halls on selection.
+  const rooms=cutout?[]:entry?[prepareRoom(entry)]:interiors.map(load)
+  const [body,ground]=await Promise.all([
+    appearance(athlete),cutout?null:loader.loadAsync(floor),...rooms
   ])
-  const texture=new T.DataTexture(pixels,(size+2)*3,(size+2)*2)
-  texture.magFilter=texture.minFilter=T.LinearFilter
-  texture.needsUpdate=true
-  const competition={value:0}
-  const uniforms={lightAtlas:{value:texture},probeSize:{value:size},competition}
+  images.floor=ground
+  const {competition,roomOrigin,uniforms,keyPosition,rimPosition}=body
+  // The floor can be constructed while the gymnast is loading. All
+  // shaders are compiled after the live reflection meshes are available.
+  let stored,runnerRig
+  const reflection={
+    mount(equipment,base,runway){
+      stored?.dispose()
+      stored=equipment&&storageReflection(equipment,base,runway)
+    },
+    install(shader){
+      stored?.install(shader)
+      mirror?.install(shader)
+      solar?.court(shader)
+    }
+  }
+  const optics=lens(null,()=>{
+    body.dispose()
+    stored?.dispose()
+    mirror?.dispose()
+    cameraResponse?.dispose()
+    solar?.dispose()
+  },redraw)
   const registered=new WeakSet()
-  const runner=Array.from({length:9},()=>new T.Vector3())
+  const runner=Array.from({length:13},()=>new T.Vector3())
   let joints
-  function finish(root,person=false){
+  function finish(root){
     root.traverse(mesh=>{
       const mat=mesh.material
-      if(!mat?.isMeshStandardMaterial||registered.has(mat))return
+      if(!mat||registered.has(mat))return
+      if(!mat.isMeshBasicMaterial&&!mat.isMeshStandardMaterial)return
       registered.add(mat)
-      if(mat.userData.cover||mesh.geometry.attributes.sew)mat.roughness=.43
-      const coat=!person&&mat.metalness<.1&&mat.roughness<.86&&!mat.transparent
+      // Keep the runway and rigid hardware at their own depths as the
+      // camera moves. Transparent nylon and skin have separate masks.
+      if(!cutout&&!mat.transparent)roomDepth(mat)
+      if(!mat.isMeshStandardMaterial)return
+      const coat=mat.metalness<.1&&mat.roughness<.86&&!mat.transparent
       const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
       const soles=mat.userData.footContact
       if(soles)mesh.onBeforeRender=()=>{
@@ -135,52 +122,94 @@ export async function gameLighting(athlete){
       mat.customProgramCacheKey=()=>key+'-hall-'+coat+'-'+!!soles
       mat.onBeforeCompile=function(shader,renderer){
         compile.call(this,shader,renderer)
-        if(soles)footContact(shader,runner)
+        if(soles)footContact(shader,runner,competition)
         Object.assign(shader.uniforms,uniforms)
-        shader.fragmentShader='#define TRAMPED_HALL\n'+probeShader+vinyl+shader.fragmentShader
+        const hdr=cameraResponse.active
+        const output=(coat?coating:'')+(hdr?'':shoulder)+'\n#include <opaque_fragment>\n'
+        shader.fragmentShader='#define TRAMPED_HALL\n'+probeShader+
+          (hdr?'':response)+vinyl+shader.fragmentShader
           .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+steel)
-          .replace('#include <opaque_fragment>',(coat?coating:'')+shoulder+'\n#include <opaque_fragment>')
+          .replace('#include <opaque_fragment>',output)
       }
     })
   }
-  let lights
+  let solar,stage,build,feet,tension,transmission,mirror,last,cameraResponse
+  function redraw(renderer,scene,camera){
+    if(optics.lost||!last)return
+    const {shadows,state,fitted,sample}=last
+    // Keep the corrections out of all measurements. Context restoration
+    // needs the same temporary geometry as the original colour pass.
+    try{
+      feet?.apply(state,fitted)
+      build.apply(feet)
+      tension?.apply(state)
+      shadows?.()
+      // Transparent layers for the desktop posters are composed in the
+      // page. Keep coverage in alpha instead of the live shutter mask.
+      if(cutout){renderer.render(scene,camera);return}
+      cameraResponse.prepare(renderer)
+      solar.render(renderer,scene)
+      if(!competition.value){
+        stored?.render(renderer,camera,runnerRig)
+        mirror?.render(renderer,camera)
+      }
+      optics.draw(renderer,scene,camera,cameraResponse,sample)
+    }finally{
+      tension?.restore()
+      feet?.restore()
+      build.restore()
+    }
+  }
   function balance(){
-    if(!lights)return
-    const {key,rim,fill,scene}=lights
-    const event=competition.value
-    key.color.set(event?0xfffbf5:0xfff0dd)
-    key.intensity=event?2.0:1.64
-    rim.color.set(event?0xdbecff:0xe0eeff)
-    rim.intensity=event?1.44:1.18
-    fill.color.set(event?0xd5e4ff:0xe2edff)
-    fill.groundColor.set(event?0x96b2da:0xffc993)
-    fill.intensity=event?1.55:1.76
-    scene.fog=event?new T.Fog(0x2b3850,16,60):new T.Fog(0xa7b4c4,17,74)
-    scene.background.copy(scene.fog.color)
+    body.balance(stage)
+    if(!stage)return
+    stage.fog=null
+    if(cutout)stage.background=null
+    else stage.background.set(competition.value?0x0e1421:0xbab8b2)
   }
   return {
-    ...lens(texture),
-    daylight:(...args)=>daylight(trees,...args),
-    upholstery,spill,
-    spectators:(entry,rows,seats)=>spectators(audience,entry,rows,seats),
-    officials:(field,near,entry,sport,centre)=>officials(field,near,entry,sport,centre,staff),
+    ...optics,keyPosition,track,firstDrop,reach,prepareRoom,
+    get bounds(){return competition.value?championship:training},
+    trampoline(trampoline){
+      dressHardware(trampoline)
+      dressPads(trampoline)
+      weaveBed(trampoline)
+      trampoline.bed.castShadow=false
+      transmission=castOnCourt(trampoline.bed,keyPosition,rimPosition)
+    },
+    double:dressDouble,
+    contact:(trampoline,rig)=>bedShadow(trampoline,rig,competition,transmission),
+    room:(entry,sport)=>venue(images,optics.background,entry,sport,
+      sport==='dmt'?castOnLane(()=>joints,competition,keyPosition,rimPosition):transmission,
+      reflection),
     venue(group,entry){
       competition.value=entry?1:0
+      roomOrigin.x=interiors.indexOf(roomType(entry))
+      cameraResponse?.reset()
       finish(group)
       balance()
     },
     light(scene,rig,trampoline){
+      cameraResponse=sensor(rig)
+      if(!cutout)solar=sunlight(rig,roomOrigin)
+      roomOrigin.y=trampoline?TRAMPOLINE.height:0
+      if(!trampoline)runnerRig=rig
       joints=rig.sides.flatMap(({ankle,toe})=>[ankle,toe])
-      joints.push(...rig.sides.map(side=>side.knee),rig.joints.hip,rig.joints.chest,rig.joints.head)
-      const face=new T.Texture(portrait)
-      face.needsUpdate=true
-      fitPortrait(rig,face,shape)
-      finish(rig.root,true)
-      if(trampoline)finish(trampoline.root)
-      const [key,rim]=scene.children.filter(x=>x.isDirectionalLight)
-      lights={key,rim,fill:scene.children.find(x=>x.isHemisphereLight),scene}
-      for(const light of [key,rim,lights.fill])light.layers.enable(1)
+      joints.push(...rig.sides.map(side=>side.knee),rig.joints.hip,rig.joints.chest,rig.joints.head,
+        ...rig.sides.flatMap(({elbow,wrist})=>[elbow,wrist]))
+      build=body.fit(rig,()=>last,cameraResponse,solar)
+      if(trampoline){
+        finish(trampoline.root)
+        tension=createTension(trampoline,rig)
+        feet=createFootRoll(rig,trampoline)
+        mirror=createReflection(trampoline,rig)
+      }
+      stage=scene
       balance()
+    },
+    draw(renderer,scene,camera,frame={}){
+      last=frame
+      redraw(renderer,scene,camera)
     }
   }
 }

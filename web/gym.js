@@ -21,8 +21,8 @@ function finish(w,h,paintRow){
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
   for(let y=0;y<h;y++){
     let i=4*y*w
-    paintRow(y,w,h,(r,g,b,a=255)=>{
-      bytes[i++]=r;bytes[i++]=g;bytes[i++]=b;bytes[i++]=a
+    paintRow(y,w,h,(r,g,b)=>{
+      bytes[i++]=r;bytes[i++]=g;bytes[i++]=b;bytes[i++]=255
     },random)
   }
   const map=new T.DataTexture(new Uint8Array(bytes.buffer),w,h)
@@ -81,11 +81,8 @@ function maple(lane){
       }
       const gloss=window*(.34+random()*.31)
       const blue=reflection+mx*mats,wood=bx*standReflection
-      // The court stays opaque. Carry fixture visibility in the spare
-      // channel so moving reflections also fade under the rubber feet.
       pixel((r+20*gloss-41*blue-14*wood)*occlusion,
-        (g+42*gloss-18*blue-23*wood)*occlusion,(k+66*gloss+16*blue-22*wood)*occlusion,
-        255*occlusion)
+        (g+42*gloss-18*blue-23*wood)*occlusion,(k+66*gloss+16*blue-22*wood)*occlusion)
     }
   })
 }
@@ -144,7 +141,7 @@ function glass(){
 }
 
 export const bayWidth=roomWidth
-export function createGym({lane=false,daylight}={}){
+export function createGym({lane=false}={}){
   const gym=new T.Group()
   gym.name='Training gym'
   const mesh=(name,geo,mat)=>{
@@ -171,7 +168,7 @@ export function createGym({lane=false,daylight}={}){
   // Bake subtle highlights into the trim, slatted seating and padded edges.
   // Separate 3D volumes retain their parallax when the camera moves.
   const parts=[],windows=[]
-  function box(x,y,z,w,h,d,tint,radius=0,roll=0){
+  function box(x,y,z,w,h,d,tint,radius=0){
     const geo=radius?new RoundedBoxGeometry(w,h,d,1,radius):new T.BoxGeometry(w,h,d).toNonIndexed()
     const {position,normal}=geo.attributes
     const color=new T.Color(tint),rgb=new Float32Array(position.count*3)
@@ -183,7 +180,6 @@ export function createGym({lane=false,daylight}={}){
       rgb[i*3+2]=color.b*light
     }
     geo.setAttribute('color',new T.BufferAttribute(rgb,3))
-    if(roll)geo.rotateZ(roll)
     parts.push(geo.translate(x,y,back+z))
   }
   for(const side of [-1,1]){
@@ -197,7 +193,7 @@ export function createGym({lane=false,daylight}={}){
       for(let i=0;i<=8;i++)box(x,sill+windowHeight*i/8,.041,windowWidth,.041,.057,0x958b7f,.01)
     }
   }
-  mesh('Clerestory glazing',mergeGeometries(windows),daylight?new T.MeshBasicMaterial():glass())
+  mesh('Clerestory glazing',mergeGeometries(windows),glass())
   box(0,ground+.092,.047,roomWidth,.184,.094,0x726457)
   box(0,ground+.64,.062,roomWidth,1.084,.124,0x42556b)
   for(let i=-20;i<20;i++){
@@ -251,9 +247,7 @@ export function createGym({lane=false,daylight}={}){
     box(0,8.67,z,roomWidth,.064,.379,0xe3d1be)
   }
   box(0,10,length/2,roomWidth,.2,length,0xe3d5c3)
-  const trim=joinery(new T.MeshBasicMaterial({vertexColors:true}),room,lane)
-  daylight?.(gym,room,box,trim,lane)
   mesh('Seats, mats, doors and joinery',mergeGeometries(parts),
-    trim)
+    joinery(new T.MeshBasicMaterial({vertexColors:true}),room,lane))
   return gym
 }

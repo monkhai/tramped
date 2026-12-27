@@ -20,10 +20,10 @@ test('the home screen uses only published resources and links to both games', ()
   assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
 })
 
-test('Settings shares two room views and both gymnasts per sport and event with iOS', () => {
+test('Settings includes both desktop views and both gymnasts per sport and event', () => {
   assert.equal(new Set(previews).size, arenas.length * 8)
   for (const name of previews) {
-    assert.ok(existsSync(new URL('../mobile/modules/arena/ios/ArenaPreviews/' + name, import.meta.url)), name)
+    assert.ok(existsSync(new URL('home/arenas/' + name, import.meta.url)), name)
     assert.ok(siteFiles.includes('arenas/' + name))
   }
 })
@@ -51,12 +51,12 @@ test('gymnast links keep the venue and can override storage without writing to i
   assert.equal(readAthlete(''), 'female')
 })
 
-test('the hosted header replaces only the brand in each standalone game', () => {
-  for (const [path, template] of Object.entries({
-    'trampoline.html':'template.html',
-    'dmt/index.html':'dmt/template.html',
-    'dmt/touch.html':'../mobile/dmt/template.html'
-  })) {
+for (const [path, template] of Object.entries({
+  'trampoline.html':'template.html',
+  'dmt/index.html':'dmt/template.html',
+  'dmt/touch.html':'../mobile/dmt/template.html'
+})) {
+  test('the hosted header replaces only the brand on ' + path, () => {
     assert.ok(path in games)
     const standalone = read(template)
     const hosted = hostedGame(standalone, path)
@@ -65,7 +65,10 @@ test('the hosted header replaces only the brand in each standalone game', () => 
     assert.equal(hosted.match(/aria-label="Back to games"/g)?.length, 1)
     assert.match(hosted, /href="\/" aria-label="Back to games"/)
     assert.equal(hosted.slice(hosted.indexOf('</header>')), standalone.slice(standalone.indexOf('</header>')))
-  }
+  })
+}
+
+test('the host detects a missing game header', () => {
   assert.throws(() => hostedGame('<header></header>', 'broken'), /Missing game header/)
 })
 
@@ -111,15 +114,34 @@ test('desktop games share one immutable set of venue and athlete artwork', async
   await once(server,'listening')
   t.after(()=>server.close())
   const request=path=>fetch('http://127.0.0.1:'+server.address().port+path)
+  const study=await (await request('/turntable.html')).text()
+  assert.ok(study.length<125000,'the hosted study should leave the model and paintings in separate files')
+  assert.match(study,/Momentum Human Rig v1\.2\.2/)
+  assert.match(study,/Apache License/)
+  const module=study.match(/<script type="module" src="(\/game\/viewer-[A-Z0-9]{8}\.js)">/)
+  assert.ok(module,'the study needs a hashed browser entry')
+  const viewer=await (await request(module[1])).text()
+  const panels=new Set(viewer.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.png/g))
+  assert.equal(panels.size,10,'each pose must have a separate comparison sheet')
   let shared
   for(const path of ['/trampoline.html','/dmt/']){
     const page=await (await request(path)).text()
     const files=[...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.webp/g))].sort()
     assert.deepEqual(files.map(name=>name.slice(6,-14)).sort(),
-      ['canopy','grandstand','officials','portrait','portrait-female'])
+      ['bowl','drape','elbow','floor','gym','knee','textile','timber','womens-arm'])
     if(shared)assert.deepEqual(files,shared)
     shared=files
-    assert.match(page,/\/game\/head-[A-Z0-9]{8}\.bin/)
+    const models = [...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.bin/g))]
+    assert.match(page,/Momentum Human Rig v1\.2\.2/)
+    assert.match(page,/Apache License/)
+    for(const name of ['male','female','lighting','storage','bowl-seats','drape-seats','timber-seats']){
+      assert.ok(models.some(file=>file.slice(6,-13)===name),name)
+    }
+    for(const asset of [...models,...files]){
+      if(/^\/game\/(male|female|lighting|elbow|womens-arm|knee|textile)-/.test(asset)){
+        assert.ok(viewer.includes(asset),'viewer and games must reuse '+asset)
+      }
+    }
     for(const asset of files){
       const response=await request(asset)
       assert.equal(response.status,200)

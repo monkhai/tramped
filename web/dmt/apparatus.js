@@ -73,18 +73,26 @@ function hardware(root,m){
   }
 }
 
+// Live ticks, fractional pictures and seeks have different layouts. Take
+// just the inputs to the two hot loops (soles and sheet) in a common form.
+// The height buffer stays read-only and is never copied per vertex.
+export function bedProfile({surface,fall=null,ring=0,plant=0,depth=0}){
+  const grid=surface&&{columns:surface.columns,rows:surface.rows,heights:surface.heights}
+  return {surface:grid,fall,ring,plant,depth}
+}
 export function offsetAt(g,s,x,z,patch){
   const edge=2*z/bedWidth
   const offset=g.fall?-g.fall.depth*g.fall.terrain.profile(x):
     g.surface?displacement(g.surface,s,z)*(g.ring?Math.min(1,g.ring/.1):1):0
   const raw=offset*(1-.55*edge**4)
   if(!patch)return raw
+  if(patch.limit)return patch.limit(raw,x,z)
   // The two socks press one strip of the incline. Blend smoothly back
   // to the independent material points before reaching the side springs.
   const cover=(1-smooth((Math.abs(x-g.plant)-.18)/.32))*(1-smooth((Math.abs(z)-.20)/.25))
   return raw+(patch.level-raw)*patch.strength*cover
 }
-function sheet(root,m){
+function sheet(root,m,lighting){
   const updateHardware=hardware(root,m)
   const geom=new T.PlaneGeometry(fabricLength,bedWidth,cols,rows)
   const p=geom.attributes.position
@@ -115,18 +123,19 @@ function sheet(root,m){
     if(!active&&!moving)return
     active=moving
     const contact=g.phase==='bed',plant=g.fall?.x??g.plant
-    const occlusion=contact?.29:g.fall?.15:0
+    const profile=bedProfile(g)
+    const occlusion=lighting?0:contact?.29:g.fall?.15:0
     for(let i=0;i<n;i++){
       const s=S[i],z=Z[i],x=X[i]
-      const offset=offsetAt(g,s,clamp(x,0,end),z,patch)
+      const offset=offsetAt(profile,s,clamp(x,0,end),z,patch)
       p.setXYZ(i,x,railLevel(x)+offset,z*(1-.10*Math.abs(offset)))
-      // Indirect light falls off inside the trough and directly under
-      // the socks. Attenuate the woven fibres, leaving the holes clear.
+      // Keep the trough shading. The live banks resolve the two socks
+      // separately, so only the unlit preview needs a plantar spot.
       const shadow=occlusion?occlusion*Math.exp(-32*(x-plant)**2-27*z*z):0
       const light=1-.82*Math.max(0,-offset)-shadow
       colors.setXYZ(i,light,light,light)
     }
-    updateHardware(g,p)
+    updateHardware(profile,p)
     colors.needsUpdate=p.needsUpdate=true
     refreshNormals(geom)
   }
@@ -315,19 +324,19 @@ function floorShadow(root){
   decal(root,map,12,4.5,5,.001,0).renderOrder=-1
 }
 
-export function doubleMini(scene,m){
+export function doubleMini(scene,m,lighting){
   const root=new T.Group()
   root.name='Double Mini Ultimate'
   scene.add(root)
   createFrame(root,m)
-  return sheet(root,m)
+  return sheet(root,m,lighting)
 }
 
 export function apparatus(scene,m,window,entry,lighting){
   const root=new T.Group()
   root.name='Double Mini course'
   scene.add(root)
-  const updateWebbing=doubleMini(root,m)
+  const updateWebbing=doubleMini(root,m,lighting)
   floorShadow(root)
   track(root,m,window,entry,lighting)
   const updateMat=cushions(root,m,entry)

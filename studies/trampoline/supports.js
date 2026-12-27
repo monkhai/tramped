@@ -19,9 +19,6 @@ function steel(name,color,roughness,polish){
       '#include <begin_vertex>\nframePoint=position;')
     shader.fragmentShader=field+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 ray=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
-      #ifdef TRAMPED_HALL
-      vec3 room=hallSteel(ray,normal,geometryViewDir,material);
-      #else
       float elevation=ray.y;
       float wall=smoothstep(-.35,.02,elevation);
       vec3 room=mix(vec3(.211,.182,.154),vec3(.031,.039,.055),wall);
@@ -33,7 +30,6 @@ function steel(name,color,roughness,polish){
       // Lateral highlights remain visible on the upright diagonal stays.
       float mullion=dot(ray.xz,vec2(.854,.521));
       room+=vec3(.148,.167,.185)*exp(-pow(abs(abs(mullion)-.44)/.189,2.));
-      #endif
       float grain=fract(52.982*fract(dot(floor(framePoint*1480.),vec3(.06711,.005837,.03009))))-.5;
       float brush=1.+grain*.087*(1.-smoothstep(.002,.009,length(fwidth(framePoint))));
       float shade=(1.-.53*smoothstep(-.33,-.079,framePoint.y))*
