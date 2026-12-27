@@ -38,6 +38,7 @@ node scripts/bench-render.mjs
 PEAK=1 TIMERS=0 DPR=2 node scripts/bench-render.mjs '/?arena=birmingham-2023' '/dmt/?arena=tokyo-2019&athlete=female&watch'
 PEAK=1 DEADLINES=1 DPR=2 node scripts/bench-render.mjs '/?arena=birmingham-2023' '/dmt/?arena=tokyo-2019&athlete=female&watch'
 PEAK=1 PIPELINE=1 DPR=2 node scripts/bench-render.mjs '/?arena=birmingham-2023' '/dmt/?arena=tokyo-2019&athlete=female&watch'
+LANDING=1 PIPELINE=1 DPR=2 node scripts/bench-render.mjs '/dmt/?arena=tokyo-2019&athlete=female&watch'
 CADENCE=1 WINDOWED=1 DPR=2 node scripts/bench-render.mjs '/?arena=birmingham-2023' '/dmt/?arena=tokyo-2019&athlete=female&watch'
 ```
 
@@ -45,7 +46,9 @@ The [display check](../../scripts/check-display.mjs) opens the two standalone ga
 
 Each benchmark route reports elapsed time from navigation through the first completed draw, then warms up before 600 callbacks at 1/120 s intervals. The script waits for a GPU fence every 12 frames and checks that a draw took place on every callback. Set `BATCH=1` to wait for completion on every frame. GPU durations require a valid, non-disjoint timer query. `TIMERS=0` omits the query overhead. A 120 Hz display has an 8.33 ms frame interval. Completed frames per second in a headless browser measure rendering throughput. Separately check dropped frames on a physical 120 Hz display with the browser's frame trace.
 
-`PEAK=1` measures the later bounces and the dismount. `DEADLINES=1` schedules 600 frames against a monotonic clock with a deadline every 8.33 ms. It disables GPU timers and fences every frame. `workMs` times the call to draw through observed GPU completion. `completionMs` also includes delays from the scheduler and any backlog. `missed` counts frames completed after the next deadline. This deliberately serial test checks the renderer independently of the display.
+`PEAK=1` measures the later bounces in Trampoline or the approach through the second bed strike in Double Mini. `LANDING=1` moves the Double Mini sample to 5.2–10.2 seconds, including the dismount and landing mat compression.
+
+`DEADLINES=1` schedules 600 frames against a monotonic clock with a deadline every 8.33 ms. It disables GPU timers and fences every frame. `workMs` times the call to draw through observed GPU completion. `completionMs` also includes delays from the scheduler and any backlog. `missed` counts frames completed after the next deadline. This deliberately serial test checks the renderer independently of the display.
 
 `PIPELINE=1` uses the same 120 Hz schedule with at most two frames in flight, allowing preparation of the next pose to overlap the previous GPU submission. Both modes report time to submission (`submitMs`), time to observed completion and counts above one and two intervals. A fence can signal while JavaScript is busy with the next frame, so completion times are upper bounds. Neither mode measures actual presentation.
 

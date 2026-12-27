@@ -18,6 +18,17 @@ const shoulder=`
   float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
   if(peak>.8)outgoingLight*=(1.-.04/(peak-.6))/peak;
 `
+// Three normalizes the two screen-space tangents in perturbNormalArb.
+// Divide the height difference by the distance covered in each direction
+// to keep the same crease at different resolutions and camera distances.
+const vinyl=`
+  vec2 coverSlope(vec3 point,float height){
+    vec2 spacing=vec2(length(dFdx(point)),length(dFdy(point)));
+    vec2 slope=vec2(dFdx(height),dFdy(height))/max(spacing,vec2(.00001));
+    // Limit the normal change where neighbouring panels meet.
+    return slope*inversesqrt(1.+25.*dot(slope,slope));
+  }
+`
 const coating=`
   {
     vec3 ray=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
@@ -126,7 +137,7 @@ export async function gameLighting(athlete){
         compile.call(this,shader,renderer)
         if(soles)footContact(shader,runner)
         Object.assign(shader.uniforms,uniforms)
-        shader.fragmentShader='#define TRAMPED_HALL\n'+probeShader+shader.fragmentShader
+        shader.fragmentShader='#define TRAMPED_HALL\n'+probeShader+vinyl+shader.fragmentShader
           .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+steel)
           .replace('#include <opaque_fragment>',(coat?coating:'')+shoulder+'\n#include <opaque_fragment>')
       }

@@ -66,7 +66,7 @@ function clock(){
   }
 }
 
-async function measure({count,batch,timed,peak,deadlines,pipeline}){
+async function measure({count,batch,timed,peak,landing,deadlines,pipeline}){
   const canvas=document.querySelector('canvas')
   const gl=canvas.getContext('webgl2')
   const info=gl.getExtension('WEBGL_debug_renderer_info')
@@ -112,7 +112,10 @@ async function measure({count,batch,timed,peak,deadlines,pipeline}){
   if(demo)demo.click()
   // The run-up and opening bounces don't cover inverted twists, full
   // camera travel or the second bed strike. Seek before the warmup.
-  if(peak)for(let i=0;i<(demo?248:58);i++)window.drawFrame(50)
+  // Double Mini needs two overlapping windows to include both the
+  // approach and the compression of the landing cover after dismount.
+  const skip=demo?(peak?248:0):landing?98:peak?58:0
+  for(let i=0;i<skip;i++)window.drawFrame(50)
   for(let i=0;i<36;i++)window.drawFrame()
   submit()
   await drain()
@@ -160,7 +163,7 @@ async function measure({count,batch,timed,peak,deadlines,pipeline}){
   return {
     renderer:info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
     size:[gl.drawingBufferWidth,gl.drawingBufferHeight],
-    samples:gl.getParameter(gl.SAMPLES),firstDrawMs,batch,peak,
+    samples:gl.getParameter(gl.SAMPLES),firstDrawMs,batch,peak,skipMs:skip*50,
     fps:Number((count*1000/elapsed).toFixed(1)),cpuMs:cpu,gpuMs:gpu,
     latency,work,submitted,
     end:demo?{bounce:canvas.dataset.bounce,y:canvas.dataset.centerY}:document.getElementById('time').textContent,
@@ -193,7 +196,7 @@ try{
     if(!realTime)await page.waitForFunction(()=>window.drawFrame(),null,{polling:50})
     const result=realTime?await cadence(browser,page):
       await page.evaluate(measure,{count:600,batch,timed:!deadlines&&process.env.TIMERS!=='0',
-        peak:process.env.PEAK==='1',deadlines,pipeline})
+        peak:process.env.PEAK==='1',landing:process.env.LANDING==='1',deadlines,pipeline})
     if(!realTime){
       result.cpuMs=stats(result.cpuMs)
       result.gpuMs=stats(result.gpuMs)

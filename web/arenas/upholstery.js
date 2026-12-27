@@ -33,7 +33,7 @@ export function upholstery(color,bedX,bedZ,top){
       diffuseColor.rgb*=shade*(loft+dye+.12*fold-.24*seam*min(1.,.003/aa));
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(fold),dFdy(fold))*.00165,faceDirection);
+      normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,fold*.00165),faceDirection);
     `).replace('#include <opaque_fragment>',`
       float rim=pow(1.-saturate(dot(normal,geometryViewDir)),2.);
       float piping=exp(-abs(border-.034)*83.);

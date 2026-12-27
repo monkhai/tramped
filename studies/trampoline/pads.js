@@ -80,7 +80,7 @@ function vinyl(){
         float ripple=.0011*sin(16.*cutUV.x+9.*cutUV.y)+.0027*pull*stretch;
         ripple+=.0026*wrinkles*exp(-7.*d)*(1.-smoothstep(.013,.034,fwidth(cutUV.x)));
         float relief=casing.y>0.?ripple-.0017*groove-.00074*piping:0.;
-        normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(relief),dFdy(relief)),faceDirection);
+        normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,relief),faceDirection);
         #endif
       `)
       .replace('#include <opaque_fragment>',`

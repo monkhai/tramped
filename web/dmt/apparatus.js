@@ -195,7 +195,7 @@ function cushions(root,m,entry){
         float wrinkle=(sin(angle)+.42*sin(1.82*angle))*exp(-edge*6.)*fine;
         float fold=wrinkle*.0028-.005*exp(-joint*38.)+.0024*sin(7.*p.x+4.*p.y);
         fold+=.0017*sin(13.*p.y+3.*sin(3.*p.x)+.65*sin(21.*p.x));
-        normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(fold),dFdy(fold)),faceDirection);
+        normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,fold),faceDirection);
         diffuseColor.rgb*=1.-.14*exp(-edge*36.)+.044*wrinkle;
       #endif
     `)

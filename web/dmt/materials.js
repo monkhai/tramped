@@ -171,7 +171,7 @@ function padVinyl(bumpMap,color=0x034ba7){
         float pull=sin(42.*panel.x+19.*z+1.3*sin(23.*panel.x));
         float highlight=.0031*pull*exp(-max(.0,edge)*15.)+.0016*wave*lip-.0009*seam;
         highlight+=.0012*cos(panel.x*11.+z*8.);
-        normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(highlight),dFdy(highlight)),faceDirection);
+        normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,highlight),faceDirection);
         #endif
       `)
       .replace('#include <opaque_fragment>',`
