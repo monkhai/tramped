@@ -196,8 +196,8 @@ await withRelease(async directory=>{
   // Keep the archived Double Mini controller, solver, course, pose and camera.
   // Only give its temporary build the same equipment artwork as the current
   // renderer. The geometry and suspension have independent dimension tests.
-  for(const name of ['apparatus','dimensions','frame','materials']){
-    const path='web/dmt/'+name+'.js'
+  for(const path of ['web/dmt/apparatus.js','web/dmt/dimensions.js','web/dmt/frame.js',
+    'web/dmt/materials.js','web/visuals/box.js']){
     copyFileSync(join(root,path),join(directory,path))
   }
   // Trampoline ships prebuilt. Compile the other two offline pages using

@@ -1,7 +1,7 @@
 import * as T from 'three'
 // The court worker only needs this curve, without the rest of MathUtils.
 import {smoothstep} from 'three/src/math/MathUtils.js'
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {rigidBox} from './visuals/box.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {varnish,joinery} from './room-light.js'
@@ -181,7 +181,7 @@ export function createGym({lane=false,finishes}={}){
   // Separate 3D volumes retain their parallax when the camera moves.
   const parts=[],windows=[]
   function box(x,y,z,w,h,d,tint,radius=0){
-    const geo=radius?new RoundedBoxGeometry(w,h,d,1,radius):new T.BoxGeometry(w,h,d).toNonIndexed()
+    const geo=rigidBox(w,h,d,1,radius)
     const {position,normal}=geo.attributes
     const color=new T.Color(tint),rgb=new Float32Array(position.count*3)
     for(let i=0;i<position.count;i++){

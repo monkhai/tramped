@@ -26,6 +26,9 @@ function frame(...commands){
 }
 const first=frame()
 assert.equal(ctx.drawList.length,22)
+const joinery=ctx.drawList.find(o=>o.mode===8)
+assert.equal(joinery.index.length,joinery.pos.length/3)
+assert.ok(joinery.index.every((vertex,i)=>vertex===i),'Metal gym grain needs the original per-corner stream')
 const pads=ctx.drawList.find(o=>o.mode===5)
 assert.ok(pads.rgb[2]>pads.rgb[1]&&pads.rgb[1]>pads.rgb[0],'Expected blue frame pads')
 assert.ok(ctx.drawList.find(o=>o.mode===2)?.dynamic,'The woven bed must deform')

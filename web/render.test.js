@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {BoxGeometry,DirectionalLight,Group,Mesh,PerspectiveCamera,Vector3} from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {rigidBox} from './visuals/box.js'
 import {samePose} from './visuals/positions.js'
 import {flightShadow,prepareRenderer} from './visuals/window-shadow.js'
 import {contactLight} from './visuals/contact-light.js'
@@ -8,6 +10,20 @@ import {createBed} from '../studies/trampoline/bed.js'
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {frameLoop} from './frames.js'
 import {attr,flipCharge} from './hud.js'
+
+test('indexed gym and equipment boxes preserve every triangle corner and UV seam',()=>{
+  for(const segments of [1,2]){
+    for(const [w,h,d,r] of [[1.3,.014,.9,0],[1.2,.046,.072,.006],[.32,.014,.92,.009]]){
+      const source=r?new RoundedBoxGeometry(w,h,d,segments,r):new BoxGeometry(w,h,d).toNonIndexed()
+      const compact=rigidBox(w,h,d,segments,r)
+      assert.ok(compact.attributes.position.count<source.attributes.position.count)
+      const expanded=compact.toNonIndexed()
+      for(const name of ['position','normal','uv']){
+        assert.deepEqual(expanded.attributes[name].array,source.attributes[name].array,name)
+      }
+    }
+  }
+})
 
 test('one frame per display tick, no callbacks at rest, and wake on a new input',t=>{
   const requests=[],draws=[]

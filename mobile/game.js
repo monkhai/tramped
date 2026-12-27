@@ -103,6 +103,11 @@ function collect(m,items){
     items.push(m.readyMesh)
     return
   }
+  // Keep the original triangle stream for the gym's procedural finish.
+  // Drawing it indexed changes Metal's interpolated seams and grain by
+  // a few channel values. Expand once when baking, never during play.
+  if(!__PACKED__&&m.name==='Seats, mats, doors and joinery'&&m.geometry.index)
+    m.geometry=m.geometry.toNonIndexed()
   const a=m.geometry.attributes,mat=m.material,n=a.position.count
   const rgb=new Float32Array(n*3),color=mat.color
   for(let i=0;i<n;i++){

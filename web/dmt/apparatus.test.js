@@ -18,6 +18,19 @@ function model(){
   return {root,update,pads:material('pad'),bed:material('webbing').geometry}
 }
 
+test('the rigid frame keeps shared vertices when batched by material',()=>{
+  const {root,bed}=model()
+  let vertices=0,corners=0
+  for(const mesh of root.children){
+    const g=mesh.geometry
+    if(mesh.isInstancedMesh||g===bed)continue
+    assert.ok(g.index)
+    vertices+=g.attributes.position.count
+    corners+=g.index.count
+  }
+  assert.ok(corners>0&&vertices<corners/3)
+})
+
 test('Ultimate frame, inclined covers and open ends fit the 350 × 190 cm footprint',()=>{
   const {root,pads}=model()
   const bounds=new Box3().setFromObject(root,true)

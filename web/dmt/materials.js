@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {rigidBox} from '../visuals/box.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {bedWidth,penaltyStart,penaltyEnd,endBand} from './course.js'
 import {fabricLength,hem,frameWidth} from './dimensions.js'
@@ -20,13 +20,15 @@ export function batch(root){
   const batches=new Map()
   function add(g,m){
     const group=batches.get(m)??[]
-    if(g.index)g=g.toNonIndexed()
+    // Keep the original indices of the tubes, links and boxes. Only the
+    // extruded pad ends arrive as independent triangle corners.
+    if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i))
     group.push(g)
     batches.set(m,group)
     return g
   }
   function box(x,y,z,w,h,d,m,r=0,a=0){
-    const g=r?new RoundedBoxGeometry(w,h,d,2,r):new T.BoxGeometry(w,h,d)
+    const g=rigidBox(w,h,d,2,r)
     return add(g.rotateZ(a).translate(x,y,z),m)
   }
   function tube(path,r,mat,segments=16,sides=10){
