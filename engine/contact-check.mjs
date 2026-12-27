@@ -41,7 +41,12 @@ async function scene(tmp,archived){
         {path:'three',namespace:'headless'})
       b.onLoad({filter:/.*/,namespace:'headless'},()=>({resolveDir:root,contents:`
         export * from 'three'
-        export class WebGLRenderer {shadowMap={};render(){}}
+        export class WebGLRenderer {
+          shadowMap={}
+          domElement=new EventTarget()
+          getContext(){return {}}
+          render(){}
+        }
         export class TextureLoader {async loadAsync(){return {}}}
       `}))
     }}]

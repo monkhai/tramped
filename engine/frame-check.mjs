@@ -21,7 +21,8 @@ function clock(){
   window.requestAnimationFrame=fn=>{pending.set(++issued,fn);return issued}
   window.cancelAnimationFrame=id=>pending.delete(id)
   Object.defineProperty(performance,'now',{value:()=>time})
-  window.readyToDraw=()=>pending.size>0
+  // Trampoline can render synchronously and sleep until the first input.
+  window.readyToDraw=()=>pending.size>0||!!document.querySelector('#stage canvas[data-phase=ready]')
   window.draw=ms=>{
     const callbacks=Array.from(pending.values())
     pending.clear()
@@ -203,7 +204,8 @@ await withRelease(async directory=>{
   // their original scripts and the same Three.js version as the new game.
   for(const game of ['dmt','tumbling'])
     execFileSync(process.execPath,['web/'+game+'/build.mjs'],{cwd:directory,stdio:'inherit'})
-  const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,
+    args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
   try{
     const a=await contactSamples(browser,directory),b=await contactSamples(browser,root)
     assert.equal(a[0],a[1],'Expected the archive to repeat a frame at a half step')

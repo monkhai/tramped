@@ -226,8 +226,9 @@ test('The packed normal update matches Three.js on every posed upper-body vertex
     }
     const copy=mesh.geometry.clone()
     copy.computeVertexNormals()
-    const equal=Buffer.from(copy.attributes.normal.array.buffer)
-      .equals(Buffer.from(mesh.geometry.attributes.normal.array.buffer))
+    // The normal view can share its Wasm allocation with positions and indices.
+    const equal=Buffer.copyBytesFrom(copy.attributes.normal.array)
+      .equals(Buffer.copyBytesFrom(mesh.geometry.attributes.normal.array))
     assert.ok(equal,name+' normal data changed')
     copy.dispose()
   }
