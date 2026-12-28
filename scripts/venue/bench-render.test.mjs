@@ -3,6 +3,31 @@ import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {runInNewContext} from 'node:vm'
 import {cadence,completion,measure,playback} from '../bench-render.mjs'
+import {bodyMeter} from '../../web/flight.js'
+import {Pass} from '../../web/dmt/pass.js'
+import {replay} from '../../web/dmt/replay.js'
+
+test('Double Mini timing samples cover both bed strikes and mat compression before the replay stops',()=>{
+  const meter=bodyMeter()
+  for(const bed of [undefined,'worlds','current','deep']){
+    const settings={flatBed:bed??'worlds',routine:'quad'}
+    const {timeScale}=new Pass(settings,meter)
+    const frames=replay(settings,meter)
+    const ms=f=>f.total*1000/timeScale
+    for(const landing of [false,true]){
+      const {dmt,durationMs}=playback(!landing,landing,bed)
+      const end=dmt.startMs+durationMs
+      const sample=frames.filter(f=>ms(f)>=dmt.startMs&&ms(f)<=end)
+      assert.ok(end<ms(frames.at(-1)),settings.flatBed+' needs a moving replay')
+      if(landing){
+        assert.ok(sample.some(f=>f.ended&&f.matDent>0),settings.flatBed+' landing')
+      }else{
+        assert.ok(sample[0].run,settings.flatBed+' approach')
+        assert.deepEqual([...new Set(sample.filter(f=>f.phase==='bed').map(f=>f.leg))],['Mount','Dismount'])
+      }
+    }
+  }
+})
 
 test('one- and two-frame crossings use raw times and preserve every observed miss',()=>{
   const t=1000/120
@@ -61,11 +86,13 @@ test('the next draw can hide completion and a first poll can already succeed',as
 })
 
 test('native callbacks and presentation feedback cover the same five-second passage',async()=>{
-  for(const [demo,peak,landing,skipMs,begin] of [
+  for(const [demo,peak,landing,skipMs,begin,bed] of [
     [true,true,true,12400,12750], // first callback at 100, first 50 ms step resets the clock
     [false,false,false,0,440],
-    [false,true,false,2900,3340],
-    [false,true,true,4900,5340]
+    [false,true,false,900,1340],
+    [false,false,true,2900,3340],
+    [false,true,false,2900,3340,'current'],
+    [false,true,true,4900,5340,'deep']
   ]){
     const trace=new EventEmitter(),offset=12000
     const display=[-100,-5,20,20.001,...Array.from({length:498},(_,i)=>20+i*10),5015,5100]
@@ -98,7 +125,7 @@ test('native callbacks and presentation feedback cover the same five-second pass
         requestAnimationFrame:fn=>queueMicrotask(()=>fn(now+=10))
       })(plan)
     }
-    const r=await cadence({newBrowserCDPSession:()=>trace},page,playback(peak,landing))
+    const r=await cadence({newBrowserCDPSession:()=>trace},page,playback(peak,landing,bed))
     assert.deepEqual(actions,demo?['demo']:[['input','0'],['play',100]])
     assert.equal(r.skipMs,skipMs)
     assert.equal(r.startMs,begin-(demo?100:140))
