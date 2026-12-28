@@ -52,7 +52,7 @@ The [repetition judge](../web/ranked/repetition.js) follows the [2025–28 FIG C
 | Twist timing | A rotation of 630° or more can distinguish early and late twists. The engine samples total twist at somersault boundaries. A split needs a clear pause. An ambiguous split cannot earn another credit. |
 | Pose during a salto | Use the least difficult sustained shape in the §21.4 judging window, with §13’s 135° joint boundaries. The game uses a 40 ms hold to filter transitions for both shapes and twist pauses. |
 
-Trampoline uses the same difficulty function as Free Play. Its dedicated puck key is available only in Free Play. Double Mini retains its twisting tuck position. A fresh ranked attempt resets to the same starting conditions for every player.
+Trampoline uses the same difficulty function as Free Play. Tuck and pike open to straight for twists in both events. A fresh ranked attempt resets to the same starting conditions for every player.
 
 ## Admission and publishing
 
@@ -108,7 +108,7 @@ Run `npm run leaderboard:migrate` with the admin URL and API role for each datab
 
 **Migration 006 clears pre-launch leaderboard data once.** It removes all existing scores, runs, sessions, version 1 boards and the retired account table. It keeps version 2 posting switches, review thresholds and App Attest installations. It installs nickname reservations and the active standings view. Apply it alongside the matching API. Later migration runs leave new posts intact.
 
-Both Web boards start enabled. Native posting starts disabled. To test native posting, enable only `ios-trampoline-2` in an isolated test database and exercise a signed build on an App Attest-capable phone. Verify the production App Attest environment, team and bundle, rejection of reused challenges, and the scorecard → nickname → post → rank path before enabling the production board. Simulators can browse and exercise failure handling. Reinstalling the app creates a new installation key. The native Double Mini game remains locked.
+Both Web boards start enabled. Native posting starts disabled. To test native posting, enable only `ios-trampoline-3` in an isolated test database and exercise a signed build on an App Attest-capable phone. Verify the production App Attest environment, team and bundle, rejection of reused challenges, and the scorecard → nickname → post → rank path before enabling the production board. Simulators can browse and exercise failure handling. Reinstalling the app creates a new installation key. The native Double Mini game remains locked.
 
 The review queue holds identical controls across different entrants, exceptional totals (42.00 Trampoline, 14.00 Double Mini), and a new record on a board with at least five players. Longer control sequences are also compared with up to 32 recent matching recordings from other players. Near-identical timing is a reason to review a run. The same skills or same score alone are fine.
 

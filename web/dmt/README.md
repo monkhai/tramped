@@ -29,7 +29,7 @@ Trial runs at **0.85×** through the run, both flights and normal replay. Regula
 - **Triple pike half-out.** Hold **D** directly or follow **Watch pass**. Hold **F** through takeoff, add **D** early, then tap **↑** after two flips. Release **D** during the tap and then let go of **F**.
 - **Triple tuck Rudy out.** Hold **F**, add **S** early, tap **↑** three times, release **S** during the twist and then release **F**.
 - **Dismount.** The flat bed supports a deeper tuck. Hold **S** through three flips and release during the fourth to open for the quad.
-- **Both flights.** **D** and **S** extend into a straight twist. Hold **A** to twist in puck. A fresh straight twist has 100 ms of preparation even if the hips are opening. Use **H** for sound.
+- **Both flights.** **D** and **S** extend into a straight twist. A fresh straight twist has 100 ms of preparation even if the hips are opening. Use **A** to toggle sound.
 
 Trial 10 uses [Trampoline’s flight controller](../twist-trial.js) for twist timing, the brief flip acceleration in a straight twist, recovery and the 150 ms brake with 1.25% carry. A twist during an extension starts from the flip speed reached at the tap. The previous [per-frame limit](flight-load.js) only runs for archived trials.
 
@@ -48,9 +48,7 @@ New Trial saves use `settings.rotationVersion` 10. Versions 3 through 9 keep the
 | Quad tuck | Hold **S** and release after three somersaults | None |
 | Triple pike half-in half-out | Hold **D** until the second tap | Tap **↑** on the flat bed and again during the last somersault |
 | Full-in triple pike | Hold **D** through the twist and pike, then release to open | Tap **↑** twice around takeoff |
-| Full-in triple puck | Hold **S** through the twist and tuck, then release to open | Tap **↑** twice around takeoff |
 
-For a **full puck** with one somersault, start charging later and release at about 38%. Use the same tuck and two taps as the full-in triple. At about 76% you can get a double.
 
 Live play shows your inputs, charge and rotation. The direction key shows how much charge you have built, then keeps the committed value through push-off. In Worlds you can use the whole charge during compression and the first part of the rebound. The available amount tapers as you leave the bed. Opening earlier costs rotation. Waiting too long can carry the gymnast past upright.
 
@@ -61,7 +59,7 @@ The top-right tally lists skills completed in the current pass and clears when y
 | Space | Press once to run and again to jump. The bed handles each rebound. Press after a result to start a new run. |
 | ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a Worlds mount. Release as the bed loads. Worlds can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
-| ↑ or Shift + ↑ | Tap in flight for a half twist or hold Shift for a quarter twist with straight arms. Worlds also queues taps on the bed. Tuck goes to puck. Pike opens to straight. |
+| ↑ or Shift + ↑ | Tap in flight for a half twist or hold Shift for a quarter twist with straight arms. Worlds also queues taps on the bed. Tuck and pike open to straight. |
 | C | Cycle Follow, Side and High. High shows foot placement during compression. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |

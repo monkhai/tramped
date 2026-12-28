@@ -12,7 +12,7 @@ import {tuneUrl} from './bounce-panel.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
 const settings=strongHeightRun.settings
-const create=(tune=defaults)=>new LabFlight(settings,meter,clips,tune)
+const create=(tune=defaults)=>new LabFlight({...settings,legacyPuck:true},meter,clips,tune)
 const timing=flightTune({...defaults,build:75,window:160,carry:4,twist:4},'timing')
 const near=(x,y,e=.001)=>assert.ok(Math.abs(x-y)<=e,x+' vs '+y)
 function play(g,events,end){

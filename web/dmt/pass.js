@@ -143,6 +143,7 @@ const onMiniBed=Flight=>class extends Flight{
     super.clearKeys()
   }
   press(key,twist){
+    if(key==='KeyA'&&!this.legacyPuck)return
     if(this.ended&&key!=='KeyR')return
     if(this.worlds){
       if(this.phase==='ready'&&key!=='Space'&&key!=='KeyR')return

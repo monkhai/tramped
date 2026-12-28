@@ -8,7 +8,7 @@ import { twistRun, runSeconds } from './twist-routine.js'
 const inertia = bodyMeter()
 
 function replay(fps, speed = 1) {
-  const state = new Flight({ speed }, inertia)
+  const state = new Flight({speed,legacyPuck:true}, inertia)
   const jumps = []
   function input(s) {
     assert.notEqual(s.phase, 'miss', s.notice)

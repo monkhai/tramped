@@ -13,7 +13,7 @@ function until(f,test){
   assert.fail('Timed out on jump '+f.count)
 }
 function attempt(start,puck=false,hold=false){
-  const f=new ReleaseFlight({},()=>1)
+  const f=new ReleaseFlight({legacyPuck:true},()=>1)
   f.press('Space')
   until(f,()=>f.phase==='air')
   if(puck)f.press('KeyA')
@@ -50,7 +50,7 @@ test('releasing puck early lets the linked turn finish straight',()=>{
   assert.equal(attempt(0,true,true).lastLanding.ok,false)
 })
 test('a twist tap at the end of coasting expires before the next jump',()=>{
-  const f=new ReleaseFlight({},()=>1)
+  const f=new ReleaseFlight({legacyPuck:true},()=>1)
   f.press('Space')
   f.release('Space')
   until(f,()=>f.phase==='bed'&&f.peak===0)

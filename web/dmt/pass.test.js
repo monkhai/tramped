@@ -15,7 +15,7 @@ import {createAthlete} from '../../pose/athlete.js'
 import {measure} from '../anatomy.js'
 
 const meter=bodyMeter()
-const make=(options={})=>new Pass(options,meter)
+const make=(options={})=>new Pass({legacyPuck:true,...options},meter)
 const near=(v,target,eps=1e-6)=>assert.ok(Math.abs(v-target)<eps,v+' ≠ '+target)
 function until(g,check,input=()=>{}){
   for(let i=0;i<3200;i++){

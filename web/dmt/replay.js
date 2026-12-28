@@ -49,6 +49,7 @@ export function example(g){
   if(g.leg!=='Dismount'&&g.v<0&&!g.hand&&time>=chargeAt)g.press('ArrowRight')
   if(g.leg==='Entry')return
   let half=g.worlds?trick.worlds:trick.half
+  if(!spotter&&!g.worlds&&!g.legacyPuck&&g.leg==='Mount')half=1015
   if(g.trial)half=g.scaledBlock?trick.trial:g.usesFlightLoad?trick.projected:trick.previous
   if(time===half)g.press('ArrowUp')
   if(time===half+45)g.release(trick.shape)
@@ -107,7 +108,7 @@ export function replay(options,meter,events,clips,capture=frame){
 export function visitPass(options,meter,events,clips,onTick,beforeInput){
   // Fill in only the settings absent from older JSONL headers. Live
   // input arrays have no row type and follow the current defaults.
-  if(events?.[0]?.type==='input')options={auto:false,rotationVersion:1,...options}
+  if(events?.[0]?.type==='input')options={auto:false,rotationVersion:1,legacyPuck:true,...options}
   const Game=usesTrial(options)?TrialPass:Pass
   const g=new Game(options,meter,clips)
   g.recording=false

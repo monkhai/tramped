@@ -68,7 +68,7 @@ export function bedDeflection(state,leg,{rest,land,release}){
 }
 const clips=Object.fromEntries(ids.map(id=>[id,makeClip(id,poses)]))
 const shapeKey={KeyA:'puck',KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
-export const commands=['Space','ArrowLeft','ArrowRight','ArrowUp',...Object.keys(shapeKey)]
+export const commands=['Space','ArrowLeft','ArrowRight','ArrowUp','KeyS','KeyD','KeyF']
 const dir=k=>k==='ArrowLeft'?1:k==='ArrowRight'?-1:0
 const tau=2*pi
 const lateTwist='Twist earlier'
@@ -151,9 +151,10 @@ export class Flight {
     return this.phase==='bed'&&this.support==='feet'?this.plantX-this.sole.dx:this.freeX
   }
   set x(value){this.freeX=value}
+  get legacyPuck(){return this.settings.legacyPuck===true}
   press(k,twist){
     if(k==='KeyR'){this.reset();return}
-    if(this.keys.has(k)||!commands.includes(k)||this.phase==='miss')return
+    if(this.keys.has(k)||(!commands.includes(k)&&!(this.legacyPuck&&k==='KeyA'))||this.phase==='miss')return
     this.keys.add(k)
     // The first held arrow owns the charge. An overlapping finger or key
     // must not steal it or restart the timer.

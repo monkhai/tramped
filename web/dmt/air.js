@@ -12,6 +12,7 @@ export class WorldsFlight extends SpringFlight{
   get usesCadenceTwist(){return false}
   get followsPuckKeyDuringTwist(){return false}
   get requestedTwistShape(){
+    if(!this.legacyPuck)return 'straight'
     const held=this.heldShape
     return (held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve))?'puck':'straight'
   }

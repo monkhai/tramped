@@ -2,13 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bodyMeter} from '../flight.js'
 import {Pass} from './pass.js'
-import {example,frame,replay} from './replay.js'
+import {example,frame,replay,visitPass} from './replay.js'
 import {passDetails,skillName} from './routines.js'
 import {available} from '../../mobile/dmt/feedback.mjs'
 
 const meter=bodyMeter(),worlds={flatBed:'worlds'}
 function play(routine){
-  const g=new Pass({...worlds,routine},meter)
+  const legacyPuck=routine==='puck'||routine==='single'
+  const g=new Pass({...worlds,routine,legacyPuck},meter)
   for(let i=0;!g.ended&&i<1800;i++){example(g);g.step()}
   assert.equal(g.outcome?.ok,true,g.notice)
   return g
@@ -92,7 +93,7 @@ for(const [name,title] of Object.entries(passes)){
       assert.equal(first.shape,name==='puck'||name==='single'?'puck':'straight')
     }
     // The routine selection isn't present when replaying a player's inputs.
-    const frames=replay(worlds,meter,g.inputs),end=frames.at(-1)
+    const frames=replay(g.settings,meter,g.inputs),end=frames.at(-1)
     assert.deepEqual(end.steps,g.steps)
     assert.deepEqual(end.result,g.outcome)
     assert.ok(passDetails(end,true).endsWith(title.toLowerCase()))
@@ -119,7 +120,7 @@ test('the same full twist in puck gives a single, double or triple by charge alo
   const start=triple.inputs.findLast(e=>e.key==='ArrowRight'&&e.down)
   for(const [delay,n] of [[78,1],[53,2],[0,3]]){
     const inputs=triple.inputs.map(e=>e===start?{...e,at:e.at+delay}:e)
-    const end=replay(worlds,meter,inputs).at(-1)
+    const end=replay(triple.settings,meter,inputs).at(-1)
     assert.equal(end.result.zone,'A')
     assert.ok(end.result.ok&&end.result.count<=1)
     const skill=end.steps[1]
@@ -237,4 +238,20 @@ test('the mount has a triple ceiling and a lost charge never leaks through the h
   assert.equal(g.phase,'air')
   assert.equal(g.spin,0)
   assert.equal(g.twistGoal,0)
+})
+
+test('old Double Mini inputs still replay puck with no compatibility field in the header',()=>{
+  const original=play('puck')
+  const rows=original.inputs.map(input=>({...input,type:'input'}))
+  const settings={...original.settings}
+  delete settings.legacyPuck
+  let ended=false
+  visitPass(settings,meter,rows,undefined,game=>{
+    if(!game.ended)return
+    ended=true
+    assert.deepEqual(game.steps,original.steps)
+    assert.deepEqual(game.outcome,original.outcome)
+    return false
+  })
+  assert.ok(ended)
 })

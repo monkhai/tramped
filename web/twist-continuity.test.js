@@ -11,7 +11,7 @@ function advance(g,ticks){
   assert.equal(g.phase,'air')
 }
 function setup(phase='air',jump=1){
-  const g=new SpringFlight({...maxStats,unload:true},()=>1)
+  const g=new SpringFlight({...maxStats,unload:true,legacyPuck:true},()=>1)
   g.press('Space')
   for(let i=0;i<2000;i++){
     g.step()

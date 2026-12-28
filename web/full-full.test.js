@@ -5,7 +5,7 @@ import { fullFull, settings, jumpNumber } from './full-full.js'
 import { Score } from './score.js'
 
 test('full in, full out turns once per back somersault in puck and lands fully open', () => {
-  const s = new Flight(settings)
+  const s = new Flight({...settings,legacyPuck:true})
   const tau = Math.PI * 2
   let taps = 0, midpoint
   for (let n = 0; n < 45 / tick && s.lastLanding?.jump !== jumpNumber; n++) {

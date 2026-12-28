@@ -16,7 +16,7 @@ const speed=g=>Math.round(Math.abs(g.spin)*180/Math.PI)
 // bed. Flight times start on the first airborne tick, in simulation ms.
 const lowPoint={2:476,4:1332,5:1783}
 function fly({Game=TwistTrial,jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=1860,brakeMs,flipCarry,act}={}){
-  const g=new Game(strongHeightRun.settings,meter,clips)
+  const g=new Game({...strongHeightRun.settings,legacyPuck:true},meter,clips)
   if(brakeMs!==undefined)g.settings.brakeMs=brakeMs
   if(flipCarry!==undefined)g.settings.flipCarry=flipCarry
   g.press('Space')

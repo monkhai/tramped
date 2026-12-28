@@ -4,7 +4,7 @@ import {TimedFlight} from './timed-flight.js'
 import {timedTwists} from './timed-demo.js'
 
 function replay(speed,fps){
-  const game=new TimedFlight({speed})
+  const game=new TimedFlight({speed,legacyPuck:true})
   const landings=[],entries=[]
   timedTwists.warmUp(game)
   assert.equal(game.count,3)

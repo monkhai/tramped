@@ -63,16 +63,16 @@ export async function arena(canvas){
     renderer.setSize(innerWidth,innerHeight,false)
   }
   resize()
-  let prevW=innerWidth,prevH=innerHeight,lastPose,lastLegs,lastWrap,body
+  let prevW=innerWidth,prevH=innerHeight,lastPose,lastLegs,body
   return (g,mode=0)=>{
     if(innerWidth!==prevW||innerHeight!==prevH){
       resize()
       prevW=innerWidth
       prevH=innerHeight
     }
-    const {x,pose,yaw,angle,airY:y,puckWeight:wrap}=g
+    const {x,pose,yaw,angle,airY:y}=g
     const legs=g.stance??g.legs
-    if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
+    if(legs!==lastLegs||pose!==lastPose){
       person.position.set(0,0,0)
       person.rotation.set(0,0,0)
       rig.root.position.set(0,0,0)
@@ -84,11 +84,10 @@ export async function arena(canvas){
         smooth((g.t/g.duration-.17)/.17)*(1-smooth((g.t/g.duration-.65)/.14)):0
       const visible=weight?{...pose,shoulderTwist:pose.shoulderTwist+16*weight,
         elbowTwist:pose.elbowTwist+62*weight,wristTwist:pose.wristTwist+12*weight}:pose
-      rig.applyPose(visible,false,wrap,legs)
+      rig.applyPose(visible,false,0,legs)
       body=measure(rig,'center')
       lastPose=pose
       lastLegs=legs
-      lastWrap=wrap
     }
     if(!g.stance)rig.root.position.copy(body.center).negate()
     person.rotation.set(0,yaw,angle,'ZYX')

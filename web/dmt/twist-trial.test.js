@@ -21,7 +21,7 @@ function until(g,stop,act=()=>{}){
   return g
 }
 function launch(leg='Mount',shape='KeyF',release=true,settings={}){
-  const g=new TrialPass(settings,meter,clips)
+  const g=new TrialPass({legacyPuck:true,...settings},meter,clips)
   until(g,g=>g.phase==='bed'&&g.nextLeg===leg&&ms(g)===60,example)
   if(release)g.release('ArrowRight')
   g.press(shape)
@@ -259,7 +259,7 @@ test('Trampoline controls the wrap, recovery and 1.25% brake after the scaled bl
 // Exercise the same bed releases, overlapping holds and twist taps as a
 // player. Negative cases check actual motion before the landing verdict.
 function attempt(leg,key,{hurdle,rotationVersion,spotter=false,taps=[],open,fold,change,observe}={}){
-  const g=new TrialPass({spotter,rotationVersion},meter,clips)
+  const g=new TrialPass({spotter,rotationVersion,legacyPuck:true},meter,clips)
   if(hurdle){
     g.press('Space')
     for(let i=0;i<hurdle;i++)g.step()
@@ -482,7 +482,7 @@ test('both direct and straight-led pike half-outs connect across nearby release 
 })
 
 test('a lighter block and an early wrap can still fit 4½ twists into a double layout mount',()=>{
-  const g=new TrialPass({},meter,clips)
+  const g=new TrialPass({legacyPuck:true},meter,clips)
   g.press('Space')
   until(g,g=>g.x>=-3.85)
   g.release('Space')
@@ -568,7 +568,7 @@ test('puck is explicit, live during a turn and straight-armed for a quarter',()=
 
 test('changing puck during an early twist preserves the chest set across taps and lift-off',()=>{
   for(const amount of [.25,.5])for(const queued of [false,true])for(const puck of [false,true]){
-    const g=new TrialPass({},meter,clips)
+    const g=new TrialPass({legacyPuck:true},meter,clips)
     g.press('Space')
     g.press('ArrowLeft')
     for(let i=0;i<555;i++)g.step()
@@ -669,7 +669,7 @@ test('a version 4 pike Rudy still plays from its saved inputs after the Trial up
   assert.deepEqual(saved.outcome,g.outcome)
 })
 
-test('trial touch players can hold F underneath pike and puck without stealing another finger',()=>{
+test('trial touch players can hold F underneath pike and cannot select puck',()=>{
   const keys=new Set()
   let trial=true
   const p=pads((key,down)=>{if(down)keys.add(key);else keys.delete(key)},()=>trial)
@@ -679,7 +679,7 @@ test('trial touch players can hold F underneath pike and puck without stealing a
   p.slide(2,'KeyF')
   assert.deepEqual([...keys],['KeyF','KeyD','ArrowUp'])
   p.slide(2,'KeyA')
-  assert.deepEqual([...keys],['KeyF','ArrowUp','KeyA'])
+  assert.deepEqual([...keys],['KeyF','KeyD','ArrowUp'])
   p.up(2);p.up(3)
   assert.deepEqual([...keys],['KeyF'])
   trial=false

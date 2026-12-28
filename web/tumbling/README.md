@@ -25,7 +25,7 @@ A flic is a back handspring. The hands bear weight, push away and the legs swing
 | --- | --- |
 | **F** | Tap before the next rebound for a layout. |
 | **S** or **D** | Hold through takeoff for a tuck or pike. Release in the indicated opening window. |
-| **↑** | Tap for each half twist during a salto. Tuck goes to puck while turning. Pike opens to straight. |
+| **↑** | Tap for each half twist during a salto. Tuck and pike open to the straight twisting position. |
 | **←** or **→** on descent | Choose the next flic or whip. A high skill becomes a transition if you land ready to rebound. Complete an even number of half turns to connect backwards. |
 | **V** | Watch the full example with inputs for the selected mode. |
 | **P** after the pass | Replay your run. Drag the slider or pause with Space and step with the arrows. The speed selector cycles through 1×, ½× and ¼×. |

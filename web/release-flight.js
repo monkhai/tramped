@@ -59,7 +59,7 @@ export class ReleaseFlight extends Flight {
   get timeScale(){return this.settings.speed*(this.settings.focus?this.focusScale:1)}
   get fullSpin(){return .35*(6.8+7.7*stat(this.settings.flip))}
   get heldShape(){
-    if(this.keys.has('KeyA'))return 'puck'
+    if(this.legacyPuck&&this.keys.has('KeyA'))return 'puck'
     if(this.keys.has('KeyS'))return 'tuck'
     if(this.keys.has('KeyD'))return 'pike'
     if(this.keys.has('KeyF'))return 'straight'

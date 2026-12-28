@@ -31,7 +31,7 @@ function until(f, ready) {
   assert.fail(`Timed out on jump ${f.count}, ${f.phase}, ${f.notice}`)
 }
 function launch(options) {
-  const f = new Flight(options, inertia)
+  const f = new Flight({...options,legacyPuck:true}, inertia)
   f.press('Space')
   until(f, () => f.count === 6)
   return f

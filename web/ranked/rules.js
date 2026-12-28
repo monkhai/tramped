@@ -11,14 +11,10 @@ export const dmtSettings = Object.freeze({auto:false})
 export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
   unload:true,recover:true,progressive:true,auto:false,focus:false})
 
-// The A key is an optional Free Play pose. Double Mini still produces
-// puck when a player twists out of tuck, using the normal S and ↑ controls.
 export const rankedControls = Object.freeze(['Space','ArrowLeft','ArrowRight','ArrowUp','KeyS','KeyD','KeyF'])
 
-// Tramped points in hundredths. Only a completed turn counts. A twisting
-// transition through puck is never a separate trampoline position or bonus.
+// Tramped points in hundredths. Only a completed turn counts.
 function element(landing,dmt,judging,samples=[]) {
-  if (!dmt && landing.shape==='puck') return null
   const {shape,quarters,halves,repeat} = judging.judge(landing,samples)
   // Keep the observation and the original credit separate. Copy the
   // samples before the next takeoff resets the flight.

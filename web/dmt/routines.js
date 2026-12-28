@@ -5,11 +5,13 @@ import {stepLabel} from './skills.js'
 export const routines={
   quad:{title:'Quad tuck',shape:'KeyS',open:1230},
   split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1175,open:1220},
-  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1470},
-  puck:{title:'3× puck · full in',shape:'KeyS',entry:2,open:1165},
-  single:{title:'Full puck · 1×',shape:'KeyS',entry:2,open:1165,chargeAt:1585}
+  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1470}
 }
 const worlds={first:{shape:'KeyD',out:1115,open:1160},exits:routines}
+const legacyWorlds={...worlds,exits:{...routines,
+  puck:{shape:'KeyS',entry:2,open:1165},
+  single:{shape:'KeyS',entry:2,open:1165,chargeAt:1585}
+}}
 
 // Archived trials keep their own example inputs, including the pike Rudy.
 const previous={
@@ -68,8 +70,10 @@ const trial={
 }
 export function worldsExample(g){
   const dismount=g.nextLeg==='Dismount'
-  const {first,rudy,exits}=g.trial?(archived[g.settings.rotationVersion]??trial):worlds
-  const exit=exits[g.settings.routine]??exits.quad
+  const profile=g.trial?(archived[g.settings.rotationVersion]??trial):g.legacyPuck?legacyWorlds:worlds
+  const {first,rudy,exits}=profile
+  const routine=g.settings.routine
+  const exit=(g.legacyPuck||Object.hasOwn(routines,routine)?exits[routine]:null)??exits.quad
   const mount=rudy&&g.settings.routine==='rudy'?rudy:first
   const skill=dismount?exit:mount
   const t=Math.round(g.t*1000)

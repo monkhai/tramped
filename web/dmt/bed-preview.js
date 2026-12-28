@@ -40,7 +40,7 @@ export function bedPreview(meter,clips,capture,apply,pause,allowTrial=false){
   // Only the opt-in web link adds a second flight model to the Worlds
   // bed. Each choice gets its own replay, even at the same stiffness.
   const trial=allowTrial&&url.searchParams.get('lab')==='twist'
-  const profiles=trial?{...beds,trial:['Trial','Worlds rebound with Trampoline twists and shape timing. Hold A to twist in puck.']}:beds
+  const profiles=trial?{...beds,trial:['Trial','Worlds rebound with Trampoline twists and shape timing.']}:beds
   const profile=key=>key==='trial'?trialSettings:{flatBed:key}
   let current=mode==='current'||tunedBed(mode)?mode:hosted||trial?'worlds':'current'
   if(trial&&current==='worlds')current='trial'

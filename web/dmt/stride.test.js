@@ -292,7 +292,7 @@ test('the free edge supports a charged mount through the whole stroke, including
     [529,'ArrowRight',40,false],[529,'ArrowLeft',110,true],
     [532,'ArrowRight',65,true],[555,'ArrowLeft',65,true],[592,'ArrowRight',40,false]
   ]){
-    const g=new TrialPass({},meter)
+    const g=new TrialPass({legacyPuck:true},meter)
     g.press('Space')
     g.press(arrow)
     for(let i=0;i<tick;i++)g.step()

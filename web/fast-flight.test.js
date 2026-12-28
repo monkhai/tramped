@@ -62,7 +62,7 @@ test('a layout can take two airborne twist taps after the bed inputs are discard
   assert.ok(game.lastLanding.ok)
 })
 function jump(Type,{direction='ArrowLeft',shape='KeyF',open=650,taps=2,settings={}}={}){
-  const f=new Type(settings,meter)
+  const f=new Type({...settings,legacyPuck:true},meter)
   f.press('Space')
   for(let i=0;i<3000&&f.count<6;i++){
     if(direction&&f.count===5&&f.stage==='fall')f.press(direction)

@@ -6,7 +6,7 @@ import {releaseShapes, releaseShapeSeconds, releaseTwists, releaseTwistSeconds} 
 
 const meter=bodyMeter()
 function replay(input,seconds,rate=1,fps=60){
-  const game=new ReleaseFlight({speed:rate},meter)
+  const game=new ReleaseFlight({speed:rate,legacyPuck:true},meter)
   const jumps=[]
   function run(s){
     assert.notEqual(s.phase,'miss',s.notice)

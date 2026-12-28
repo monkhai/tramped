@@ -50,8 +50,8 @@ npm run play
 | --- | --- |
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
-| A, S, D, F | Hold puck (Free Play only), tuck, pike or layout. Release to open |
-| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. In Free Play, hold A to twist in puck and release A to straighten. |
+| S, D, F | Hold tuck, pike or layout. Release to open |
+| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. |
 | C | Cycle cameras |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo or reassign keys |
@@ -91,7 +91,7 @@ Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studi
 
 ### Straight twists
 
-[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial adds **Flip carry** and **Brake time** sliders to Free Play. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist and **A** for puck.
+[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial adds **Flip carry** and **Brake time** sliders to Free Play. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist.
 
 In both versions, a single tap from layout keeps the arms straight. Linked taps less than 175 ms apart draw the arms in. Spacing them farther apart lets the arms extend again. The trial also uses the spacing of taps queued on the bed.
 
@@ -107,11 +107,10 @@ Both settings apply on the next opening and stay in the URL across retries. Comp
 
 Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Both open to a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
 
-Hold **A** for puck. Arms stay down when flipping in puck, bend for a half twist and stay straight for a quarter. Release **A** mid-turn to straighten and press it again to return to puck. The twist continues on its original clock.
 
 The faster you flip when you start the first twist from layout, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
 
-[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and regular Double Mini keep their previous timing.
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits and regular Double Mini keep their previous timing.
 
 ### Rotation lab
 

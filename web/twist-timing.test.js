@@ -4,7 +4,7 @@ import { Flight, bodyMeter, poses, tick } from './flight.js'
 
 const inertia = bodyMeter()
 function launch(jump, key) {
-  const f = new Flight({}, inertia)
+  const f = new Flight({legacyPuck:true}, inertia)
   f.press('Space')
   while (f.count < jump && f.total < 30) f.step()
   assert.equal(f.count, jump)
@@ -29,7 +29,7 @@ test('the accepted half twist window never closes and reopens during the first t
         if (key === 'KeyD' && i === 65) f.release(key)
         // Ask for a turn on a copy so the next tick still follows the
         // original tuck or pike clip, independent of all earlier requests.
-        const copy = Object.assign(new Flight({}, inertia), f, {keys:new Set(f.keys), turns:[]})
+        const copy = Object.assign(new Flight({legacyPuck:true}, inertia), f, {keys:new Set(f.keys), turns:[]})
         const turn = tap(copy)
         if (!turn) {
           closed = true
