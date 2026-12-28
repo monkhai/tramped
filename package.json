@@ -36,6 +36,7 @@
     "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js"
   },
   "dependencies": {
+    "@vercel/flags-core": "1.12.3",
     "@vercel/functions": "4.0.8",
     "node-app-attest": "2.2.0",
     "pg": "8.23.1",

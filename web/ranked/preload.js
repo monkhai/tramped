@@ -1,4 +1,4 @@
-import {rankedSocket} from './api.js'
+import {leaderboardAvailable,rankedSocket} from './api.js'
 import {readArena,readAthlete} from '../home/options.js'
 
 // The same venue still used on Home can stand in for the first frame
@@ -22,7 +22,8 @@ for (const href of [__ART__.weave,...__ART__[readAthlete()]]) {
 
 // Start the one socket alongside the download for explicit ranked links.
 // Hand the renderer the first message if it arrived before the gym did.
-if (params.get('ranked')==='1') {
+leaderboardAvailable().then(enabled => {
+  if (!enabled || params.get('ranked')!=='1') return
   const socket = rankedSocket(event)
   const pending = {socket}
   socket.onmessage = message => { pending.message = message }
@@ -40,4 +41,4 @@ if (params.get('ranked')==='1') {
     removeEventListener('pagehide',leave)
     return pending
   }
-}
+})

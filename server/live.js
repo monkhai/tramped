@@ -3,8 +3,9 @@ import {WebSocketServer} from 'ws'
 import {build,LiveRun} from './simulation.js'
 import {tokenHash,appTokenHash,checkId,checkEvent,browserSecret,startCookies,originFor,requireValue,address,hash,fields,RequestError} from './requests.js'
 import {abandon,claim,finish,restart,scheduleExpiry,startWeb} from './standings.js'
+import {leaderboardEnabled} from './leaderboard-flag.js'
 
-export function attachLive(server,db) {
+export function attachLive(server,db,enabled = leaderboardEnabled) {
   // A signed iOS retry is larger than a control frame. Live input remains
   // capped at 128 bytes, including on the native channel.
   const sockets = new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false})
@@ -19,6 +20,10 @@ export function attachLive(server,db) {
     let claimed, direct = false
     try {
       const url = new URL(req.url,'http://localhost')
+      if (url.pathname === '/api/ranked' && !await enabled()) {
+        if (!socket.destroyed) socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
+        return
+      }
       // Browsers supply an Origin and a host-only cookie. Only the native
       // grant returned after App Attest may use the bearer channel.
       const native = !!req.headers.authorization && !req.headers.origin
@@ -54,7 +59,7 @@ export function attachLive(server,db) {
       sockets.handleUpgrade(req,socket,head,ws => {
         socket.off('close',interrupted)
         ws.on('error',() => ws.terminate())
-        connect(ws,db,id,{opened,owner,source,platform,token})
+        connect(ws,db,id,{opened,owner,source,platform,token,enabled})
         claimed = null
         ws.once('close',()=>scheduleExpiry(db))
       })
@@ -95,6 +100,8 @@ function waitForRetry(ws,db,connection) {
     if (ws.readyState!==ws.OPEN) return
     const {platform,source,owner} = connection
     try {
+      requireValue(await connection.enabled(),'Attempt unavailable',404)
+      if (ws.readyState!==ws.OPEN) return
       requireValue(!binary && (native || data.length<=128))
       const next = JSON.parse(data.toString())
       fields(next,native ? ['retry',next?.retry===true?'proof':'token'] : ['retry'])
@@ -161,6 +168,11 @@ function connect(ws,db,id,connection) {
     if (!result) return
     stop()
     try {
+      if (!await connection.enabled()) {
+        ws.close(1008,'Attempt unavailable')
+        await abandon(db,id,'Attempt unavailable')
+        return
+      }
       const card = await finish(db,id,result,run.recording())
       if (ws.readyState!==ws.OPEN) return
       const next = waitForRetry(ws,db,connection)

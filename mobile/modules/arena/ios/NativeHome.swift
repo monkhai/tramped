@@ -34,6 +34,9 @@ final class NativeHome: UIView {
     private let settings = UIButton(type: .system)
     private let trophy = UIButton(type: .system)
     private var artwork: String?
+    var leaderboardEnabled = false {
+        didSet { updateLeaderboard() }
+    }
     var athlete = Gymnast.current {
         didSet { setNeedsLayout() }
     }
@@ -60,10 +63,15 @@ final class NativeHome: UIView {
         trophy.tintColor = UIColor(red: 1, green: 0.74, blue: 0.32, alpha: 1)
         trophy.addAction(UIAction { _ in leaderboard() }, for: .touchUpInside)
         addSubview(trophy)
-        accessibilityElements = [trophy, settings, trampoline, mini]
+        updateLeaderboard()
     }
 
     required init?(coder: NSCoder) { fatalError("Use init(play:openSettings:)") }
+
+    private func updateLeaderboard() {
+        trophy.isHidden = !leaderboardEnabled
+        accessibilityElements = leaderboardEnabled ? [trophy, settings, trampoline, mini] : [settings, trampoline, mini]
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

@@ -377,7 +377,7 @@ postgres('nearly identical action timing across guests is reviewed, playing the 
 })
 
 async function api(db,t,path) {
-  const server = gameServer({site:true,db}).listen(0,'127.0.0.1')
+  const server = gameServer({site:true,db,enabled:()=>true}).listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await once(server,'listening')
   const origin = 'http://127.0.0.1:'+server.address().port
