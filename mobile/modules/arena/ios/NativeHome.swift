@@ -32,12 +32,13 @@ final class NativeHome: UIView {
     private let trampoline = PosterButton()
     private let mini = UIButton()
     private let settings = UIButton(type: .system)
+    private let trophy = UIButton(type: .system)
     private var artwork: String?
     var athlete = Gymnast.current {
         didSet { setNeedsLayout() }
     }
 
-    init(play: @escaping () -> Void, openSettings: @escaping () -> Void) {
+    init(play: @escaping () -> Void, openSettings: @escaping () -> Void, leaderboard: @escaping () -> Void) {
         super.init(frame: .zero)
         backgroundColor = UIColor(red: 0.04, green: 0.21, blue: 0.58, alpha: 1)
         addSubview(poster)
@@ -54,7 +55,12 @@ final class NativeHome: UIView {
         settings.tintColor = .white
         settings.addAction(UIAction { _ in openSettings() }, for: .touchUpInside)
         addSubview(settings)
-        accessibilityElements = [settings, trampoline, mini]
+        trophy.setImage(UIImage(systemName: "trophy.fill"), for: .normal)
+        trophy.accessibilityLabel = "Leaderboard"
+        trophy.tintColor = UIColor(red: 1, green: 0.74, blue: 0.32, alpha: 1)
+        trophy.addAction(UIAction { _ in leaderboard() }, for: .touchUpInside)
+        addSubview(trophy)
+        accessibilityElements = [trophy, settings, trampoline, mini]
     }
 
     required init?(coder: NSCoder) { fatalError("Use init(play:openSettings:)") }
@@ -101,6 +107,9 @@ final class NativeHome: UIView {
                                 width: tool, height: tool)
         settings.layer.cornerRadius = tool / 2
         settings.backgroundColor = UIColor.black.withAlphaComponent(wide ? 0.35 : 0.22)
+        trophy.frame = settings.frame.offsetBy(dx: -tool - 8, dy: 0)
+        trophy.layer.cornerRadius = tool / 2
+        trophy.backgroundColor = settings.backgroundColor
     }
 }
 

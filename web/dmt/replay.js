@@ -42,6 +42,7 @@ export function example(g){
     g.press(trick.shape)
   }
   if(g.phase!=='air')return
+  if(!g.settings.auto&&!g.keys.has('Space'))g.press('Space')
   // A double needs less momentum than a triple. Start its charge later
   // on the descent so the pike can stay closed past the top of the arc.
   const chargeAt=g.worlds&&g.leg==='Entry'?1345:0

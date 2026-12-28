@@ -65,8 +65,12 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   ]))
   b.onLoad({filter:/web\/visuals\/athlete\.js$/},({path})=>transform(path,[
     ['async function performanceAthlete','function performanceAthlete'],
-    [/  const loader=new T\.TextureLoader\(\)[\s\S]*?  shadeAthlete\(/,
-      '  globalThis.artMaps=[texture,fiber,femaleFiber]\n  const maps=[null,null]\n  shadeAthlete(']
+    // The native bake gets byte arrays from esbuild. Keep the rig creation
+    // and skip only the browser fetch, image decode and texture settings.
+    [/  const loader=new T\.TextureLoader\(\)[\s\S]*?  const rig=displayRig/,
+      '  globalThis.artMaps=[texture,fiber,femaleFiber]\n  const rig=displayRig'],
+    [/  const \[data,\.\.\.maps\]=await art[\s\S]*?  shadeAthlete\(/,
+      '  const data=female?femaleShading:shading,maps=[null,null]\n  shadeAthlete(']
   ]))
   b.onLoad({filter:/web\/visuals\/shading\.js$/},({path})=>transform(path,[
     [/      shapeC.value.set\([^\n]+/,source(path).match(/      shapeC.value.set\([^\n]+/)[0]+
@@ -85,7 +89,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
     ['async function stage','function stage'],
     [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
     ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],
-    ['rig=await performanceAthlete(athlete)','rig=performanceAthlete(athlete)']
+    ['rig=await gymnast','rig=gymnast']
   ]))
   if(capturing)b.onLoad({filter:/\.js$/},({path})=>{
     if(!path.includes('node_modules')&&captureEdits(path,graphics).length)return transform(path,[])

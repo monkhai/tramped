@@ -47,6 +47,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   person.add(rig.root)
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
+  let warm=!!document.querySelector('.games-link')
   let prevW,prevH,lastPose,lastLegs,lastWrap,body
   const point=new V()
   return (g,mode=0,detail=false,mountFrames)=>{
@@ -120,6 +121,15 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     light(g.phase==='ready'?bedAim:person.position)
     const topInset=embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0
     view(camera,g,mode,focusX,y,detail,topInset,arenas?.competing)
+    // The ready camera faces an empty bed. Draw the rig in view once
+    // before the first frame is presented so the GPU uploads its textures
+    // and compiles its skinning shaders before a timed run can start.
+    if(warm&&g.phase==='ready'){
+      warm=false
+      person.position.x=bedAim.x
+      renderer.render(scene,camera)
+      person.position.x=anchor
+    }
     renderer.render(scene,camera)
     // A late input can change the replay. Keep the positions that were
     // actually drawn, including the entry anchor and the moving camera.

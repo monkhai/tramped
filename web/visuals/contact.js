@@ -2,6 +2,7 @@ import {MathUtils} from 'three'
 import {poses} from '../flight.js'
 import {drops} from '../drops.js'
 import {feetBend,seatPose} from '../spring-flight.js'
+import {frontRadius} from './front.js'
 import {seatSupport} from './seat.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
@@ -100,6 +101,27 @@ export function soleSupport(rig,bed){
   }
 }
 
+// Transfer the collision gap to the lowest part of the posed athlete.
+export function springSupport(rig,{bed,heightAt}){
+  const supportSocks=soleSupport(rig,bed)
+  const trunk=[['lumbar',.105],['middle',.117],['chest',.132],['head',.096]]
+  const limbs=[['elbow',.042],['wrist',.030],['hand',.024],['knee',.058]]
+  return ({x,clearance,airY,frontWeight=0},minY)=>{
+    let extent=-minY,height=-Infinity
+    function support(joint,radius){
+      const m=joint.matrixWorld.elements
+      const reach=radius-m[13]
+      extent=Math.max(extent,reach)
+      height=Math.max(height,heightAt(x+m[12],m[14])+reach)
+    }
+    support(rig.joints.hip,lerp(.115,frontRadius(rig.female),frontWeight))
+    for(const [key,radius] of trunk)support(rig.joints[key],radius)
+    for(const side of rig.sides)for(const [key,radius] of limbs)support(side[key],radius)
+    if(clearance<.8||airY<=2)height=supportSocks(x,height)
+    return {height,extent}
+  }
+}
+
 // A coasting athlete can briefly separate below standing height. A 5 ms
 // flight cannot contain a full overhead reach followed by an arm circle.
 // Scale the reach by the preceding compression. That measurement stays
@@ -133,30 +155,35 @@ export function feetPose(state){
   return pose
 }
 
-// The front landing has bent elbows with the hands by the head. Starting
-// that movement after impact would sweep the hands through the bed and
-// lever the entire body up. Prepare while there is still room to move.
-export function flatPose(state){
-  let side,from,to,u
-  if(state.phase==='bed'&&drops[state.support]){
-    side=state.support
-    from=drops[side].touch
-    to=drops[side].bent
+// Predict the orientation at a flat landing. A rotating ellipsoid's
+// current lowest point may still be a foot. Its height or an angular
+// speed cutoff would switch the reach on and off during the last turn.
+// Negative progress prepares the front drop. Its easing runs on the
+// fixed clock, so releasing or interrupting the reach can take time.
+export function flatApproach(state){
+  if(state.phase!=='air'||state.v>=0||state.turns.length||state.nextShape!=='open')return 0
+  const gap=Math.max(0,state.airY-.35)
+  const time=2*gap/(Math.sqrt(state.v**2+2*(state.gravity??9.8)*gap)-state.v)
+  if(time>=.32)return 0
+  const direction=Math.sin(state.angle+state.spin*time)*Math.cos(state.yaw)
+  const strength=smoothstep(Math.abs(direction),.60,.83)
+  if(direction<0)return -strength*clamp((.32-time)/(.32-.035),0,1)
+  return strength*(1-smoothstep(time,.035,.21))
+}
+
+// Front drops are fitted once, against the actual sheet in frontView.
+export function backPose(state,approach){
+  let from,to,u
+  if(state.phase==='bed'&&state.support==='back'){
+    from=drops.back.touch
+    to=drops.back.bent
     const {entry,low,time}=state.stroke
     u=smoothstep(entry-low,0,.72)*(1-armRise(state.total-time))
   }else{
-    if(state.phase!=='air'||state.v>=0||state.turns.length||state.nextShape!=='open')return state.pose
-    // Predict the orientation at a flat landing. A rotating ellipsoid's
-    // current lowest point may still be a foot. Its height or an angular
-    // speed cutoff would switch the reach on and off during the last turn.
-    const gap=Math.max(0,state.airY-.35)
-    const time=2*gap/(Math.sqrt(state.v**2+2*(state.gravity??9.8)*gap)-state.v)
-    if(time>=.21)return state.pose
-    const direction=Math.sin(state.angle+state.spin*time)*Math.cos(state.yaw)
-    side=direction<0?'front':'back'
-    u=smoothstep(Math.abs(direction),.60,.83)*(1-smoothstep(time,.035,.21))
+    if(approach<=0)return state.pose
+    u=approach
     from=state.pose
-    to=drops[side].touch
+    to=drops.back.touch
   }
   if(!u)return from
   if(u===1)return to
@@ -181,6 +208,7 @@ export function localClearance(level,extent,support){
 }
 
 export function springPlacement(state,joints,heightAt,sit,{height:support,extent}){
+  if(state.planted)return {height:support,plant:0}
   // A knee or a hand can land half a metre from the centre. Compute the
   // gap to the same support that sets the height. Mixing in the motion of
   // a different patch adds a second, unrelated impulse.

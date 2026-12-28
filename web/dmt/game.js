@@ -1,3 +1,5 @@
+import {rankedGame} from '../ranked/game.js'
+import {dmtSettings} from '../ranked/rules.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
 import {livePass,picture} from './presentation.js'
@@ -38,7 +40,8 @@ const layout=matchMedia('(pointer: coarse)').matches?'touch':'desktop'
 const pressed=runSaver(layout,()=>review?.demo?null:game,()=>arenas.current.id,()=>({
   athlete:arenas.athlete,mountFrames,inputs:$('guide').open?pausedInputs:game.inputs
 }))
-const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
+const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed)),()=>game)
+let clock=practiceClock,ranked
 const replayKeys=buttons.map(b=>{
   const key=b.querySelector('kbd').cloneNode(true)
   key.dataset.replayKey=b.dataset.key
@@ -160,6 +163,9 @@ function cancelInputs(){
   controller.clear()
   keyboard.clear()
   actionHeld=false
+  // Canceling a charge is different from releasing it into a flip. The
+  // live stream has no way to erase a held control on just one side.
+  if(ranked?.active)return ranked.abort('Touch interrupted. Start a new pass.')
   if(!review){
     game.clearKeys()
     if(game.phase==='run')game.press('Space')
@@ -173,7 +179,7 @@ function reset(){
   review=null
   mountFrames.length=0
   pausedInputs=undefined
-  game=livePass(bed.settings,meter,clips)
+  game=livePass(clock===practiceClock?bed.settings:dmtSettings,meter,clips)
   showTrialControls()
   clock.reset()
   dirty=true
@@ -242,7 +248,7 @@ function bind(id,fn){
 }
 function primary(time){
   if(!ready||review||arenas.open||$('guide').open)return
-  if(game.ended)reset()
+  if(game.ended){if(ranked?.active)return;reset()}
   if(pressed('Space',activate(game,clock,time))){
     if(game.phase==='hurdle')arenas.earn()
     dirty=true
@@ -252,7 +258,11 @@ function send(key,down,at,twist){
   if(!ready||review||game.ended)return false
   if(down){
     if(game.phase==='ready'||game.keys.has(key)||arenas.open||$('guide').open)return false
-    if(!pressed(key,clock.press(game,key,at,null,twist)))return false
+    if(ranked?.active){
+      if(key==='ArrowUp')clock.twist(game,at,twist)
+      else{clock.at(at,true);clock.press(game,key)}
+      if(!game.keys.has(key))return false
+    }else if(!pressed(key,clock.press(game,key,at,null,twist)))return false
   }else if(arenas.open||$('guide').open)game.release(key)
   else clock.release(game,key,at)
   dirty=true
@@ -349,7 +359,7 @@ addEventListener('keyup',e=>{
   else if(keyboard.delete(e.code))send(e.code,false,e.timeStamp)
 })
 addEventListener('blur',()=>{
-  if($('guide').open)return
+  if($('guide').open||ranked?.active||ranked?.open)return
   if(game.phase==='run'&&!review)reset()
   else cancelInputs()
   if(review)review.play=false
@@ -365,7 +375,7 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||bed.open||$('guide').open||document.hidden)return
+  if(arenas.open||bed.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -380,19 +390,26 @@ function loop(now){
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
     if(!dirty&&(game.phase==='ready'||settled))return
-    clock.at(now)
+    if(!ranked?.waiting)clock.at(now)
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
   render(picture(game,s,review),camera,review?.dip,review?null:mountFrames)
   display(s)
   dirty=false
+  ranked?.painted()
 }
 arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
   render=draw
   ready=true
-  if(new URLSearchParams(location.search).has('watch'))showReplay(true)
-  else bed.start?.()
+  ranked=rankedGame('dmt',{
+    start(next){clock=next;reset();return game},
+    leave(){clock=practiceClock;reset()}
+  })
+  if(!ranked?.pending){
+    if(new URLSearchParams(location.search).has('watch'))showReplay(true)
+    else bed.start?.()
+  }
   requestAnimationFrame(loop)
 }).catch(error=>{
   text('loader','Could not load the gym. WebGL 2 required.')
