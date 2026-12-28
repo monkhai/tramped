@@ -54,8 +54,7 @@ test('gymnast links keep the venue and can override storage without writing to i
 test('the hosted header replaces only the brand in each standalone game', () => {
   for (const [path, template] of Object.entries({
     'trampoline.html':'template.html',
-    'dmt/index.html':'dmt/template.html',
-    'dmt/touch.html':'../mobile/dmt/template.html'
+    'dmt/index.html':'dmt/template.html'
   })) {
     assert.ok(path in games)
     const standalone = read(template)
@@ -77,9 +76,14 @@ test('the site server exposes only the release pages and their assets', async t 
   for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js']) {
     assert.equal((await request(path)).status, 404, path)
   }
+  const oldTouch = '/dmt/touch.html?arena=birmingham-2011&athlete=female&lab=twist'
+  const redirected = await fetch('http://127.0.0.1:' + server.address().port + oldTouch, {redirect:'manual'})
+  assert.equal(redirected.status, 308)
+  assert.equal(redirected.headers.get('Location'), '/dmt/' + new URL(oldTouch, 'https://example.org').search)
   assert.equal((await request('/', 'POST')).status, 405)
   if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
   assert.equal(existsSync(new URL('../dist/tumbling/index.html', import.meta.url)), false)
+  assert.equal(existsSync(new URL('../dist/dmt/touch.html', import.meta.url)), false)
   for (const path of ['/', '/dmt', '/dmt/', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
     assert.equal((await request(path)).status, 200, path)
   }

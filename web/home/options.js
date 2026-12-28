@@ -1,4 +1,4 @@
-// The poster and the game-to-game links share the browser's primary input.
+// The poster and the game-to-game links share player preferences.
 export const key = 'tramped.home.v1'
 export const arenaKey = 'tramped.arena.v1'
 export const athleteKey = 'tramped.athlete.v1'
@@ -6,10 +6,6 @@ export const athleteKey = 'tramped.athlete.v1'
 export function readOptions() {
   try { return JSON.parse(localStorage.getItem(key)) ?? {} }
   catch { return {} }
-}
-
-export function doubleMiniPath() {
-  return matchMedia('(pointer: coarse)').matches ? '/dmt/touch.html' : '/dmt/'
 }
 
 export function readArena() {
