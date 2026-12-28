@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {performanceAthlete,lighting} from './visuals/athlete.js'
-import {contactSheet,soleSupport,springPlacement} from './visuals/contact.js'
+import {contactSheet,springSupport,springPlacement} from './visuals/contact.js'
 import {springFrame} from './visuals/spring-frame.js'
 import {springCamera} from './visuals/camera.js'
+import {frontView} from './visuals/front.js'
 import {seatView} from './visuals/seat.js'
 import {contactLight} from './visuals/contact-light.js'
 import {createTrampoline,TRAMPOLINE} from '../studies/trampoline/model.js'
@@ -29,7 +30,7 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
   const person=new T.Group(),rig=await gymnast
   canvas.setAttribute?.('aria-label',(rig.female?'Female':'Male')+' gymnast on the trampoline')
   arenas?.dress?.(rig)
-  const supportSocks=soleSupport(rig,trampoline.bed)
+  const springHeight=springSupport(rig,trampoline)
   person.add(rig.root)
   const shadows=contactLight(trampoline,rig)
   scene.add(gym,trampoline.root,person)
@@ -52,27 +53,6 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     }
     return y
   }
-  const trunk=[['hip',.115],['lumbar',.105],['middle',.117],['chest',.132],['head',.096]]
-  const limbs=[['elbow',.042],['wrist',.030],['hand',.024],['knee',.058]]
-  function jointHeight(x,joints,points,contact){
-    for(const [key,radius] of points){
-      const m=joints[key].matrixWorld.elements
-      const reach=radius-m[13]
-      contact.extent=Math.max(contact.extent,reach)
-      contact.height=Math.max(contact.height,trampoline.heightAt(x+m[12],m[14])+reach)
-    }
-  }
-  function springHeight(state,minY){
-    // The solver's ellipsoid is slightly longer than the bent legs and
-    // thicker than the actual torso. Transfer the physical gap to the
-    // low point of the posed athlete as the webbing comes into reach.
-    const x=state.x
-    const contact={extent:-minY,height:-Infinity}
-    jointHeight(x,rig.joints,trunk,contact)
-    for(const side of rig.sides)jointHeight(x,side,limbs,contact)
-    if(state.clearance<.8||state.airY<=2)contact.height=supportSocks(x,contact.height)
-    return contact
-  }
   let lastPose,lastWrap,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
     person.position.set(0,0,0)
@@ -84,7 +64,8 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
       Object.assign(state,fitSurface(state))
     }
     const motion=state.fall??state
-    const pose=state.fall?motion.pose:seatView(state,trampoline.heightAt)
+    const pose=state.fall?motion.pose:state.frontWeight?
+      frontView(state,trampoline.heightAt,rig.female):seatView(state,trampoline.heightAt)
     const wrap=motion.puckWeight??0
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.
