@@ -75,6 +75,7 @@ export function feltMap(material){
 
 export const felt=/* glsl */`
   uniform sampler2D feltMap;
+  uniform float courtReach;
 
   vec3 carpet(vec3 colour,vec2 p){
     // Stagger the lengths and turn some rolls end for end. Use the
@@ -99,12 +100,12 @@ export const felt=/* glsl */`
     // Keep the baked field light. The last bank falls off towards the
     // seats, sharing the pools of light on the ribbon at z = -11.8 m.
     vec3 wash=colour/vec3(.156,.265,.391);
-    float rear=smoothstep(1.4,13.,-p.y);
+    float rear=smoothstep(1.4,13.+courtReach,-p.y);
     float bank=cos(.82*p.x-.6+.12*(p.y+11.8));
     // The edge of each elliptical light pool meets the next on the
     // walk behind the landing mats. Keep the running lane evenly lit.
     float edge=abs(p.y+1.28*bank+.85);
-    float key=1.-smoothstep(2.1,6.8,edge);
+    float key=1.-smoothstep(2.1+.78*courtReach,6.8+courtReach,edge);
     wash*=.38+.56*key+(.05+.097*rear)*bank;
     wash*=mix(vec3(1.045,1.,.972),vec3(.67,.81,1.23),rear);
 

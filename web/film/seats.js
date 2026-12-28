@@ -64,7 +64,7 @@ function coverPalettes(palette,kind,entry){
     // ones in Sochi. Keep the original swatch's lightness for that step.
     const gain=entry.stand==='iceberg'?(luminance(...new Color(hex).toArray())>.5?6.5:1.93):
       entry.stand==='baku'||entry.stand==='acrobats'?2.45:
-      entry.stand==='orange'?3.1:entry.stand==='pisuerga'?1.82:1
+      entry.stand==='skk'?3.1:entry.stand==='pisuerga'?1.82:1
     const cover=palette.slice()
     for(let i=0;i<palette.length;i+=3){
       const light=luminance(palette[i],palette[i+1],palette[i+2])
@@ -125,7 +125,7 @@ function bank(batch,bytes,material){
   return mesh
 }
 
-export function seating(bytes,kind,entry,gallery){
+export function seating(bytes,kind,entry,gallery,sport){
   if(!(bytes instanceof Uint8Array)||bytes.length<16)throw new Error('Missing seating header')
   const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
   if(data.getUint32(0)!==0x53454131)throw new Error('Unknown seating format')
@@ -135,7 +135,7 @@ export function seating(bytes,kind,entry,gallery){
   if(!shapes||!colors||colors>4096||offset>bytes.length)throw new Error('Invalid seating header')
   const palette=Uint16Array.from(bytes.subarray(16,offset),c=>linear[c])
   const covers=coverPalettes(palette,kind,entry)
-  const spectator=gallery&&spectators(kind,(entry?.year??0)*64+(entry?.edition??0),entry?.stand)
+  const spectator=gallery&&spectators(kind,(entry?.year??0)*64+(entry?.edition??0),entry?.stand,sport)
   const batches=new Map()
   let pointsRead=0,indicesRead=0
   for(let shape=0;shape<shapes;shape++){

@@ -1,6 +1,8 @@
 import {BufferGeometry,Color,Float32BufferAttribute,Int16BufferAttribute,MathUtils,Mesh,MeshBasicMaterial} from 'three'
 import {atlasW,atlasH,chip,scenery} from './scenery.js'
 import {fieldOfPlay} from './field-of-play.js'
+import {layout} from './competition.js'
+import {championship} from './format.js'
 import {grandstand} from './grandstand.js'
 import {fieldArt} from './field-art.js'
 import {ticket} from '../arenas/art.js'
@@ -296,6 +298,7 @@ function print(entry,sport,ground,pale,staff,skyline){
     c.fillStyle='#fff'
     c.fillRect(1920,0,128,384)
     fieldArt(c,entry,art,staff,skyline)
+    if(entry.stand==='ariake'||entry.stand==='iceberg')return
     for(let i=0;i<6;i++){
       c.save()
       c.translate(...origin(i))
@@ -470,24 +473,34 @@ function frame(solid,contact,start,end,design,light){
   }
 }
 
-export function ribbon(group,entry,sport,staff,skyline){
+// The room details use the same local coordinates as the baked wall.
+// Transform the perimeter once, before submitting the combined batches.
+function perimeter(batch,plan){
+  const scale=plan.half/championship.half,dz=championship.rear-plan.rear
+  return {quad:batch.quad,point:([x,y,z],...rest)=>
+    batch.point([plan.mid+scale*x,y,z+dz],...rest)}
+}
+
+export function ribbon(group,entry,sport,staff,skyline,plan=layout(entry,sport)){
   // Tokyo's sign stock is white with the red disc over cobalt carpet.
   const ground=entry.art==='sunrise'?entry.colors[2]:entry.colors[0]
   const dye=new Color(ground)
   const pale=dye.r*.213+dye.g*.715+dye.b*.072>.38
   const light={
-    line:sport==='dmt'?-16.78:-15.72,
+    line:-16.78,
     floor:new Color(entry.floor),shade:new Color('#070c16'),
     spill:dye.clone().lerp(new Color(entry.colors[1]),.23).multiplyScalar(.53),
     screen:new Color('#8db5e0'),level:pale?.35:.51
   }
   const solid=batch(print(entry,sport,ground,pale,staff,skyline)),contact=batch()
   const court=scenery(solid,contact)
-  fieldOfPlay(court,entry,sport)
-  grandstand(court,entry)
-  for(const [a,b,panels] of runs(sport)){
+  fieldOfPlay(court,entry,plan)
+  const frameBatch=perimeter(solid,plan),feet=perimeter(contact,plan)
+  grandstand(scenery(frameBatch,feet),entry,plan)
+  // Keep the long-side boards off the mural, curtains and stage.
+  if(!['ariake','panorama','skk','iceberg','tricolour','lightGrid','barrel','multiusos','wood','indoor'].includes(entry.stand))for(const [a,b,panels] of runs(sport)){
     const step=(b-a)/panels.length
-    panels.forEach((design,i)=>frame(solid,contact,a+step*i,a+step*(i+1),design,light))
+    panels.forEach((design,i)=>frame(frameBatch,feet,a+step*i,a+step*(i+1),design,light))
   }
   group.add(solid.mesh('Championship perimeter · tension frames'),contact.mesh('Perimeter shoes · carpet contact'))
 }

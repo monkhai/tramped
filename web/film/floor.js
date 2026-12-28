@@ -105,7 +105,7 @@ const maple=/* glsl */`
   }
 `
 
-function surface(walls,finish,entry,sport,transmission,reflection){
+function surface(walls,finish,entry,sport,transmission,reflection,reach){
   const event=!!entry
   const material=new T.MeshBasicMaterial({map:finish,toneMapped:false,fog:false})
   material.name=event?'Championship felt':'Varnished maple'
@@ -113,7 +113,10 @@ function surface(walls,finish,entry,sport,transmission,reflection){
   const light=box(floorAtlas,event?'carpet':'court')
   const patch=box(floorAtlas,event?'event':'frame')
   material.onBeforeCompile=shader=>{
-    if(event)shader.uniforms.feltMap={value:feltMap(material)}
+    if(event){
+      shader.uniforms.feltMap={value:feltMap(material)}
+      shader.uniforms.courtReach={value:reach}
+    }
     shader.uniforms.enclosure={value:walls}
     shader.uniforms.floorTone={value:new T.Color(entry?.floor??0xffffff)}
     shader.vertexShader='varying vec3 courtWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -137,10 +140,21 @@ function surface(walls,finish,entry,sport,transmission,reflection){
   return material
 }
 
-export function court(space,walls,finish,entry,sport,transmission,reflection){
+export function court(space,walls,finish,entry,sport,transmission,reflection,plan){
   const {half,near,rear}=space
   const geometry=transmission?receiver(space):new T.PlaneGeometry(2*half,near+rear).rotateX(-Math.PI/2)
-  const mesh=new T.Mesh(geometry,surface(walls,finish,entry,sport,transmission,reflection))
+  if(plan){
+    // Only the outer ring moves. Keep the receiver's central grid and
+    // UV metric fixed in the same metres as the moving shadow window.
+    const {position:p}=geometry.attributes
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i)
+      if(Math.abs(x)>half-.01)p.setX(i,plan.mid+Math.sign(x)*plan.half)
+      if(Math.abs(z)>(near+rear)/2-.01)p.setZ(i,(z>0?plan.near:-plan.rear)-(near-rear)/2)
+    }
+  }
+  const reach=plan?Math.max(0,plan.rear-rear):0
+  const mesh=new T.Mesh(geometry,surface(walls,finish,entry,sport,transmission,reflection,reach))
   mesh.position.z=(near-rear)*.5
   mesh.name=mesh.material.name
   return mesh

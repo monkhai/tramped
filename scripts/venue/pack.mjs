@@ -1,4 +1,4 @@
-// node scripts/venue/pack.mjs <bake directory> [asset directory] [--arenas]
+// node scripts/venue/pack.mjs <bake directory> [asset directory] [--arenas | --hall=timber]
 // Each interior gets one mipmapped atlas. The floor draws at full
 // resolution in a separate pass, including the camera-dependent gloss.
 import {createCanvas,loadImage} from '@napi-rs/canvas'
@@ -10,7 +10,11 @@ import {floorAtlas,hallAtlas,interiors,training,championship} from '../../web/fi
 import {splitLighting} from '../../web/film/irradiance.js'
 
 const arenasOnly=process.argv.includes('--arenas')
-const args=process.argv.slice(2).filter(arg=>arg!=='--arenas')
+const only=process.argv.slice(2).find(arg=>arg.startsWith('--hall='))?.slice(7)
+if(only!==undefined&&(arenasOnly||!interiors.includes(only)||only==='gym')){
+  throw Error('Choose one competition hall, or --arenas for all three')
+}
+const args=process.argv.slice(2).filter(arg=>arg!=='--arenas'&&!arg.startsWith('--hall='))
 const root=resolve(args[0]??'.')
 const dest=resolve(args[1]??fileURLToPath(new URL('../../web/film/assets/',import.meta.url)))
 await mkdir(dest,{recursive:true})
@@ -93,21 +97,21 @@ async function audience(){
   ctx.fillRect(0,768,384,32)
   await save(canvas,'gallery',90)
 
-  const staff=createCanvas(864,408),c=staff.getContext('2d')
+  const staff=createCanvas(864,348),c=staff.getContext('2d')
   c.imageSmoothingQuality='high'
-  c.drawImage(await loadImage(join(root,'bowl','officials.png')),0,0,864,408)
+  c.drawImage(await loadImage(join(root,'bowl','officials.png')),0,0,864,348)
   await save(staff,'officials',93)
 }
 
 const probes=[],fields=[]
+// Updating one interior must not change the reflection or diffuse grid
+// of the others. Keep their two slices from the previous bake verbatim.
+const previous=arenasOnly||only?splitLighting(await readFile(join(dest,'lighting.bin'))):null
 for(const name of interiors){
-  if(arenasOnly&&name==='gym'){
-    // The gym has daylight and its own wood floor. Preserve the two
-    // pieces it owns in the shared lighting file byte for byte.
-    const {probes:previous,field}=splitLighting(await readFile(join(dest,'lighting.bin')))
-    const index=interiors.indexOf(name),stride=field.length/interiors.length
-    probes.push(previous[index])
-    fields.push(field.subarray(index*stride,(index+1)*stride))
+  if(only?name!==only:arenasOnly&&name==='gym'){
+    const index=interiors.indexOf(name),stride=previous.field.length/interiors.length
+    probes.push(previous.probes[index])
+    fields.push(previous.field.subarray(index*stride,(index+1)*stride))
     continue
   }
   await hall(name)
@@ -119,11 +123,11 @@ for(const name of interiors){
   fields.push(field)
 }
 await writeFile(join(dest,'lighting.bin'),Buffer.concat([...probes,...fields]))
-if(!arenasOnly){
+if(!arenasOnly&&!only){
   await floor()
   await copyFile(join(root,'gym','storage.bin'),join(dest,'storage.bin'))
 }
-await audience()
-for(const name of ['bowl','drape','timber']){
+if(!only)await audience()
+for(const name of only?[only]:['bowl','drape','timber']){
   await copyFile(join(root,name,'seats.bin'),join(dest,name+'-seats.bin'))
 }

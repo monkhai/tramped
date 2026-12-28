@@ -7,7 +7,7 @@ Trampoline and Double Mini share one [catalogue](catalog.js). Each preset is a p
 - **Trampoline** adds end platforms, folding supports and segmented floor mats around the training apparatus. The live bed keeps its springs and deflection. The finer white weave and red markings move with the mesh. See the [Ultimate trampoline](https://www.eurotramp.com/en/products/ultimate/) and [safety platforms](https://www.eurotramp.com/en/products/safety-platforms-and-safety-mats-universal/details/).
 - **Double Mini** uses the event's runway, frame pad and safety mat colours. Its woven incline, penalty bands, green jump cue and scored landing areas stay in place.
 
-Only the active apparatus is simulated. Nearby trampolines, other disciplines, staff positions and the view across the stands vary with the event and sport. Changing venue preserves the camera choice, replay position, session, physics and scoring. The [desktop rendering notes](../../design/materials/desktop.md) cover the lighting, camera and performance checks.
+Only the active apparatus is simulated. Nearby trampolines, other disciplines, judging platforms and the view across the stands vary with the event and sport. Changing venue preserves the camera choice, replay position, session, physics and scoring. The [desktop rendering notes](../../design/materials/desktop.md) cover the lighting, camera and performance checks.
 
 ## World Championships
 
@@ -37,7 +37,7 @@ Only the active apparatus is simulated. Nearby trampolines, other disciplines, s
 | [Baku 2018](../index.html?arena=baku-2018) | [Eurotramp, Skakun](https://www.gymnastics.sport/asset.php?id=fidb_5791) | [Bright seats above a low blue fascia and grey-blue carpet](https://az.trend.az/azerbaijan/society/2887446.html) |
 | [Valladolid 2016](../index.html?arena=valladolid-2016) | [Eurotramp, Skakun Original](https://www.gymfed.cz/data/akce/000/342/Work%20Plan%20ECh%20TRA_FINAL-rev.1.pdf) | [Bright steel roof, dark stands, flags and a pale floor](https://www.youtube.com/watch?v=VhdhgiBaZGo) |
 | [Guimarães 2014](../index.html?arena=guimaraes-2014) | [European Championships](https://www.europeangymnastics.com/news/tra-european-championships-last-competition-day) | [Green banners and red mats](https://www.youtube.com/watch?v=AIKh6bRPNUY) |
-| [St. Petersburg 2012](../index.html?arena=st-petersburg-2012) | [Sports and Concert Complex](https://www.gymmedia.de/Trampolinturnen/23-EUROPAMEISTERSCHAFTEN-Trampolin-Mini-Tramp-Tumbling-Tag-23-Qualifikationen-DMT) | [Orange seats, white stair surrounds, green strip and blue pads](https://www.youtube.com/watch?v=H1dhjcOTouQ) |
+| [St. Petersburg 2012](../index.html?arena=st-petersburg-2012) | [Sports and Concert Complex](https://www.gymmedia.de/Trampolinturnen/23-EUROPAMEISTERSCHAFTEN-Trampolin-Mini-Tramp-Tumbling-Tag-23-Qualifikationen-DMT) | [Green floor, four blue beds, two white lanes and orange stands](https://archiv.nkl-liestal.ch/news/2012/n_120411_01.shtml) · [Competition](https://www.youtube.com/watch?v=H1dhjcOTouQ) |
 
 ## Women’s competition leotards
 

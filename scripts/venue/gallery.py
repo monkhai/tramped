@@ -174,6 +174,8 @@ def balconies(hall, banks, tier, pitch, opening):
     meshes = [m.mesh('Gallery') for m in designs(32, upper=True)]
     rng = Random(1804 if hall.bowl else 2560)
     y, z, rows, going, rise = tier
+    # The central bank at Ariake was filled for the individual finals.
+    fill, decay, gap_rate = (.96, .009, .11) if hall.timber else (.58, .026, .22)
     for bank, pos, yaw in banks:
         placed = []
         for row in range(rows):
@@ -182,9 +184,9 @@ def balconies(hall, banks, tier, pitch, opening):
             gap = opening(tier, bank, row)
             for seat in range(-6, 7):
                 if seat == -6 or rng.random() < .31:
-                    filled = rng.random() < .58-.026*row
+                    filled = rng.random() < fill-decay*row
                 dx = seat*pitch
-                if abs(dx) < gap/2 or not filled or rng.random() < .22:
+                if abs(dx) < gap/2 or not filled or rng.random() < gap_rate:
                     continue
                 dy = y+(row+.675)*going
                 location = (pos[0]+dx*cos(yaw)-dy*sin(yaw),

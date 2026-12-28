@@ -3,10 +3,11 @@ import test from 'node:test'
 import {readFile} from 'node:fs/promises'
 import {createCanvas,loadImage} from '@napi-rs/canvas'
 import {Group,Vector3} from 'three'
-import {championships} from '../arenas/catalog.js'
+import {championships,arenaById} from '../arenas/catalog.js'
 import {mat,matLength,matWidth,runway} from '../dmt/course.js'
-import {eventFloor} from './competition.js'
-import {atlasW,atlasH,backdrop,chip,mural} from './scenery.js'
+import {eventFloor,layout} from './competition.js'
+import {platformPad} from '../arenas/platforms.js'
+import {atlasW,atlasH,backdrop,chip,mural,officials,reversePanel} from './scenery.js'
 import {spectators} from './audience.js'
 import {roomType} from './format.js'
 import {ribbon} from './ribbon.js'
@@ -52,15 +53,16 @@ test('neighbouring groups never sit beside a copy of themselves',()=>{
   }
 })
 
-test('all sixteen staff cutouts have a clear margin inside their tiles',async()=>{
+test('both views of the eight seated judges have clear margins',async()=>{
   const sheet=await readFile(new URL('./assets/officials.webp',import.meta.url))
-  assert.ok(sheet.length<90*1024)
+  assert.ok(sheet.length<64*1024)
   const image=await loadImage(sheet)
-  assert.deepEqual([image.width,image.height],[864,408])
-  const ctx=createCanvas(864,408).getContext('2d')
+  assert.deepEqual([image.width,image.height],[864,348])
+  const ctx=createCanvas(864,348).getContext('2d')
   ctx.drawImage(image,0,0)
-  for(const [y,h] of [[0,234],[234,174]])for(let i=0;i<8;i++){
-    const {data}=ctx.getImageData(i*108,y,108,h)
+  const h=174
+  for(let i=0;i<16;i++){
+    const {data}=ctx.getImageData(i%8*108,(i>>3)*h,108,h)
     let visible=0
     for(let j=0;j<h;j++)for(let x=0;x<108;x++){
       if(data[4*(108*j+x)+3]<112)continue
@@ -76,20 +78,45 @@ function checkFloor(group,sport,id){
   // flight path. A shadow may extend beneath the platforms at floor level.
   const [court,shadows]=group.children
   const {position:p,uv,courtOffset}=court.geometry.attributes
-  let figures=0
+  const plan=layout(eventFloor(arenaById(id)),sport)
+  let figures=0,patches=0
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=Math.abs(p.getZ(i)),u=uv.getX(i),v=uv.getY(i)
     assert.ok(Number.isFinite(x+y+z)&&u>=0&&u<=1&&v>=0&&v<=1,id)
-    if(courtOffset.getX(i))figures++
+    if(courtOffset.getX(i)){
+      figures++
+      const desk=plan.desks.find(d=>Math.abs(x-d.x)<d.width/2&&
+        Math.abs(p.getZ(i)-d.z-(d.back?.59:-.59))<1e-4)
+      assert.ok(desk,id+' every figure sits behind a table')
+      const near=desk.back
+      const [left,top,width,height]=near?reversePanel:officials
+      if(near)assert.ok(id==='tokyo-2019'&&sport==='trampoline'&&z>7,'only behind the press rail')
+      const col=u*atlasW,row=(1-v)*atlasH
+      assert.ok(col>left&&col<left+width&&row>top&&row<top+height,id+' seated portrait')
+      // Odense and Daytona place the DMT desk beyond the end of the
+      // entire bank, in line with the near trampoline.
+      const endTable=sport==='trampoline'&&['odense-2015','daytona-beach-2014'].includes(id)&&x>12
+      assert.ok(z>2.98||endTable,id+' no personnel beside the bed or runway')
+      if(figures%4===3)assert.ok(y-p.getY(i-1)<1.45,id+' only seated judges')
+    }
     if(y>=10.8)continue
     if(sport==='trampoline'){
-      assert.ok(Math.abs(x)>4.47||z>1.525,id+' on the bed')
+      if(Math.abs(x)<=4.47&&z<=1.525){
+        // The only face on the playable deck is the thin print at the
+        // front edge of each Tokyo end cushion. Enforce all four edges.
+        const dx=Math.abs(Math.abs(x)-platformPad.x)
+        assert.ok(id==='tokyo-2019'&&Math.abs(dx-.455)<1e-5&&
+          Math.abs(z-platformPad.width/2-.006)<1e-5&&
+          (Math.abs(y-platformPad.y+.091)<1e-5||Math.abs(y-platformPad.y-.085)<1e-5),id+' on the bed')
+        patches++
+      }
     }else if(x>=-runway&&x<mat+matLength+2){
       const width=x<-.32?.5:x<mat?1:matWidth/2
       assert.ok(z>width,id+' on the course')
     }
   }
-  assert.ok(figures>=24&&figures%4===0,id)
+  assert.equal(patches,sport==='trampoline'&&id==='tokyo-2019'?8:0,id)
+  assert.equal(figures,plan.desks.reduce((sum,d)=>sum+d.count*4,0),id+' only the jury, no standing figures')
   assert.ok(shadows.material.transparent&&!shadows.material.depthWrite)
   assert.ok(court.material.alphaTest>0&&!court.material.transparent)
   const tris=(court.geometry.index.count+shadows.geometry.index.count)/3

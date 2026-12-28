@@ -67,9 +67,17 @@ node scripts/venue/pack.mjs "$BAKE" --arenas
 
 The target directory must contain the existing `lighting.bin`. This path preserves its gym panorama and diffuse grid, the gym walls and storage, and the shared floor atlas. Use the full recipe when changing the field lights, court, contact shadows or daylight hall.
 
+For the Ariake roof, finals crowd and balcony, rebuild the Tokyo hall alone.
+This preserves the other rooms' light probes and seating.
+
+```sh
+bake_room timber 1.76 144 seats front left right vault probe bounce glare
+node scripts/venue/pack.mjs "$BAKE" --hall=timber
+```
+
 ## What changes together
 
-- **Competition floors.** [officials.py](officials.py) renders eight standing and eight seated figures in isolation. The packer reduces the sheet to 864 × 408 pixels. The [floor artwork](../../web/film/field-art.js) places it next to the signs, spare bed and flags in one texture. Changes to the [layouts](../../web/film/competition.md) only need the game and preview builds. Reuse the checked-in staff and mural images unless their artwork changes.
+- **Competition floors.** [officials.py](officials.py) renders the eight seated judges from the front and the back. The packer reduces the sheet to 864 × 348 pixels. The [floor artwork](../../web/film/field-art.js) places it next to the signs, spare bed and flags in one texture. Changes to the [layouts](../../web/film/competition.md) only need the game and preview builds. Reuse the checked-in staff and mural images unless their artwork changes.
 
 - **Walls and vault.** The four off-axis projections share an optical centre. [format.js](../../web/film/format.js) defines the common metre dimensions, atlas charts and edge gutters. A game point `(x,y,z)` is `(x,-z,y+height)` in Blender, with height 1.15 m for Trampoline and zero for Double Mini. The [terrace profile](../../web/film/terrace.js) follows the tiers built by `competition.py`.
 - **Equipment and seats.** Keep the storage objects and lower seating hidden from the wall camera, while casting shadows and bouncing light. Rebuild `props` for the gym, or `seats` for each competition room. Their vertex colours are converted with the same display transform as the walls. Parallax comes from the actual meshes and the live camera.

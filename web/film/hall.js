@@ -9,6 +9,7 @@ import {seating,upholstery} from './seats.js'
 import {decks} from './decks.js'
 import {ribbon} from './ribbon.js'
 import {court} from './floor.js'
+import {layout} from './competition.js'
 
 // The bake looks out from a common optical centre into four off-axis
 // frusta. Draw the boundaries in metres, leaving all of the near field
@@ -58,7 +59,7 @@ export function shell(room,map,event,curtain){
 const houselights={
   scoreCube:[.98,1.02,1.06,.92],sofia:[1.08,1.04,.95,.94],
   indoor:[1.08,.93,.86,.89],raceway:[1.02,.91,.83,.9],
-  iceberg:[.85,1.01,1.17,.89],orange:[1.21,.99,.82,.92],
+  iceberg:[.85,1.01,1.17,.89],skk:[1.21,.99,.82,.92],
   pisuerga:[.37,.33,.4,.86],baku:[.59,.95,1,.9],
   acrobats:[.36,.46,.56,.86],loop:[.57,.25,.61,.57]
 }
@@ -110,6 +111,23 @@ function stageLight({geometry,material},entry){
   material.vertexColors=true
 }
 
+// House lights in Ariake fall off quickly beyond the occupied centre
+// blocks. Tint the raked geometry, leaving the lamps in the vault alone.
+function ariakeLight({geometry,material}){
+  const {smoothstep}=T.MathUtils
+  const p=geometry.attributes.position
+  const light=new T.BufferAttribute(new Float32Array(p.count*3),3)
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i)
+    const rake=smoothstep(y,4.9,7.4)*(1-smoothstep(y,12.12,15.1))
+    const wing=smoothstep(x,21.4,30.3)*(1-smoothstep(z,-26,-14))
+    const level=1-rake*(.22+.71*wing)
+    light.setXYZ(i,level,level,level)
+  }
+  geometry.setAttribute('color',light)
+  material.vertexColors=true
+}
+
 function texture(image){
   const map=new T.Texture(image)
   map.colorSpace=T.SRGBColorSpace
@@ -118,25 +136,51 @@ function texture(image){
   return map
 }
 
+// Fit the straight run behind the floor, keeping each tier at the depth
+// at which the chair backs, front rail and tunnel lips meet the bake.
+// Stretch only the returns behind the active apparatus. Translating the
+// whole room alone would put the Wide camera outside the near wall.
+export function fitHall(wall,plan){
+  const dz=championship.rear-plan.rear
+  wall.position.set(plan.mid,0,dz)
+  wall.scale.x=plan.half/championship.half
+  const stretch=(plan.near-dz)/championship.near
+  if(stretch===1)return
+  wall.traverse(mesh=>{
+    if(!mesh.isMesh)return
+    const p=mesh.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+      const z=p.getZ(i)
+      if(z>0)p.setZ(i,z*stretch)
+    }
+  })
+}
+
 export function venue(images,background,entry,sport,transmission,reflection){
   const type=roomType(entry)
   const root=new T.Group(),space=entry?championship:training
+  const plan=entry&&layout(entry,sport)
+  if(plan)root.userData.court=plan
   root.name=entry?entry.venue+' · '+entry.year:'Training centre'
   if(sport==='trampoline')root.position.y=-TRAMPOLINE.height
   const atlas=texture(images[type])
   const wall=shell(space,atlas,!!entry,type==='drape')
   openTunnels(wall.geometry,type)
   if(type==='bowl')upperSeats(wall,entry)
+  if(type==='timber')ariakeLight(wall)
   if(type==='drape')stageLight(wall,entry)
-  if(entry)wall.add(seating(images.seats[type],type,entry,images.gallery.people))
+  if(entry){
+    wall.add(seating(images.seats[type],type,entry,images.gallery.people,sport))
+    fitHall(wall,plan)
+  }
   background(wall)
   root.add(wall)
   const equipment=entry?null:storage(images.gear)
   reflection?.mount(equipment,root.position.y,sport==='dmt')
-  root.add(court(space,atlas,texture(images.floor),entry,sport,transmission,reflection))
+  root.add(court(space,atlas,texture(images.floor),entry,sport,transmission,reflection,plan))
   if(equipment)root.add(equipment)
   else{
-    ribbon(root,entry,sport,images.gallery.staff,images.skyline)
+    ribbon(root,entry,sport,images.gallery.staff,images.skyline,plan)
     if(sport==='trampoline')decks(root,entry)
   }
   return root

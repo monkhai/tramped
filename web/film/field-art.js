@@ -1,11 +1,17 @@
-import {backdrop,valance,officials,web,banner,soffit,vinyl,gate,mural} from './scenery.js'
+import {oldPetersburgArt} from './skk.js'
+import {tokyoArt} from './ariake.js'
+import {backdrop,valance,officials,reversePanel,web,banner,soffit,vinyl,gate,mural,resultsPanel} from './scenery.js'
 
 // Most of each flight takes place above the advertising panels. Keep a
 // single print for the end wall or scoreboard and a separate, much wider
 // one for the press tables and balcony. The other narrow rectangles are
 // cutouts shared by all the bays in this room.
 export function fieldArt(c,entry,art,staff,skyline){
-  if(staff)c.drawImage(staff,...officials)
+  if(staff){
+    const [,,w,h]=officials
+    c.drawImage(staff,0,0,w,h,...officials)
+    if(entry.stand==='ariake')c.drawImage(staff,0,h,w,h,...reversePanel)
+  }
   function tile([x,y,w,h],draw){
     c.save()
     c.translate(x,y)
@@ -18,7 +24,7 @@ export function fieldArt(c,entry,art,staff,skyline){
   tile(web,bed)
   tile(soffit,(c,w,h)=>panels(c,w,h,entry.stand))
   tile(vinyl,cloth)
-  tile(gate,(c,w,h)=>{
+  if(entry.stand!=='ariake')tile(gate,(c,w,h)=>{
     c.fillStyle=entry.stand==='raceway'?'#e9d9b2':'#0d7367'
     c.fillRect(0,0,w,h)
     if(entry.stand==='tricolour'){
@@ -62,12 +68,37 @@ export function fieldArt(c,entry,art,staff,skyline){
       text(c,'DOUBLE MINI',46,65,15,88,'#77695c',900)
     }else text(c,'↓',46,67,89,68,ice)
   })
-  tile(valance,()=>desk(c,entry,art))
-  tile(backdrop,()=>stage(c,entry,art,skyline))
+  const ariake=entry.stand==='ariake'
+  if(ariake)tokyoArt(tile,flag)
+  else if(entry.stand==='skk')oldPetersburgArt(tile)
+  else{
+    tile(valance,()=>desk(c,entry,art))
+    tile(backdrop,()=>stage(c,entry,art,skyline))
+    if(['panorama','sofia','indoor'].includes(entry.stand))tile(resultsPanel,(c,w,h)=>{
+      const blue=entry.stand!=='panorama'
+      c.fillStyle=blue?'#123167':'#153447'
+      c.fillRect(0,0,w,h)
+      text(c,'TRAMPOLINE    /    FINALS',w/2,24,19,w-42,ice)
+      for(let i=0;i<8;i++){
+        const y=34+i*17
+        c.fillStyle=blue?(i%2?'#1950a6':'#2164bc'):(i%2?'#1f5363':'#286277')
+        c.fillRect(4,y,w-8,16)
+        text(c,String(i+1),25,y+13,14,22,'#dff5fb')
+        // Status bars in lieu of live marks or results for the player.
+        for(const [x,d] of [[48,84+i%3*16],[226,17],[268,17],[322,31]]){
+          c.fillStyle='#b1d2d7'
+          c.fillRect(x,y+6,d,4)
+        }
+      }
+      text(c,'LONGINES',w/2,192,18,146,ice,500)
+    })
+  }
   if(entry.flags||['sofia','tricolour','barrel','conference','ariake','loop','wood'].includes(entry.stand)){
     for(let i=0;i<33;i++)tile(banner(i),(c,w,h)=>{
       c.scale(w/80,h/40)
-      flag(c,i)
+      // Reuse five idle cells for Kazakhstan, Mexico, Uzbekistan,
+      // Venezuela and New Zealand on Ariake's upper flag rail.
+      flag(c,ariake&&i<4?33+i:ariake&&i===27?38:i)
     })
   }
 }
@@ -211,6 +242,20 @@ function flag(c,i){
       for(const [x,y] of [[15,30],[53,7],[64,18],[45,17],[56,33]])star(x,y,4,ice,7)
       break
     case 32:stripes([scarlet,green,ice]);break // Vertical hoist, Sofia 2017
+    case 33:rect('#03a9c3');rect(gold,6,1,2,38);star(40,17,10,gold,16);dot(40,17,6,gold);break
+    case 34:stripes(['#076842',ice,scarlet],true);dot(40,20,5,'#7d6c37');break
+    case 35:stripes(['#1ea0cf',ice,green]);rect(scarlet,0,13,80,1);rect(scarlet,0,26,80,1)
+      dot(9,6,5,ice);dot(11,6,4.5,'#1ea0cf');break
+    case 36:stripes([gold,blue,scarlet])
+      for(let j=0;j<8;j++)star(22+5*j,22-5*Math.sin(Math.PI*j/7),1.8,ice)
+      break
+    case 37:rect(scarlet);rect(green,0,27,80,13);rect(ice,0,0,6,40);break
+    case 38:rect('#122758')
+      c.save();c.scale(.5,.5);flag(c,28);c.restore()
+      for(const [x,y] of [[59,7],[49,17],[68,14],[59,31]]){
+        star(x,y,4.7,ice);star(x,y,3.5,scarlet)
+      }
+      break
   }
 }
 
@@ -229,12 +274,22 @@ function text(c,string,x,y,size,width,ink,weight=700){
 
 function desk(c,entry,art){
   const {stand,city,year,series}=entry
-  const light=['barrel','panorama','raceway','clerestory','pisuerga','orange'].includes(stand)
+  const light=['barrel','panorama','raceway','clerestory','pisuerga'].includes(stand)
   const ink=light?'#162446':ice
   const base=stand==='barrel'||!light?entry.desk:'#f0eff0'
   c.fillStyle=base
   c.fillRect(0,0,1132,108)
-  if(stand==='scoreCube'||stand==='sofia'){
+  if(stand==='panorama'){
+    text(c,'GYMNOVA',200,74,51,246,'#132a52',900)
+    text(c,'LONGINES',562,72,47,316,'#263b5b',500)
+    text(c,'VTB',950,75,60,191,'#005c93',900)
+    c.fillStyle='#158dcd'
+    for(let i=0;i<3;i++)c.fillRect(799-i*7,26+i*12,67,8)
+    for(const x of [0,1080]){
+      c.fillStyle='#163a8b'
+      c.fillRect(x,0,52,108)
+    }
+  }else if(stand==='scoreCube'||stand==='sofia'){
     const navy=stand==='scoreCube'
     c.fillStyle=gradient(c,0,0,1001,108,navy?['#0e205d','#38386d','#162654']:['#e4e1e8','#ece9ed','#d6e1eb'])
     c.fillRect(0,0,1132,108)
@@ -249,10 +304,13 @@ function desk(c,entry,art){
     text(c,'TRAMPOLINE GYMNASTICS',802,48,29,509,tone,500)
     text(c,'WORLD CHAMPIONSHIPS',802,83,33,549,tone)
   }else if(stand==='indoor'){
-    c.fillStyle=gradient(c,0,0,1132,0,['#0482b3','#4faad4','#0060ab'])
+    c.fillStyle=gradient(c,0,0,1132,0,['#065499','#0984ca','#0468b8'])
     c.fillRect(0,0,1132,108)
-    text(c,'BIRMINGHAM  2011',300,73,50,437,ice)
-    text(c,'WORLD CHAMPIONSHIPS',834,70,41,450,ice,600)
+    text(c,'BIRMINGHAM',188,63,45,294,ice)
+    text(c,'2011     WORLD CHAMPIONSHIPS',188,85,13,280,ice)
+    text(c,'uk sport',465,71,39,188,ice)
+    text(c,'VTB',707,79,61,178,ice)
+    text(c,'eurotramp',955,72,39,226,ice,900)
   }else if(stand==='acrobats'){
     c.fillStyle='#11283c';c.fillRect(0,0,1132,108)
     for(const [i,s] of ['BURADAN','BAŞLAYIR','BAKU 2021'].entries()){
@@ -279,16 +337,15 @@ function desk(c,entry,art){
     c.globalAlpha=1
     text(c,'BIRMINGHAM 2023',566,69,39,381,ice,800)
   }else if(stand==='iceberg'){
-    c.fillStyle=gradient(c,0,0,1132,0,['#193e7b','#0065a8','#da3c96','#d68797','#ec7465'])
+    c.fillStyle=gradient(c,0,0,1132,0,['#193e7b','#0065a8','#162c79','#ec427a','#ed755f'])
     c.fillRect(0,0,1132,108)
-    for(let i=0;i<12;i++){
-      c.fillStyle=i%2?'#f7f5fb27':'#1e356722'
-      const x=i*103
-      c.beginPath();c.moveTo(x,0);c.lineTo(x+87,0);c.lineTo(x+32,84);c.closePath();c.fill()
+    for(const [x,y,w,h,colour] of [[90,102,128,83,'#1d4b9a'],[1008,92,146,78,'#8d2e83'],[510,60,307,126,'#def0fc']]){
+      c.fillStyle=colour
+      c.beginPath();c.ellipse(x,y,w,h,-.17,0,2*Math.PI);c.fill()
     }
-    c.fillStyle='#e5f2f8'
-    c.beginPath();c.moveTo(415,0);c.lineTo(756,0);c.lineTo(705,108);c.lineTo(340,108);c.fill()
-    text(c,'SOCHI  2021',552,71,44,262,'#133869')
+    text(c,'SOCHI 2021',322,72,21,134,'#1b4088')
+    text(c,'27ᵗʰ European Championships',576,51,25,339,'#172758',500)
+    text(c,'in Trampoline Gymnastics',558,80,25,311,'#172758',500)
   }else if(stand==='loop'){
     const colours=['#31217c','#b7247f','#fb3e49','#fc7057','#3778e4']
     c.fillStyle='#100b20'
@@ -329,7 +386,12 @@ function desk(c,entry,art){
     wave(c,['#4bafda','#93cbfb','#768fe4','#e48188','#34d7e5'],318,278,129)
     c.restore()
     text(c,'NANJING  2026',560,70,46,422,'#dcfafa',500)
-  }else if(['panorama','barrel','wood','multiusos','pisuerga','clerestory'].includes(stand)){
+  }else if(stand==='wood'){
+    // Green sponsor strips between the red decks in Guimarães.
+    for(const [i,label] of ['continente','Vitalis','Hertz','CISION®','KAPITAL BANK'].entries()){
+      text(c,label,106+i*221,72,48,196,ice,i===3?400:700)
+    }
+  }else if(['barrel','multiusos','pisuerga','clerestory'].includes(stand)){
     if(stand==='clerestory'){
       c.fillStyle=gradient(c,0,0,1055,0,['#bada4d','#78c696','#a1b5de','#7ecba5','#cfcdec'])
       c.fillRect(0,0,1132,108)
@@ -341,14 +403,10 @@ function desk(c,entry,art){
   }else{
     // A low-contrast panel across the judges' rostrum, readable during
     // the run-up without putting a second score display behind the player.
-    c.fillStyle=stand==='ariake'?'#f3f4f5':entry.desk
+    c.fillStyle=entry.desk
     c.fillRect(0,0,1132,108)
-    const type=stand==='ariake'?'#17223a':ink
-    text(c,city.toUpperCase()+' '+year,309,66,43,444,type)
-    text(c,series.toUpperCase(),821,66,35,456,type,500)
-    if(stand==='ariake'){
-      c.beginPath();c.arc(65,54,30,0,2*Math.PI);c.fillStyle='#c62242';c.fill()
-    }
+    text(c,city.toUpperCase()+' '+year,309,66,43,444,ink)
+    text(c,series.toUpperCase(),821,66,35,456,ink,500)
   }
   for(let i=0;i<1132;i+=9){
     c.fillStyle='rgba(10,12,19,'+(.026+.025*Math.sin(1.7*i))+')'
@@ -467,8 +525,141 @@ function pixels(c){
   text(c,'WORLD CHAMPIONSHIPS',566,162,21,392,ice)
 }
 
+// The cloth on the judges' side of the Iceberg is a continuous snowy
+// panorama. Sweep a height field toward the front, lighting its slopes
+// from the left. Draw into the existing stage tile once per room.
+function sochi(c){
+  const w=1132,h=480
+  c.fillStyle=gradient(c,0,0,0,h,['#5085c1','#a9dffa','#3554b4','#281e6b'])
+  c.fillRect(0,0,w,h)
+  const cloth=document.createElement('canvas')
+  cloth.width=w;cloth.height=h
+  const ctx=cloth.getContext('2d'),pixels=ctx.createImageData(w,h)
+  const crest=[230,179,221,144,200,154,99,191,150,56,136,194,110,164,127,188,149,225]
+  let state=2019
+  const noise=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)-.5
+  const row=new Float32Array(w+1)
+  for(let x=0;x<=w;x++){
+    const t=x*(crest.length-1)/(w+1),i=t|0
+    row[x]=crest[i]+(crest[i+1]-crest[i])*(t-i)
+  }
+  // The successive octaves erode the spurs without a regular sawtooth.
+  for(let span=32;span;span>>=1){
+    let a=noise(),b=noise()
+    for(let x=0;x<=w;x++){
+      if(x%span===0){a=b;b=noise()}
+      row[x]+=span*a+(b-a)*(x%span)
+    }
+  }
+  for(let k=0;k<222;k++){
+    let delta=0
+    for(let x=0;x<w;x++){
+      if(!(x%8))delta=noise()
+      const y=row[x],slope=row[x+1]-y
+      row[x]+=.21*slope+1.62+delta+.94*noise()
+      const light=Math.max(0,Math.min(1,.69-.5*slope+.47*noise()))
+      const snow=light*Math.max(0,1-(y-163)/236),v=Math.min(1,y/h)
+      const r=124-98*v+(128+96*v)*snow
+      const g=184-124*v+(78+112*v)*snow
+      const b=230-85*v+(35+62*v)*snow
+      for(let j=Math.max(0,y|0);j<=Math.min(h-1,row[x]+1);j++){
+        const i=(w*j+x)*4
+        pixels.data[i]=r;pixels.data[i+1]=g;pixels.data[i+2]=b;pixels.data[i+3]=255
+      }
+    }
+  }
+  ctx.putImageData(pixels,0,0)
+  c.drawImage(cloth,0,0)
+  c.fillStyle='#ebf5ffed'
+  c.beginPath();c.ellipse(194,11,236,111,-.23,0,2*Math.PI);c.fill()
+  text(c,'27ᵗʰ European Championships',190,45,19,285,'#21396b',500)
+  text(c,'in Trampoline Gymnastics',182,69,19,276,'#21396b',500)
+  text(c,'SOCHI 2021',123,103,16,136,'#185195')
+  for(const [x,y,w,h] of [[79,447,198,115],[1112,410,132,92],[1043,-21,184,60]]){
+    c.beginPath();c.ellipse(x,y,w,h,-.13,0,2*Math.PI)
+    c.fillStyle=gradient(c,x-w,y,x+w,y,['#ff8a62','#ec3287','#84266c']);c.fill()
+    c.strokeStyle='#eff8fe6e';c.lineWidth=1.23
+    for(const t of [1.07,1.14]){
+      c.beginPath();c.ellipse(x+16,y+15,w*t,h*t,-.21,0,2*Math.PI);c.stroke()
+    }
+  }
+  for(let x=0;x<w;x+=45){
+    c.fillStyle='#1b15431d';c.fillRect(x,0,1,h)
+    c.fillStyle='#ffffff17';c.fillRect(x+1,0,1,h)
+  }
+}
+
+// Armeec had a cloth print in two languages. The age-group event
+// used the same mounting and colour blocks but different dates.
+function armeec(c){
+  const ink='#28273a',green='#126848'
+  c.fillStyle=gradient(c,0,0,0,480,['#f6eef0','#fffbfb','#e2d8df','#c8c4ca'])
+  c.fillRect(0,0,1132,480)
+  for(const x of [242,890]){
+    text(c,'29th FIG TRAMPOLINE GYMNASTICS',x,62,38,417,ink,900)
+    text(c,'WORLD CHAMPIONSHIPS',x,110,41,420,ink,900)
+    text(c,'7 – 10 NOVEMBER 2013',x,157,40,368,green,900)
+    text(c,'29-О СВЕТОВНО ПЪРВЕНСТВО',x,228,37,414,ink)
+    text(c,'ПО СКОКОВЕ НА БАТУТ',x,270,35,386,ink)
+  }
+  for(const [i,tone] of ['#1c6387','#e8dfd9','#b93546','#186647'].entries()){
+    const x=473+94*(i%2),y=26+96*Math.floor(i/2)
+    c.fillStyle=tone;c.fillRect(x,y,90,92)
+    if(i===1){
+      text(c,'WORLD',x+45,y+23,19,85,ink)
+      text(c,'CHAMPIONSHIPS',x+45,y+39,12,86,ink)
+      text(c,'2013',x+45,y+78,37,85,'#b82643')
+    }else{
+      c.strokeStyle=ice;c.lineWidth=7
+      c.beginPath();c.moveTo(x+6,y+78);c.quadraticCurveTo(x+61,y+(i?21:84),x+65,y+12)
+      c.moveTo(x+19,y+10);c.quadraticCurveTo(x+39,y+62,x+82,y+53);c.stroke()
+      c.fillStyle=ice;c.beginPath();c.arc(x+45,y+21,10,0,Math.PI*2);c.fill()
+    }
+  }
+  text(c,'SOFIA',566,273,57,184,'#174265',900)
+  for(let i=0;i<10;i++){
+    const x=40+106*i
+    c.strokeStyle='#ac9fa4';c.lineWidth=1.2;c.strokeRect(x,312,101,58)
+    text(c,['FIG','Eurotramp','SOFIA','VTB','LONGINES'][i%5],x+50,349,17,91,i%3?ink:'#933448')
+  }
+  for(let x=10;x<1132;x+=69){
+    c.fillStyle='#38283b16';c.fillRect(x,0,2,480)
+    c.fillStyle='#ffffff39';c.fillRect(x+2,0,3,480)
+  }
+}
+
 function stage(c,entry,art,skyline){
   const {city,year,series,stand,colors:[base,a,b]}=entry
+  if(stand==='lightGrid'){
+    // Stadium Arena Fyn. The projector and the two dark banners are
+    // on opposite sides of the orange wall, sharing one sheet here.
+    c.fillStyle='#1b181c';c.fillRect(0,0,1132,480)
+    text(c,'EUROTRAMP',255,153,70,434,ice,900)
+    c.strokeStyle='#87878b';c.lineWidth=2.3
+    for(let i=0;i<3;i++){
+      c.beginPath();c.ellipse(780,125,164+i*5,80+i*6,-.08*i,0,2*Math.PI);c.stroke()
+    }
+    text(c,'gymnastic',780,123,39,286,ice)
+    text(c,'equipment',780,162,34,265,ice,400)
+    text(c,'AV·CENTER',295,401,112,568,ice,900)
+    c.fillStyle=gradient(c,616,268,1132,480,['#2685b4','#17213c','#234d7a'])
+    c.fillRect(616,268,516,212)
+    c.drawImage(art,620,284,133,114)
+    text(c,'WORLD CHAMPIONSHIPS',922,332,32,328,ice)
+    text(c,'TRAMPOLINE · DMT · TUMBLING',922,373,21,337,ice,500)
+    text(c,'2015   ODENSE   DENMARK',875,443,32,466,ice)
+    return
+  }
+  if(stand==='wood'){
+    c.fillStyle='#85512d';c.fillRect(0,0,1132,480)
+    text(c,'Guimarães, património mundial',566,68,59,1075,'#f3e2ce',500)
+    c.fillStyle='#241a23';c.fillRect(0,108,1132,372)
+    text(c,'TRAMPOLINE',563,181,48,620,'#d9eadb',500)
+    text(c,'GUIMARÃES 2014',563,330,103,956,'#f3cc96')
+    text(c,'EUROPEAN CHAMPIONSHIPS',563,419,44,761,'#e8e6cf',500)
+    return
+  }
+  if(stand==='iceberg')return sochi(c)
   if(stand==='loop')return pamplona(c)
   if(stand==='panorama')return petersburg(c,skyline)
   if(stand==='squares')return pixels(c)
@@ -548,7 +739,8 @@ function stage(c,entry,art,skyline){
     text(c,'PORTAL    C',566,321,248,852,'#131424',900)
     return
   }
-  if(stand==='sofia'||stand==='scoreCube'){
+  if(stand==='sofia')return armeec(c)
+  if(stand==='scoreCube'){
     c.fillStyle=gradient(c,0,0,0,480,['#edf5ff',ice,'#d9e3f4'])
     c.fillRect(0,0,1132,480)
     for(let i=0;i<3;i++){
@@ -610,14 +802,11 @@ function stage(c,entry,art,skyline){
     text(c,year,566,302,96,338,ink,400)
     return
   }
-  const light=['pisuerga','ariake','clerestory'].includes(stand)
+  const light=['pisuerga','clerestory'].includes(stand)
   const ink=light?'#162b4d':ice
   const wall=stand==='clerestory'?'#a5dab9':light?'#e5eaf0':base
   c.fillStyle=gradient(c,0,460,1030,10,[wall,wall,light?ice:a])
   c.fillRect(0,0,1132,480)
-  if(stand==='wood'||stand==='iceberg'||stand==='ariake'){
-    wave(c,[a,b,a],440,95,47)
-  }
   c.drawImage(art,32,84,370,296)
   text(c,city.toUpperCase()+' '+year,721,239,78,682,ink)
   text(c,series.toUpperCase(),721,301,39,642,ink,500)

@@ -89,7 +89,7 @@ export async function gameLighting(athlete,{cutout=false,entry}={}){
   const {competition,roomOrigin,uniforms,keyPosition,rimPosition}=body
   // The floor can be constructed while the gymnast is loading. All
   // shaders are compiled after the live reflection meshes are available.
-  let stored,runnerRig
+  let stored,runnerRig,court
   const reflection={
     mount(equipment,base,runway){
       stored?.dispose()
@@ -177,6 +177,7 @@ export async function gameLighting(athlete,{cutout=false,entry}={}){
   }
   return {
     ...optics,keyPosition,track,firstDrop,reach,prepareRoom,eventFloor,
+    wide:(camera,event)=>optics.wide(camera,event,court),
     get bounds(){return competition.value?championship:training},
     trampoline(trampoline){
       dressHardware(trampoline)
@@ -192,6 +193,7 @@ export async function gameLighting(athlete,{cutout=false,entry}={}){
       reflection),
     venue(group,entry){
       competition.value=entry?1:0
+      court=group.userData.court
       roomOrigin.x=interiors.indexOf(roomType(entry))
       cameraResponse?.reset()
       finish(group)

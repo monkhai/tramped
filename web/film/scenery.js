@@ -9,7 +9,9 @@ export const backdrop=[12,396,1132,480],valance=[12,902,1132,108]
 // St Petersburg wraps around the two wings. Keep all three prints
 // inside the normal end screen, with gutters between the crops.
 export const mural={centre:[12,396,752,480],left:[776,396,368,234],right:[776,642,368,234]}
-export const officials=[1168,400,864,408],web=[1172,828,486,180]
+export const resultsPanel=[1168,590,384,200]
+export const reversePanel=[1168,586,576,116]
+export const officials=[1168,400,864,174],web=[1172,828,486,180]
 export const banner=n=>[1678+61*(n%6),828+32*Math.floor(n/6),54,27]
 
 const tint=new Color()
@@ -74,13 +76,14 @@ export function scenery(solid,contact){
   }
   // Two short steps at the bound edge and a broad highlight across the
   // crown read as sewn vinyl even when the cap is only five pixels high.
-  function pad(x,y,z,w,h,d,dye,edge=dye){
+  function pad(x,y,z,w,h,d,dye,edge=dye,slope=0){
     const ring=(inset,level,col,k)=>{
       const l=x-w/2+inset,r=x+w/2-inset,a=z+d/2-inset,b=z-d/2+inset
-      const start=solid.point([l,y+level,a],shade(col,k))
-      solid.point([r,y+level,a],shade(col,k*.96))
-      solid.point([r,y+level,b],shade(col,k*.92))
-      solid.point([l,y+level,b],shade(col,k*.98))
+      const left=y+level+slope*(l-x),right=y+level+slope*(r-x)
+      const start=solid.point([l,left,a],shade(col,k))
+      solid.point([r,right,a],shade(col,k*.96))
+      solid.point([r,right,b],shade(col,k*.92))
+      solid.point([l,left,b],shade(col,k*.98))
       return start
     }
     function join(i,j){
@@ -94,10 +97,12 @@ export function scenery(solid,contact){
     const cap=ring(roll*2,h,dye,.85)
     join(bottom,side);join(side,binding);join(binding,lip);join(lip,cap)
     const light=.99+.057*Math.cos(1.93*x+.79*z)
-    top(x,y+h,z,w-roll*4,d-roll*4,shade(dye,light),vinyl,[.99,1.02,.96,.86])
+    const dx=w/2-roll*2,dz=d/2-roll*2,tilt=dx*slope
+    face([x-dx,y+h-tilt,z+dz],[x+dx,y+h+tilt,z+dz],
+      [x+dx,y+h+tilt,z-dz],[x-dx,y+h-tilt,z-dz],shade(dye,light),vinyl,[.99,1.02,.96,.86])
     if(y>.3)solid.quad(bottom+3,bottom+2,bottom+1,bottom)
   }
-  // A tapered pool at carpet height, or on the foam beneath a throw mat.
+  // A tapered pool at carpet height, or on top of the foam.
   function shadow(x,y,z,w,d,strength=.45,penumbra=.23){
     const r=Math.min(w,d)*.19
     function rim(m,opacity){

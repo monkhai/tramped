@@ -184,39 +184,39 @@ def _materials(kind):
     backs, pans = {
         'bowl': (('#253955', '#293d5b', '#1d304b', '#304360', '#21324a'),
                  ('#1a2838', '#233049', '#1e3045')),
-        'timber': (('#735033', '#825831', '#71452b', '#61402c', '#885f3d'),
-                   ('#55351f', '#61412a', '#634331')),
+        'timber': (('#b68760', '#bb9367', '#b6835f', '#a97b5a', '#be915c'),
+                   ('#846146', '#9a765b', '#8c6645')),
         'drape': (('#1e2130', '#171c29', '#222938', '#171c28', '#1b2230'),
                   ('#141923', '#171d29', '#161a25')),
     }[kind]
-    optics = ('#ffad47', '#ffdc87') if timber else ('#577dff', '#bf5afd')
+    optics = ('#577dff', '#bf5afd')
     p = SimpleNamespace(
         back=[finish(f'back {i}', col, .53) for i, col in enumerate(backs)],
         pan=[finish(f'pan {i}', col, .63) for i, col in enumerate(pans)],
         optic=[finish(f'wash lens {i}', col, .32, emission=3.) for i, col in enumerate(optics)],
         steel=finish('frame enamel', '#35393e' if timber else '#313947', .45, .46),
-        rail=finish('brushed rail', '#7d8aa1' if bowl else '#827567' if timber else '#636c80',
+        rail=finish('brushed rail', '#7d8aa1' if bowl else '#b5bfce' if timber else '#636c80',
                     .33 if bowl else .29, .53 if bowl else .68),
         zinc=finish('galvanised', '#717781', .42, .56),
         dark=finish('blackout paint', '#171b21', .65, .08),
         rubber=finish('EPDM', '#101217', .79),
         aluminium=finish('truss alloy', '#858a94' if not drape else '#404653', .35, .57),
-        riser=finish('terrace', '#332d2a' if timber else '#20242e', .85),
-        step=finish('cast treads', '#413830' if timber else '#303341', .81),
-        edge=finish('aggregate nosing', '#776450' if timber else '#52586b', .73),
-        panel=finish('fascia', '#694226' if timber else '#151f31', .67),
-        wall=finish('acoustic lining', '#443729' if timber else '#1f2531', .83),
-        ceiling=finish('deck', '#60472f' if timber else '#788498' if bowl else '#24283a', .77),
-        baffle=finish('attenuator', '#333849' if not timber else '#69513b', .8),
+        riser=finish('terrace', '#635346' if timber else '#20242e', .85),
+        step=finish('cast treads', '#69646a' if timber else '#303341', .81),
+        edge=finish('aggregate nosing', '#b3a797' if timber else '#52586b', .73),
+        panel=finish('fascia', '#2958bc' if timber else '#151f31', .67),
+        wall=finish('acoustic lining', '#11141d' if timber else '#1f2531', .83),
+        ceiling=finish('deck', '#10121e' if timber else '#788498' if bowl else '#24283a', .77),
+        baffle=finish('attenuator', '#333849' if not timber else '#3c3431', .8),
         shadow=finish('recesses', '#0c0e14', .92),
         masking=finish('wool serge', '#12141a', .95),
         marker=finish('step marker', '#ffdd9a', emission=1.26),
         digits=finish('backlit type', '#f3f6ff', emission=.82),
-        track=finish('guide light', '#ffba64' if timber else '#629fff', emission=1.87),
-        box=finish('suite lining', '#91623e' if timber else '#524f5e', .71),
+        track=finish('guide light', '#629fff', emission=1.87),
+        box=finish('suite lining', '#524f5e', .71),
         screen=finish('monitor', '#7abbff', .34, emission=.63),
         exit=finish('escape light', '#7cd9b9', emission=.82),
-        soffit=finish('opal recessed strip', '#ffdfae' if timber else '#dbdbef', emission=1.23),
+        soffit=finish('opal recessed strip', '#dbdbef', emission=1.23),
         lens=finish('sports optic', '#f1f6ff', .3, emission=6.2),
         warm=finish('sports optic warm', '#fff0d9', .3, emission=5.6),
         idle=finish('unlit reflector', '#74797d', .36, .28),
@@ -233,8 +233,8 @@ def _materials(kind):
         p.show = [finish('wash core ' + str(i), col, .25, emission=9.4)
                   for i, col in enumerate(('#619aff', '#ed5bff'))]
     if timber:
-        p.larch = finish('laminated larch', '#ca965c', .52)
-        p.lamella = finish('larch edges', '#986338', .61)
+        p.larch = finish('laminated larch', '#985637', .52)
+        p.lamella = finish('larch edges', '#8e5338', .61)
         _surface(p.larch, (.33, 11., 12.), .39)
         _surface(p.lamella, (.48, 8.5, 11.), .32)
         _surface(p.panel, (.5, 3., 13.), .32)
@@ -250,15 +250,14 @@ class _Hall:
         self.bowl = kind == 'bowl'
         self.timber = kind == 'timber'
         self.drape = kind == 'drape'
-        self.wash = ((1., .434, .112), (1., .715, .331)) if self.timber else (
-            (.116, .253, 1.), (.494, .105, 1.))
-        self.chord = .296 if self.timber else .448
+        self.wash = ((.116, .253, 1.), (.494, .105, 1.))
+        self.chord = .448
         self.p = _materials(kind)
         self.collection = bpy.data.collections.new('Competition • ' + kind)
         bpy.context.scene.collection.children.link(self.collection)
 
     def pick_height(self, x):
-        return _arch_height(x)+.14 if self.timber else 20.64
+        return 20.64
 
     def link(self, data, origin=(0., 0., 0.), yaw=0.):
         obj = bpy.data.objects.new(data.name, data)
@@ -526,7 +525,7 @@ def _sound_position(m, p, seats):
         m.block(p.screen, (1.266, y+.055, z+.9+i*.092), (.072, .008, .023))
 
 
-def _concourse(m, p, timber, passage):
+def _concourse(m, p, passage):
     """Recess under the cantilever, with service doors and acoustic returns."""
     z = _LOWER[1] + _LOWER[2]*_LOWER[4]
     m.block(p.step, (0, 9.79, z-.098), (_BAY, 3.18, .196))
@@ -572,9 +571,9 @@ def _concourse(m, p, timber, passage):
         # in the cross aisle are visible even when its windows are dark.
         m.block(p.steel, (-1.7, 9.57, 6.64), (1.28, .26, .079))
         m.block(p.soffit, (-1.7, 9.566, 6.596), (1.23, .138, .023))
-    for k in range(7 if not timber else 12):
-        y = 8.44 + 2.69*k/(6 if not timber else 11)
-        m.block(p.panel if timber else p.steel, (0, y, 6.718), (_BAY, .073, .069))
+    for k in range(7):
+        y = 8.44 + 2.69*k/6
+        m.block(p.steel, (0, y, 6.718), (_BAY, .073, .069))
     # Separate the balcony lip from the overhang with a shadow reveal.
     m.block(p.dark, (0., 8.145, 6.891), (_BAY, .062, .169))
     m.block(p.steel, (0., 8.078, 6.801), (_BAY, .181, .041))
@@ -585,19 +584,16 @@ def _concourse(m, p, timber, passage):
         m.pipe(p.steel, (x, 9.39, 6.21), (x, 9.39, 6.76), .026)
     for x in (-4.18, -2.09, 0., 2.09):
         m.block(p.steel, (x, 8.154, 7.179), (.024, .031, .399))
-    if timber:
-        for i in range(4):
-            m.block(p.lamella, (0., 8.112, 7.003+.106*i), (_BAY-.03, .11, .074))
     # Dark metal air return above the last row, then wall fins up to the eaves.
     m.block(p.wall, (0, 18.19, 14.15), (_BAY, .15, 5.36))
     m.block(p.shadow, (0, 18.057, 13.21), (_BAY-.39, .16, .73))
     for k in range(4):
         m.block(p.baffle, (0, 17.935, 12.93+.171*k), (_BAY-.45, .115, .059))
-    fins = 28 if timber else 7
+    fins = 7
     for k in range(fins):
         x = (k+.5)*_BAY/fins-_BAY/2
-        m.block(p.panel if timber else p.baffle, (x, 18.021, 15.181),
-                (.092 if timber else .134, .236, 3.17))
+        m.block(p.baffle, (x, 18.021, 15.181),
+                (.134, .236, 3.17))
 
 
 def _polar(r, angle, z):
@@ -671,7 +667,11 @@ def _stands(hall):
         if hall.drape:
             m.block(p.dark, (0, 4.94, 1.29), (_BAY, .085, 2.58))
         else:
-            _concourse(m, p, hall.timber, bank == 'entry')
+            if hall.timber:
+                from ariake import cross_aisle
+                cross_aisle(m, p, bank in ('entry', 'tunnel'))
+            else:
+                _concourse(m, p, bank == 'entry')
             if bank == 'tunnel':
                 _tunnel(m, p, hall.bowl, seats)
             elif bank == 'sound':
@@ -691,7 +691,9 @@ def _stands(hall):
         def local(x, y, z):
             return (pos[0]+x*cos(yaw)-y*sin(yaw), pos[1]+x*sin(yaw)+y*cos(yaw), z)
 
-        if not hall.drape:
+        if hall.timber:
+            return
+        if hall.bowl:
             label = bpy.data.curves.new('Section', 'FONT')
             label.body = str(100 + len(banks))
             label.align_x = label.align_y = 'CENTER'
@@ -699,19 +701,19 @@ def _stands(hall):
             label.materials.append(p.digits)
             sign = hall.link(label, local(-3.12, 9.309, 5.962), yaw)
             sign.rotation_euler[0] = pi/2
-        if not hall.drape and bank != 'entry':
+        if hall.bowl and bank != 'entry':
             if len(banks) % 3 != 1:
                 hall.light('Suite', local(.67, 12.41, 6.14), local(-.3, 13.95, 5.06),
-                           47. if hall.timber else 58., (1., .621, .343), (3.76, .218))
+                           58., (1., .621, .343), (3.76, .218))
             hall.light('Concourse strip', local(-1.7, 9.566, 6.55), local(-1.7, 10.36, 4.12),
-                       47., (1., .78, .58) if hall.timber else (.78, .86, 1.), (1.21, .142))
+                       47., (.78, .86, 1.), (1.21, .142))
         if bank in ('entry', 'tunnel'):
             if bank == 'entry':
                 hall.light('Passage light', local(0., 9.541, 6.61), local(0., 11., 5.04),
                            74., (1., .806, .629), (1.66, .17))
             else:
                 hall.light('Tunnel return', local(1.58, 8.58, 2.835), local(1.03, 9.61, .71),
-                           78., (1., .723, .428) if hall.timber else (.46, .57, 1.), (.33, .98))
+                           78., (.46, .57, 1.), (.33, .98))
                 if hall.bowl:
                     hall.light('Tunnel threshold', local(-1.34, 6.24, 2.86), local(-1.76, 4.12, 1.19),
                                48., (.49, .651, 1.), (.47, .14), spread=108.)
@@ -738,39 +740,6 @@ def _stands(hall):
     if not hall.drape:
         from gallery import balconies
         balconies(hall, banks, _UPPER, _PITCH, _opening)
-
-
-def _arch_height(x):
-    return 22.08 - 5.76*(x/48.)**2
-
-
-def _laminate(m, stock, y, width, offset, depth):
-    """Sweep a continuous glulam member over the clear span."""
-    def edge(side, dz):
-        return [(x, y+side*width*.5, _arch_height(x)+offset+dz)
-                for x in (i*2. for i in range(-24, 25))]
-
-    profile = [edge(1, 0.), edge(-1, 0.), edge(-1, depth), edge(1, depth)]
-    for a, b in zip(profile, profile[1:]+profile[:1]):
-        m.sheet(stock, [a, b], True)
-
-
-def _timber_span(p):
-    m = _Batch()
-    for y in (-.296, .296):
-        _laminate(m, p.larch, y, .419, 0., 1.42)
-        _laminate(m, p.lamella, y, .443, .091, .052)
-    for x in range(-44, 45, 4):
-        z = _arch_height(x)
-        m.block(p.lamella, (x, 0, z+.74), (.168, 1.075, 1.168))
-        m.block(p.steel, (x, 0, z+.19), (.259, 1.096, .085))
-    for side in (-1, 1):
-        x = side*47.08
-        z = _arch_height(x)
-        m.block(p.steel, (x, 0., z/2), (.54, .824, z))
-        m.block(p.zinc, (x, 0., z-.038), (1.34, 1.168, .21))
-        m.beam(p.lamella, (x, 0, z-2.86), (x-side*3.95, 0, z+1.09), .364, .485)
-    return m.mesh('Paired larch arches • flitch plates and bearings')
 
 
 def _steel_span(p):
@@ -802,29 +771,20 @@ def _shell(hall):
     for side in (-1, 1):
         m.block(p.wall, (0., side*35.914, 11.83), (96., .17, 24.02))
         m.block(p.wall, (side*47.915, 0., 11.83), (.17, 72., 24.02))
-    if hall.timber:
-        _laminate(m, p.ceiling, 0., 72., 1.425, .226)
-        for i in range(-39, 40):
-            x = i*1.20
-            m.block(p.lamella if i % 4 == 0 else p.wall,
-                    (x, 0., _arch_height(x)+1.306), (.134, 72., .265))
-        span = _timber_span(p)
-    else:
-        m.block(p.ceiling, (0., 0., 23.06), (96., 72., .28))
-        for i in range(-30, 31):
-            x = i*1.56
-            m.block(p.baffle, (x, 0., 22.762), (.111, 72., .329))
-            m.block(p.steel, (x, 0., 22.587), (.206, 72., .04))
-            for dx in (-.52, .52):
-                m.block(p.ceiling, (x+dx, 0., 22.891), (.049, 72., .076))
-        span = _steel_span(p)
+    m.block(p.ceiling, (0., 0., 23.06), (96., 72., .28))
+    for i in range(-30, 31):
+        x = i*1.56
+        m.block(p.baffle, (x, 0., 22.762), (.111, 72., .329))
+        m.block(p.steel, (x, 0., 22.587), (.206, 72., .04))
+        for dx in (-.52, .52):
+            m.block(p.ceiling, (x+dx, 0., 22.891), (.049, 72., .076))
+    span = _steel_span(p)
     for y in range(-33, 34, 6):
         hall.link(span, (0., y, 0.))
-        if not hall.timber:
-            for x in (-42., -18., 6., 30.):
-                for side in (-1, 1):
-                    m.pipe(p.steel, (x, y-3*side, 22.677),
-                           (x+12, y+3*side, 22.677), .045)
+        for x in (-42., -18., 6., 30.):
+            for side in (-1, 1):
+                m.pipe(p.steel, (x, y-3*side, 22.677),
+                       (x+12, y+3*side, 22.677), .045)
     hall.link(m.mesh('Outer walls and roof decking'))
 
 
@@ -839,7 +799,7 @@ def _roof_lighting(hall):
             m.pipe(p.steel, (x, yy, z-.48), (x, yy, z-.715), .189, 10)
             m.pipe(p.rail, (x, yy, z-.694), (x, yy, z-.751), .229, 12)
             on = (i+2*j) % 5 and (not hall.drape or (i+j) % 3 == 0)
-            lamp = p.warm if hall.timber or (i+j) % 4 == 0 else p.lens
+            lamp = p.warm if (i+j) % 4 == 0 else p.lens
             m.pipe(lamp if on else p.idle, (x, yy, z-.748), (x, yy, z-.772), .183, 12)
 
     # Pick individually focused bays. The dark intervals are as important
@@ -856,14 +816,8 @@ def _roof_lighting(hall):
     for x, y, side, skew, gel, watts in picks:
         if hall.drape and abs(x) > 14.:
             continue
-        # Timber is lit from under the spring of the arch. In the steel
-        # bowls the units sit on the lower flanges, raking the profiled deck.
-        if hall.timber:
-            z = _arch_height(x)-.76
-            aim = (x+skew, y+side*5.84, _arch_height(x+skew)+.47)
-        else:
-            z = 20.85
-            aim = (x+skew, y+side*4.07, 22.91)
+        z = 20.85
+        aim = (x+skew, y+side*4.07, 22.91)
         pivot = (x, y+side*1.16, z)
         axes, _ = _frame(pivot, aim)
         m.block(p.dark, pivot, (2.42, .287, .164), axes)
@@ -871,7 +825,7 @@ def _roof_lighting(hall):
             m.pipe(p.steel, (x+dx, y+side*hall.chord, hall.pick_height(x+dx)),
                    _point(pivot, axes, dx, 0., 0.), .041)
         m.block(p.optic[gel], _point(pivot, axes, 0., 0., .085), (2.25, .157, .026), axes)
-        power = watts*(.69 if hall.timber else .48 if hall.drape else 1.65)
+        power = watts*(.48 if hall.drape else 1.65)
         hall.light('Rafter uplight', _point(pivot, axes, 0., 0., .169), aim,
                    power, hall.wash[gel], (2.17, .219), spread=111.)
     if hall.bowl:
@@ -1145,10 +1099,7 @@ def _flying_bars(hall):
     beam = _truss(p, 15.4, .398).mesh('Touring truss • flown wing')
     for side in (-1, 1):
         yaw = side*.139
-        if hall.bowl:
-            centre = (-12.51, 16.845, 10.69) if side < 0 else (14.79, 16.845, 11.06)
-        else:
-            centre = (side*14.61, 16.845, 11.84 if side < 0 else 12.44)
+        centre = (-12.51, 16.845, 10.69) if side < 0 else (14.79, 16.845, 11.06)
         hall.link(beam, centre, yaw)
 
         def at(u, v, z):
@@ -1182,10 +1133,9 @@ def _flying_bars(hall):
                 x, y, z, gel, watts, cone = targets[i]
                 aim = (x, y, z)
                 lens = _wash_can(m, p, at(u, 0., -.258), aim, p.optic[gel])
-                power = watts*(.88 if hall.timber else 1.)
-                hall.light('Raking light on folded seats', lens, aim, power, hall.wash[gel],
+                hall.light('Raking light on folded seats', lens, aim, watts, hall.wash[gel],
                            .145, cone=cone)
-            elif hall.bowl and i in (0, 1, 4, 5, 7):
+            elif i in (0, 1, 4, 5, 7):
                 # Field-facing LED apertures. Their small emitting surfaces
                 # give a visible core without adding another broad field key.
                 gel = 0 if i in (1, 4) else 1
@@ -1354,8 +1304,8 @@ def _lighting(hall):
     """Only the working circuits are on. The deck provides most of the fill."""
     p, frame = hall.p, _Batch()
     lamps = [_house_fixture(p, active) for active in (False, True)]
-    house = (1., .798, .61) if hall.timber else (.74, .82, 1.)
-    scale = .95 if hall.timber else 1.17 if hall.drape else 1.48
+    house = (.74, .82, 1.)
+    scale = 1.17 if hall.drape else 1.48
     for x, watts in ((-25.81, 186), (-17.08, 57), (-5.86, 0), (5.86, 68), (17.08, 141), (25.81, 0)):
         if hall.drape and abs(x) < 12.:
             continue
@@ -1391,21 +1341,6 @@ def _lighting(hall):
             frame.block(p.optic[gel], (x, 25.96, 6.452), (1.71, .128, .027))
             hall.light('Seat rim', (x, 25.91, 6.333), (x+offset, 21.69, 2.98),
                        watts*scale*(2.92 if hall.bowl else 2.39), hall.wash[gel], (1.77, .149), spread=77.)
-    if hall.timber:
-        # Warm spill on the slatted return, cooler bars at the ends of
-        # each bay. Recess the downlights under the acoustic fins.
-        for i in range(-3, 4):
-            x = i*_BAY
-            frame.block(p.larch, (x, 34.97, 13.77), (_BAY-.06, .855, .112))
-            frame.block(p.lamella, (x, 34.55, 13.84), (_BAY-.06, .088, .211))
-            frame.block(p.soffit, (x, 34.78, 13.705), (4.78, .108, .021))
-            for dx in (-3.92, 3.92):
-                frame.beam(p.larch, (x+dx, 35.43, 14.04), (x+dx, 30.81, 17.96), .192, .229)
-                frame.block(p.lamella, (x+dx, 35.31, 13.15), (.26, .37, 3.28))
-            hall.light('Slat graze', (x, 34.73, 14.02), (x-.32, 35.74, 16.16),
-                       127., (1., .61, .28), (4.3, .153), spread=110.)
-            hall.light('Aisle pool', (x+2.6, 27.72, 15.65), (x+4.3, 31., 9.43),
-                       223., (.56, .74, 1.), .27, cone=43.)
     hall.link(frame.mesh('House light suspension and balcony strips'))
 
 
@@ -1414,6 +1349,11 @@ def build_arena(kind='bowl'):
     if kind not in ('bowl', 'timber', 'drape'):
         raise ValueError(f'Unknown competition arena {kind!r}')
     hall = _Hall(kind)
+    if hall.timber:
+        from ariake import rig
+        rig(hall)
+        _stands(hall)
+        return hall.collection
     _shell(hall)
     _stands(hall)
     _plant(hall)

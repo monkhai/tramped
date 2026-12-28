@@ -1,4 +1,4 @@
-"""One orthographic sheet shared by the competition courts.
+"""Seated judges for the competition tables.
 
 The television side sees only a few dozen pixels across each face. Give
 the figures proper occlusion, folds, hands and hair here, then carry the
@@ -14,7 +14,7 @@ from competition import _Batch
 from gallery import _loft, _paint, _sleeve
 
 
-def head(m, base, yaw, pitch, skin, hair, eyes, style, headset):
+def head(m, base, yaw, pitch, skin, hair, eyes, style):
     c, s, u, v = cos(yaw), sin(yaw), cos(pitch), sin(pitch)
     axes = ((c, s, 0), (-s*u, c*u, v), (s*v, -c*v, u))
 
@@ -34,7 +34,7 @@ def head(m, base, yaw, pitch, skin, hair, eyes, style, headset):
         if style == 3:
             _sleeve(m, eyes, at(s*.006, -.102, .008), at(s*.069, -.078, .01), .003, .003)
             _sleeve(m, eyes, at(s*.069, -.078, .01), at(s*.084, 0, .01), .003, .003)
-    if style == 4 and not headset:
+    if style == 4:
         return
     _loft(m, hair, [(-.070, .067, .058, 0., .056), (-.017, .081, .075, 0., .038),
                     (.038, .089, .095, 0., .013), (.063, .09, .106, 0., .006),
@@ -52,30 +52,18 @@ def head(m, base, yaw, pitch, skin, hair, eyes, style, headset):
                             (.123, .021, .052, .037*s, .008)], axes, base, 12)
     if style == 2:
         _sleeve(m, hair, at(.058, -.05, .09), at(-.072, -.065, .054), .038, .021)
-    if headset:
-        for s in (-1, 1):
-            _sleeve(m, eyes, at(.091*s, .009, -.028), at(.091*s, .005, .02), .039, .036)
-            m.pipe(eyes, at(.108*s, .005, .024), at(.082*s, .001, .127), .012)
-            m.pipe(eyes, at(.082*s, .001, .127), at(0., .005, .154), .012)
-        m.pipe(eyes, at(.119, .0, -.007), at(.072, -.122, -.061), .006)
-        _sleeve(m, eyes, at(.079, -.113, -.059), at(.047, -.124, -.064), .012, .011)
 
 
-def person(i, rng, skin, hair, shirts, slacks, white, red, ink):
+def judge(i, rng, skin, hair, slacks, white, red, ink):
     m = _Batch()
-    seated = i >= 8
-    coat = shirts[i] if not seated else slacks[(i+1) % 3]
+    coat = slacks[(i+1) % 3]
     legs = slacks[i % 3]
-    waist = .54 if seated else 1.
+    waist = .54
     neck = waist + rng.uniform(.51, .584)
     width = rng.uniform(.157, .197)
     lean = rng.uniform(-.06, .052)
-    forward = rng.uniform(.096, .206) if seated else rng.uniform(-.04, .058)
-    turn = (.52, -.64, .73, -.48, .1, .5, .53, -.34)[i % 8]
-    if i == 4:  # Tripod operator, hands on the two pan handles.
-        turn, lean, forward = .96, .046, .139
-    if seated:
-        turn *= .48
+    forward = rng.uniform(.096, .206)
+    turn = .48 * (.52, -.64, .73, -.48, .1, .5, .53, -.34)[i]
     c, s = cos(turn), sin(turn)
 
     def at(x, y, h):
@@ -88,12 +76,12 @@ def person(i, rng, skin, hair, shirts, slacks, white, red, ink):
     for side in (-1, 1):
         x = side * .087
         hip = at(x, 0, waist-.067)
-        knee = at(side*.112, -.425 if seated else -.048, .455 if seated else .515)
-        foot = at(side*rng.uniform(.115, .189), -.36 if seated else side*.073, .093)
+        knee = at(side*.112, -.425, .455)
+        foot = at(side*rng.uniform(.115, .189), -.36, .093)
         _sleeve(m, legs, hip, knee, .10, .075)
         _sleeve(m, legs, knee, foot, .072, .057)
         _sleeve(m, ink, foot, (foot[0], foot[1]-.149, .048), .066, .052, .81)
-        m.block(ink if seated else white, (foot[0], foot[1]-.077, .021), (.111, .225, .017))
+        m.block(ink, (foot[0], foot[1]-.077, .021), (.111, .225, .017))
 
     _loft(m, coat, [ring(-.14, .94, .132), ring(-.122, .94, .137), ring(-.101, .90, .127),
                     ring(.011, .86, .115), ring(.045, .86, .127), ring(.060, .88, .13),
@@ -103,48 +91,28 @@ def person(i, rng, skin, hair, shirts, slacks, white, red, ink):
                     ring(neck-waist, .33, .066)], sides=14)
     _sleeve(m, skin, at(0, 0, neck-.06), at(0, -.016, neck+.094), .069, .055)
     head(m, at(0, -.035, neck+.136), turn+rng.uniform(-.24, .24),
-         rng.uniform(-.065, .41) if seated else .071 if i == 4 else -.21,
-         skin, hair, ink, (i*3) % 5, i == 4)
+         rng.uniform(-.065, .41),
+         skin, hair, ink, (i*3) % 5)
     # Tailored collars and a shirt triangle on the judging panel.
     for side in (-1, 1):
         _sleeve(m, coat, at(side*.064, -.013, neck+.01),
                 at(side*.044, -.095, neck-.062), .026, .023)
-        if seated:
-            m.sheet(white, [[at(0, -d, neck-h), at(side*w, -d+.007, neck-h)]
-                            for w, d, h in [(.068,.093,.027), (.053,.129,.137),
-                                            (.028,.146,.235), (.005,.142,.312)]])
-        else:
-            m.pipe(ink, at(side*.076, -.091, neck-.02), at(side*.018, -.146, neck-.32), .005)
-    if seated and i % 3:
+        m.sheet(white, [[at(0, -d, neck-h), at(side*w, -d+.007, neck-h)]
+                        for w, d, h in [(.068,.093,.027), (.053,.129,.137),
+                                        (.028,.146,.235), (.005,.142,.312)]])
+    if i % 3:
         _sleeve(m, red if i % 2 else ink, at(0, -.12, neck-.071),
                 at(0, -.149, neck-.285), .018, .02)
-    if not seated:
-        m.block(white, at(0, -.15, neck-.339), (.086, .011, .107))
-        m.block(red, at(0, -.161, neck-.311), (.083, .009, .018))
 
     for side in (-1, 1):
         shoulder = at(side*width*.94, 0, neck-.093)
-        elbow = at(side*(width+.041), -.052, neck-.381)
-        palm = at(side*.194, -.088, waist-.18)
-        if seated:
-            elbow = at(side*.221, -.14, .803)
-            palm = at(side*.097, -.431, .839)
-            if i in [9, 13] and side == 1:
-                palm = at(.041, -.155, neck+.057)
-        elif i == 4:
-            elbow = at(side*.176, -.11, neck-.351)
-            palm = at(side*.063, -.304, neck-.214+side*.055)
-        elif i in (2, 6):
-            elbow = at(side*.219, -.145, neck-.36)
-            palm = at(-side*.137, -.182, neck-.26+side*.03)
-        elif i % 3:
-            palm = at(side*.042, -.214, waist-.018)
-        upper = Vector(shoulder).lerp(Vector(elbow), .67)
+        elbow = at(side*.221, -.14, .803)
+        palm = at(side*.097, -.431, .839)
+        if i in [1, 5] and side == 1:
+            palm = at(.041, -.155, neck+.057)
         wrist = Vector(elbow).lerp(Vector(palm), .81)
-        _sleeve(m, coat, shoulder, elbow if seated else upper, .081, .057)
-        if not seated:
-            _sleeve(m, skin, upper, elbow, .049, .044)
-        _sleeve(m, coat if seated else skin, elbow, wrist, .052, .032)
+        _sleeve(m, coat, shoulder, elbow, .081, .057)
+        _sleeve(m, coat, elbow, wrist, .052, .032)
         _sleeve(m, skin, wrist, palm, .031, .042, .73)
     return m
 
@@ -164,14 +132,20 @@ def portraits(scene, out, render):
     rng = Random(179)
     skins = _paint('Skin', 'd39270 ecbd93 975537 ce8965 854630 663529')
     hair = _paint('Hair', '553627 221912 242121 100e13 c39c70 3e2619 8d7f73')
-    shirts = _paint('Shirts', 'f1bf25 138662 28205c dce0eb 252934 c12436 2258a8 24232d')
     slacks = _paint('Suit', '172035 20222e 192944')
     white, red, ink = _paint('Accessories', 'f1f2ec b7344a 14151b')
-    for i in range(16):
-        m = person(i, rng, skins[(i*5) % len(skins)], rng.choice(hair), shirts, slacks, white, red, ink)
+    for i in range(8):
+        m = judge(i, rng, skins[(i*5) % len(skins)], rng.choice(hair), slacks, white, red, ink)
         obj = bpy.data.objects.new('Official', m.mesh('Official'))
-        obj.location = ((i % 8-3.5)*.9, 0, -.216 if i < 8 else -1.666)
+        obj.scale = (.94, .94, .94)
+        # The near judges in Tokyo face the same four beds as the
+        # spectator in the Wide shot. Keep both views on one sheet.
+        obj.location = ((i-3.5)*.9, 0, .725-.657)
         bpy.context.collection.objects.link(obj)
+        reverse = obj.copy()
+        reverse.rotation_euler.z = pi
+        reverse.location.z -= 1.45
+        bpy.context.collection.objects.link(reverse)
     camera = scene.camera
     camera.data.type = 'ORTHO'
     camera.data.ortho_scale = 7.2
@@ -179,4 +153,4 @@ def portraits(scene, out, render):
     camera.rotation_euler = (pi/2, 0., 0.)
     scene.render.film_transparent = True
     scene.render.image_settings.color_mode = 'RGBA'
-    render(scene, out/'officials.png', 1728, 816)
+    render(scene, out/'officials.png', 1728, 696)

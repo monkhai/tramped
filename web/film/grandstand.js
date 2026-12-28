@@ -1,4 +1,7 @@
-import {backdrop,valance,soffit,banner,gate,rgb,shade,mural} from './scenery.js'
+import {championship} from './format.js'
+import {oldPetersburg} from './skk.js'
+import {ariake} from './ariake.js'
+import {backdrop,valance,soffit,banner,gate,rgb,shade,mural,resultsPanel} from './scenery.js'
 import {europeans} from '../arenas/catalog.js'
 
 const white=rgb('#f0f4ff'),steel=rgb('#a7b3bd'),black=rgb('#111725')
@@ -53,7 +56,7 @@ export function flag(g,x,y,z,w,h,n,vertical=false){
 
 function flags(g,entry,top,z,pitch=1.88){
   const daytona=entry.stand==='raceway'
-  const vertical=daytona||entry.stand==='baku'||entry.stand==='acrobats'
+  const vertical=daytona||entry.stand==='panorama'||entry.stand==='baku'||entry.stand==='acrobats'
   const order=daytona?[26,29,30,23,31,11,19,10,24,0,25,17,27,2,13,1]:
     entry.series===europeans?[11,19,10,0,27,2,13,1,3,28,14,21,6,5,12,20,22,15,7,4,9,18,8]:
     [1,28,13,11,19,10,0,27,2,3,7,9,14,5,6,4,23,31,24,25,17,16,12,18,20,8,26,15,21,22,30,29]
@@ -109,9 +112,9 @@ function stripLights(g,y,z,count,step,length,glow){
   }
 }
 
-function screen(g,x,y,z,w,h){
+function screen(g,x,y,z,w,h,texture=backdrop){
   g.box(x,y-.087,z-.14,w+.18,h+.17,.26,rgb('#182032'))
-  g.front(x,y,z,w,h,white,backdrop,even)
+  g.front(x,y,z,w,h,white,texture,even)
 }
 
 // A suspended four-sided scoreboard over the apron. Keep the cables
@@ -161,18 +164,20 @@ function portimao(g){
   // The inner curve is inset from the shell by the truss depth.
   const panels=16
   function point(x,j,offset=0){
-    const a=Math.PI/2*j/panels
-    return [x,4.82+(9.85-offset)*Math.sin(a),1.18-(23.72-offset)*Math.cos(a)]
+    // Carry the crown over both pairs and the near-side lanes.
+    // Wide looks from behind the near landing, high over the rail.
+    const a=2.04*j/panels
+    return [x,4.82+(11.12-offset)*Math.sin(a),19.21-(41.75-offset)*Math.cos(a)]
   }
   const metal=rgb('#31282a'),roof=rgb('#eed6c4')
   const level=(i,j)=>.51+.09*Math.cos(i*1.79)+.36*Math.sin(.12*j)+.16*Math.cos(2*i-.65*j)
-  for(let k=-6;k<=6;k++){
+  for(let k=-7;k<=6;k++){
     const x=k*4.28
     for(let j=0;j<panels;j++){
       g.face(point(x,j),point(x+4.28,j),point(x+4.28,j+1),point(x,j+1),roof,soffit,
         [level(k,j),level(k+1,j),level(k+1,j+1),level(k,j+1)])
-      g.rod(point(x,j,.05),point(x,j+1,.05),.107,metal)
-      g.rod(point(x,j,.48),point(x,j+1,.48),.062,metal)
+      g.rod(point(x,j,.05),point(x,j+1,.05),.107,metal,4)
+      g.rod(point(x,j,.48),point(x,j+1,.48),.062,metal,4)
       g.rod(point(x,j,j%2?.48:.05),point(x,j+1,j%2?.05:.48),.042,metal,4)
     }
   }
@@ -182,7 +187,7 @@ function portimao(g){
   flag(g,-4.48,5.82,-21.76,1.48,.94,20)
   flag(g,11.72,5.82,-21.76,1.51,.94,2)
   // Off-white rows of air ducts with small halogen cans underneath.
-  for(const [y,z] of [[9.25,-18.44],[12.96,-9.51]]){
+  for(const [y,z] of [[9.25,-15.86],[13.54,-2.98],[14.42,14.34]]){
     g.rod([-27.91,y,z],[27.91,y,z],.264,rgb('#dfd4c6'),12)
     stripLights(g,y-.46,z,13,4.28,.29,bulb)
     for(let i=-11;i<=11;i++){
@@ -205,10 +210,10 @@ function windows(g,y,z,gap){
 // The short wall at Multiusos carried a green podium and a large screen.
 // The long side was still concrete and glass, with a cantilevered box.
 // In 2014 the red equipment was in front of a timber-lined hall instead.
-function guimaraes(g,old){
+function guimaraes(g,old,end){
   const z=-23.65,y=4.14,top=10.85
   const wall=rgb(old?'#af8970':'#ada895'),beam=rgb(old?'#cabdaf':'#b2ab91')
-  const interval=3.38
+  const interval=3.62
   for(let i=-8;i<8;i++){
     const x=(i+.5)*interval
     g.front(x,y,z,interval,top-y,wall,null,[.32,.53,.83,.55])
@@ -231,12 +236,30 @@ function guimaraes(g,old){
     for(let j=-8;j<8;j++)for(let i=0;i<4;i++){
       const u=(j+i/4)*interval,v=u+interval/4
       const a=top-.53*Math.sin(i*Math.PI/4),b=top-.53*Math.sin((i+1)*Math.PI/4)
-      g.face([u,a,z],[v,b,z],[v,b,-7.2],[u,a,-7.2],rgb('#ece2ca'),null,
-        [.62,.74,.91,.85].map(f=>f*(.64+i*.09)))
+      const cloth=rgb('#ece2ca')
+      for(let k=0;k<4;k++){
+        const lift=level=>3.5*Math.sin(level*Math.PI/5)
+        const x=z+k*15
+        g.face([u,a+lift(k),x],[v,b+lift(k),x],[v,b+lift(k+1),x+15],[u,a+lift(k+1),x+15],
+          cloth,null,[.62,.74,.91,.85].map(f=>f*(.64+i*.09)))
+      }
     }
     for(const d of [-19.4,-12.93])stripLights(g,10.15,d,16,interval,.61,bulb)
-    flag(g,4.57,4.67,z+.91,1.43,.86,20)
-    screen(g,-15.93,4.85,z+1.21,5.14,2.49)
+    // The municipal lettering, flag and score display were on the
+    // timber end wall, behind the beginning of the red run-up.
+    for(let i=-5;i<=5;i++){
+      const x=i*3.04
+      end.front(x,.01,-28.14,3.04,4.45,rgb('#995e38'),null,[.76,.52,.8,.97])
+      end.box(x,4.46,-28.15,3.03,6.28,.31,rgb('#383343'))
+      end.box(x-1.52,4.43,-27.86,.21,6.46,.78,beam)
+      end.box(x,8.43,-27.89,3.02,.05,.13,steel)
+    }
+    end.front(0,3.64,-28.09,10.43,.82,white,[12,396,1132,96])
+    flag(end,-6.08,4.49,-27.94,1.64,1.03,20)
+    end.box(4.63,5.13,-27.62,5.9,2.31,.23,black)
+    end.front(4.63,5.19,-27.5,5.74,2.17,white,[12,504,1132,372],even)
+    for(const x of [1.91,7.34])end.rod([x,7.38,-27.68],[x,10.84,-27.68],.034,steel)
+    for(const [i,n] of [28,1,3,13,10,19].entries())flag(end,6.2+i*1.53,4.41,-27.83,1.43,.76,n)
   }else{
     fascia(g,3.74,z+.32,'#57423e',false,.65)
     const x=6.63
@@ -247,13 +270,25 @@ function guimaraes(g,old){
       g.box(u-.8,7.86,z+2.62,.06,2.55,.12,black)
     }
     for(let i=0;i<4;i++)g.box(x-6+i*4,4.31,z+1.36,.37,3.38,.42,beam)
-    roof(g,10.93,rgb('#656979'))
+    g.front(0,top,z,58,4.31,rgb('#383742'),null,[.63,.54,.22,.19])
+    roof(g,14.93,rgb('#91919d'))
+    for(let i=-3;i<=3;i++)for(let j=0;j<5;j++){
+      const u=i*7.58,v=j*7.84-18
+      g.box(u,14.82,v,.59,.092,.58,black)
+      g.box(u,14.807,v,.51,.014,.5,cool)
+    }
     for(const d of [-20.56,-11.25])stripLights(g,10.47,d,13,4.2,.43,cool)
-    // Winners' entrance and staircase at the end nearest the runway.
-    g.box(-26.78,0,-9.83,2.46,.76,10.75,rgb('#121839'))
-    g.top(-26.78,.764,-9.83,2.46,10.75,rgb('#328447'))
-    for(let i=0;i<5;i++)g.box(-24.23-.293*i,0,-9.83,.301,.151*(i+1),1.93,rgb('#21ab48'))
-    for(const i of [-1,1])g.box(-27,.77,-9.83+i*3.41,1.09,2.91,3.61,rgb('#102373'))
+    // Two green stair flights, a rostrum and the central opening.
+    const turf=rgb('#1ba945')
+    end.box(0,0,-27.1,14.82,.77,1.96,rgb('#111d3e'))
+    end.box(0,.77,-27.1,14.82,.046,1.96,turf)
+    for(const side of [-1,1]){
+      for(let i=0;i<5;i++)end.box(3.32*side,0,-24.77-.301*i,1.89,.163*(i+1),.3,turf)
+      end.box(4.21*side,.82,-27.51,5.66,2.15,1.02,rgb('#101943'))
+      end.front(4.21*side,1.09,-26.99,5.37,.96,white,valance)
+      end.front(6*side,.13,-26.11,2.37,.462,white,valance)
+    }
+    for(const [i,h] of [[-1,.31],[0,.53],[1,.21]])end.box(i*1.07,.82,-26.55,1.06,h,.71,white)
   }
 }
 
@@ -266,10 +301,13 @@ function rimini(g){
   windows(g,y,z+.15,2.22)
   fascia(g,3.34,z+.35,'#a9ccae',false,.47)
   const wood=rgb('#886d50'),edge=rgb('#e9c499')
-  for(let j=0;j<5;j++){
-    const a=y+1.04+1.55*j,b=a+1.55,u=z+2.06*j,v=u+2.06
+  // Continue the lattice past the centre of the hall. The first rows
+  // rise steeply out of the clerestory, then flatten over the floor.
+  const height=j=>y+1.04+7.95*Math.sin(Math.min(1,j/7)*Math.PI/2)
+  for(let j=0;j<16;j++){
+    const a=height(j),b=height(j+1),u=z+3.61*j,v=u+3.61
     const dx=j%2?1.54:0
-    for(let i=-10;i<9;i++){
+    for(let i=-11;i<10;i++){
       const l=i*3.08+dx,r=l+3.08,m=l+1.54
       const point=[m,a-.11,u+.24]
       g.face([l,a,u],[r,a,u],[r,b,v],[l,b,v],wood,soffit,[.41,.7,.28,.21])
@@ -277,7 +315,8 @@ function rimini(g){
         const t=x<m?1:-1
         g.face(point,[x,b-.11,v+.24],[x+.17*t,b+.18,v-.16],[m+.09*t,a+.18,u-.16],
           shade(edge,x<m?.8:.59))
-        g.rod(point,[x,b-.11,v+.24],.064,edge,4)
+        if(j<7)g.rod(point,[x,b-.11,v+.24],.064,edge,4)
+        else g.face(point,[m+.12,a-.11,u+.24],[x+.12,b-.11,v+.24],[x,b-.11,v+.24],edge)
       }
     }
   }
@@ -349,16 +388,58 @@ function pisuerga(g){
 // The exhibition halls have a low, continuous lid. Draw it at
 // depth so light rails retain the right spacing on the approach.
 function roof(g,height,colour){
-  for(let i=0;i<8;i++){
+  // A continuous plane above the press balcony. In particular, don't
+  // expose the house roof beyond the last row of temporary luminaires.
+  for(let i=0;i<16;i++){
     const z=-25+4.1*i
-    g.face([-28,height,z],[28,height,z],[28,height,z+4.1],[-28,height,z+4.1],
-      colour,null,[.29,.44,.95,.71])
-    g.box(0,height-.074,z,56,.077,.108,black)
+    g.face([-32,height,z],[32,height,z],[32,height,z+4.1],[-32,height,z+4.1],
+      colour,null,[.53,.47,.79,.72])
+    g.box(0,height-.074,z,64,.077,.108,shade(colour,.37))
   }
-  for(let x=-25.2;x<26;x+=4.2)g.box(x,height-.086,-8.6,.15,.092,32.8,shade(colour,.62))
+  for(let x=-29.4;x<30;x+=4.2)g.box(x,height-.086,7.8,.15,.092,65.6,shade(colour,.62))
 }
 
-function conference(g){
+function odense(g,entry,end){
+  panelling(g,4.45,-23.32,7.97,rgb('#95795c'))
+  fascia(g,3.31,-22.89,'#242324',false,1.16)
+  for(let i=0;i<3;i++)g.front((i-1)*6.17,5.48,-23.01,1.17,2.41,
+    shade(white,.79),[gate[0]+31*i,gate[1]+6,30,66])
+  drape(g,0,.04,-17.14,55.87,1.69,rgb('#282225'))
+  g.rod([-27,1.74,-17.06],[27,1.74,-17.06],.035,steel)
+  g.front(0,12.35,-23.32,56,2.83,rgb('#282320'))
+  roof(g,14.89,rgb('#50555d'))
+  for(let j=-6;j<=5;j++){
+    const z=3.5*j
+    stripLights(g,13.74,z,16,3.28,1.73,cool)
+    // A line of triangulated grey steel under the deck, between
+    // every other row of downlights in the low rectangular grid.
+    if(j%2)continue
+    g.box(0,14.01,z+1.75,56,.13,.15,shade(steel,.38))
+    for(let i=0;i<32;i++){
+      const x=1.75*i-28
+      g.rod([x,i%2?14.81:14.07,z+1.75],[x+1.75,i%2?14.07:14.81,z+1.75],.049,shade(steel,.49),4)
+    }
+  }
+  flags(g,entry,8.92,-21.72)
+  // Stadium Arena Fyn's orange AV balcony spans the short side,
+  // between two concrete posts. The projection is on the wall to
+  // its right, across the corner from the hanging flags.
+  const screenCrop=[backdrop[0]+616,backdrop[1]+268,516,212]
+  end.front(0,0,-28.95,48,14.92,rgb('#79684e'),null,[.21,.24,.82,.67])
+  drape(end,-3.67,.012,-28.76,20.24,3.72,rgb('#202025'))
+  end.box(-3.67,3.74,-28.28,20.6,8.31,1.24,rgb('#a93b18'))
+  for(const dx of [-8.42,8.42])end.box(-3.67+dx,0,-27.81,.52,3.74,.48,steel)
+  for(const x of [-8.84,1.5]){
+    end.box(x,3.75,-27.57,10.27,1.46,.2,rgb('#bab6af'))
+    for(let i=-2;i<=2;i++)end.front(x+1.97*i,3.8,-27.46,.036,1.41,shade(steel,.46))
+  }
+  end.front(-3.67,3.76,-27.45,8.83,1.39,white,[backdrop[0],backdrop[1]+278,601,198])
+  for(let i=0;i<2;i++)end.front(-8.23+i*9.21,5.28,-27.63,8.8,5.01,white,
+    [backdrop[0]+i*522,backdrop[1],511,248])
+  end.front(11.87,5.71,-28.91,7.08,4.72,white,screenCrop)
+}
+
+function conference(g,farEnd){
   // The LED display is on the short wall. Alongside the track the
   // conference centre has one temporary rake and a tall acoustic wall.
   const z=-24.32
@@ -380,12 +461,13 @@ function conference(g){
       g.front(x+1.89,8.788,z+.33,.36,.061,bulb)
     }
   }
+  // Freestanding flags run along the end rail opposite the screen.
   for(let i=0;i<9;i++){
-    const x=7.04+i*.84
-    g.rod([x,0,-14.18],[x,1.94,-14.18],.019,steel)
-    flag(g,x+.28,1.92,-14.16,.52,1.03,[17,23,31,11,10,24,25,3,2][i],true)
+    const x=(i-4)*.84
+    farEnd.rod([x,0,-27.28],[x,1.94,-27.28],.019,steel)
+    flag(farEnd,x+.28,1.92,-27.26,.52,1.03,[17,23,31,11,10,24,25,3,2][i],true)
   }
-  roof(g,12.95,rgb('#21273a'))
+  roof(g,13.26,rgb('#21273a'))
   beam(g,11.91,-15.73,55)
   stripLights(g,11.87,-15.77,15,3.6,.77,cool)
 }
@@ -452,8 +534,11 @@ function sofia(g,entry){
   const old=entry.stand==='sofia'
   fascia(g,4.35,-24.17,'#c0c1bc',false,.59)
   rail(g,4.98,-24.25,55,steel)
-  cube(g,old?4.9:-5.1)
-  if(old)flag(g,-6.62,11.04,-16.71,2.13,5.54,32,true)
+  cube(g,old?4.9:-5.1,old?resultsPanel:backdrop)
+  if(old){
+    flags(g,entry,10.52,-26.33,2.03)
+    flag(g,-6.62,11.04,-16.71,2.13,5.54,32,true)
+  }
   else{
     flags(g,entry,5.92,-23.59,1.74)
     // The 2022 floor has a deep, freestanding blue surround. Only the
@@ -466,24 +551,31 @@ function sofia(g,entry){
   stripLights(g,11.18,-17.72,15,3.25,.26,cool)
 }
 
-// Turn the rig as a whole to face the landing end. Local +X along the
-// crossbar points away from the side camera, and local +Z into the hall.
-function acrossEnd(g,z){
-  const turn=([x,y,depth])=>[depth,y,z-x]
+// A set faces into the short end of the hall. The drawings are in its
+// own local coordinates, with +Z towards the apparatus. Do not mirror
+// the fabric, type or staircase when we go around to the DMT runway.
+function acrossEnd(g,side,z){
+  const turn=([x,y,d])=>[-side*d,y,z+side*x]
+  const face=(a,b,c,d,...args)=>g.face(turn(a),turn(b),turn(c),turn(d),...args)
   return {
+    face,
     rod(a,b,...args){g.rod(turn(a),turn(b),...args)},
-    face(a,b,c,d,...args){g.face(turn(a),turn(b),turn(c),turn(d),...args)}
+    box(x,y,d,w,h,l,tint){g.box(...turn([x,y,d]),l,h,w,tint)},
+    front(x,y,d,w,h,...args){
+      const a=x-w/2,b=x+w/2
+      face([a,y,d],[b,y,d],[b,y+h,d],[a,y+h,d],...args)
+    }
   }
 }
 
-function baku(g,entry){
+function baku(g,entry,end){
   const worlds=entry.stand==='acrobats'
   fascia(g,4.63,-24.24,worlds?'#162438':'#095867',!worlds,1.14)
   if(worlds){
     // The two lines of flags hung over the orange figures on the
     // black end wall. The long side had a dark ribbon and bank covers.
-    g.box(-28.22,8.26,-3.4,.28,4.87,23.85,black)
-    flags(acrossEnd(g,-3.4),entry,12.68,-27.8)
+    end.box(0,8.26,-28.22,23.85,4.87,.28,black)
+    flags(end,entry,12.68,-27.8)
     for(let i=-3;i<=3;i++){
       const x=i*8.4
       const word=i===0?1:i===-1?0:2
@@ -544,86 +636,128 @@ function stairwell(g,x,z,y,col,label){
   }
 }
 
-export function grandstand(g,entry){
+export function grandstand(g,entry,plan){
   const s=entry.stand
   const ink=entry.colors[0]
+  const endZ=plan.endZ+plan.rear-championship.rear
+  const end=acrossEnd(g,plan.endSide,endZ)
+  if(s==='skk')return oldPetersburg(g,flag)
   if(s==='panorama'){
     // The continuous print turns through both corners in St Petersburg.
-    const centre=2.57,half=13.16
-    g.front(centre,.01,-17.27,2*half,11.17,shade(white,.92),mural.centre)
+    const centre=(plan.centre-plan.mid)*championship.half/plan.half,half=17.55
+    const wall=-17.27
+    g.front(centre,.01,wall,2*half,11.41,white,mural.centre)
     for(const side of [-1,1]){
       const edge=centre+half*side,corner=28.66*side
-      const a=[edge,.01,-17.27],b=[corner,.01,-12.79]
-      const c=[corner,11.18,-12.79],d=[edge,11.18,-17.27]
+      const a=[edge,.01,wall],b=[corner,.01,-1.54]
+      const c=[corner,11.42,-1.54],d=[edge,11.42,wall]
       const crop=side===-1?mural.left:mural.right
-      g.face(...(side===1?[a,b,c,d]:[b,a,d,c]),shade(white,.68),crop)
-      g.rod([edge,0,-17.25],[edge,11.2,-17.25],.047,steel)
+      g.face(...(side===1?[a,b,c,d]:[b,a,d,c]),shade(white,.78),crop)
+      g.rod([edge,0,-17.25],[edge,11.45,-17.25],.05,steel)
+      const x=centre+side*15.6
+      g.box(x,2.98,-15.23,3.38,2.29,.14,black)
+      g.front(x,3.04,-15.154,3.24,2.17,white,resultsPanel,even)
+      g.rod([x,5.25,-15.23],[x,12.12,-15.23],.018,black)
     }
-    flags(g,entry,12.96,-17,1.32)
-    endWall(g,-1,20,8.66,-2.8,mural.centre)
+    flags(g,entry,12.71,-12.66)
+    // The panorama ends where the inclined wings meet the side
+    // curtains. The arch and horseman should each appear only once.
+    for(const side of [-1,1]){
+      const turn=acrossEnd(g,side,7)
+      drape(turn,0,0,-28.69,17,12.86,rgb('#212744'))
+    }
     return
   }
-  if(s==='conference')conference(g)
+  if(s==='conference')conference(g,acrossEnd(g,-plan.endSide,endZ))
   if(s==='loop')navarra(g)
 
-  if(s==='barrel')portimao(g)
-  if(s==='wood'||s==='multiusos')guimaraes(g,s==='wood')
-  if(s==='clerestory')rimini(g)
-  if(s==='lightGrid'){
-    panelling(g,4.45,-23.32,7.97,rgb('#95795c'))
-    fascia(g,3.31,-22.89,'#242324',false,1.16)
-    for(let i=0;i<3;i++)g.front((i-1)*6.17,5.48,-23.01,1.17,2.41,
-      shade(white,.79),[gate[0]+31*i,gate[1]+6,30,66])
-    drape(g,0,.04,-17.14,55.87,1.69,rgb('#282225'))
-    g.rod([-27,1.74,-17.06],[27,1.74,-17.06],.035,steel)
-    roof(g,11.89,rgb('#3c4148'))
-    for(const z of [-21,-17.5,-14,-10.5,-7,-3.5]){
-      const y=11.23
-      stripLights(g,y,z,18,2.98,1.95,cool)
+  // These temporary rooms stop below the permanent upper tier.
+  // Close the corners between the rake and the shorter ceiling so
+  // the upper bank never shows through the sides of the pavilion.
+  if(['barrel','multiusos','wood','clerestory','lightGrid','conference'].includes(s)){
+    for(const side of [-1,1]){
+      const cap=acrossEnd(g,side,7)
+      cap.front(0,4.01,-29.14,65,12.2,rgb('#1b1b24'),null,[.63,.51,.29,.26])
+      g.front(side*30.49,4.01,-23.82,6.98,12.2,rgb('#22212a'))
     }
-    flags(g,entry,8.92,-21.72)
-    screen(g,-11.9,4.94,-22.69,7.41,2.53)
   }
-  if(s==='ariake'){
-    fascia(g,4.09,-24.25,'#154ca4',false,1.23)
-    rail(g,5.3,-24.32,55,steel)
-    fascia(g,7.14,-25.03,'#093881',false,.62)
-    for(let x=-25;x<=25;x+=5)g.box(x,5.29,-24.6,.22,1.86,.37,rgb('#cc9457'))
-    for(const z of [-19,-10])stripLights(g,13.02,z,11,4.94,.33,bulb)
-    flags(g,entry,10.67,-20.64,1.69)
-  }
+
+  if(s==='barrel')portimao(g)
+  if(s==='wood'||s==='multiusos')guimaraes(g,s==='wood',end)
+  if(s==='clerestory')rimini(g)
+  if(s==='lightGrid')return odense(g,entry,end)
+  if(s==='ariake')return ariake(g,plan,flag,drape)
   if(s==='squares'||s==='indoor'){
-    fascia(g,3.97,-24.01,ink,true,.74)
+    fascia(g,3.97,-24.01,ink,s==='squares',.74)
     if(s==='squares'){
       beam(g,10.61,-18.9,53)
       stripLights(g,10.6,-18.9,21,2.54,.48,cool)
       for(const x of [-13.46,13.46])g.box(x,7.67,-18.94,.51,2.87,.66,black)
     }else{
-      screen(g,-8.04,5.98,-23.22,6.91,3.27)
+      // Blue advert boards ran along the barrier at carpet level.
+      // The upper fascia was bare, with the monitor above it.
+      fascia(g,.025,-17.11,'#0063a8',true,1.1)
+      screen(g,-8.04,5.98,-23.22,6.91,3.27,resultsPanel)
       rail(g,4.71,-24.05,55,steel)
+      drape(end,0,.01,-28.71,36,13.2,rgb('#202433'))
+      screen(end,0,3.42,-28.21,8.44,4.36,resultsPanel)
+      fascia(end,.025,-28.26,'#0063a8',true,1.1)
+      return
     }
   }
   if(s==='scoreCube'||s==='tricolour'||s==='sofia')sofia(g,entry)
-  if(s==='acrobats'||s==='baku')baku(g,entry)
+  if(s==='acrobats'||s==='baku')baku(g,entry,end)
   if(s==='raceway')oceanCenter(g,entry)
-  if(s==='pisuerga'||s==='orange'||s==='iceberg'){
-    fascia(g,4.74,-24.64,'#e0e1ea',false,.86)
-    rail(g,5.56,-24.9,55,steel)
-    if(s==='iceberg'){
+  if(s==='iceberg'){
+    // Opposite faces in the finals. C2 and the balcony are behind
+    // the tumbling lane from the trampoline camera. Double Mini
+    // looks over the beds to the cloth behind the trampoline jury.
+    if(plan.mini){
+      g.front(0,.02,-16.97,56.52,12.87,white,backdrop,even)
+      beam(g,12.71,-16.64,55)
+      stripLights(g,12.52,-16.56,27,2.03,.37,cool)
+    }else{
+      fascia(g,4.74,-24.64,'#d6e3ee',false,.86)
+      rail(g,5.56,-24.9,55,steel)
       flags(g,entry,6.39,-24.19,1.66)
       fascia(g,.06,-17.26,'#c4d5ea',true,1.17)
       fascia(g,1.27,-17.24,'#edeced',false,.57)
-      stairwell(g,3.49,-21.44,2.17,'#c0d4ee',true)
-      flag(g,3.49,3.83,-21.12,1.9,.95,15)
-      stairwell(g,-14.63,-21.44,2.17,'#c0d4ee',false)
-    }else if(s==='pisuerga'){
-      pisuerga(g)
-    }else{
-      for(const x of [-6.2,6.2])stairwell(g,x,-21.93,2.27,'#e0dccd',false)
-      fascia(g,.04,-17.14,'#ebeae4',false,1.29)
-      for(const x of [-2.1,2.1])g.box(x,.17,-16.75,3.37,1.19,.23,rgb('#1f335b'))
+      stairwell(g,6.7,-21.44,2.17,'#c0d4ee',true)
+      stairwell(g,-10.63,-21.44,2.17,'#c0d4ee',false)
     }
+    endWall(g,plan.endSide,32.1,12.88,endZ)
+    return
   }
-  if(s==='raceway')return
-  endWall(g,-1,23.4,s==='acrobats'?8.31:10.58,-3.4)
+  if(s==='pisuerga'){
+    fascia(g,4.74,-24.64,'#e0e1ea',false,.86)
+    rail(g,5.56,-24.9,55,steel)
+    pisuerga(g)
+  }
+  if(s==='raceway'||s==='wood')return
+  if(s==='sofia'){
+    end.front(0,.08,-28.51,26.6,7.08,white,backdrop)
+    end.box(-13.9,0,-28.52,1.22,7.19,.13,rgb('#0b6096'))
+    for(const [i,tone] of ['#f1f4f3','#117458','#b22932'].entries()){
+      end.box(13.52+i*.43,0,-28.52,.435,7.18,.13,rgb(tone))
+    }
+    return
+  }
+  if(s==='tricolour'){
+    drape(end,0,0,-28.61,31,13,black)
+    return
+  }
+  if(s==='scoreCube'){
+    // Blue set with a free-standing rostrum and tricolour at its end.
+    end.box(0,0,-28.45,28.55,7.32,.52,rgb('#192855'))
+    end.front(0,3.09,-28.17,13.14,3.88,white,valance)
+    for(const side of [-1,1]){
+      end.front(side*10,1.23,-28.17,5.98,2.64,white,backdrop)
+      end.box(side*13.69,0,-28.06,.75,7.32,.25,rgb('#08834c'))
+    }
+    return
+  }
+  if(['multiusos','loop','barrel','acrobats','conference'].includes(s)){
+    drape(end,0,0,-28.55,36,14,black)
+  }
+  endWall(g,plan.endSide,s==='conference'?26:23.4,s==='acrobats'?8.31:10.58,endZ)
 }

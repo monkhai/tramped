@@ -31,24 +31,28 @@ function scramble(x){
 // can be discarded as soon as the vertex buffers have been filled.
 // Preserve gaps for the coloured seating and aisles. These are
 // threshold values for the seeded scatter, not attendance figures.
-const gaps={baku:104,acrobats:93,ariake:98,wood:105,multiusos:78,scoreCube:83,
-  sofia:76,iceberg:98,orange:82,loop:23,squares:29,indoor:39,barrel:91,lightGrid:93}
+const gaps={baku:104,acrobats:93,ariake:22,wood:105,multiusos:78,scoreCube:83,
+  sofia:76,iceberg:98,skk:126,loop:23,squares:29,indoor:39,barrel:91,lightGrid:93}
 
-export function spectators(kind,edition,stand){
+export function spectators(kind,edition,stand,sport){
   const seed=(kind==='timber'?101:kind==='drape'?211:309)+(stand?edition*173:0)
-  const gap=gaps[stand]??57
+  // The press side at Ariake has blocks of empty wooden chairs between
+  // supporters. The opposite gallery is full for the individual final.
+  const press=stand==='ariake'&&sport==='dmt'
+  const gap=press?93:gaps[stand]??57
   const placed=figures.map(()=>[])
   return (x,y,z)=>{
     const row=Math.round(y*3),seat=Math.round((x+z)/.54)
     const hash=scramble(seed+seat+row*131+Math.round(x*8)*2048)
     const group=scramble(seed+(seat>>2)+row*47)
     if(group<0x20000000||(hash&255)<gap)return
+    if(press&&z<-17&&Math.abs(x)>16&&group<0xa0000000)return
 
     // Follow the overlapping pools of light on the rake. The overhang
     // cuts out most of the overhead key along the back row.
     const pool=.5+.5*Math.cos(.56*x+.23*z-.52*y)
     const key=(.47+.29*pool+.19*((hash>>>8)&255)/255)*(1-.4*Math.min(y/4,1))
-    const tint=kind==='timber'?[1,.85,.68]:[.73,.84,1]
+    const tint=kind==='timber'?[.91,.92,1]:[.73,.84,1]
 
     // Change the faces between meets without changing geometry. Keep
     // repeat appearances at least four seats apart, including on bends.
