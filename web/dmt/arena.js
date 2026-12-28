@@ -11,7 +11,7 @@ import {entryAnchor} from './entry-contact.js'
 import {dismountContact} from '../film/dismount-contact.js'
 import {launchHeight} from './approach.js'
 import {trackHeight,floor,mat} from './course.js'
-import {courseView} from './camera.js'
+import {courseView,frontMode} from './camera.js'
 
 const lerp=T.MathUtils.lerp
 function training({daylight}={}){
@@ -26,7 +26,7 @@ function training({daylight}={}){
   }
   return scene
 }
-export async function arena(canvas,window,{embedded=false,arenas,look,preview}={}){
+export async function arena(canvas,window,{embedded=false,arenas,look,preview,budget}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
@@ -60,20 +60,22 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview}={
     if(look)look.draw(renderer,scene,camera,{sample,state,legs})
     else renderer.render(scene,camera)
   }
-  let prevW,prevH,prevRatio,lastPose,lastLegs,lastWrap,body
+  let prevW,prevH,prevRatio,prevReduced,lastPose,lastLegs,lastWrap,body
   return (g,mode=0,sample)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
     if(!width||!height)return
-    if(width!==prevW||height!==prevH||prevRatio!==devicePixelRatio){
+    const reduced=budget?.reduced
+    if(width!==prevW||height!==prevH||prevRatio!==devicePixelRatio||reduced!==prevReduced){
       camera.aspect=width/height
-      const scale=look?look.scale(width,height,devicePixelRatio):Math.min(devicePixelRatio,embedded?1.65:1.8,
+      const scale=look?look.scale(width,height,devicePixelRatio,reduced):Math.min(devicePixelRatio,embedded?1.65:1.8,
         Math.sqrt((embedded?950000:3000000)/(width*height)))
       renderer.setDrawingBufferSize(width,height,scale)
       prevW=width
       prevH=height
       prevRatio=devicePixelRatio
+      prevReduced=reduced
     }
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion
@@ -139,21 +141,21 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview}={
     }
     light(g.phase==='ready'?bedAim:person.position)
     if(!early||Math.max(2,startY)!==Math.max(2,y))view(g,mode,focusX,y)
-    // From Ready the gymnast is offscreen. A direct link to the replay
-    // starts at the other end of the runway with the bed offscreen.
-    // Warm both in one view before presenting the first real frame.
+    // The front view starts at the far end of the runway. Warm both
+    // the athlete and the apparatus over the bed before the first frame.
     if(warm){
       warm=false
       const startX=person.position.x
       person.position.x=bedAim.x
-      if(g.phase!=='ready'){
+      const moveCamera=mode===frontMode||g.phase!=='ready'
+      if(moveCamera){
         light(bedAim)
         view({phase:'ready'},mode,0,0)
       }
       draw()
       person.position.x=startX
-      if(g.phase!=='ready'){
-        light(person.position)
+      if(moveCamera){
+        light(g.phase==='ready'?bedAim:person.position)
         view(g,mode,focusX,y)
       }
     }

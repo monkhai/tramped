@@ -1,8 +1,29 @@
 import {MathUtils,Vector3 as V} from 'three'
-import {smooth} from './course.js'
+import {mat,smooth} from './course.js'
+import {followHeight} from '../visuals/camera.js'
 
 const {lerp}=MathUtils
+export const frontMode=3
+
+// Dolly backwards with the runner instead of looking down the full
+// twenty-metre lane. Rise above the near pad as the mount comes into
+// view, then hold a steady line down the centre of the landing strip.
+function frontView(camera,x,y){
+  const approach=smooth((x+10)/8)
+  const distance=10.8
+  const lift=smooth((y-2)/2.8)
+  const exit=smooth((x-mat)/3)*(1-lift)
+  const span=Math.max(4.15+1.18*approach+.65*lift-.59*exit,3.75/camera.aspect)
+  const focus=1.16+.49*approach-.36*exit+followHeight(y,0,1.02,1.8,3.42)
+  const eye=2.47+1.74*approach+.74*lift
+  camera.position.set(x+distance,eye,0)
+  camera.lookAt(x,focus,0)
+  camera.fov=2*Math.atan(.5*span/distance)*MathUtils.RAD2DEG
+  camera.updateProjectionMatrix()
+}
+
 export function courseView(camera,g,mode,x,y,competing,bounds){
+  if(mode===frontMode)return frontView(camera,x,y)
   const ratio=camera.aspect,side=mode===1,high=mode===2
   if(g.phase==='ready'){
     const f=Math.max(1,(competing?1.36:1.61)/ratio)

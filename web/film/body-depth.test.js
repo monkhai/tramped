@@ -43,6 +43,7 @@ for(const who of ['male','female'])test(who+' shadows share the dressed silhouet
     assert.equal(colour.uniforms.castBones,palette.uniform)
     for(const program of [colour,cast]){
       assert.equal(program.uniforms.capWeights,palette.capWeights)
+      assert.equal(program.uniforms.toePoint,palette.toePoint)
       assert.equal(program.uniforms.castSculpt.value,geometry.userData.shoulders)
     }
     releaseGraphics(rig.root)

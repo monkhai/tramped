@@ -256,6 +256,9 @@ export function createFootRoll(rig,{bed}){
     if(frame.finishing??(pose.ankle<=0&&pose.spread>=12))return false
     const pointed=poses.straight.ankle
     if(frame.phase==='air'||frame.phase==='ready'){
+      // The dressed surface has its own corrective. Leave its hidden
+      // measuring socks alone in flight.
+      if(rig.castDriver)return false
       // A practice run starts suspended. Use the same height fade on the
       // first drop and every rebound. Leave folded grips and landings alone.
       const open=1-ease(Math.max(Math.abs(pose.hip),Math.abs(pose.knee)),20,74)

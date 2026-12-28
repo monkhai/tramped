@@ -1,4 +1,5 @@
 import {BufferAttribute,BufferGeometry,Color,DoubleSide,Group,MathUtils,Mesh,MeshBasicMaterial} from 'three'
+import {audience} from './audience.js'
 
 // SEA1, written by scripts/venue/seating.py. The palette has already gone
 // through the same AgX look and exposure as the plate. Interpolate it in
@@ -69,7 +70,7 @@ function bank(batch,bytes,material){
   const positions=new Float32Array(vertices*3),colors=new Uint16Array(vertices*3)
   const indices=vertices>65535?new Uint32Array(elements):new Uint16Array(elements)
   let base=0,element=0
-  for(const {points,faces,x,y,z,yaw,light,palette} of parts){
+  for(const {points,faces,x,y,z,yaw,light,palette,colors:figure} of parts){
     const c=Math.cos(yaw),s=Math.sin(yaw)
     for(let i=0;i<faces.length;i++)indices[element++]=base+faces[i]
     for(let i=0;i<points.length;i+=3){
@@ -77,6 +78,11 @@ function bank(batch,bytes,material){
       positions[j]=x+c*points[i]+s*points[i+2]
       positions[j+1]=y+points[i+1]
       positions[j+2]=z-s*points[i]+c*points[i+2]
+    }
+    if(figure){
+      colors.set(figure,3*base)
+      base+=points.length/3
+      continue
     }
     // Each pair of vertices has two little-endian 12-bit palette indices.
     for(let i=0,k=light;i<points.length;i+=6,k+=3){
@@ -100,7 +106,9 @@ function bank(batch,bytes,material){
   return mesh
 }
 
-export function seating(bytes,kind,entry){
+let crowd
+export function seating(bytes,kind,entry,occupied=false){
+  const spectator=occupied&&(crowd??=audience(linear))
   if(!(bytes instanceof Uint8Array)||bytes.length<16)throw new Error('Missing seating header')
   const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
   if(data.getUint32(0)!==0x53454131)throw new Error('Unknown seating format')
@@ -140,10 +148,12 @@ export function seating(bytes,kind,entry){
         batch={parts:[],vertices:0,elements:0}
         batches.set(key,batch)
       }
+      const figure=chair&&spectator&&spectator(x,y,z)
       const shades=chair&&covers?covers[section(x,z)%covers.length]:palette
-      batch.parts.push({points,faces,x,y,z,yaw,light:offset+8,palette:shades})
-      batch.vertices+=count
-      batch.elements+=length
+      const part=figure?{...figure,x,y,z,yaw}:{points,faces,x,y,z,yaw,light:offset+8,palette:shades}
+      batch.parts.push(part)
+      batch.vertices+=part.points.length/3
+      batch.elements+=part.faces.length
     }
     pointsRead+=count*copies
     indicesRead+=length*copies

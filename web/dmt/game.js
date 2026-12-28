@@ -1,3 +1,5 @@
+import {renderBudget} from '../film/render-budget.js'
+import {frontMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {gameLighting} from '../visuals/game-light.js'
@@ -33,6 +35,7 @@ let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,
 // setup so the renderer can prepare the incline before a player arrives.
 const preview=replay(game.settings,meter,null,clips)
 let render
+const budget=renderBudget($('reduceGPU'),()=>{dirty=true})
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
 const live=liveSample()
 const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed),live.beforeStep),()=>game)
@@ -176,10 +179,10 @@ function switchSound(){
     $('sound').title='Audio unavailable'
   }
 }
-const views=['Follow','Side','High']
+const views=[['Front',frontMode],['Follow',0],['Side',1],['High',2]]
 function switchCamera(){
   camera=(camera+1)%views.length
-  const view=views[camera]
+  const [view]=views[camera]
   text('replayCamera',view)
   $('camera').setAttribute('aria-label','Change camera, current view '+view)
   dirty=true
@@ -361,6 +364,9 @@ document.addEventListener('visibilitychange',()=>{
 })
 addEventListener('resize',()=>{dirty=true})
 let density=devicePixelRatio
+function settled(){
+  return game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
+}
 function loop(now){
   requestAnimationFrame(loop)
   if(density!==devicePixelRatio){
@@ -383,19 +389,19 @@ function loop(now){
     if(review.i===end)review.play=false
     s=review.frames[Math.floor(review.i)]
   }else{
-    const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
-    if(!dirty&&(game.phase==='ready'||settled))return
+    if(!dirty&&(game.phase==='ready'||settled()))return
     if(!ranked?.waiting)clock.at(now)
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
+  if(!budget.due(now,dirty||(review?!review.play:settled())))return
   // Interpolate only the picture. Frame stepping, score, controls and
   // sound keep the exact tick recorded by the original pass.
   const picture=review?(review.play?sampleReplay(review.frames,review.i):s):
     clock===practiceClock?live.sample(s,game):
       game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
   if(!picture)return
-  render(picture,camera,{
+  render(picture,views[camera][1],{
     source:review?.frames??game,
     time:review?(picture===s?Math.floor(review.i):review.i)*stepFrame:picture.total,
     speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale
@@ -405,7 +411,7 @@ function loop(now){
   ranked?.painted()
 }
 gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
-  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look,preview})
+  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look,preview,budget})
 ).then(draw=>{
   render=draw
   ready=true

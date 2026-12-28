@@ -3,8 +3,9 @@ import {releaseGraphics} from '../arenas/field.js'
 
 // Keep up to a full HD frame on either course. Work in physical pixels
 // so the same frame budget applies at Retina densities and browser zoom.
-function scale(width,height,ratio){
-  return Math.min(ratio,2,Math.sqrt(1920*1080/(width*height)))
+function scale(width,height,ratio,reduced=false){
+  const pixels=reduced?1280*720:1920*1080
+  return Math.min(ratio,2,Math.sqrt(pixels/(width*height)))
 }
 
 // The wide view follows the fixed camera across the hall in competition

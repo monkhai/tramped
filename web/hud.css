@@ -142,7 +142,10 @@ h1{font-size:27px;letter-spacing:-.04em}
 .panel h2{font-size:13px;font-weight:750;color:var(--sun);margin:18px 0 9px}
 .panel p{font-size:14px;color:#c1cfe0;margin:9px 0}
 .panel>button{width:100%;margin-top:12px}
-#menu details{margin-top:12px}
+.reduce-gpu{display:flex;align-items:center;gap:9px;min-height:44px;margin-top:12px;cursor:pointer;font-weight:600}
+.reduce-gpu input{margin:0;width:18px;height:18px;accent-color:var(--sun);cursor:pointer}
+.reduce-gpu span{margin-left:auto;font-size:13px;font-weight:500;color:var(--fog)}
+#menu details{margin-top:4px}
 #menu summary{min-height:44px;padding:12px 4px;cursor:pointer;color:var(--sun);font-weight:700}
 #menu summary:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
 #bindings>div{display:flex;align-items:center;justify-content:space-between;padding:3px 0}

@@ -33,11 +33,11 @@ kit.value=arenaById(params.get('leotard')).id
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
 const linkedPose=Object.hasOwn(names,params.get('pose'))
 let name=linkedPose?params.get('pose'):'standing'
-let angle=degrees(Number(params.get('angle')??(linkedPose?0:45))||0),pitch=0,zoom=1,offset=0
 // The ten source paintings are all of the men's kit. A copied link or
 // an athlete switch must never pair them with the women's wardrobe.
 let compareArt=params.has('compare')?params.get('compare')!=='0':linkedPose&&athlete!=='female'
 let compare=compareArt&&athlete!=='female'
+let angle=degrees(Number(params.get('angle')??(compare?0:90))||0),pitch=0,zoom=1,offset=0
 let playing=false,start=0,origin=0,drag=null,queued=false,view
 let previous=''
 const images={}

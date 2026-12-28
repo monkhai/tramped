@@ -14,11 +14,28 @@ export function firstDrop(pose,t=0){
     wrist:pose.wrist-5*reach-14*lag,wristSide:pose.wristSide-6*reach}
 }
 
-// The main camera is bolted to the gallery, just to the right of centre.
+export const frontAzimuth=Math.PI/2
+
+// A fixed lens at the end of the bed. The tilt starts above the
+// initial drop so every landing keeps the same size and sightline.
+function frontTrack(camera,state){
+  const y=state.fall?.y??state.airY
+  const drop=(state.cameraDrop??0)*(1-MathUtils.smoothstep(y,1.3,3.5))
+  const focus=.92+followHeight(y,0,1,1.25,2.32)-.44*drop
+  const distance=13.8
+  const span=Math.max(5.35,4.0/camera.aspect)
+  camera.position.set(distance,3.75,0)
+  camera.lookAt(0,focus,0)
+  camera.fov=2*Math.atan(.5*span/distance)*MathUtils.RAD2DEG
+  camera.updateProjectionMatrix()
+}
+
+// The side camera is bolted to the gallery, just to the right of centre.
 // Its slight offset separates the near wrist, knee and foot from the far
 // ones. The two steeper side cameras can see down into a loaded bed.
 // Only the line of sight changes during a routine.
 export function track(camera,state,azimuth,zoom,competition){
+  if(azimuth===frontAzimuth)return frontTrack(camera,state)
   const motion=state.fall??state,x=motion.x,y=state.fall?.y??state.airY
   const close=zoom>1,drop=state.cameraDrop??0
   const side=azimuth===0

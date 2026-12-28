@@ -200,7 +200,7 @@ export function tailor(rig,palette,geometry){
   const shapeA={value:new Vector4()},shapeB={value:new Vector4()},shapeC={value:new Vector4()}
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,kit,{shapeA,shapeB,shapeC,castBones:palette.uniform,
-      capWeights:palette.capWeights,castSculpt:{value:geometry.userData.shoulders}})
+      capWeights:palette.capWeights,toePoint:palette.toePoint,castSculpt:{value:geometry.userData.shoulders}})
     shader.vertexShader=vertex+shader.vertexShader
       .replace('#include <beginnormal_vertex>',deform)
       .replace('#include <begin_vertex>','vec3 transformed=posed;')

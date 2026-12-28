@@ -1,3 +1,5 @@
+import {renderBudget} from './film/render-budget.js'
+import {frontAzimuth} from './film/camera.js'
 import {rankedGame} from './ranked/game.js'
 import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
@@ -33,7 +35,10 @@ const arenas=arenaPicker('trampoline',()=>{
   updated=true
 })
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
-const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
+const cameras=[
+  ['Front',frontAzimuth,1],['Side',0,1],['Angled right',.55,1],
+  ['Angled left',-.55,1],['Close',.49,1.92],['Wide',0,.9],
+]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
 
@@ -88,7 +93,11 @@ function recenter(retry=false){
   run.board.recenter()
   clock.reset()
 }
-function camera(){view=(view+1)%cameras.length;updated=true}
+function camera(){
+  view=(view+1)%cameras.length
+  $('camera').setAttribute('aria-label','Change camera, current view '+cameras[view][0])
+  updated=true
+}
 $('rate').onclick=()=>{
   if(!run.example)return
   const normal=run.example.speed
@@ -358,11 +367,13 @@ async function init(){
   displayKeys()
   const look=await gameLighting(arenas.athlete,{entry:arenas.current})
   const world=await stage(canvas,false,arenas,arenas.athlete,look)
-  let density,rankedView
+  let density,rankedView,pending=false
+  // Resizing clears the canvas. Preserve the paused frame until Resume.
+  const budget=renderBudget($('reduceGPU'),()=>{density=undefined})
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
     density=devicePixelRatio
-    const scale=look.scale(width,height,density)
+    const scale=look.scale(width,height,density,budget.reduced)
     const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale))
     if(canvas.width===w&&canvas.height===h)return
     world.resize(w,h)
@@ -375,13 +386,16 @@ async function init(){
       // Moving between displays need not change the CSS content box.
       if(density!==devicePixelRatio)resize()
       // Draw a still first frame under the blur without starting the clock.
-      const active=!ranked?.waiting&&clock.at(now)
-      const picture=rankedView?rankedView(ranked.waiting?null:clock.pictureFraction(now),updated):
-        updated||active?run.game:null
-      if(picture){
-        display(world.render(picture,...cameras[view]))
-        updated=false
-        ranked?.painted()
+      if(!ranked?.waiting&&clock.at(now))pending=true
+      if((updated||pending||rankedView)&&budget.due(now,updated)){
+        pending=false
+        const picture=rankedView?rankedView(ranked.waiting?null:clock.pictureFraction(now),updated):run.game
+        if(picture){
+          const [,azimuth,zoom]=cameras[view]
+          display(world.render(picture,azimuth,zoom))
+          updated=false
+          ranked?.painted()
+        }
       }
     }
     requestAnimationFrame(frame)

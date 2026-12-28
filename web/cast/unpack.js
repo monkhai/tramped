@@ -50,8 +50,8 @@ export function unpackAthlete(bytes,female){
   for(const [i,name] of ['shadeA','shadeB','shadeC'].entries()){
     field(name,Uint8Array,4,light.subarray(i*4*count),4,true)
   }
-  fitShoulders(g,stream,raw.length-cursor)
   g.computeVertexNormals()
+  fitShoulders(g,stream,raw.length-cursor)
   // The whole fitted body, including overhead reach, lies in this
   // hip-centred sphere even at the extremes of a double-mini stride.
   g.boundingSphere=new Sphere(new Vector3(),1.45)

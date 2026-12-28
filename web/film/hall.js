@@ -97,7 +97,7 @@ export function venue(images,background,entry,sport,transmission,reflection){
   const wall=shell(space,atlas,!!entry,type==='drape')
   openTunnels(wall.geometry,type)
   if(type==='bowl')upperSeats(wall,entry)
-  if(entry)wall.add(seating(images.seats[type],type,entry))
+  if(entry)wall.add(seating(images.seats[type],type,entry,true))
   background(wall)
   root.add(wall)
   const equipment=entry?null:storage(images.gear)

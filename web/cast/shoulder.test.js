@@ -14,7 +14,7 @@ function patch(mesh){
   const ids=mesh.index.array
   const points=[],active=[],edges=[]
   for(let i=0;i<p.count;i++){
-    if(!castRow.getX(i))continue
+    if(castRow.getX(i)<=0)continue
     assert.ok(p.getY(i)>.278&&p.getY(i)<.647)
     points[i]=new Vector3().fromBufferAttribute(p,i)
     active.push(i)

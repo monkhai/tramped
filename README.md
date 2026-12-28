@@ -54,9 +54,9 @@ npm run play
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | A, S, D, F | Hold puck (Free Play only), tuck, pike or layout. Release to open |
 | ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. In Free Play, hold A to twist in puck and release A to straighten. |
-| C | Cycle cameras. Press four times from the starting view for a fixed shot of the bed and the whole jump. |
+| C | Cycle cameras. Trampoline starts facing the gymnast. Press five times for the fixed wide shot. |
 | R | Recenter after a miss |
-| Esc | Pause, watch a demo or reassign keys |
+| Esc | Pause, watch a demo, reduce GPU use or reassign keys |
 
 Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
@@ -101,6 +101,8 @@ npm run build
 Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate both pages after cloning.
 
 For the hosted site, `npm run build:site` splits the two games into shared, content-hashed files under `dist/game/`. Both games and the pose viewer fetch the selected gymnast's model and textures from the same URLs. The viewer only requests a reference painting when Compare is open. Each standalone page still works offline.
+
+Both games open facing the gymnast. Choose a competition venue to see the audience in the lower stands. The training gym stays empty. For lighter rendering, pause with **Esc** (**H** during a Double Mini replay) and turn on **Reduce GPU use**. This limits the picture to 60 fps and a 1280 × 720 pixel budget. Controls, physics and scoring keep their original timing.
 
 The [desktop rendering notes](design/materials/desktop.md) link the competition footage, camera angles and frame-time checks. Both games use WebGPU at startup when available to calculate lighting for the gym and competition halls. WebGL 2 draws the action. Browsers without WebGPU can still play offline.
 

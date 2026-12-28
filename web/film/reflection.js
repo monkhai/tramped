@@ -263,7 +263,8 @@ function movingParts({bed},rig,motion,eye,nylon=.365){
     transparent:true,premultipliedAlpha:true,depthWrite:true,
     uniforms:{floorProjection:{value:motion.project},mirrorEye:{value:eye},
       partFrame:{value:parts.map(p=>p.matrix)},...bones?{castBones:bones,
-        capWeights:cast.mesh.userData.cast.capWeights,castSculpt:{value:cast.mesh.geometry.userData.shoulders}}:{}},fragmentShader,
+        capWeights:cast.mesh.userData.cast.capWeights,toePoint:cast.mesh.userData.cast.toePoint,
+        castSculpt:{value:cast.mesh.geometry.userData.shoulders}}:{}},fragmentShader,
     vertexShader:/* glsl */`
       ${bones?skinPalette:''}
       attribute vec4 tintPart;

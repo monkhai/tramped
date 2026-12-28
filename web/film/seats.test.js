@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
 import {Color,DoubleSide,PerspectiveCamera,Vector3} from 'three'
 import {arenaById,championships} from '../arenas/catalog.js'
 import {start} from '../dmt/course.js'
@@ -195,6 +196,30 @@ test('All recoloured catalogue swatches supply linear unit luminance to the uppe
     for(const x of [-44,-25.2,-8.4,0,8.4,25.2,44]){
       const c=upholstery(entry,x,-30)
       assert.ok(Math.abs(level(c.toArray())-1)<1e-10,entry.id)
+    }
+  }
+})
+
+test('a seated crowd reuses each venue’s batches and costs fewer triangles than the empty chairs',()=>{
+  for(const kind of ['bowl','drape','timber']){
+    const bytes=readFileSync(new URL('./assets/'+kind+'-seats.bin',import.meta.url))
+    const empty=seating(bytes,kind)
+    const full=seating(bytes,kind,undefined,true)
+    const repeat=seating(bytes,kind,arenaById('sofia-2022'),true)
+    const totals=bank=>bank.children.reduce(([n,t],{geometry:g})=>
+      [n+g.attributes.position.count,t+g.index.count/3],[0,0])
+    const [before,triangles]=totals(empty),[after,occupied]=totals(full)
+    assert.equal(full.children.length,empty.children.length)
+    assert.ok(after<=before&&occupied<triangles*.85,kind+' seating budget')
+    for(const [i,mesh] of full.children.entries()){
+      assert.equal(mesh.material,full.children[0].material)
+      assert.equal(mesh.material.map,null)
+      assert.equal(mesh.castShadow,false)
+      assert.deepEqual(mesh.geometry.attributes.position.array,repeat.children[i].geometry.attributes.position.array)
+    }
+    for(const bank of [empty,full,repeat]){
+      for(const mesh of bank.children)mesh.geometry.dispose()
+      bank.children[0].material.dispose()
     }
   }
 })

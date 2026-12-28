@@ -17,7 +17,16 @@ async function check(path){
   await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=ready]'))
   const canvas=page.locator('#stage > canvas')
   const capture=async()=>PNG.sync.read(await canvas.screenshot())
+  const camera=page.locator('#camera')
+  const dmt=path.startsWith('dmt/')
+  const angles=dmt?['Follow','Side','High','Front']:['Side','Angled right','Angled left','Close','Wide','Front']
+  assert.match(await camera.getAttribute('aria-label'),/view Front$/)
+  for(const name of angles){
+    await page.keyboard.press('c')
+    assert.ok((await camera.getAttribute('aria-label')).endsWith('view '+name))
+  }
   const initial=await capture()
+  const layout=await canvas.boundingBox()
   // The same stationary scene fills the window without resetting a run
   // or swallowing the next ordinary keyboard action.
   await canvas.dblclick()
@@ -49,8 +58,25 @@ async function check(path){
     const scale=Math.min(dpr,Math.sqrt(1920*1080/(initial.width*initial.height)))
     assert.ok(Math.abs(size[2]-initial.width*scale)<1&&Math.abs(size[3]-initial.height*scale)<1)
     console.log(path,dpr+'x',size[2],size[3])
+    if(dpr===2){
+      for(const reduced of [true,false]){
+        await page.locator(dmt?'#help':'#pause').click()
+        const before=await canvas.evaluate(c=>[c.width,c.height])
+        await page.locator('#reduceGPU').setChecked(reduced)
+        // Resizing clears the back buffer behind the open menu.
+        assert.deepEqual(await canvas.evaluate(c=>[c.width,c.height]),before)
+        await page.locator('#resume').click()
+        const pixels=reduced?1280*720:1920*1080
+        await page.waitForFunction(pixels=>{
+          const canvas=document.querySelector('#stage > canvas')
+          return Math.abs(canvas.width*canvas.height-pixels)<3500
+        },pixels)
+        assert.deepEqual(await canvas.boundingBox(),layout)
+      }
+    }
   }
-  await cdp.detach()
+  // Detaching drops the viewport override on some window managers.
+  // Compare like-sized frames before returning to native dimensions.
   await canvas.evaluate(canvas=>new Promise((resolve,reject)=>{
     const loss=canvas.getContext('webgl2').getExtension('WEBGL_lose_context')
     canvas.addEventListener('webglcontextlost',()=>setTimeout(()=>loss.restoreContext(),0),{once:true})
@@ -66,6 +92,7 @@ async function check(path){
   const error=difference/initial.data.length
   console.log(path,'mean channel difference after restore',error)
   assert.ok(error<1)
+  await cdp.detach()
   await page.setViewportSize({width:1440,height:900})
   for(const direction of ['Next','Previous']){
     await page.locator('[aria-label="'+direction+' arena"]').click({timeout:3000})
