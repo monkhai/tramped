@@ -21,7 +21,11 @@ export function flightLoad(g){
   const exit=g.leg==='Dismount',stroke=exit?flat:incline
   const free=spinRates(g.inertia,true)
   const peak=loadedRates(free,g.inertia,1,exit)
-  const unit=g.fullSpin*Math.min(1,stroke.lift/g.takeoffSpeed)
+  // A little more somersault drive after toe-off. Keep the run, bed
+  // impulse, unshaped launch and twist clock independent of this gain.
+  const current=g.settings.rotationVersion>=8
+  const drive=current&&(exit||g.leg==='Mount')?1.0075:1
+  const unit=g.fullSpin*Math.min(1,stroke.lift/g.takeoffSpeed)*drive
   // The flat bed pays the full flip cost in the turn clock. On the
   // incline part of that cost is paid in the tilt during a fast flip.
   const tiltShare=g.settings.rotationVersion>=6?1-stroke.pace:0
@@ -29,13 +33,16 @@ export function flightLoad(g){
   // hips have closed, the same straight-legged pike can be held as
   // tightly as on the flat bed. Spotters keep their own entry timing.
   const heldPike=g.leg==='Mount'&&g.settings.rotationVersion>=7?flat.pike:stroke.pike
-  return {...stroke,unit,free,capacity:unit*peak.tuck,tiltShare,heldPike}
+  // The extra leverage earned in a tight pike also has to be redirected
+  // into the twist. Changing keys before the wrap cannot undo that work.
+  const pikeLoad=current?heldPike/stroke.pike-1:0
+  return {...stroke,unit,free,capacity:unit*peak.tuck,tiltShare,heldPike,pikeLoad}
 }
 
 // Use the joints in the current pose, independently of which keys are
 // down. The hip closes first in a pike. Bending the knees brings the
 // shins in further. An interrupted fold only earns the travel completed.
-function leverage(g,load){
+function leverage(g,load,piked){
   const {rates,basePose:{hip,knee}}=g
   // The initial pull must turn the body as the legs come up. Waiting
   // for half the hip travel makes the ankle path reverse on the incline.
@@ -45,7 +52,6 @@ function leverage(g,load){
   // bent, extending into a pike uses the unassisted pike inertia, and
   // vice versa. A fleeting change spends only part of the leg drive.
   const bent=smooth((g.tuckTime+g.puckTime)/shapeTime('tuck'))
-  const piked=smooth(g.pikeTime/shapeTime('pike'))
   const scale=load.pike+(load.heldPike-load.pike)*piked
   const pike=blendRate(rates.pike,load.free.pike,bent,rates.inertiaBlend)*scale
   const tuck=blendRate(rates.tuck,load.free.tuck,piked,rates.inertiaBlend)
@@ -71,11 +77,12 @@ export function projectSpin(g,request,dt){
   const aboveLayout=Math.abs(g.priorSpin)-load.unit*load.layout
   g.peakFoldSpeed=Math.max(g.peakFoldSpeed,aboveLayout)
   const work=.5*(g.peakFoldSpeed/load.capacity)**2
-  const turnLoad=load.turnLoad*(1+load.tiltShare*work)
+  const piked=smooth(g.pikeTime/shapeTime('pike'))
+  const turnLoad=load.turnLoad*(1+load.tiltShare*work+load.pikeLoad*piked)
   g.tiltLoad=Math.max(turnLoad*yawRate,g.tiltLoad*Math.exp(-dt/load.recovery))
   if(!g.flipped)return request
   const available=load.capacity*Math.max(0,1-g.tiltLoad)
-  const body=load.unit*g.blockCharge*leverage(g,load)*g.wrapGain
+  const body=load.unit*g.blockCharge*leverage(g,load,piked)*g.wrapGain
   const rise=load.unit*(g.rates.tuck-g.rates.neutral)*dt/(.8*blendTime)
   const speed=Math.min(Math.abs(request),body,available,Math.abs(g.priorSpin)+rise)
   return Math.sign(request)*speed

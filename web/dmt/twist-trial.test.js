@@ -31,7 +31,7 @@ function launch(leg='Mount',shape='KeyF',release=true,settings={}){
 test('the optional flight keeps the Worlds run, chest setup, bed timing and unshaped launch',()=>{
   const original=livePass(worlds,meter,clips),trial=livePass(trialSettings,meter,clips)
   assert.equal(original.settings.rotationVersion,2)
-  assert.equal(trial.settings.rotationVersion,7)
+  assert.equal(trial.settings.rotationVersion,8)
   assert.equal(original.timeScale,1)
   assert.equal(trial.timeScale,springDefaults.speed)
   for(let i=0;i<900&&trial.phase!=='air';i++){
@@ -52,7 +52,7 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
 })
 
 test('live Trial and replay use the Trampoline clock while older saves keep real time',()=>{
-  for(const rotationVersion of [3,4,5,6,trialSettings.rotationVersion]){
+  for(const rotationVersion of [3,4,5,6,7,trialSettings.rotationVersion]){
     const settings={...trialSettings,rotationVersion,...(rotationVersion===3?{speed:1}:{})}
     const g=livePass(settings,meter,clips)
     assert.ok(g.trial)
@@ -65,6 +65,35 @@ test('live Trial and replay use the Trampoline clock while older saves keep real
     }
     assert.equal(Math.round(g.total/g.stepSize),Math.floor(pace/g.stepSize))
     assert.equal(Math.floor(review.i),Math.round(g.total/g.stepSize))
+  }
+})
+
+test('the small flip gain keeps the same launch and every twist sample on both beds',()=>{
+  function trace(leg,rotationVersion){
+    const g=new TrialPass({rotationVersion},meter,clips)
+    g.press('Space')
+    until(g,g=>g.x>=-3.85)
+    g.release('Space')
+    // A plain first jump isolates the flat bed from any change in mount tilt.
+    if(leg==='Dismount')until(g,g=>g.phase==='air'&&g.v<0)
+    g.press('ArrowRight')
+    until(g,g=>g.phase==='bed'&&ms(g)===60)
+    g.release('ArrowRight')
+    g.press('KeyF')
+    until(g,g=>g.phase==='air'&&ms(g)===575)
+    assert.equal(g.leg,leg)
+    const rate=speed(g),yaw=[]
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    until(g,g=>ms(g)===1050,g=>yaw.push(g.twist))
+    assert.equal(g.twist,.5)
+    return {rate,yaw,contacts:g.contacts}
+  }
+  for(const leg of ['Mount','Dismount']){
+    const before=trace(leg,7),after=trace(leg,trialSettings.rotationVersion)
+    assert.deepEqual(after.contacts,before.contacts)
+    assert.deepEqual(after.yaw,before.yaw)
+    assert.ok(Math.abs(after.rate/before.rate-1.0075)<1e-6)
   }
 })
 
@@ -83,7 +112,7 @@ test('finishing a held shape before releasing the arrow keeps the gradual loss o
 })
 
 test('an early mount pike closes through the flip without snapping the legs backwards',()=>{
-  for(const rotationVersion of [4,5,6,trialSettings.rotationVersion])for(const fold of [0,5,45,90,95,100,105,110,175]){
+  for(const rotationVersion of [4,5,6,7,trialSettings.rotationVersion])for(const fold of [0,5,45,90,95,100,105,110,175]){
     const g=launch('Mount',fold?'KeyF':'KeyD',true,{rotationVersion})
     let lastSpeed=speed(g),furthest=-Infinity
     until(g,g=>ms(g)>=fold+320,g=>{
@@ -110,7 +139,8 @@ test('an early mount pike closes through the flip without snapping the legs back
       const closing=speed(g)
       until(g,g=>ms(g)>=fold+600)
       assert.ok(closing>700&&closing<speed(g))
-      assert.ok(speed(g)>730&&speed(g)<740)
+      const held=rotationVersion===7?736:741
+      assert.ok(Math.abs(speed(g)-held)<1)
     }
   }
 })
@@ -264,7 +294,8 @@ test('a held pike leaves room for a late half-out even after a straight set',()=
       }
     })
   for(const lead of [100,150])assert.ok(!halfOut(lead,1350,6).ok)
-  for(const [lead,early,late] of [[0,1260,1370],[100,1290,1390],[150,1320,1390]]){
+  assert.ok(halfOut(0,1370,7).ok)
+  for(const [lead,early,late] of [[0,1250,1360],[100,1280,1390],[150,1310,1390]]){
     for(let out=early;out<=late;out+=10){
       const step=halfOut(lead,out)
       assert.ok(step.ok&&Math.round(step.flip)===3,lead+' ms lead, tap at '+out)
@@ -287,8 +318,13 @@ test('fast mount folds spend more drive in a wrap, including a last-second doubl
 })
 
 test('a pike cannot reuse the block by adding tuck just before the Rudy',()=>{
-  for(const [hurdle,change,out] of [[556,null,1150],[566,660,1160],[575,660,1145]]){
-    const r=attempt('Mount','KeyD',{hurdle,fold:'KeyS',change,taps:[out,out+100,out+200],open:out+120})
+  for(const [hurdle,change,out] of [[556,null,1150],[565,660,1155],[566,660,1160],[575,660,1145]]){
+    const inputs={hurdle,fold:'KeyS',change,taps:[out,out+100,out+200],open:out+120}
+    if(hurdle===565){
+      const old=attempt('Mount','KeyD',{...inputs,rotationVersion:7})
+      assert.ok(old.ok&&old.shape==='pike'&&old.skill==='Triff Rudy out')
+    }
+    const r=attempt('Mount','KeyD',inputs)
     assert.equal(r.shape,'pike')
     assert.ok(r.twist>1.45)
     assert.ok(r.flip*360<1057)
@@ -317,7 +353,7 @@ test('a dismount cannot fit three twists into three flips, even changing shapes 
 })
 
 test('the flat bed supports a quad tuck but neither quad pike nor triple layout',()=>{
-  const quad=attempt('Dismount','KeyS',{open:1555})
+  const quad=attempt('Dismount','KeyS',{open:1535})
   assert.ok(quad.ok&&quad.shape==='tuck'&&Math.abs(quad.flip-4)<.02)
   for(const spotter of [false,true]){
     for(const taps of [[],[100,200],[1010,1110]]){
@@ -445,7 +481,7 @@ test('all trial examples land by input alone, including Rudy out with F under S'
     }
     if(!['puck','rudy','quad'].includes(routine))continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,7)
+    assert.equal(header.settings.rotationVersion,8)
     assert.equal(header.settings.speed,springDefaults.speed)
     const inputs=rows.filter(r=>r.type==='input')
     if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))

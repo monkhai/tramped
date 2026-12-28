@@ -33,7 +33,9 @@ Trial uses Trampoline’s 0.732× clock for the entire pass, including the run a
 
 The trial computes how much of the takeoff can go into flipping on each 5 ms step. Vertical speed, the hip and knee angles, time spent folded and the actual twist rate all contribute. Changing folds draws on the leg drive left from the same takeoff. The incline also tracks the peak flip speed gained above layout. A twist out of a fast fold uses more of that drive than a twist from layout. The coefficients in [flight-load.js](flight-load.js) are gameplay parameters. The solver never checks a skill name or a target number of turns. [Trial tests](twist-trial.test.js) exercise the timing limits using ordinary inputs.
 
-Trial saves use `settings.rotationVersion` 7. Versions 3 through 6 retain their original flight rules and recorded clock. The controls below describe regular Worlds.
+Trial adds 0.75% to the available flip drive on mount and dismount. The actual speed still depends on the shape and takeoff. Redirecting the extra speed from a held mount pike costs some flip speed during a twist. Twist timing stays the same.
+
+Trial saves use `settings.rotationVersion` 8. Versions 3 through 7 retain their original flight rules and recorded clock. The controls below describe regular Worlds.
 
 ## Half-outs from the incline
 
