@@ -12,7 +12,7 @@ import {tuneUrl} from './bounce-panel.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
 const settings=strongHeightRun.settings
-const create=(tune=defaults)=>new LabFlight(settings,meter,clips,tune)
+const create=(tune=defaults)=>new LabFlight({...settings},meter,clips,tune)
 const timing=flightTune({...defaults,build:75,window:160,carry:4,twist:4},'timing')
 const near=(x,y,e=.001)=>assert.ok(Math.abs(x-y)<=e,x+' vs '+y)
 function play(g,events,end){
@@ -226,7 +226,7 @@ test('Timing preserves the original shape impulses and opening at the power earn
   near(center.rates[185]/center.rates[145],.2)
 })
 
-test('Timing logs the onset and speed of each wrap, including puck and linked taps',()=>{
+test('Timing logs the onset and speed of each wrap, including linked taps',()=>{
   function twist(tap,key){
     const events=[[0,'Space',1],[1501,'ArrowRight',1],[1721,'ArrowRight',0],[1721,key,1]]
     for(const at of [tap,tap+20])events.push([at,'ArrowUp',1],[at+6,'ArrowUp',0])
@@ -244,10 +244,9 @@ test('Timing logs the onset and speed of each wrap, including puck and linked ta
     assert.deepEqual({...g.lastTwist,type:'twist',at:row.at},row)
     return row
   }
-  const up=twist(1798,'KeyF'),down=twist(2038,'KeyF'),puck=twist(1798,'KeyA')
+  const up=twist(1798,'KeyF'),down=twist(2038,'KeyF')
   assert.ok(down.startMs>up.startMs)
   assert.equal(up.shape,'straight')
-  assert.equal(puck.shape,'puck')
   for(const key of ['KeyS','KeyD']){
     const opened=twist(1798,key)
     assert.equal(opened.shape,'straight')
@@ -255,7 +254,6 @@ test('Timing logs the onset and speed of each wrap, including puck and linked ta
   }
   near(up.turnsPerSecond,down.turnsPerSecond)
   near(up.turnsPerSecond,3.99,.01)
-  near(puck.turnsPerSecond,.86*up.turnsPerSecond,.01)
 })
 
 test('Timing records separate starts when a twist interrupts a fold and another follows later',()=>{

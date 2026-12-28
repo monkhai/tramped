@@ -91,7 +91,6 @@ export class TimedFlight extends ReleaseFlight {
   poseTwistArms(){
     // Draw the arms in during preparation, keep them wrapped through the
     // last degree, then unwind over one pose transition. A new tap reverses
-    // the same continuous motion. A puck has its own authored arm pose.
     const turn=this.turns[0]
     const closing=turn?.shape==='straight'&&!turn.straightArms
     const delta=this.stepSize/(closing?.12:blendTime)

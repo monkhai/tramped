@@ -17,9 +17,9 @@ function rig(api,athlete){
   rig.root.traverse(m=>{if(m.isMesh)meshes.push(m)})
   return {api,rig,meshes}
 }
-function update({api,rig},{pose,wrap,legs,name}){
+function update({api,rig},{pose,legs,name}){
   useEngine(api)
-  rig.applyPose(pose,false,wrap,legs)
+  rig.applyPose(pose,false,legs)
   if(name==='seat')rig.plantHands((x,z)=>-.18+.05*Math.sin(x*2+z),.84)
   return [measure(rig),measure(rig,'center'),measure(rig,'inertia'),sockSupport(rig)]
 }

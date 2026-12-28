@@ -27,7 +27,6 @@ function probe(n,settings,shape,halves){
   const f=launch(n,settings)
   const plain=launch(n,settings)
   until(plain,s=>s.phase==='bed')
-  if(shape==='puck')f.press('KeyS')
   const peaks=[],failed=[],gaps=[]
   let firstRejected=false,accepted=0,taps=0,latest=null
   for(let i=0;f.phase==='air';i++){
@@ -81,7 +80,6 @@ export function sequence(skip=false,plain=false){
 }
 function twistRate(twist,shape){
   const f=launch(6,{twist})
-  if(shape==='puck')f.press('KeyS')
   tap(f)
   f.release('KeyS')
   const prep=f.turns[0].start,half=f.turns[0].cruise
@@ -100,14 +98,14 @@ function twistRate(twist,shape){
 export function study(){
   const checks=[],rates=[]
   for(const twist of [.1,.2,.5,1]){
-    for(const shape of ['straight','puck']){
+    for(const shape of ['straight']){
       rates.push(twistRate(twist,shape))
       for(const n of [1,3,6,10])for(const halves of [1,2])
         checks.push(probe(n,{twist},shape,halves))
     }
   }
   return {tickMs:ms(releaseTick),rates,plain:sequence(false,true),linked:sequence(),skip:sequence(true),
-    scope:'Each potential first tap from launch until touching the bed. Second tap after 100 ms for full. S is held before puck, released on the first tap. Launches from feet, Space down. No flips. Times in simulated ms except wall times at default speed.',
+    scope:'Each potential first tap from launch until touching the bed. Second tap after 100 ms for full. Launches from feet, Space down. No flips. Times in simulated ms except wall times at default speed.',
     totals:{tested:checks.reduce((s,r)=>s+r.taps,0),accepted:checks.reduce((s,r)=>s+r.accepted,0),
       missed:checks.reduce((s,r)=>s+r.failed.length,0),gaps:checks.reduce((s,r)=>s+r.gaps.length,0)},checks}
 }

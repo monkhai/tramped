@@ -55,10 +55,10 @@ export function displayRig(athlete){
   fitHead(rig.joints.neck,female)
   const neckHeight=rig.joints.neck.position.y
   const pose=rig.applyPose
-  rig.applyPose=(p,transformsOnly=false,wrap=0,stride=null)=>{
+  rig.applyPose=(p,transformsOnly=false,stride=null)=>{
     // The run and the landing solve each leg independently. A deeply
     // bent supporting knee must never trigger the airborne tuck fit.
-    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p,wrap)
+    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p)
     Object.assign(state,next)
     state.planted=stride?.hipY!==undefined
     // Flexion brings the base of the skull closer to the shoulders as

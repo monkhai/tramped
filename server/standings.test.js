@@ -53,7 +53,7 @@ postgres('a verified post reserves one normalized nickname and leaves a conflict
   assert.equal(results[0].rank,1)
   // The pre-launch reset must never run again on subsequent deploys.
   await migrate(db)
-  assert.deepEqual((await db.query('SELECT DISTINCT rules FROM boards')).rows,[{rules:2}])
+  assert.deepEqual((await db.query('SELECT DISTINCT rules FROM boards ORDER BY rules')).rows,[{rules:2},{rules:3}])
   await assert.rejects(post(db,me,first,'Renamed'),{status:409})
   await discard(db,first.id,me,first.ticket)
   assert.deepEqual(await board(db),[{nickname:'Skybound',points:3210,rank:1}])
@@ -540,7 +540,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
   await assert.rejects(reserveApp(db,'trampoline',device,build),{status:503})
   assert.equal((await db.query('SELECT * FROM app_installations')).rowCount,0)
   assert.equal((await db.query('SELECT * FROM sessions')).rowCount,0)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-2'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-3'")
   const query = db.query.bind(db)
   let calls = 0
   db.query = (...args)=>{ calls++; return query(...args) }
@@ -556,7 +556,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
   assert.equal(calls,2)
   const owner = await activate('fresh')
   assert.deepEqual(owner,{session_id:row.session_id,entrant_id:device.id,public_key:device.publicKey,
-    counter:'0',board_id:'ios-trampoline-2',event:'trampoline'})
+    counter:'0',board_id:'ios-trampoline-3',event:'trampoline'})
   assert.equal(calls,3)
   await assert.rejects(activate('fresh'),{status:409})
   assert.equal(calls,4)
@@ -584,7 +584,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
 
 postgres('a live iOS retry uses a fresh grant for the same installation and resets the clock',async (db,t) => {
   const {origin,send} = await api(db,t,'/api/ios')
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-2'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-3'")
   // Test the transport after the App Attest boundary. Each start gets a
   // different session token, even when the installation stays the same.
   const {rows:[device]} = await db.query('INSERT INTO app_installations(key_id,public_key) VALUES ($1,$2) RETURNING id',
@@ -662,7 +662,7 @@ postgres('native challenges are single-use and isolated from browser cookies, or
   assert.equal((await send(start,{origin})).status,403)
   assert.equal((await send({...start,platform:'web'})).status,400)
   assert.equal((await send({...start,intent:'resume'})).status,400)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-2'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-3'")
   const query = db.query.bind(db)
   let calls = 0
   db.query = (...args)=>{ calls++; return query(...args) }

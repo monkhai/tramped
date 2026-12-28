@@ -19,7 +19,7 @@ function envelopes(meter){
     const reserve=.15
     const ratio=pose=>(1+reserve)/(reserve+meter(pose))
     rates.set(meter,{open:openRate,straight:1,tuck:ratio(poses.tuck),pike:ratio(poses.pike),
-      twist:1.018,puck:ratio(poses.puck)*1.018})
+      twist:1.018})
   }
   return rates.get(meter)
 }
@@ -50,7 +50,6 @@ export function beginSalto(g,impulse){
   g.tucked=0
   g.piked=0
   g.hasOpened=g.type!=='straight'
-  g.puckWeight=0
   g.minimumHold=.095
   g.brace=0
   g.origin={x:g.x,y:g.airY,vy:g.v,angle:g.angle}
@@ -75,10 +74,10 @@ export function moveSalto(g){
     }
   }
   const hand=g.hold??(t<g.minimumHold?g.started:null)
-  const target=g.turns.length?(hand==='tuck'?'puck':'twist'):
+  const target=g.turns.length?'twist':
     hand??(!g.hasOpened?'straight':'open')
   if(target!==g.shape){
-    g.change={at:t-seconds,pose:g.pose,rate:g.rate,wrap:g.puckWeight}
+    g.change={at:t-seconds,pose:g.pose,rate:g.rate}
     g.shape=target
   }
   const c=g.change
@@ -89,7 +88,6 @@ export function moveSalto(g){
   g.somersaultTwists=sampleSomersaults(g.somersaultTwists,
     previousAngle-from.angle,g.angle-from.angle,(previousYaw-Math.PI)/tau,(g.yaw-Math.PI)/tau)
   g.pose=u===1?names[target]:blend(c.pose,names[target],u)
-  g.puckWeight=mix(c.wrap,Number(target==='puck'),u)
   if(target==='tuck')g.tucked+=seconds
   if(target==='pike')g.piked+=seconds
   const prepare=(target==='straight'||target==='open')&&!g.turns.length
@@ -107,7 +105,7 @@ export function moveSalto(g){
   g.airY=surface+body.low
   const tilt=signed(g.angle)/rad
   const turns=Math.round(-g.angle/tau)
-  const folded=g.shape==='pike'||g.shape==='tuck'||g.shape==='puck'
+  const folded=g.shape==='pike'||g.shape==='tuck'
   const reason=turns<1?'Finish the rotation':
     g.turns.length?'Twist earlier':
     g.count<8&&g.halves%2?'Finish a full twist to connect':

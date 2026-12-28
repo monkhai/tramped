@@ -5,15 +5,14 @@ import registration from './registration.json' with {type:'json'}
 import tuck from '../../design/reference-turns/tuck.png'
 import pike from '../../design/reference-turns/pike.png'
 import straight from '../../design/reference-turns/straight.png'
-import puck from '../../design/reference-turns/puck.png'
 import twist from '../../design/reference-turns/twist.png'
 import takeoff from '../../design/reference-turns/takeoff.png'
 import front from '../../design/reference-turns/front.png'
 import back from '../../design/reference-turns/back.png'
 import seat from '../../design/reference-turns/seat.png'
 import standing from '../../design/reference-turns/standing.png'
-const art={tuck,pike,straight,puck,twist,takeoff,front,back,seat,standing}
-const order=['standing','takeoff','straight','tuck','pike','twist','puck','seat','front','back']
+const art={tuck,pike,straight,twist,takeoff,front,back,seat,standing}
+const order=['standing','takeoff','straight','tuck','pike','twist','seat','front','back']
 const tall=['standing','takeoff','straight','twist']
 const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')

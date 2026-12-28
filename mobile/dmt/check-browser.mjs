@@ -180,9 +180,9 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       await release()
     }
     if(combo){
-      const tuck=combo==='quad'||combo==='puck'||combo==='single'
+      const tuck=combo==='quad'
       const shape=tuck?'KeyS':'KeyD',key=tuck?'s':'d'
-      await tick(combo==='single'?1026:948)
+      await tick(948)
       if(keyboard)await page.keyboard.down('ArrowRight')
       else await touch(await centre('[data-key=ArrowRight]',1))
       if(combo==='quad'){
@@ -217,7 +217,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       assert.equal(await liftLit(),0,'Lift has already powered the flat bed')
       if(combo!=='quad')await twist(combo==='split'?1311:1093)
       else await checkFlight(1320,'kick-out')
-      await tick({quad:1324,split:1320,full:1369,puck:1308,single:1308}[combo])
+      await tick({quad:1324,split:1320,full:1369}[combo])
       if(keyboard)await page.keyboard.up(key)
       else await touch()
     }
@@ -234,7 +234,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     if(combo){
       assert.match(skills,/Triff half out pike/i)
       assert.match(skills,{quad:/Quad back tuck/i,full:/Full in triple pike/i,
-        split:/Triff half in half out pike/i,puck:/Full in triple puck/i,single:/Full puck/i}[combo])
+        split:/Triff half in half out pike/i}[combo])
     }else if(mobile)assert.match(skills,/Half out pike/i)
     if(combo==='quad'){
       assert.ok(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible())
@@ -311,7 +311,7 @@ try{
   await exercise({keyboard:true})
   await exercise({mobile:true,worlds:true})
   await exercise({keyboard:true,worlds:true})
-  for(const combo of ['quad','split','full','puck','single']){
+  for(const combo of ['quad','split','full']){
     await exercise({mobile:true,worlds:true,combo})
     await exercise({keyboard:true,worlds:true,combo})
   }

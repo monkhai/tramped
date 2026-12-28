@@ -1,7 +1,6 @@
 import {TimedFlight} from './timed-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
 import {poses,rampArea,signed} from './flight.js'
-import {puckWithStraightArms} from './puck.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
@@ -19,7 +18,7 @@ const twistArmTime=.15
 const twistArmGap=.175
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
-const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
+const closed=s=>s==='straight'||s==='twist'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
 const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
@@ -198,7 +197,6 @@ export class SpringFlight extends TimedFlight {
   planTwistArms(turn,last,{tap,gap}){
     turn.tap=tap
     turn.cadenceFold=gap+1e-9<twistArmGap?1:0
-    if(turn.shape==='puck')turn.goal=puckWithStraightArms
     this.planArmReach(turn,last)
   }
   planArmReach(turn,last,fold=turn.cadenceFold,start=Math.max(this.t,turn.start)){
@@ -213,8 +211,8 @@ export class SpringFlight extends TimedFlight {
   planTwist(amount,last){
     if(!this.usesCadenceTwist)return super.planTwist(amount,last)
     const chain=!!last
-    const shape=last?.shape??this.requestedTwistShape
-    const goal=shape==='puck'?puckWithStraightArms:poses.straight
+    const shape='straight'
+    const goal=poses.straight
     const delay=last?.delay??this.twistPreparation(shape,goal)
     const start=last?.start??this.t+delay
     const segmentStart=Math.max(this.t,start)
@@ -232,7 +230,7 @@ export class SpringFlight extends TimedFlight {
     const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
     const turn={start,end,shape,goal,delay,straightArms:true,
       from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
-      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp}
+      segmentStart,origin,target,fromRate,rate,ramp}
     this.planTwistArms(turn,last,timing)
     return {turn,chain}
   }
@@ -268,10 +266,7 @@ export class SpringFlight extends TimedFlight {
     const hold=ease((end-this.t)/armTime)
     const pull=this.armFold=this.armReachAt(armReach)*hold
     if(!pull)return
-    if(this.twistShape==='puck'){
-      this.pose=mixPose(this.basePose,poses.puck,pull)
-      this.puckWeight=pull
-    }else this.wrapArms(pull,0,0)
+    this.wrapArms(pull,0,0)
   }
   power(){
     if(this.phase!=='bed'||this.powered)return
@@ -386,8 +381,6 @@ export class SpringFlight extends TimedFlight {
     this.push=0
     this.pushWork=0
     this.spin=this.rotation=0
-    this.puckWeight=0
-    this.twistPoseChange=null
     this.curve=null
     this.plantX=this.x
     this.starting=false
@@ -443,7 +436,7 @@ export class SpringFlight extends TimedFlight {
     this.takeoffSpeed=this.v
     this.reversals=0
     this.peak=0
-    this.tuckTime=this.pikeTime=this.puckTime=0
+    this.tuckTime=this.pikeTime=0
     this.action=this.support==='feet'?'takeoff':'drop'
     this.basePose=this.pose=this.support==='feet'?poses.takeoff:impactPose(this.support)
     this.curve=null

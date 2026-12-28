@@ -6,7 +6,7 @@ import {blend} from '../web/dmt/approach.js'
 import {ids,makeClip,sample} from '../transition/motion.js'
 
 export function poseSequence(){
-  const result=Object.keys(names).map(name=>({name,pose:stillPose(name),wrap:name==='puck'?1:0}))
+  const result=Object.keys(names).map(name=>({name,pose:stillPose(name)}))
   const straight=stillPose('straight'),overhead=stillPose('takeoff')
   for(let i=1;i<=8;i++){
     const t=i/9,legs=stride({phase:'run',t:.3+t,x:-18+14*t})
@@ -14,7 +14,7 @@ export function poseSequence(){
     if(i===6)result.push({name:'planted',pose:straight,legs:{...legs,hipY:.89}})
     const other=stillPose(i%2?'tuck':'pike')
     result.push({name:'fold '+i,pose:blend(overhead,other,t)})
-    result.push({name:'twist '+i,pose:blend(straight,stillPose('puck'),t),wrap:t})
+    result.push({name:'twist '+i,pose:blend(straight,stillPose('twist'),t)})
   }
   return result
 }

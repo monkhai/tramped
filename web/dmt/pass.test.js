@@ -330,7 +330,7 @@ test('releasing a shape before starting a flip cannot spend its momentum',()=>{
   near(g.spin,g.momentum*g.rates.neutral,.00001)
   assert.ok(g.spin< -4)
 })
-test('returning to twist partway through opening follows the visible preparation',()=>{
+test('returning to twist partway through opening does not add flip momentum',()=>{
   const g=mount('KeyS')
   g.press('ArrowUp')
   g.release('ArrowUp')
@@ -344,10 +344,9 @@ test('returning to twist partway through opening follows the visible preparation
   g.press('ArrowUp')
   g.step()
   assert.ok(Number.isFinite(g.spin))
-  assert.ok(g.preparing)
-  assert.ok(Math.abs(g.spin)<full*.8)
+  assert.ok(g.turns.length)
   until(g,s=>s.twisting)
-  near(Math.abs(g.spin),full,.005)
+  assert.ok(Math.abs(g.spin)<=full+.005)
 })
 test('tighter shapes outrotate a twisting layout and extra half twists cannot pump the flip',()=>{
   const speeds={}
@@ -368,13 +367,14 @@ test('tighter shapes outrotate a twisting layout and extra half twists cannot pu
     assert.ok(g.twist>.5&&g.twist<1)
   }
   assert.ok(speeds.KeyS>speeds.KeyD&&speeds.KeyD>speeds.KeySWrap)
-  assert.ok(speeds.KeySWrap>speeds.KeyFWrap&&speeds.KeyFWrap>speeds.KeyF)
+  assert.ok(speeds.KeyFWrap>speeds.KeyF)
+  near(speeds.KeySWrap,speeds.KeyFWrap)
   near(speeds.KeyFWrap,speeds.KeyDWrap)
   assert.ok(speeds.KeyS>1.5*speeds.KeyFWrap)
 })
 test('a double pike or triple tuck with a half-out reaches the flat bed across the runway stripe',()=>{
   for(const [key,shape,goal] of [['KeyD','pike',2],['KeyS','tuck',3]]){
-    for(const [x,late,pikeAt,tuckAt,release] of [[-4.40,0,.600,.955,.04],[-3.85,.13,.730,1.080,.17],[-3.2,0,.640,.995,.21]]){
+    for(const [x,late,pikeAt,tuckAt,release] of [[-4.40,0,.600,1.015,.04],[-3.85,.13,.730,1.120,.17],[-3.2,0,.640,1.015,.21]]){
       const g=mount(key,{x,late})
       const at=goal===2?pikeAt:tuckAt
       until(g,s=>s.t>=at-1e-8)
@@ -478,7 +478,7 @@ test('the practice mount and both spotter demos land a tucked triple and a piked
     near(double.twist,.5)
     assert.equal(triple.shape,'tuck')
     assert.equal(double.shape,'pike')
-    assert.equal(triple.twistShape,'puck')
+    assert.equal(triple.twistShape,'straight')
     assert.equal(double.twistShape,'straight')
     assert.equal(g.outcome.zone,'A')
     assert.equal(g.outcome.message,'Stuck it')
@@ -535,7 +535,6 @@ test('the recorded keys reproduce the same landing, including on a retry after a
   assert.deepEqual(play.at(-1).result,done.outcome)
   assert.deepEqual(play.at(-1).steps,done.steps)
   assert.ok(play.some(f=>f.phase==='bed'&&f.depth>.23))
-  assert.ok(play.some(f=>f.puckWeight>.8))
   assert.ok(play.every(f=>Number.isFinite(f.airY)&&Number.isFinite(f.x)))
 })
 test('replay preserves the quarter twist amount from a recorded tap',()=>{

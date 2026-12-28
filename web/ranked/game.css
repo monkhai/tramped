@@ -80,7 +80,7 @@ body[data-ranked=trampoline] .deck[inert] .pads { opacity:.32 }
 }
 body[data-ranked] :is(.arena-controls,#demo,#reset,#pause,#help,#watch,#again,#retry,#result,#gameStatus),
 body[data-ranked=dmt] :is(#bedToggle,#routine),
-body[data-ranked=trampoline] :is([data-key=KeyA],#bounce-lab,.coast-control),
+body[data-ranked=trampoline] :is(#bounce-lab,.coast-control),
 #playback:not([hidden]) ~ .ranked-slot,
 body[data-view=replay] .ranked-slot,
 body:not([data-ranked]):is([data-view=live],[data-view=load]) .ranked-slot { display:none!important }

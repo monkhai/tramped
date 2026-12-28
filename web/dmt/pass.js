@@ -3,7 +3,7 @@ import {WorldsFlight,TrialFlight} from './air.js'
 import {spinRates,loadedRates,takeoffPose} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick} from '../release-flight.js'
-import {standing,poses,signed,bodyMeter} from '../flight.js'
+import {standing,poses,signed,bodyMeter,commands} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
 import {MiniBed,block,transfer,contactPlane,displacement,ringTime,reboundFor} from './rebound.js'
@@ -14,7 +14,7 @@ import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,rel
 const rad=Math.PI/180
 const setupTime=.23
 const baseCharge=.72
-const shapeKeys={KeyA:'puck',KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
+const shapeKeys={KeyS:'tuck',KeyD:'pike',KeyF:'straight'}
 const bend={...standing,hip:20,knee:48,ankle:-23,lean:10,lumbar:6,neck:-12,shoulder:74,spread:8,elbow:9}
 const blockBend={...bend,hip:18,knee:29,ankle:0,lean:4,lumbar:2,neck:-5,shoulder:151,elbow:3}
 const centerHeight=1.19764
@@ -143,7 +143,7 @@ const onMiniBed=Flight=>class extends Flight{
     super.clearKeys()
   }
   press(key,twist){
-    if(this.ended&&key!=='KeyR')return
+    if(key!=='KeyR'&&(this.ended||!commands.includes(key)))return
     if(this.worlds){
       if(this.phase==='ready'&&key!=='Space'&&key!=='KeyR')return
       if(this.phase==='run'&&shapeKeys[key])return
@@ -254,10 +254,7 @@ const onMiniBed=Flight=>class extends Flight{
   result(to,reason){
     const result=super.result(to,reason)
     if(!this.worlds)return result
-    // A later pike cannot turn a bent-knee entry into a full-in pike.
-    const puck=this.halves.filter(h=>h.shape==='puck')
-    const shape=puck.length>=2||puck.length&&result.shape==='pike'?'puck':result.shape
-    return Object.freeze({...result,shape,halves:this.halves})
+    return Object.freeze({...result,halves:this.halves})
   }
   takeoffAge(target,dt){
     const age=super.takeoffAge(target,dt)
@@ -273,7 +270,6 @@ const onMiniBed=Flight=>class extends Flight{
   }
   turnBody(){
     super.turnBody()
-    // The trial can change the puck and arm reach on this very tick.
     // Set the chest after that blend. While wrapping, the last layer
     // is the visible arm sweep in frame(), so it finishes the set there.
     if(this.usesCadenceArms&&this.v>0&&!this.turns.length)this.pose=takeoffPose(this)

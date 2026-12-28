@@ -53,7 +53,7 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     }
     return y
   }
-  let lastPose,lastWrap,fitted,body
+  let lastPose,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
@@ -66,13 +66,12 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     const motion=state.fall??state
     const pose=state.fall?motion.pose:state.frontWeight?
       frontView(state,trampoline.heightAt,rig.female):seatView(state,trampoline.heightAt)
-    const wrap=motion.puckWeight??0
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.
-    if(pose!==lastPose||wrap!==lastWrap||fitted?.sit){
-      fitted=rig.applyPose(pose,false,wrap)
+    if(pose!==lastPose||fitted?.sit){
+      fitted=rig.applyPose(pose,false)
       body=measure(rig,'center')
-      lastPose=pose;lastWrap=wrap
+      lastPose=pose
     }
     rig.root.position.copy(body.center).negate()
     // In rig space +X is forward and +Z is the athlete's right.

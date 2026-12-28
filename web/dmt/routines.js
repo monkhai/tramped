@@ -5,12 +5,9 @@ import {stepLabel} from './skills.js'
 export const routines={
   quad:{title:'Quad tuck',shape:'KeyS',open:1230},
   split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1175,open:1220},
-  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1470},
-  puck:{title:'3× puck · full in',shape:'KeyS',entry:2,open:1165},
-  single:{title:'Full puck · 1×',shape:'KeyS',entry:2,open:1165,chargeAt:1585}
+  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1470}
 }
 const worlds={first:{shape:'KeyD',out:1115,open:1160},exits:routines}
-
 // Archived trials keep their own example inputs, including the pike Rudy.
 const previous={
   first:{shape:'KeyD',out:1130,open:1175},
@@ -19,8 +16,6 @@ const previous={
     quad:{shape:'KeyS',open:1465},
     split:{shape:'KeyD',entry:1,out:1250,open:1295},
     full:{shape:'KeyD',entry:2,open:1465},
-    puck:{shape:'KeyA',entry:2,open:1170},
-    single:{shape:'KeyA',entry:2,open:1100,chargeAt:1585}
   }
 }
 const version5={
@@ -30,8 +25,6 @@ const version5={
     quad:{shape:'KeyS',open:1555},
     split:{shape:'KeyD',entry:1,out:1315,open:1360},
     full:{shape:'KeyD',entry:2,open:1640},
-    puck:{shape:'KeyA',entry:2,open:1510},
-    single:{shape:'KeyA',entry:2,open:1295,chargeAt:1585}
   }
 }
 const version6={
@@ -50,8 +43,6 @@ const version8={
     quad:{shape:'KeyS',open:1535},
     split:{shape:'KeyD',entry:1,out:1280,open:1325},
     full:{shape:'KeyD',entry:2,open:1620},
-    puck:{shape:'KeyA',entry:2,open:1495},
-    single:version7.exits.single
   }
 }
 const archived={3:previous,4:previous,5:version5,6:version6,7:version7,8:version8,9:version8}
@@ -62,14 +53,14 @@ const trial={
     quad:{shape:'KeyS',open:1560},
     split:{shape:'KeyD',entry:1,out:1390,open:1435},
     full:{shape:'KeyD',entry:2,open:1630},
-    puck:{shape:'KeyA',entry:2,open:1305},
-    single:{shape:'KeyA',entry:2,open:1195,chargeAt:1585}
   }
 }
 export function worldsExample(g){
   const dismount=g.nextLeg==='Dismount'
-  const {first,rudy,exits}=g.trial?(archived[g.settings.rotationVersion]??trial):worlds
-  const exit=exits[g.settings.routine]??exits.quad
+  const profile=g.trial?(archived[g.settings.rotationVersion]??trial):worlds
+  const {first,rudy,exits}=profile
+  const routine=g.settings.routine
+  const exit=(Object.hasOwn(routines,routine)?exits[routine]:null)??exits.quad
   const mount=rudy&&g.settings.routine==='rudy'?rudy:first
   const skill=dismount?exit:mount
   const t=Math.round(g.t*1000)
@@ -111,7 +102,6 @@ export function skillName(s,compact=false){
   const plain=half===1?'½ twist':half?half/2+' twist':''
   if(!n)return plain||(compact?'Straight':'Straight jump')
   let turn=compact?(half===1?'½ out':half?'+ '+plain:''):plain
-  if(n===1&&half===2&&s.halves&&s.shape==='puck')turn='full twist'
   if(n>=2&&half&&s.halves?.length===half){
     const entry=s.halves.filter(h=>h.at<1).length
     const exit=s.halves.filter(h=>h.at>=n-1).length

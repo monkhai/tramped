@@ -10,11 +10,6 @@ import {flightLoad,projectSpin,trialCurve} from './flight-load.js'
 export class WorldsFlight extends SpringFlight{
   // Half-outs on Double Mini use the existing release window and timing.
   get usesCadenceTwist(){return false}
-  get followsPuckKeyDuringTwist(){return false}
-  get requestedTwistShape(){
-    const held=this.heldShape
-    return (held?held==='tuck':this.action==='puck'||(this.action==='tuck'&&!this.curve))?'puck':'straight'
-  }
   // Once a turn is braking, link a new ramp instead of rewriting the
   // previous half turn at cruise speed. Preserve both taps on the bed.
   get extendThroughBraking(){return !this.worlds}
@@ -71,7 +66,6 @@ export class WorldsFlight extends SpringFlight{
     // that hasn't started. Neutral still gives the basic single.
     if(form==='open'&&(!this.flipped||this.spinForm==='neutral'))form='neutral'
     const turn=this.turns[0]
-    if(form==='twist'&&turn?.shape==='puck')form='puck'
     if(form!==this.spinForm){
       this.gainFrom=this.gain
       this.spinForm=form
@@ -131,7 +125,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     this.peakFoldSpeed=0
   }
   turnCurve(shape){
-    if(!this.flightLoad||shape==='puck')return super.turnCurve(shape)
+    if(!this.flightLoad)return super.turnCurve(shape)
     return trialCurve
   }
   twistTiming(shape){
@@ -200,8 +194,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
   trackKickOut(dt){
     const from=this.spinBlend.activeShape,form=this.impulseShape
     const line=form==='straight'||(form==='twist'&&this.turns[0]?.shape==='straight')
-    // One extension can carry into one straight wrap. Refolding or
-    // choosing puck ends it. Sample the speed before restoring driveSpin.
+    // One extension can carry into one straight wrap.
     if(!line&&form!=='open')this.kickOut=null
     if(line&&!this.kickOut&&(from==='tuck'||from==='pike')){
       this.kickOut={start:this.t-dt,rate:Math.abs(this.spin),duration:shapeTime(from)}
@@ -310,8 +303,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
       const drive=this.scaledBlock?this.blockDrive:this.blockCharge*unit
       return drive*super.shapeBoost(to)
     }
-    const form=to==='twist'&&this.turns[0]?.shape==='puck'?'puck':to
-    const rate=form==='straight'?unit*(1+boost.straight):rates[form]
+    const rate=to==='straight'?unit*(1+boost.straight):rates[to]
     // The block already supplied the neutral turn before the first fold.
     return this.blockCharge*this.fullSpin*(rate*this.bedStrength-rates.neutral)
   }

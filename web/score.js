@@ -28,7 +28,7 @@ export function scoreElement(landing){
   const quarters=drop?Math.round(flip*4):4*Math.round(flip)
   const flips=Math.floor(quarters/4),twistQuarters=Math.round(twist*4)
   const folded=shape==='tuck'||shape==='pike'||shape==='straddle'
-  const namedShape=folded||shape==='puck'
+  const namedShape=folded
   const shapedJumpOrSeatDrop=twist===0&&from==='feet'&&(to==='seat'||to==='feet'&&folded)
   const difficulty=elementDifficulty(quarters,judgedHalfTwists(twist),shape==='pike'||shape==='straight',
     direction==='back',shapedJumpOrSeatDrop)

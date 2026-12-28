@@ -1,10 +1,9 @@
 import straight from '../../design/poses/straight.json' with {type:'json'}
 import pike from '../../design/poses/pike.json' with {type:'json'}
 import tuck from '../../design/poses/tuck.json' with {type:'json'}
-import {puck} from '../../web/puck.js'
 
 export const poses = {
-  straight, pike, tuck, puck
+  straight, pike, tuck
 }
 const keys=[...Object.keys(straight),'sweep']
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))

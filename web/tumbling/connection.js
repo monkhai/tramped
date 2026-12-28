@@ -96,7 +96,6 @@ export function beginPunch(g,plant){
   g.yaw=Math.PI
   g.angle=-incoming.pitch*rad
   g.legs=null
-  g.puckWeight=0
 }
 export function movePunch(g){
   const u=clamp(g.t/g.duration),i=g.incoming

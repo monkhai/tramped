@@ -50,8 +50,6 @@ const replayKeys=buttons.map(b=>{
 })
 function showTrialControls(){
   const trial=!!game.trial
-  visible('puck',trial)
-  for(const key of replayKeys)if(key.dataset.replayKey==='KeyA')key.hidden=!trial
   for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
   for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
 }
@@ -336,7 +334,7 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(key==='KeyR')return reset()
   if(key==='KeyC')return switchCamera()
-  if(key==='KeyA'&&!game.trial)return switchSound()
+  if(key==='KeyA')return switchSound()
   if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
     if(key==='Space')toggle()
