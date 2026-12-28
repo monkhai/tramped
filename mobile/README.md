@@ -10,6 +10,10 @@ For Expo development, run `npm ci` in this folder as well. Configure signing in 
 
 To check the Expo simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside `mobile/`, then open `ios/TrampedMetal.xcworkspace` and run the TrampedMetal scheme in Release. Both targets use the same bundle identifier and saved preferences. Use a physical phone for haptics and screen presentation measurements. The simulator omits the device-only Metal presentation callback.
 
+Repack after switching branches. On feature branches, `node pack.mjs` enables a left-side [performance panel](../README.md#preview-performance) in both the standalone and Expo apps. It counts frames submitted to Metal, times the game worker and reads GPU times from completed command buffers. For actual screen presentations on a device, use `--verify-game`. Offline Double Mini uses the browser panel and shows a dash if WebKit lacks GPU timing.
+
+Builds on `main` and production deployments omit the panel. For a clean build on a feature branch use `TRAMPED_PREVIEW=0 npm run ios:release`. Set `TRAMPED_PREVIEW=1` to enable the panel in a detached checkout.
+
 ## Graphics
 
 `graphics-source.mjs` pins the production skeleton, core deformers and contact lighting at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches.

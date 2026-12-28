@@ -1,5 +1,6 @@
 import {names,turntable} from './turntable.js'
 import {watchDisplay} from '../frames.js'
+import {previewMeter} from '../preview-stats.js'
 import {readAthlete,athleteUrl,viewerOptions} from '../home/options.js'
 import {degrees,angles} from './stills.js'
 import registration from './registration.json' with {type:'json'}
@@ -18,6 +19,7 @@ const order=['standing','takeoff','straight','tuck','pike','twist','puck','seat'
 const tall=['standing','takeoff','straight','twist']
 const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')
+const perf=__PREVIEW_STATS__&&previewMeter(canvas)
 const params=new URLSearchParams(location.search)
 const athlete=readAthlete()
 const gymnast=athlete==='female'?'Female gymnast':'Male gymnast'
@@ -73,8 +75,10 @@ function paint(bearing){
 function draw(){
   queued=false
   if(!view)return
+  if(__PREVIEW_STATS__)perf?.start()
   resolutionChanged()
   const [w,h]=size(canvas)
+  if(__PREVIEW_STATS__)perf?.draw()
   view.draw(name,angle,w,h,{pitch,zoom,offset})
   const closest=nearest()
   if(compare)paint(closest)
@@ -87,6 +91,7 @@ function draw(){
   for(const a of angles)marks[a].setAttribute('aria-pressed',angle===a)
   canvas.setAttribute('aria-label',gymnast+'. '+names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
   el('loading').hidden=true
+  if(__PREVIEW_STATS__)perf?.end()
   if(playing)request()
 }
 function request(){

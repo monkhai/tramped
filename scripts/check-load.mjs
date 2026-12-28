@@ -36,6 +36,21 @@ async function testPage() {
   return page
 }
 
+// Home's filtered posters and Trampoline's rounded controls can finish in
+// different raster tiles. Repaint the same area on both paths after timing
+// readiness, without masking any pixels or relaxing the comparison.
+async function capture(page, route, path) {
+  if (!route || route === 'trampoline.html') await page.evaluate(async () => {
+    const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    document.documentElement.style.visibility = 'hidden'
+    await paint()
+    document.documentElement.style.removeProperty('visibility')
+    await paint()
+  })
+  const shot = await page.screenshot({animations:'disabled', path})
+  return PNG.sync.read(shot).data
+}
+
 async function visit(origin, route, athlete, before) {
   const home = route === ''
   const comparing = route === 'turntable.html' && athlete === 'male'
@@ -64,7 +79,8 @@ async function visit(origin, route, athlete, before) {
   let pixels
   try {
     for (const visit of ['cold','repeat']) {
-      await page.goto(origin + '/' + route + '?athlete=' + athlete + '&visit=' + visit, {timeout:60000})
+      // Keep preview-only timings out of screenshots of the release UI.
+      await page.goto(origin + '/' + route + '?athlete=' + athlete + '&perf=0&visit=' + visit, {timeout:60000})
       await page.waitForFunction(() => window.firstScene, null, {timeout:60000})
       const {ms,bytes,art,gameBytes,staticBytes} = await page.evaluate(() => {
         const resources = performance.getEntriesByType('resource')
@@ -92,19 +108,7 @@ async function visit(origin, route, athlete, before) {
         } else assert.ok(bytes < (home ? 650_000 : 5_250_000), 'cold navigation exceeded its budget')
       }
       if (visit === 'cold') {
-        // Measure readiness first. On Home the two filtered posters can
-        // finish in either order. Repaint the whole page once so both
-        // builds get the same damage rectangle for the pixel comparison.
-        if (home) await page.evaluate(async () => {
-          const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-          document.documentElement.style.visibility = 'hidden'
-          await paint()
-          document.documentElement.style.removeProperty('visibility')
-          await paint()
-        })
-        const shot = await page.screenshot({animations:'disabled',
-          path:SITE_SCREENSHOTS && resolve(SITE_SCREENSHOTS,name+'.png')})
-        pixels = PNG.sync.read(shot).data
+        pixels = await capture(page, route, SITE_SCREENSHOTS && resolve(SITE_SCREENSHOTS,name+'.png'))
       }
     }
     return pixels
@@ -133,12 +137,12 @@ async function fallback(origin, route, athlete, reference, mode) {
     }
   }, mode)
   try {
-    await page.goto(origin + '/' + route + '?athlete=' + athlete + '&visit=cold', {timeout:60000})
+    await page.goto(origin + '/' + route + '?athlete=' + athlete + '&perf=0&visit=cold', {timeout:60000})
     await page.waitForSelector('#stage canvas[data-phase=ready],body[data-view=ready]')
-    const shot = await page.screenshot({animations:'disabled'})
+    const pixels = await capture(page, route)
     assert.deepEqual(errors, [])
     if (mode === 'blocked') assert.ok(await page.evaluate(() => window.rejections >= 1 && window.workerRejections >= 1), 'bitmap and worker fallbacks were used')
-    assert.ok(PNG.sync.read(shot).data.equals(reference), route + ' fallback changed the scene')
+    assert.ok(pixels.equals(reference), route + ' ' + mode + ' fallback changed the scene')
     console.log(route, mode, 'fallback, identical first frame')
   } finally {
     await page.close()

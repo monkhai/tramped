@@ -513,7 +513,61 @@ private final class Meter:UIView {
     }
 }
 
-// The release build records timing only when launched with --verify-game.
+// The preview pack enables the same readout in both the standalone and Expo
+// apps. Only submitted frames count. Never run a display link for the panel.
+private final class FrameReadout: UIView {
+    private var start=0.0,last=0.0,frames=0,samples=0,cpu=0.0,gpu=0.0
+    private var values=[UILabel]()
+
+    init(){
+        super.init(frame:CGRect(x:0,y:0,width:102,height:72))
+        isUserInteractionEnabled=false
+        accessibilityElementsHidden=true
+        backgroundColor=navy
+        layer.cornerRadius=12
+        layer.borderColor=UIColor.white.withAlphaComponent(0.2).cgColor
+        layer.borderWidth=0.75
+        for (i,title) in ["FPS","CPU","GPU"].enumerated(){
+            let y=CGFloat(8+i*19)
+            let key=label(self,CGRect(x:10,y:y,width:28,height:19),title,10)
+            key.textAlignment = .left
+            key.textColor=muted
+            let value=label(self,CGRect(x:38,y:y,width:54,height:19),"",i==0 ? 16:12)
+            value.textAlignment = .right
+            value.adjustsFontSizeToFitWidth=true
+            if i==0 {value.textColor=UIColor(red:0.51,green:0.95,blue:0.83,alpha:1)}
+            values.append(value)
+        }
+        idle()
+    }
+    required init?(coder:NSCoder){fatalError("Use init()")}
+    func idle(){
+        start=0
+        values[0].text="0"
+        values[1].text="—"
+        values[2].text="—"
+    }
+    func record(_ time:Double,_ work:Double,_ graphics:Double){
+        defer {last=time}
+        if start==0 || time-last>750 {
+            start=time;frames=0;samples=0;cpu=0;gpu=0
+            return
+        }
+        frames+=1
+        cpu+=work
+        if graphics>0 {gpu+=graphics;samples+=1}
+        let elapsed=time-start
+        guard elapsed>=500 else{return}
+        let count=Double(frames)
+        func ms(_ value:Double)->String {value<0.1 ? "<0.1 ms":String(format:"%.1f ms",value)}
+        values[0].text=String(Int((count*1000/elapsed).rounded()))
+        values[1].text=ms(cpu/count)
+        values[2].text=samples>0 ? ms(gpu/Double(samples)):"—"
+        start=time;frames=0;samples=0;cpu=0;gpu=0
+    }
+}
+
+// Detailed logging is enabled only when launched with --verify-game.
 // GPU time is the retired command buffer’s latency. Queued commands
 // can overlap, so measure throughput from elapsed wall time separately.
 private struct Measurement {
@@ -598,6 +652,8 @@ private final class Simulation {
     private var dirty=[Mesh]()
     var previous:MTLCommandBuffer?
     private var slots=[MTLCommandBuffer?](repeating:nil,count:frameDepth)
+    // This is the command the next frame will retire before reusing its buffers.
+    var retiring:MTLCommandBuffer? {slots[frames%slots.count]}
     var error=""
     var stats=[Double](repeating:0,count:5)
     var lastHUD=0.0
@@ -1072,6 +1128,7 @@ final class ArenaView: UIView, MTKViewDelegate {
     private var rects=[CGRect](repeating:.zero,count:6)
     private var caps=[Pad]()
     private let meter=Meter()
+    private var readout:FrameReadout?
     private let restart=UIButton(type:.system)
     private let arenaButton=UIButton(type:.system)
     private let routineButton=UIButton(type:.system)
@@ -1249,6 +1306,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         } else {
             routineButton.frame=CGRect(x:homeButton.frame.minX,y:headerTop+52,width:174,height:44)
         }
+        readout?.frame.origin=CGPoint(x:homeButton.frame.minX,y:routineButton.frame.maxY+10)
         let row=min(70,(bounds.height*0.09).rounded())
         arrangePads(row:row)
         let panelTop=bounds.height-42-2*row-42
@@ -1282,6 +1340,9 @@ final class ArenaView: UIView, MTKViewDelegate {
     }
     private func showPoster(_ game:GameArchive){
         pendingGame=game
+        readout?.removeFromSuperview()
+        readout=game.index.previewStats==true ? FrameReadout():nil
+        if let readout {insertSubview(readout,aboveSubview:screen);setNeedsLayout()}
         engine.prepareMaterials(game.index.shader)
         arenaButton.isHidden=true
         arenas=game.index.catalog
@@ -1305,7 +1366,7 @@ final class ArenaView: UIView, MTKViewDelegate {
     private func revealGame(){
         guard !showingHome else{return}
         home.isHidden=true
-        for child in subviews where child !== home {child.accessibilityElementsHidden=false}
+        for child in subviews where child !== home {child.accessibilityElementsHidden=child === readout}
         homeButton.isHidden=false
         guard ranking.openingGym,picker?.isBeingDismissed==false else{return}
         if !ranking.active {
@@ -1573,6 +1634,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         for cap in caps {cap.press(false)}
     }
     @objc private func pauseGame(){
+        readout?.idle()
         if ranking.active {
             if ranking.openingGym { ranking.interruptStart() }
             else { ranking.cancel() }
@@ -1600,13 +1662,24 @@ final class ArenaView: UIView, MTKViewDelegate {
         inFlight+=1
         let current=generation
         let magnification=Double(zoomSlider.value)
+        let measure=readout != nil
         worker.async { [weak self, engine] in
-            let hud=engine.frame(CACurrentMediaTime()*1000,drawable,pass,magnification)
+            let before=engine.frames
+            let retired=measure ? engine.retiring:nil
+            let time=CACurrentMediaTime()*1000
+            let hud=engine.frame(time,drawable,pass,magnification)
+            let submitted=measure && engine.frames != before
+            let work=submitted ? CACurrentMediaTime()*1000-time:0
+            let graphics:Double
+            if submitted,let retired,retired.status == .completed,retired.gpuStartTime>0 {
+                graphics=(retired.gpuEndTime-retired.gpuStartTime)*1000
+            } else { graphics=0 }
             let error=engine.error
             DispatchQueue.main.async {
                 guard let self=self else{return}
                 self.inFlight-=1
                 guard self.generation==current,self.started else{return}
+                if submitted,!self.screen.isPaused {self.readout?.record(time,work,graphics)}
                 if !error.isEmpty {
                     self.started=false
                     self.arenaButton.isHidden=true
@@ -1619,7 +1692,10 @@ final class ArenaView: UIView, MTKViewDelegate {
                 } else if let hud=hud {
                     self.meter.show(hud)
                     self.setMissed(hud.missed)
-                    if hud.resting && !self.ranking.active {self.screen.isPaused=true}
+                    if hud.resting && !self.ranking.active {
+                        self.screen.isPaused=true
+                        self.readout?.idle()
+                    }
                     self.arenaButton.isHidden=self.countingRoutine || self.arenas.isEmpty
                     if self.arenaButton.accessibilityValue==nil,self.selectedArena?.earned==true {
                         self.updateBadge(earned:true)

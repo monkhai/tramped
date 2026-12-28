@@ -7,7 +7,7 @@ import {arenas} from '../arenas/catalog.js'
 import {pelvis} from '../visuals/pelvis.js'
 import registration from '../visuals/registration.json' with {type:'json'}
 import {gameAsset, games, homeFiles, hostedGame, previews} from './site.mjs'
-import {bundleOptions, artWorker, entry, pageHTML} from './pages.mjs'
+import {bundleOptions, artWorker, entry, pageHTML, preview} from './pages.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
@@ -134,3 +134,4 @@ for (const file of await readdir(outdir)) {
   if (gameAsset.test(file) && !files.has(file)) await rm(dest('game/' + file))
 }
 console.log('Built the game selector, Trampoline, Double Mini and the athlete viewer in dist/')
+console.log('Preview frame timings ' + (preview ? 'enabled' : 'disabled'))

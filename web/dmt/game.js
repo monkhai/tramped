@@ -1,5 +1,6 @@
 import '../../engine/browser.js'
 import {frameLoop} from '../frames.js'
+import {previewMeter} from '../preview-stats.js'
 import {attr,flipCharge} from '../hud.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
@@ -16,6 +17,7 @@ import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
 
 const canvas=document.querySelector('canvas')
+const perf=__PREVIEW_STATS__&&previewMeter(canvas)
 const {start:startFrames,invalidate}=frameLoop(canvas)
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
@@ -343,6 +345,7 @@ addEventListener('resize',()=>{invalidate()})
 let lastTick
 function loop(now,dirty){
   if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(__PREVIEW_STATS__)perf?.start()
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -358,8 +361,10 @@ function loop(now,dirty){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
+  if(__PREVIEW_STATS__)perf?.draw()
   render(s,camera)
   display(s)
+  if(__PREVIEW_STATS__)perf?.end()
   ranked?.painted()
   if(ranked?.waiting)return
   if(ranked?.active)return clock.running

@@ -5,11 +5,13 @@ import {deflateSync} from 'node:zlib'
 import {build} from 'esbuild'
 import sharp from 'sharp'
 import {engineBundle} from '../../engine/bundle.mjs'
+import {previewStats} from '../../scripts/preview.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
 
 const web = path => new URL('../' + path, import.meta.url)
 const read = path => readFile(web(path), 'utf8')
 const wardrobe = ['arenas/picker.css', 'arenas/wardrobe.css']
+export const preview = previewStats()
 
 // The hosted and file:// editions share their markup, styles and game entry.
 export const pages = {
@@ -37,7 +39,8 @@ export function packMesh(json) {
 
 export async function pageHTML(name, script, publishStyle) {
   const {template, styles} = pages[name]
-  const [html, license, ...css] = await Promise.all([template, '../node_modules/three/LICENSE', ...styles].map(read))
+  const sheets = preview ? [...styles,'preview-stats.css'] : styles
+  const [html, license, ...css] = await Promise.all([template, '../node_modules/three/LICENSE', ...sheets].map(read))
   const text = css.join('')
   const style = publishStyle ? '<link rel="stylesheet" href="' + await publishStyle(text) + '">' : '<style>' + text + '</style>'
   return html.replace('<style>/* STYLE */</style>', () => style)
@@ -50,7 +53,8 @@ export async function bundleOptions(hosted) {
   if (hosted) Object.assign(loader, {'.png':'file', '.webp':'file', '.bin':'file'})
   return {
     bundle:true, platform:'browser', target:['es2021', 'safari16'], minify:true, loader,
-    define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:'true'},
+    define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:'true',
+      __PREVIEW_STATS__:String(preview)},
     plugins:[{name:'game-art', setup(b) {
       b.onLoad({filter:/\/pose\/assets\/(body|pelvis)\.json$/}, async ({path}) => {
         const data = packMesh(await readFile(path))

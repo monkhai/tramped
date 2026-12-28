@@ -1,5 +1,6 @@
 import '../../engine/browser.js'
 import {frameLoop} from '../../web/frames.js'
+import {previewMeter} from '../../web/preview-stats.js'
 import {attr} from '../../web/hud.js'
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,onPress,primaryAction} from '../../web/dmt/action.js'
@@ -21,6 +22,7 @@ const show=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
 const icon=(id,name)=>attr($(id),'href','#'+name)
 const buttons=[...document.querySelectorAll('[data-key]')]
 const help=$('helpSheet'),canvas=document.querySelector('canvas')
+const perf=__PREVIEW_STATS__&&previewMeter(canvas)
 const {start:startFrames,invalidate}=frameLoop(canvas)
 const panel=document.querySelector('.readout')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
@@ -266,6 +268,7 @@ new ResizeObserver(()=>{invalidate()}).observe(canvas)
 let lastTick
 function loop(now,dirty){
   if(arenas.open||help.open||document.hidden)return
+  if(__PREVIEW_STATS__)perf?.start()
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -280,8 +283,10 @@ function loop(now,dirty){
     lastTick=game.total
     s=phoneFrame(game,false)
   }
+  if(__PREVIEW_STATS__)perf?.draw()
   draw(s,camera)
   display(s)
+  if(__PREVIEW_STATS__)perf?.end()
   return review?review.play:game.phase!=='ready'
 }
 reset()

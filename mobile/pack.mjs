@@ -7,6 +7,7 @@ import {resolve} from 'node:path'
 import {ids} from '../transition/motion.js'
 import {graphics,revision} from './graphics-source.mjs'
 import {shaderSource} from './metal-source.mjs'
+import {previewStats} from '../scripts/preview.mjs'
 
 const saved={}
 for(const id of ids){
@@ -79,6 +80,7 @@ writeFileSync('.expo/reference.js',reference)
 const game=Buffer.from(await compile(cache))
 const compressed=deflateSync(game)
 const index={signature:cache.signature,maps,shader,catalog,warm,source:[cache.bytes,compressed.length],sourceBytes:game.length}
+if(previewStats())index.previewStats=true
 // Only the small index crosses the Expo bridge. Code is inflated on Play.
 const file=Buffer.concat([Buffer.from(cache.signature),...parts,compressed])
 const path='game.generated.bin'

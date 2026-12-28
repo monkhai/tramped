@@ -402,6 +402,9 @@ async function exercise(mobile) {
     await page.waitForURL(origin + '/trampoline.html' + arenaSearch)
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await page.isVisible('#gameStatus'), false)
+    // The same check runs against production and preview deployments.
+    const stats = page.locator('.preview-stats')
+    const hasStats = await stats.isVisible()
     const canvas = page.locator('#stage canvas')
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.match(await canvas.getAttribute('aria-label'), /^Female gymnast/)
@@ -513,6 +516,16 @@ async function exercise(mobile) {
       assert.ok(pill.x + pill.width < award.x, 'The skill tally leaves room for the other status')
     }
     await tallyFits('#timer')
+    if (hasStats) {
+      const [fps, cpu, gpu] = await stats.locator('b').allTextContents()
+      assert.ok(Number(fps) > 0)
+      assert.match(cpu, /^<?\d+\.\d ms$/)
+      assert.match(gpu, /^(—|<?\d+\.\d ms)$/)
+      const box = await stats.boundingBox()
+      const stage = await page.locator('#stage').boundingBox()
+      assert.ok(box.x < stage.x + 30 && box.y + box.height <= stage.y + stage.height)
+      assert.equal(await stats.evaluate(el => getComputedStyle(el).pointerEvents), 'none')
+    }
     await snap(page, label + '-live-tally')
     await tap('#pause')
     const liveTally = await page.locator('#skillTally li').allTextContents()
@@ -557,8 +570,9 @@ async function exercise(mobile) {
     await page.waitForSelector('#skillTally', {state:'hidden'})
     await tap('#pause')
     assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
-    await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
+    await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous&perf=0')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
+    assert.equal(await stats.count(), 0)
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.equal(await canvas.getAttribute('data-controls'), 'release')
     assert.equal(await page.isVisible('#timer'), false)
@@ -568,6 +582,7 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
     await tap('.mini')
     await page.waitForSelector('body[data-view=ready]')
+    assert.equal(await stats.isVisible(), hasStats)
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
@@ -600,6 +615,7 @@ async function exercise(mobile) {
     if (!mobile) {
       await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
       await page.waitForSelector('#loading', {state:'hidden'})
+      assert.equal(await stats.isVisible(), hasStats)
       assert.equal(await page.getAttribute('#compare', 'aria-pressed'), 'false')
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Standing at 60 degrees/)
       await page.getByRole('button', {name:'Pike', exact:true}).click()

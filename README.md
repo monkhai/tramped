@@ -96,6 +96,22 @@ Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. 
 
 For the hosted site run `npm run build:site` and `npm run preview`. Deploy the whole `dist/` directory together. The games share JavaScript modules and load the selected gymnast’s artwork from `/game/`. Only content-hashed files receive a long-lived immutable cache header. The standalone pages still include all the files they need offline.
 
+### Preview performance
+
+Vercel previews and local builds on a branch other than `main` show a small panel on the left of each game and the athlete viewer. The panel updates twice a second during play.
+
+| Reading | What it measures |
+| --- | --- |
+| FPS | Frames the game drew per second. A resting scene settles at zero. |
+| CPU | Average elapsed milliseconds spent updating the game and submitting each frame, including any stalls. |
+| GPU | Average milliseconds for sampled rendering commands. A dash means there’s no valid timing yet or the browser lacks GPU timer queries. |
+
+CPU and GPU work can overlap. Compare each time with the frame budget of 16.7 ms at 60 Hz or 8.3 ms at 120 Hz. The panel uses asynchronous WebGL timers and never requests extra frames.
+
+Add `?perf=0` to a preview URL to hide the panel for a recording. Use `TRAMPED_PREVIEW=0 npm run web` to regenerate the checked-in offline pages without diagnostics. A detached checkout can opt in with `TRAMPED_PREVIEW=1`. Production deployments and builds on `main` always omit the panel. The [iOS pack](mobile/README.md#run) uses the same build rules.
+
+### Checks
+
 After building the site, run `npm run check:site`, `npm run check:load` and `npm run check:play` with Playwright and Chromium installed. The load check measures cold and repeat transfers over a local 20 Mbps connection with 30 ms latency. It covers Home, both games and the viewer with comparison on and off. Add `-- --fallbacks` to `npm run check:load` to compare opening frames when the browser blocks workers or cannot decode images in advance. The play check drives timed inputs, verifies the renderer sleeps while charging before takeoff and after a completed fall, and counts triangles and buffer updates. To compare the rendered pixels and workload with another checkout, build its site first and set `BASELINE_ROOT` to that checkout’s absolute path for the load and play checks.
 
 For a hardware comparison, use `npm run check:gpu` at 60 Hz or `npm run check:gpu -- 120` at 120 Hz. Run on an idle machine with Chromium hardware acceleration and WebGL 2 timer queries available. The check drives 16 seconds of Trampoline and 10 seconds of a Double Mini replay with the same inputs at each rate. Set `BASELINE_ROOT` as above to test both builds. Match the renderer, resolution and sample count before comparing results. The output includes mean and 95th-percentile GPU milliseconds, draw calls, triangles and uploaded buffer bytes per frame. The `fps` field counts active frames submitted per second of wall time, including the final wait for timer results. The test cannot measure how many frames the display presented.

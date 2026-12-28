@@ -13,6 +13,7 @@ struct GameArchive {
         let source: Data
         let sourceBytes: Int
         let warm: [String:[[Int]]]?
+        let previewStats: Bool?
     }
 
     let bytes: Data

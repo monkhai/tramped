@@ -190,7 +190,10 @@ async function exercise(origin,dmt,baseline){
     return frame
   }
   try{
-    await page.goto(origin+'/'+route)
+    // The benchmark owns the WebGL elapsed-time query for the whole frame.
+    const url=new URL('/'+route,origin)
+    if(profile)url.searchParams.set('perf','0')
+    await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:60,timeout:60000})
     await tick(0)
     if(profile){

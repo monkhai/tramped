@@ -1,5 +1,6 @@
 import '../engine/browser.js'
 import {frameLoop} from './frames.js'
+import {previewMeter} from './preview-stats.js'
 import {attr,flipCharge} from './hud.js'
 import {rankedGame} from './ranked/game.js'
 import {trampolineSettings} from './ranked/rules.js'
@@ -371,6 +372,7 @@ function advance(seconds){
 async function init(){
   displayKeys()
   const world=await stage(canvas,false,arenas)
+  const perf=__PREVIEW_STATS__&&previewMeter(canvas)
   canvas.dataset.controls='release'
   canvas.dataset.feel='spring'
   let ratio
@@ -387,11 +389,14 @@ async function init(){
   resize()
   function frame(now,updated){
     if(!menu.open&&!arenas.open&&!document.hidden){
+      if(__PREVIEW_STATS__)perf?.start()
       // Draw a still first frame under the blur without starting the clock.
       const active=!ranked?.waiting&&clock.at(now)
       if(updated||active){
         if(updated&&ratio!==devicePixelRatio)resize()
+        if(__PREVIEW_STATS__)perf?.draw()
         display(world.render(run.game,...cameras[view]))
+        if(__PREVIEW_STATS__)perf?.end()
         ranked?.painted()
       }
       if(ranked?.waiting)return
