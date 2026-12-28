@@ -4,6 +4,8 @@ import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
+import {RecordedFlight,runLog} from './run-log.js'
+import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
@@ -36,7 +38,7 @@ const maps=[$('play'),$('keys')]
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:null})){
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
-    createPracticeFlight(meter,clips)
+    new RecordedFlight(meter,clips)
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -95,6 +97,22 @@ $('rate').onclick=()=>{
 }
 $('reset').onclick=()=>recenter()
 $('retry').onclick=()=>recenter(true)
+let pausedRun=null
+function snapshot(){
+  if(run!==player)return null
+  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view,ended:run.board.ended})
+}
+async function download(){
+  this.blur()
+  const saved=menu.open?pausedRun:snapshot()
+  if(!saved)return
+  try{
+    await saveJSONL(runLog(saved),'trampoline',matchMedia('(pointer: coarse)').matches)
+  }catch{
+    alert('Could not save the run. Keep this attempt open and try again.')
+  }
+}
+$('savePaused').onclick=$('saveRun').onclick=download
 $('camera').onclick=camera
 $('demo').onclick=()=>run.example?change(player):startDemo(strongHeightRun)
 
@@ -114,6 +132,8 @@ function tab(id){
 }
 function openMenu(){
   if(!ready||menu.open||ranked?.active||ranked?.open)return
+  pausedRun=snapshot()
+  $('savePaused').hidden=!pausedRun
   clear()
   chooseMinutes(player.board.minutes)
   const {score,best}=run.board
@@ -128,6 +148,7 @@ function openMenu(){
   history.scrollTop=history.scrollHeight
 }
 function closeMenu(){
+  pausedRun=null
   if(menu.open)menu.close()
   clock.reset()
   updated=true
@@ -235,7 +256,7 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
-  if(e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls,#saveRun'))return
   if(e.code==='Escape'){
     e.preventDefault()
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()
@@ -265,9 +286,9 @@ addEventListener('keyup',e=>{
 })
 function interrupt(){
   if(ranked?.active||ranked?.open)return
-  clear()
-  clock.reset()
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
+  else clear()
+  clock.reset()
 }
 addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
@@ -300,6 +321,7 @@ function display(stats){
   }
   const power=miss||board.ended?0:s.hand?s.charge*s.hand:s.armed
   $('retry').hidden=!miss&&!board.ended
+  $('saveRun').hidden=run!==player||$('retry').hidden
   $('retry').textContent=board.ended?'Play again':'Try again'
   const message=board.ended?'Time’s up · Difficulty '+formatDifficulty(board.score):miss?'Missed landing':''
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message

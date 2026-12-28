@@ -4,6 +4,7 @@ import {poses,signed} from './flight.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
 import {noSomersaults,saltoName} from './skills.js'
 
@@ -460,10 +461,23 @@ export class SpringFlight extends TwistFlight {
     this.h=Math.max(0,this.bodyHeight-standingPlane)
     if(!bed)this.peak=Math.max(this.peak,this.h)
     if(low<0)return this.crash('Off center')
-    if(Math.abs(x)>2.1){
-      // Hand off to the fall solver as the body approaches the cushion.
+    // On front and back drops the head or feet can reach a pad before
+    // the low point leaves the bed. Hand off before compression, while
+    // the articulated body can still land on the top of the cushion.
+    if(horizontal(signed(this.jointAngle)/rad)){
+      const facing=Math.cos(this.yaw)>=0?1:-1
+      const side=Math.sin(this.jointAngle)*facing>=0?'back':'front'
+      const span=this.dynamics.flatSpan(side,this.jointAngle,facing)
+      if(Math.abs(span.x)+span.radius>=TRAMPOLINE.bedLength/2){
+        const wing=this.safetyPlatforms?platformTop(span.x,span.radius):0
+        // The leading end can descend more than 4 cm in one tick.
+        const margin=Math.max(.04,dt*(Math.abs(this.spin)*span.radius-this.v))
+        if(this.hullY<=Math.max(TRAMPOLINE.endPadTop,wing)+margin)return this.crash('Off center')
+      }
+    }
+    if(Math.abs(x)>TRAMPOLINE.endJoint){
       const support=this.safetyPlatforms?Math.max(0,platformTop(x)):0
-      if(low<=matTop+.04+support)this.crash('Off center')
+      if(this.hullY<=.04+support)this.crash('Off center')
     }
   }
   step(dt=releaseTick){

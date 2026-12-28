@@ -4,11 +4,11 @@ import {stepLabel} from './skills.js'
 // these examples only have access to the buttons and the pass clock.
 export const routines={
   quad:{title:'Quad tuck',shape:'KeyS',open:1560},
-  split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1390,open:1435},
+  split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1405,open:1450},
   full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1630}
 }
-const first={shape:'KeyF',fold:100,foldKey:'KeyD',out:1195,open:1345}
-const rudy={shape:'KeyF',fold:10,foldKey:'KeyS',out:1005,open:1360}
+const first={shape:'KeyF',fold:100,foldKey:'KeyD',out:1195,open:1470}
+const rudy={shape:'KeyF',fold:10,foldKey:'KeyS',out:1020,open:1375}
 
 export function mountExample(g){
   const dismount=g.nextLeg==='Dismount'

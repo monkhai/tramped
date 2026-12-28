@@ -10,7 +10,7 @@ import {withRelease,root,tunedRelease} from './release.mjs'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const frames={
   trampoline:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
-  dmt:[713,715,725,808,964,1192,1378,1585],
+  dmt:[713,715,725,808,940,950,964,975,1192,1378,1585],
   tumbling:[150,350,536,795,880,1125,1429,1554,1694]
 }
 
@@ -225,9 +225,12 @@ await withRelease(async directory=>{
       }
       console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
       if(game==='dmt'){
-        const trial=await capture(browser,directory,game,samples,false,{query:'?bed=worlds&lab=twist&routine=quad'})
-        samples.forEach((t,i)=>assert.ok(trial[i].data.equals(b[i].data),'Double Mini differs from the approved flight at '+t))
-        console.log('dmt · '+samples.length+' identical frames vs the approved flight')
+        // The old example releases layout at tick 978. After this point
+        // the new opening and its landing are compared across engines above.
+        const beforeOpening=samples.filter(t=>t<978)
+        const trial=await capture(browser,directory,game,beforeOpening,false,{query:'?bed=worlds&lab=twist&routine=quad'})
+        beforeOpening.forEach((t,i)=>assert.ok(trial[i].data.equals(b[i].data),'Double Mini differs from the approved flight at '+t))
+        console.log('dmt · '+beforeOpening.length+' identical frames vs the archived flight through the mount twist')
       }
       if(spring){
         // Sample the new mesh at the same instants, including a landing.

@@ -23,7 +23,7 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 export function example(g){
   if(!g.settings.spotter)return mountExample(g)
   const time=Math.round(g.t*1000)
-  const {shape,half}=g.nextLeg==='Dismount'?{shape:'KeyS',half:945}:{shape:'KeyD',half:1300}
+  const {shape,half}=g.nextLeg==='Dismount'?{shape:'KeyS',half:905}:{shape:'KeyD',half:1320}
   if(g.phase==='ready')g.press('Space')
   if(g.phase==='run'&&g.x>=-3.85)g.release('Space')
   if(g.phase==='bed'&&g.hand&&time===60){

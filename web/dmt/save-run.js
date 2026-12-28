@@ -1,27 +1,6 @@
+import {saveJSONL} from '../save-jsonl.js'
 import {runLog} from './run-log.js'
 import {stepFrame} from './replay.js'
-
-async function save(file,touch){
-  // A phone can offer Save to Files directly. Browsers differ on whether
-  // .jsonl is shareable, so keep the normal download path available.
-  const data={files:[file]}
-  if(touch&&navigator.share&&navigator.canShare?.(data)){
-    try{
-      await navigator.share(data)
-      return
-    }catch(error){
-      if(error.name==='AbortError')return
-    }
-  }
-  const link=document.createElement('a')
-  link.href=URL.createObjectURL(file)
-  link.download=file.name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  // WebKit can start reading the file after the click handler returns.
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-}
 
 export function runSaver(layout,player,venue,details=()=>({})){
   let arena,ignored=[]
@@ -33,9 +12,7 @@ export function runSaver(layout,player,venue,details=()=>({})){
     if(!game?.inputs.length)return
     try{
       const text=runLog(game,{layout,arena,ignored,...details()})
-      const date=new Date().toISOString().slice(0,19).replaceAll(':','-')
-      const file=new File([text],'double-mini-'+date+'.jsonl',{type:'application/x-ndjson'})
-      await save(file,layout==='touch')
+      await saveJSONL(text,'double-mini',layout==='touch')
     }catch{
       alert('Could not save the run. Keep this attempt open and try again.')
     }

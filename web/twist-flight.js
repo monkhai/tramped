@@ -9,14 +9,9 @@ const foldedCurve={freeTurns:1.5,slowdown:.08}
 const layoutRate=552*Math.PI/180
 const extraTime=(turns,{freeTurns,slowdown})=>slowdown*Math.max(0,turns-freeTurns)**2
 const twistArmTime=.15,twistArmGap=.175
-const flipCarry=.0125,brakeTime=.15,shapeFraction=.8
+const shapeFraction=.8
 const smooth=x=>MathUtils.smoothstep(x,0,1)
 const folded=shape=>shape==='pike'||shape==='tuck'
-
-// Most of the slowdown happens in the first half of the brake.
-function easeOpening(t){
-  return MathUtils.lerp(MathUtils.smoothstep(t,0,.5),smooth(t),.15)
-}
 
 // Both games share the same airborne motion. The apparatus supplies
 // the takeoff strength and the contact on either side of the flight.
@@ -26,11 +21,9 @@ export class TwistFlight extends TimedFlight {
     this.flipCost=null
     this.wrapStart=null
     this.wrapGain=1
-    this.wrapOpened=false
-    this.openTime=0
     this.bedTapTimes=[]
     this.straightLead=0
-    this.brake=null
+    this.foldBrake=null
     this.foldWrap=false
     this.wrapExit=null
   }
@@ -127,7 +120,6 @@ export class TwistFlight extends TimedFlight {
     if(this.flipped&&from==='straight'&&to==='twist'&&this.turns[0]?.shape==='straight'){
       // One short boost per completed wrap, regardless of taps in the queue.
       this.wrapStart=this.t
-      this.wrapOpened=false
       return
     }
     if(from==='twist'&&this.wrapStart!==null){
@@ -135,17 +127,9 @@ export class TwistFlight extends TimedFlight {
       this.wrapGain=1
       this.wrapStart=null
       // Returning to layout simply removes the temporary boost.
-      if(to==='straight'||(to==='open'&&this.wrapOpened))return
+      if(to==='straight')return
     }
     super.changeSpin(from,to)
-  }
-  openWrap(){
-    if(this.wrapExit==='open')return
-    // A return from pike or tuck already spent part of the wrapped
-    // speed on the way to layout. Brake each opening only once.
-    const keep=(this.wrapExit==='fold'?flipCarry/shapeFraction:flipCarry)/this.wrapGain
-    this.brake={start:this.t,duration:brakeTime,keep,opening:true}
-    this.wrapExit='open'
   }
   changeSpin(from,to){
     const leavingFold=this.foldWrap
@@ -156,16 +140,16 @@ export class TwistFlight extends TimedFlight {
       if(this.wrapExit==='open'&&(from==='open'||from==='straight'))return
       if(from==='pike'||from==='tuck'){
         this.foldWrap=true
-        this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
+        this.foldBrake=this.t
         return
       }
     }
     if(this.flipped&&from==='twist'&&(this.twistShape==='straight'||leavingFold)){
       if(to==='open'){
-        this.openWrap()
-        this.wrapStart=null
-        this.wrapGain=1
-        return
+        if(this.wrapExit==='open')return
+        this.wrapExit='open'
+        this.foldBrake=null
+        return this.changeWrap(from,to)
       }
       if(to==='straight'){
         if(this.wrapStart===null&&this.wrapExit!==null)return
@@ -173,9 +157,13 @@ export class TwistFlight extends TimedFlight {
         return this.changeWrap(from,to)
       }
     }
-    if(from==='straight'&&to==='open'&&this.wrapExit!==null)return this.openWrap()
+    if(from==='straight'&&to==='open'&&this.wrapExit!==null){
+      if(this.wrapExit==='open')return
+      this.wrapExit='open'
+      return super.changeSpin(from,to)
+    }
     this.wrapExit=null
-    this.brake=null
+    this.foldBrake=null
     if(this.straightLead&&from==='open'&&to==='pike'){
       const {spin,pendingSpin,kicks}=this
       const layout={spin,pendingSpin,kicks}
@@ -187,36 +175,28 @@ export class TwistFlight extends TimedFlight {
     this.changeWrap(from,to)
   }
   rotationStep(dt){
-    // Releasing layout starts the normal opening even while yaw continues.
-    // Count only uninterrupted opening time, including during preparation.
-    this.openTime=this.heldShape?0:this.openTime+dt
-    if(this.wrapStart!==null&&!this.wrapOpened){
+    // A held twist is still the active shape even after F is released.
+    // Only the normal shape blend after the last turn can open the flip.
+    if(this.wrapStart!==null){
       const age=this.t-this.wrapStart
       const gain=1+.06*(1-MathUtils.smoothstep(age,.18,.33))
-      if(this.openTime+1e-9>=blendTime){
-        this.openWrap()
-        this.wrapGain=1
-        this.wrapOpened=true
-      }else{
-        this.spin*=gain/this.wrapGain
-        this.wrapGain=gain
-      }
+      this.spin*=gain/this.wrapGain
+      this.wrapGain=gain
     }
     super.rotationStep(dt)
     // Start the return from a folded shape as the arms unfold. Letting go
     // of F mid-transition must not restart it or skip a speed reduction.
     if(this.foldWrap&&this.wrapExit===null&&!this.turns.length&&
         (!this.heldShape||this.heldShape==='straight')){
-      this.brake={start:this.t,duration:blendTime,keep:shapeFraction}
+      this.foldBrake=this.t
       this.wrapExit='fold'
     }
-    if(this.brake){
+    if(this.foldBrake!==null){
       // Apply just this step's fraction so drag and direction survive.
-      const {start,duration,keep,opening}=this.brake
-      const age=this.t-start
-      const scale=t=>MathUtils.lerp(1,keep,opening?easeOpening(t/duration):MathUtils.smoothstep(t,0,duration))
+      const age=this.t-this.foldBrake
+      const scale=t=>MathUtils.lerp(1,shapeFraction,MathUtils.smoothstep(t,0,blendTime))
       this.spin*=scale(age)/scale(age-dt)
-      if(age+1e-9>=duration)this.brake=null
+      if(age+1e-9>=blendTime)this.foldBrake=null
     }
     return this.spin
   }

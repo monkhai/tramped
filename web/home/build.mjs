@@ -46,7 +46,8 @@ const output = await build({
   bundle:true, platform:'browser', target:['es2021','safari16'], format:'esm', splitting:true,
   minify:true, outdir:gameDir, publicPath:'/game', metafile:true, entryNames:'[name]-[hash]',chunkNames:'shared-[hash]',
   ...engineBundle,loader:{...engineBundle.loader,'.bin':'file','.png':'file'},
-  define:{__CLIPS__:JSON.stringify(await savedClips())}
+  define:{__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+    __CLIPS__:JSON.stringify(await savedClips())}
 })
 const files = Object.keys(output.metafile.outputs).map(path=>basename(path))
 function asset(name) {

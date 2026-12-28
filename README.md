@@ -38,6 +38,8 @@ Try [Birmingham 2011 with the Sofia 2022 leotard](http://127.0.0.1:5280/?arena=b
 
 Open [the standalone game](web/index.html) in a WebGL 2 browser. Free Play uses **High Bounce** with jump, flip and twist power fixed at **100%**. The bundled HTML includes the game assets and works offline.
 
+To share a Free Play run, press **Esc** or tap **Pause** and choose **Download JSONL**. You can also download after a miss or when time runs out. Save before retrying or recentering. The file includes game controls, takeoffs, landings and the final state. [Replay the inputs](web/run-log.js) on the same build to inspect any 5 ms tick.
+
 To start a local server, run the following command from the repository root.
 
 ```sh
@@ -70,7 +72,7 @@ Trampoline uses the same [flight controller](web/twist-flight.js) in Free Play, 
 
 - A faster flip at the start of the first layout twist leaves less time for turns. Each successive full twist takes another 10 ms. At full height a straight triple can finish four twists, while a slower single or double can fit five.
 - Linked taps less than 175 ms apart pull the arms in. A fresh wrap from layout briefly adds 6% to flip speed. Several taps in one wrap share the same boost.
-- Hold **F** and add **D** or **S** to fold. Tap **↑** while folded to twist. Release the fold while holding **F** to return to layout. Releasing **F** opens the body and slows the wrapped flip to 1.25% over 150 ms. Opening does not reset the twist clock.
+- Hold **F** and add **D** or **S** to fold. Tap **↑** while folded to twist. Release the fold while holding **F** to return to layout. If you release **F** while twisting, the flip continues through the last twist. Once the body opens, it keeps 20% of its flip speed, just like a flip without a twist.
 
 ### Rotation lab
 

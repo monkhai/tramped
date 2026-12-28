@@ -211,7 +211,7 @@ async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',
       assert.equal(rows[0].settings.flatBed,'worlds')
       assert.equal(rows[0].settings.auto,true)
       assert.equal(rows[0].settings.speed,.85)
-      assert.equal(rows[0].settings.rotationVersion,10)
+      assert.equal(rows[0].settings.rotationVersion,11)
       assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),
         ['Run','Jump'])
       assert.deepEqual(rows.filter(r=>r.type==='takeoff').map(r=>r.powered),[true,true])

@@ -30,7 +30,7 @@ function launch(leg='Mount',shape='KeyF',release=true,settings={}){
 test('the live and replay clocks always run at 85% with automatic rebound',()=>{
   for(const settings of [{},{speed:1,auto:false,rotationVersion:4,flatBed:'deep'}]){
     const g=new LivePass(settings,meter,clips)
-    assert.equal(g.settings.rotationVersion,10)
+    assert.equal(g.settings.rotationVersion,11)
     assert.equal(g.settings.flatBed,'worlds')
     assert.ok(g.settings.auto)
     assert.equal(g.timeScale,.85)
@@ -128,7 +128,7 @@ test('a brief fold over F cannot leave a pike boost in the straight position',()
   }
 })
 
-test('Trampoline controls the wrap, recovery and 1.25% brake after the scaled block',()=>{
+test('Trampoline controls the wrap, recovery and opening after the scaled block',()=>{
   for(const leg of ['Mount','Dismount'])for(const key of ['KeyD','KeyS','KeyF']){
     const g=launch(leg)
     let first,done
@@ -156,10 +156,10 @@ test('Trampoline controls the wrap, recovery and 1.25% brake after the scaled bl
       assert.ok(Math.abs(ratio(800)-.8)<.001)
       assert.ok(Math.abs(ratio(1250)-.64)<.001)
     }
-    assert.ok(rates[1380]>rates[1450]&&rates[1450]>rates[1530])
-    // A fold already slowed to 80% when it entered the straight wrap.
-    const wrapped=key==='KeyF'?rates[600]:rates[800]
-    assert.ok(Math.abs(rates[1540]/wrapped-.0125)<.0001)
+    // A full layout wrap can still be running when F is released.
+    const opened=Math.max(done,1280)+100
+    assert.ok(Math.abs(rates[opened]/rates[opened-5]-.2)<.0001)
+    assert.ok(Math.abs(rates[1540]/rates[opened]-1)<.0001)
   }
 })
 
@@ -194,7 +194,7 @@ test('a twist that interrupts extension onto F keeps the flip speed reached at t
         if(t===1145)tapRate=speed(g)
         if(t>1145&&t<1245)assert.ok(Math.abs(speed(g)-tapRate)<1)
         if(g.twist>0)first??=t
-        if(t===1450)twist=g.twist
+        if(t===1500)twist=g.twist
       }})
       assert.equal(first,1250)
       assert.equal(twist,.5)
@@ -261,23 +261,43 @@ test('the scaled flat block still supports quad tuck while layout and pike fall 
   }
 })
 
-test('the 150 ms brake keeps 1.25% of the wrapped speed after a held layout, tuck or pike wrap',()=>{
+test('letting go of F during linked twists preserves the flip through the last half turn',()=>{
+  for(const leg of ['Mount','Dismount']){
+    const held=launch(leg),released=launch(leg)
+    let end
+    for(let t=0;t<=1450;t+=5){
+      for(const g of [held,released]){
+        if([350,450,550].includes(t)){g.press('ArrowUp');g.release('ArrowUp')}
+        if(g===released&&t===585)g.release('KeyF')
+        if(g.twist===1.5)end??=t
+      }
+      if(!end||t<end+100){
+        assert.equal(released.spin,held.spin)
+        assert.equal(released.angle,held.angle)
+      }else assert.ok(Math.abs(released.spin/held.spin-.2)<.0001)
+      assert.equal(released.twist,held.twist)
+      held.step()
+      released.step()
+    }
+    assert.ok(end>585&&end<1350)
+  }
+})
+
+test('a completed opening retains 20% of the current layout speed on both beds',()=>{
   for(const leg of ['Mount','Dismount'])for(const fold of ['KeyD','KeyS',null]){
     const g=launch(leg)
-    let entry,wrapped
+    let entry
     until(g,g=>ms(g)===1550,g=>{
       const t=ms(g)
       if(fold&&t===50)g.press(fold)
       if([350,450,550].includes(t)){g.press('ArrowUp');g.release('ArrowUp')}
       if(fold&&t===590)g.release(fold)
       if(t===1300)g.release('KeyF')
-      // Pike and tuck have already slowed once more on returning to F.
-      if(t===(fold?650:1200))wrapped=speed(g)
       if(t===1395)entry=speed(g)
-      if(t===1450)assert.ok(speed(g)>entry*.1&&speed(g)<entry*.5)
+      if(t===1400)assert.ok(Math.abs(speed(g)/entry-.2)<.0001)
     })
     assert.equal(g.twist,1.5)
-    assert.ok(Math.abs(speed(g)/wrapped-.0125)<.0001)
+    assert.ok(Math.abs(speed(g)/entry-.2)<.0001)
   }
 })
 
@@ -321,7 +341,7 @@ test('all examples land by input alone, including Rudy out with F under S',()=>{
     }
     if(!['rudy','quad'].includes(routine))continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,10)
+    assert.equal(header.settings.rotationVersion,11)
     assert.equal(header.settings.speed,.85)
     const inputs=rows.filter(r=>r.type==='input')
     let previous

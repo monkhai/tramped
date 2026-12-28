@@ -85,7 +85,7 @@ test('mirrored impacts mirror every support and velocity in world coordinates',(
 })
 
 test('earlier and later half-outs give backward steps, a stick, then forward steps',()=>{
-  for(const [ms,expected,sign] of [[1340,2,-1],[1350,1,-1],[1360,0,0],[1370,1,1],[1380,2,1]]){
+  for(const [ms,expected,sign] of [[1355,2,-1],[1365,1,-1],[1380,0,0],[1395,1,1],[1400,2,1]]){
     const g=attempt(ms),p=g.landing
     assert.equal(g.outcome.zone,zone(g.plant))
     assert.equal(g.outcome.count,expected)
@@ -103,10 +103,10 @@ test('earlier and later half-outs give backward steps, a stick, then forward ste
 })
 
 test('zone is measured at touchdown and a catch beyond the mat fails',()=>{
-  const inside=attempt(1380,true,.45)
+  const inside=attempt(1400,true,.45)
   assert.equal(inside.outcome.zone,'A')
   assert.equal(zone(inside.landing.rest.base),'B')
-  const outside=attempt(1380,true,3.1)
+  const outside=attempt(1400,true,3.1)
   assert.equal(zone(outside.plant),'C')
   assert.equal(zone(outside.landing.rest.base),'')
   assert.equal(outside.outcome.message,'No room to step')
@@ -115,7 +115,7 @@ test('zone is measured at touchdown and a catch beyond the mat fails',()=>{
 })
 
 test('back and forward are body-relative while the distance stays signed in screen space',()=>{
-  const right=attempt(1370),left=attempt(1400,false)
+  const right=attempt(1395),left=attempt(1420,false)
   assert.equal(right.outcome.message,'1 step forward')
   assert.equal(left.outcome.message,'1 step back')
   assert.ok(right.outcome.travel>0&&left.outcome.travel>0)
@@ -124,7 +124,7 @@ test('back and forward are body-relative while the distance stays signed in scre
 
 test('the mesh tracks its centre of mass and planted sock through compression, stepping and salute',()=>{
   const rig=createAthlete()
-  for(const g of [attempt(1340),attempt(1360),attempt(1380),attempt(1415,false),attempt(1425,false)]){
+  for(const g of [attempt(1355),attempt(1380),attempt(1400),attempt(1425,false),attempt(1430,false)]){
     const p=g.landing
     while(g.t<p.duration){
       const prev=g.stance
@@ -153,7 +153,7 @@ test('the mesh tracks its centre of mass and planted sock through compression, s
 })
 
 test('an unreachable landing loads the feet before falling in the direction of lost balance',()=>{
-  for(const [ms,sign] of [[1335,-1],[1385,1]]){
+  for(const [ms,sign] of [[1350,-1],[1410,1]]){
     const g=attempt(ms)
     assert.equal(g.outcome.message,'Lost balance')
     assert.equal(g.lastLanding.ok,false)
@@ -168,7 +168,7 @@ test('an unreachable landing loads the feet before falling in the direction of l
 })
 
 test('replay keeps all foot placements and emits one strike per recovery step',()=>{
-  const g=attempt(1380),frames=replay(g.settings,meter,g.inputs)
+  const g=attempt(1400),frames=replay(g.settings,meter,g.inputs)
   const i=frames.findIndex(f=>f.ended)
   const strikes=[]
   for(let j=i;j<frames.length;j++){

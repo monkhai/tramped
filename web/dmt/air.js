@@ -25,6 +25,16 @@ export class MiniFlight extends SpringFlight {
     const timing=super.twistTiming(shape)
     return {...timing,cruise:timing.cruise/this.bedStrength,reach:timing.reach/this.bedStrength}
   }
+  planTwist(amount,last){
+    if(this.spinRamp?.opening){
+      // Extension onto F has already reduced the flip speed. Wrap from
+      // that rate instead of charging for a second exit from the fold.
+      // The visible hip and arm blends still start at the current pose.
+      this.spinRamp=null
+      this.spinBlend={...this.spinBlend,activeShape:'straight',nextShape:'straight',blendElapsed:0}
+    }
+    return super.planTwist(amount,last)
+  }
   twistPreparation(shape,goal){
     const delay=super.twistPreparation(shape,goal)
     // A fold or kick-out can finish during the arm reach. It can't pay
@@ -75,9 +85,6 @@ export class MiniFlight extends SpringFlight {
         this.spinRamp={start:this.t-dt,duration,opening}
       }
     }
-    // A twist can interrupt the extension onto F. Start it at the
-    // current rate instead of restoring the momentum of the closed fold.
-    if(this.spinRamp?.opening&&this.turns.length)this.spinRamp=null
     if(this.spinRamp){
       // Run the shared controller on its own rate, including any
       // braking or interruption on the tick a shape completes.

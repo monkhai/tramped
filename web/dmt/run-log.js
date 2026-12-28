@@ -27,7 +27,7 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[],athlete,mou
   const pausedAt=game.ended?null:Math.round(game.total/stepFrame)
   const {flatBed,rotationVersion,spotter,speed,strictness,jump,flip,twist,focus,unload,auto}=game.settings
   const settings={flatBed,rotationVersion,spotter,speed,strictness,jump,flip,twist,focus,unload,auto}
-  const revision=typeof __DMT_REVISION__==='string'?__DMT_REVISION__:undefined
+  const revision=typeof __GAME_REVISION__==='string'?__GAME_REVISION__:undefined
   const rows=[{type:'run',format:'tramped.dmt',version:1,revision,tickMs,arena,layout,athlete,settings}]
   const add=(type,at,fields)=>rows.push({type,at,ms:at*tickMs,...fields})
   function input(g,event){

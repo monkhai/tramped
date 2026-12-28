@@ -51,7 +51,7 @@ function support(g){
 // Version and bed identify the physics in exported recordings. They are
 // fixed for every live pass, example and replay.
 export const passSettings=Object.freeze({...maxStats,unload:true,auto:true,recover:false,
-  progressive:false,focus:false,flatBed:'worlds',rotationVersion:10,speed:.85})
+  progressive:false,focus:false,flatBed:'worlds',rotationVersion:11,speed:.85})
 
 export class Pass extends MiniFlight {
   constructor({spotter=false,routine}={},meter=bodyMeter(),clips){

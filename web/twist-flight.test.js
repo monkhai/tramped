@@ -23,7 +23,7 @@ function fly({jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=186
     if(g.stage==='rebound'&&g.hand){
       assert.equal(Math.round(g.charge*100),charge)
       g.release(arrow)
-      g.press(shape)
+      if(shape)g.press(shape)
     }
   }
   assert.equal(g.count,jump)
@@ -31,7 +31,7 @@ function fly({jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=186
   for(let ms=0;ms<3000&&g.phase==='air';ms+=5,g.step()){
     trace.push([g.angle,g.spin,g.twist,g.yaw,g.airY])
     if(g.twist>=fulls.length+1)fulls.push(ms)
-    if(ms===open)g.release(shape)
+    if(shape&&ms===open)g.release(shape)
     if(taps.includes(ms-40))g.release('ArrowUp')
     if(taps.includes(ms))g.press('ArrowUp')
     act?.(g,ms)
@@ -44,20 +44,22 @@ function fly({jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=186
 test('at equal height a slower flip leaves more time after the fifth twist',()=>{
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const run=(charge,open)=>fly({jump:5,charge,arrow,taps:together(5),open})
-    const single=run(10,1150),double=run(40,1855),fastDouble=run(50,1675),triple=run(100,1885)
+    // Start the single directly in a twist, without the extra F impulse.
+    const single=fly({jump:5,arrow,charge:25,shape:null,taps:together(5)})
+    const double=run(40,1855),fastDouble=run(65,1675),triple=run(100,1885)
     for(const {result} of [double,fastDouble,triple])assert.equal(result.peak,single.result.peak)
     for(const [count,{result}] of [[1,single],[2,double]]){
       assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-count)<.01)
       assert.equal(result.twist,5)
     }
-    assert.deepEqual(single.fulls,[505,815,1135,1465,1805])
+    assert.deepEqual(single.fulls,[465,740,1025,1320,1625])
     assert.deepEqual(double.fulls,[530,870,1215,1575,1940])
-    assert.equal(single.trace.length*5-single.fulls[4],185)
+    assert.ok([365,370].includes(single.trace.length*5-single.fulls[4]))
     assert.ok([20,25].includes(double.trace.length*5-double.fulls[4]))
     assert.equal(fastDouble.result.reason,'Twist unfinished')
     assert.equal(triple.result.reason,'Twist unfinished')
-    assert.ok(Math.abs(fastDouble.result.twist-4.91)<.01)
-    assert.ok(Math.abs(triple.result.twist-4.23)<.01)
+    assert.ok(Math.abs(fastDouble.result.twist-4.885)<.01)
+    assert.ok(Math.abs(triple.result.twist-4.227)<.01)
   }
 })
 
@@ -110,7 +112,7 @@ test('a full per flip earns three brief boosts, queuing the same three fulls ear
 })
 
 test('a full-charge straight triple on bounce two runs out of airtime before five twists',()=>{
-  for(const [first,gap,open,twist] of [[150,140,1720,3.879],[215,100,1700,3.741]]){
+  for(const [first,gap,open,twist] of [[150,140,1720,3.879],[215,100,1700,3.729]]){
     const taps=Array.from({length:10},(_,i)=>first+i*gap)
     const {result}=fly({jump:2,taps,open})
     assert.equal(result.reason,'Twist unfinished')
@@ -133,18 +135,22 @@ test('a higher straight triple can finish four twists, a fifth or sixth runs out
   }
 })
 
-test('opening a layout brakes the flip once during a long twist, re-holding cancels a pending opening',()=>{
-  const rates=[]
-  fly({taps:together(3),open:240,act(g,ms){
-    if([335,340,415,490,1000,1300].includes(ms))rates.push(speed(g))
-  }})
-  assert.equal(rates[0],585)
-  assert.ok(rates[1]>rates[2]&&rates[2]>rates[3])
-  assert.deepEqual(rates.slice(3),[7,7,7])
-  fly({taps:together(3),open:240,act(g,ms){
-    if(ms===315)g.press('KeyF')
-    if(ms===1000)assert.equal(speed(g),552)
-  }})
+test('releasing F during linked twists keeps the flip moving until the last twist opens',()=>{
+  for(const arrow of ['ArrowLeft','ArrowRight']){
+    const run=(open,act)=>fly({arrow,taps:together(3),open,act})
+    const held=run(1885)
+    const last=held.fulls.at(-1)
+    assert.equal(last,1440)
+    for(const open of [150,240,1000,last-5]){
+      const {trace}=run(open)
+      const end=(last+100)/5
+      assert.deepEqual(trace.slice(0,end),held.trace.slice(0,end))
+      assert.ok(Math.abs(trace[end][1]/held.trace[end][1]-.2)<.0001)
+      assert.ok(Math.abs(trace[1700/5][1]/held.trace[1700/5][1]-.2)<.0001)
+    }
+    const reheld=run(240,(g,ms)=>{if(ms===640)g.press('KeyF')})
+    assert.deepEqual(reheld.trace.slice(0,1800/5),held.trace.slice(0,1800/5))
+  }
 })
 
 test('opening between wraps changes flip speed without resetting the twist pace',()=>{
@@ -155,7 +161,7 @@ test('opening between wraps changes flip speed without resetting the twist pace'
     }})
     assert.deepEqual(fulls,[605,1495])
   }
-  assert.deepEqual(rates,[7,552])
+  assert.deepEqual(rates,[110,552])
 })
 
 test('twist timing starts fresh on the next bounce, including turns queued on the bed',()=>{
@@ -210,7 +216,7 @@ test('even the lightest charged layout keeps turning through repeated wraps',()=
     const direction=Math.sign(trace[95/5][1])
     for(let i=650/5;i<=1900/5;i++)assert.ok((trace[i][0]-trace[i-1][0])*direction>0)
     const degrees=(trace[1700/5][0]-trace[700/5][0])*direction*180/Math.PI
-    assert.ok(Math.abs(degrees-3.3)<.1)
+    assert.ok(Math.abs(degrees-Math.abs(trace[95/5][1])*180/Math.PI*.2)<.1)
   }
 })
 
@@ -220,13 +226,13 @@ test('F → FD → three taps → F carries a pike Rudy out through the opening'
       if(ms===50)g.press('KeyD')
       if(ms===1045)g.release('KeyD')
     }})
-    const {trace,result}=run(1795)
+    const {trace,result}=run(1830)
     assert.ok(result.ok&&result.to==='feet'&&Math.abs(result.flip-3)<.01)
     assert.equal(result.twist,1.5)
     assert.deepEqual([805,1005,1500,1800].map(ms=>Math.round(flipRate(trace[ms/5]))),[679,543,435,435])
     for(let i=805/5;i<=1825/5;i++)assert.ok(Math.abs(flipRate(trace[i])-flipRate(trace[i-1]))<12)
     // Releasing F one tick later during the return to layout shifts
-    // the brake by one tick without changing the final 1.25% carry.
+    // the opening by one tick without changing the final speed fraction.
     const a=run(1390).trace,b=run(1395).trace
     const end=1950/5
     const extra=Math.abs(a[end][0]-b[end][0])*180/Math.PI
@@ -234,13 +240,13 @@ test('F → FD → three taps → F carries a pike Rudy out through the opening'
     assert.ok(Math.abs(extra-expected)<.001)
     assert.ok(Math.abs(flipRate(a[end])-flipRate(b[end]))<.01)
     for(const frames of [a,b])
-      assert.ok(Math.abs(flipRate(frames[end])/flipRate(frames[1005/5])-.0125)<.001)
+      assert.ok(Math.abs(flipRate(frames[end])/flipRate(frames[1450/5])-.2)<.001)
   }
 })
 
 test('F held through tuck and pike gives the same rudy timing and gradual flip reduction',()=>{
   for(const arrow of ['ArrowRight','ArrowLeft']){
-    const run=(key,releaseFirst)=>fly({jump:5,arrow,taps:[700,800],open:1740,act(g,ms){
+    const run=(key,releaseFirst)=>fly({jump:5,arrow,taps:[700,800],open:1770,act(g,ms){
       if(ms===50)g.press(key)
       if(ms===600){
         if(releaseFirst)g.release(key)

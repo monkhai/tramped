@@ -81,7 +81,7 @@ function simulate(a,b,backend){
   console.log((backend?'WebAssembly':'JavaScript')+' matched '+release.slice(0,7)+' across '+count+
     ' game states, including delayed releases at nine display rates.')
 }
-function compareTuned(a,b,CoastTrial,backend){
+function compareTuned(a,b,CoastTrial,TimedFlight,backend){
   useEngine(backend)
   let count=0
   function check(x,y){
@@ -100,13 +100,25 @@ function compareTuned(a,b,CoastTrial,backend){
     }
     assert.ok(x.lastLanding?.ok,key)
   }
+  // Use the archived trial's apparatus and twist clock with the original
+  // main controller's opening. The trial's separate coast brake is gone.
+  class ReferencePass extends a.dmt.TrialPass {
+    openWrap(){
+      if(this.wrapExit==='open')return
+      this.spin/=this.wrapGain
+      this.brake=null
+      TimedFlight.prototype.changeSpin.call(this,'twist','open')
+      this.wrapExit='open'
+    }
+  }
   for(const routine of ['quad','rudy','split','full','spotter']){
     const options={routine,spotter:routine==='spotter'}
-    const x=new a.dmt.TrialPass(options),y=new b.dmt.Pass(options)
+    const x=new ReferencePass(options),y=new b.dmt.Pass(options)
     assert.equal(!!y.dynamics.solver,!!backend)
     assert.equal(y.timeScale,x.timeScale)
     for(let i=0;i<3500&&!x.ended;i++){
-      a.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
+      // Play the updated example controls against both controllers.
+      b.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
       check(x,y)
       const {worlds,...recorded}=a.dReplay.frame(x)
       assert.deepEqual(b.dReplay.frame(y),recorded,routine+' frame '+i)
@@ -114,7 +126,7 @@ function compareTuned(a,b,CoastTrial,backend){
     assert.deepEqual(y.inputs,x.inputs)
     assert.ok(x.outcome?.ok,routine)
   }
-  console.log((backend?'WebAssembly':'JavaScript')+' matched the approved Trampoline and Double Mini flights across '+count+' game states.')
+  console.log((backend?'WebAssembly':'JavaScript')+' matched the tuned flights with the original opening across '+count+' game states.')
 }
 
 // Tumbling's frame format changed between the two releases. Its inputs
@@ -137,8 +149,9 @@ await withRelease(async path=>{
 await withRelease(async path=>{
   const reference=await load(path)
   const {CoastTrial}=await import(pathToFileURL(join(path,'web/twist-trial.js')))
+  const {TimedFlight}=await import(pathToFileURL(join(path,'web/timed-flight.js')))
   for(const api of [backend,null]){
-    compareTuned(reference,current,CoastTrial,api)
+    compareTuned(reference,current,CoastTrial,TimedFlight,api)
     compareTumbling(reference,current)
   }
 },['engine/*.js'],tunedRelease)
