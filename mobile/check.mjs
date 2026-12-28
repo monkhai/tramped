@@ -1,4 +1,5 @@
 import vm from 'node:vm'
+import {execFileSync,spawnSync} from 'node:child_process'
 import {inflateSync} from 'node:zlib'
 import {arenas} from '../web/arenas/catalog.js'
 import {displayRig} from '../web/visuals/rig.js'
@@ -35,6 +36,16 @@ assert.equal(player.find(o=>o.mode===3).pos.length,23675*3)
 assert.equal(player.filter(o=>o.mode===4).length,2)
 assert.ok(ctx.arenaSource.includes('fragment float4 shade'))
 assert.ok(!ctx.arenaSource.includes('// @'))
+// The JavaScriptCore tests consume the draw buffers without compiling the
+// shader. Check the assembled source the app passes to makeLibrary as well.
+if(process.platform==='darwin'){
+  const metal=['--sdk','iphoneos','metal']
+  if(spawnSync('xcrun',[...metal,'--version']).status===0){
+    execFileSync('xcrun',[...metal,'-std=ios-metal2.4','-x','metal','-c','-','-o','/dev/null'],
+      {input:ctx.arenaSource})
+    console.log('Packed shader compiled for iOS')
+  }else console.log('Skipping shader compilation because the iOS Metal toolchain is unavailable')
+}
 assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
 assert.ok(ctx.artMaps[0].length>2e6&&ctx.artMaps[1].length>8e5)

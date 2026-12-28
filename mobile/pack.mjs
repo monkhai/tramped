@@ -64,7 +64,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
     ['export function refreshNormals(geometry){','export function refreshNormals(geometry){\n  if(globalThis.arenaSkin && geometry.attributes.normal && globalThis.metalReady)return']
   ]))
   b.onLoad({filter:/web\/visuals\/athlete\.js$/},({path})=>transform(path,[
-    ['async function performanceAthlete','function performanceAthlete'],
+    ['async function studyAthlete','function studyAthlete'],
     // The native bake gets byte arrays from esbuild. Keep the rig creation
     // and skip only the browser fetch, image decode and texture settings.
     [/  const loader=new T\.TextureLoader\(\)[\s\S]*?  const rig=displayRig/,
@@ -88,7 +88,7 @@ const result=await build({entryPoints:['game.js'],bundle:true,write:false,format
   b.onLoad({filter:/web\/scene\.js$/},({path})=>transform(path,[
     ['async function stage','function stage'],
     [/const renderer=new T.WebGLRenderer.*\n/,'const renderer=canvas.renderer\n'],
-    ['const aim=lighting(scene,renderer,exporting)','const aim=()=>{}'],
+    ['const aim=lighting(scene,renderer,exporting,look?.keyPosition)','const aim=()=>{}'],
     ['rig=await gymnast','rig=gymnast']
   ]))
   if(capturing)b.onLoad({filter:/\.js$/},({path})=>{
