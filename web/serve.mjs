@@ -32,6 +32,10 @@ export function gameServer({site=false,db=site?liveDatabase():null}={}){
     if(site&&path==='/api/leaderboard')return api(request,response)
     if(site&&path==='/api/ios')return ios(request,response)
     if(!['GET','HEAD'].includes(request.method))return end(405)
+    if(site&&path==='/dmt/touch.html'){
+      response.writeHead(308,{Location:'/dmt/'+request.url.slice(path.length)})
+      return response.end()
+    }
     if(path==='/favicon.ico')return end(204)
     const gameAsset=site && /^\/game\/[a-z-]+-[A-Z0-9]{8}\.(js|png|bin)$/.test(path)
     const target=gameAsset ? new URL('../dist'+path,import.meta.url) : files.get(path)

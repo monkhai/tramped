@@ -12,8 +12,11 @@
     const params = new URLSearchParams(location.search)
     // Return from the gym onto the board's navy background on first paint.
     if (['trampoline','dmt'].includes(params.get('board'))) document.documentElement.dataset.boardEntry = ''
-    if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
-      location.replace('/trampoline.html' + location.search + location.hash)
+    const oldOptions = ['start', 'feel', 'controls', 'stats', 'bed', 'lift']
+    if (params.has('demo') || oldOptions.some(key => params.has(key))) {
+      for (const key of oldOptions) params.delete(key)
+      const query = params.toString()
+      location.replace('/trampoline.html' + (query ? '?' + query : '') + location.hash)
     }
   </script>
   <link rel="stylesheet" href="/home.css">

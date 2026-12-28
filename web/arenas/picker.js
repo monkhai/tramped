@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {arenaKey,doubleMiniPath,saveArena,readAthlete,athleteUrl} from '../home/options.js'
+import {arenaKey,saveArena,readAthlete,athleteUrl} from '../home/options.js'
 import {arenas,arenaById,arenaUrl,championships,gym,worlds,europeans} from './catalog.js'
 import {badge,ticket} from './art.js'
 import {badgeBook} from './badges.js'
@@ -158,7 +158,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     // Hosted pages return to the poster. Downloaded games use relative URLs.
     if(!showLinks)return
     const base=new URL(sport==='trampoline'?'./':'../',url)
-    const paths=home?{trampoline:'/trampoline.html',dmt:doubleMiniPath()}:{trampoline:'',dmt:'dmt/'}
+    const paths=home?{trampoline:'/trampoline.html',dmt:'/dmt/'}:{trampoline:'',dmt:'dmt/'}
     if(home)home.href=link(new URL('/',url))
     for(const target of links.children){
       const id=target.dataset.sport

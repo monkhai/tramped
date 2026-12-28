@@ -218,7 +218,7 @@ async function exercise(mobile) {
       if (width === 568) await snap(page, 'landscape-settings')
     }
     assert.equal(await page.isChecked('#audio'), false)
-    const miniPath = mobile ? '/dmt/touch.html' : '/dmt/'
+    const miniPath = '/dmt/'
     const preview = page.getByRole('dialog', {name:'Choose arena'})
     const venue = async name => assert.equal(await preview.locator('h2').textContent(), name)
     const painted = async (id, sport) => {
@@ -445,7 +445,7 @@ async function exercise(mobile) {
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
       })), 'Game controls fit inside the viewport and can be pressed')
     }
-    assert.equal(await page.locator('.pads > button:visible').count(), 8)
+    assert.equal(await page.locator('.pads > button:visible').count(), 7)
     await checkGameControls()
     await snap(page, label + '-free-play')
     if (mobile) {
@@ -625,14 +625,16 @@ async function exercise(mobile) {
       await status('#angle', '061°')
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Pike at 61 degrees/)
       assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
-      assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')
+      const returnToGame = new URL(await page.getAttribute('.brand', 'href'))
+      assert.equal(returnToGame.pathname, '/trampoline.html')
+      assert.equal(returnToGame.searchParams.get('athlete'), 'female')
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
       assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp',
         'A shared view must leave the saved preference intact')
       const suffix = '?start=1&feel=spring&bed=return&stats=max&demo=seat#demo'
       await page.goto(origin + '/' + suffix)
-      await page.waitForURL(origin + '/trampoline.html' + suffix)
+      await page.waitForURL(origin + '/trampoline.html?demo=seat#demo')
       await status('#mode', 'Seat drop')
       await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }

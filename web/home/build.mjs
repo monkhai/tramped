@@ -9,8 +9,9 @@ import {games, homeFiles, hostedGame, previews} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
-// Clear the old generated page on incremental builds as well as fresh deploys.
+// Clear retired pages left by earlier builds.
 await rm(dest('tumbling/index.html'), {force:true})
+await rm(dest('dmt/touch.html'), {force:true})
 await mkdir(dest('assets'), {recursive:true})
 for (const file of homeFiles) await copyFile(source(file), dest(file))
 await appendFile(dest('home.css'), '\n' + await readFile(source('../arenas/wardrobe.css'), 'utf8'))
@@ -34,7 +35,9 @@ for (const name of await readdir(dest('arenas'))) {
 for (const file of previews) {
   await copyFile(source('../../mobile/modules/arena/ios/ArenaPreviews/' + file), dest('arenas/' + file))
 }
-await copyFile(source('../turntable.html'), dest('turntable.html'))
+const viewer = await readFile(source('../turntable.html'), 'utf8')
+await writeFile(dest('turntable.html'), viewer.replace(
+  '<a class="brand" href="index.html"', '<a class="brand" href="/trampoline.html"'))
 // The offline pages are self-contained. For the hosted pages share the
 // renderer, physics, textures and lighting across games and visits.
 const gameDir = fileURLToPath(dest('game/'))
