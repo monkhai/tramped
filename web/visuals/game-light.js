@@ -5,6 +5,9 @@ import drape from '../film/assets/drape.webp'
 import timber from '../film/assets/timber.webp'
 import floor from '../film/assets/floor.webp'
 import gallery from '../film/assets/gallery.webp'
+import officials from '../film/assets/officials.webp'
+import petersburg from '../film/assets/petersburg.webp'
+import {eventFloor} from '../film/competition.js'
 import gear from '../film/assets/storage.bin'
 import bowlSeats from '../film/assets/bowl-seats.bin'
 import drapeSeats from '../film/assets/drape-seats.bin'
@@ -72,7 +75,10 @@ export async function gameLighting(athlete,{cutout=false,entry}={}){
   const loader=new T.ImageLoader()
   const art={gym,bowl,drape,timber},models={gym:gear,bowl:bowlSeats,drape:drapeSeats,timber:timberSeats}
   const {images,load,prepareRoom}=roomLibrary(
-    type=>loader.loadAsync(art[type]),type=>bytes(models[type]),()=>loader.loadAsync(gallery))
+    type=>loader.loadAsync(art[type]),type=>bytes(models[type]),async()=>{
+      const [people,staff]=await Promise.all([gallery,officials].map(url=>loader.loadAsync(url)))
+      return {people,staff}
+    },()=>loader.loadAsync(petersburg))
   // The optional still exporter mounts every venue synchronously. Games
   // request only the initial venue, then fetch other halls on selection.
   const rooms=cutout?[]:entry?[prepareRoom(entry)]:interiors.map(load)
@@ -170,7 +176,7 @@ export async function gameLighting(athlete,{cutout=false,entry}={}){
     else stage.background.set(competition.value?0x0e1421:0xbab8b2)
   }
   return {
-    ...optics,keyPosition,track,firstDrop,reach,prepareRoom,
+    ...optics,keyPosition,track,firstDrop,reach,prepareRoom,eventFloor,
     get bounds(){return competition.value?championship:training},
     trampoline(trampoline){
       dressHardware(trampoline)

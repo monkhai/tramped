@@ -128,7 +128,7 @@ test('desktop games share one immutable set of venue and athlete artwork', async
     const page=await (await request(path)).text()
     const files=[...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.webp/g))].sort()
     assert.deepEqual(files.map(name=>name.slice(6,-14)).sort(),
-      ['bowl','drape','elbow','floor','gallery','gym','knee','textile','timber','womens-arm'])
+      ['bowl','drape','elbow','floor','gallery','gym','knee','officials','petersburg','textile','timber','womens-arm'])
     if(shared)assert.deepEqual(files,shared)
     shared=files
     const models = [...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.bin/g))]
@@ -147,6 +147,9 @@ test('desktop games share one immutable set of venue and athlete artwork', async
       assert.equal(response.status,200)
       assert.equal(response.headers.get('content-type'),'image/webp')
       assert.match(response.headers.get('cache-control'),/immutable/)
+      if(/\/(officials|petersburg)-/.test(asset)){
+        assert.ok(!study.includes(asset),'the model viewer should not preload '+asset)
+      }
       await response.body.cancel()
     }
   }

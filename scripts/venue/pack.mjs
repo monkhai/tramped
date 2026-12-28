@@ -92,6 +92,11 @@ async function audience(){
   ctx.fillStyle='white'
   ctx.fillRect(0,768,384,32)
   await save(canvas,'gallery',90)
+
+  const staff=createCanvas(864,408),c=staff.getContext('2d')
+  c.imageSmoothingQuality='high'
+  c.drawImage(await loadImage(join(root,'bowl','officials.png')),0,0,864,408)
+  await save(staff,'officials',93)
 }
 
 const probes=[],fields=[]

@@ -38,7 +38,7 @@ test('a failed switch leaves the previous interior intact and can be retried',as
     return type+' geometry'
   })
   const tokyo=arenaById('tokyo-2019')
-  await rooms.prepareRoom(arenaById('nanjing-2026'))
+  await rooms.prepareRoom(arenaById('st-petersburg-2018'))
   await assert.rejects(rooms.prepareRoom(tokyo),/missing seats/)
   assert.deepEqual(rooms.images,{drape:'drape photo',seats:{drape:'drape geometry'}})
   await rooms.prepareRoom(tokyo)
@@ -62,4 +62,22 @@ test('the crowd is lazy, shared by all events and retried with the first hall',a
   assert.equal(calls.length,2)
   assert.equal(rooms.images.gallery,'portraits')
   assert.equal(rooms.images.seats.drape,'drape rails')
+})
+
+test('only the 2018 panorama requests a mural and a failed print never publishes a half-built room',async()=>{
+  let attempts=0
+  const rooms=roomLibrary(async type=>type,async()=>true,async()=>true,async()=>{
+    if(++attempts===1)throw Error('missing print')
+    return 'skyline'
+  })
+  for(const id of ['st-petersburg-2012','tokyo-2019'])await rooms.prepareRoom(arenaById(id))
+  assert.equal(attempts,0)
+  const entry=arenaById('st-petersburg-2018')
+  await assert.rejects(rooms.prepareRoom(entry),/missing print/)
+  assert.equal(rooms.images.drape,undefined)
+  assert.equal(rooms.images.skyline,undefined)
+  await rooms.prepareRoom(entry)
+  assert.equal(rooms.images.skyline,'skyline')
+  assert.equal(rooms.prepareRoom(entry),undefined)
+  assert.equal(attempts,2)
 })

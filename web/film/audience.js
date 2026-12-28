@@ -29,14 +29,20 @@ function scramble(x){
 
 // Place the crowd once when building the seating. The placement lists
 // can be discarded as soon as the vertex buffers have been filled.
-export function spectators(kind,edition){
-  const seed=kind==='timber'?101:kind==='drape'?211:309
+// Preserve gaps for the coloured seating and aisles. These are
+// threshold values for the seeded scatter, not attendance figures.
+const gaps={baku:104,acrobats:93,ariake:98,wood:105,multiusos:78,scoreCube:83,
+  sofia:76,iceberg:98,orange:82,loop:23,squares:29,indoor:39,barrel:91,lightGrid:93}
+
+export function spectators(kind,edition,stand){
+  const seed=(kind==='timber'?101:kind==='drape'?211:309)+(stand?edition*173:0)
+  const gap=gaps[stand]??57
   const placed=figures.map(()=>[])
   return (x,y,z)=>{
     const row=Math.round(y*3),seat=Math.round((x+z)/.54)
     const hash=scramble(seed+seat+row*131+Math.round(x*8)*2048)
     const group=scramble(seed+(seat>>2)+row*47)
-    if(group<0x20000000||(hash&255)<57)return
+    if(group<0x20000000||(hash&255)<gap)return
 
     // Follow the overlapping pools of light on the rake. The overhang
     // cuts out most of the overhead key along the back row.

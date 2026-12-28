@@ -86,7 +86,7 @@ window.startStills=async function({sport,layer,first}){
       }else{
         select=entry=>{
           if(entry===current)return
-          const event=entry===gym?null:entry
+          const event=entry===gym?null:look.eventFloor(entry)
           if(root.children.length)disposeRoom(root.children[0])
           const room=look.room(event,sport)
           install(room,event)

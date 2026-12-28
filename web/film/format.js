@@ -4,7 +4,7 @@ export const interiors=['gym','bowl','drape','timber']
 export function roomType(entry){
   if(!entry||entry.id==='gym')return 'gym'
   if(entry.art==='sunrise')return 'timber'
-  return ['river','ribbons','bridge','loops','wave','spire'].includes(entry.art)?'drape':'bowl'
+  return entry.art==='bridge'?'drape':'bowl'
 }
 
 export const training={half:32,rear:13,near:16,top:11.5}

@@ -52,10 +52,17 @@ export function shell(room,map,event,curtain){
   return roomMesh
 }
 
-// The lower seats are geometric. The upper bank is far enough away
-// to keep its path-traced light and texture on the tiered shell. Change
-// the blue dye in the same bays, preserving luminance, grey rail glints
-// and the coloured light on the acoustic ceiling.
+// Balance the baked violet wash against the houselights seen at each
+// meet. The fourth component is the proportion of neutral light. Use
+// the blue upholstery mask before relighting, so it never tints rails.
+const houselights={
+  scoreCube:[.98,1.02,1.06,.92],sofia:[1.08,1.04,.95,.94],
+  indoor:[1.08,.93,.86,.89],raceway:[1.02,.91,.83,.9],
+  iceberg:[.85,1.01,1.17,.89],orange:[1.21,.99,.82,.92],
+  pisuerga:[.37,.33,.4,.86],baku:[.59,.95,1,.9],
+  acrobats:[.36,.46,.56,.86],loop:[.57,.25,.61,.57]
+}
+
 function upperSeats({geometry,material},entry){
   if(!upholstery(entry,0,-28))return
   const position=geometry.attributes.position
@@ -70,12 +77,16 @@ function upperSeats({geometry,material},entry){
   }
   geometry.setAttribute('color',dye)
   material.vertexColors=true
+  const wash=houselights[entry.stand]??[.94,.97,1.02,.76]
   material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.uniforms.houseLight={value:new T.Vector4(...wash)}
+    shader.fragmentShader='uniform vec4 houseLight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       vec3 rec709=vec3(.2126,.7152,.0722);
       vec3 lit=diffuseColor.rgb;
       float blue=smoothstep(.003,.031,lit.b-2.1*lit.r-.75*lit.g);
-      diffuseColor.rgb+=.75*blue*(dot(lit,rec709)*vColor-dot(vColor,rec709)*lit);
+      float lux=dot(lit,rec709);
+      vec3 bank=mix(lit,lux*houseLight.rgb,houseLight.a);
+      diffuseColor.rgb=bank+.75*blue*(lux*vColor-dot(vColor,rec709)*bank);
     `)
   }
 }
@@ -117,7 +128,7 @@ export function venue(images,background,entry,sport,transmission,reflection){
   openTunnels(wall.geometry,type)
   if(type==='bowl')upperSeats(wall,entry)
   if(type==='drape')stageLight(wall,entry)
-  if(entry)wall.add(seating(images.seats[type],type,entry,images.gallery))
+  if(entry)wall.add(seating(images.seats[type],type,entry,images.gallery.people))
   background(wall)
   root.add(wall)
   const equipment=entry?null:storage(images.gear)
@@ -125,7 +136,7 @@ export function venue(images,background,entry,sport,transmission,reflection){
   root.add(court(space,atlas,texture(images.floor),entry,sport,transmission,reflection))
   if(equipment)root.add(equipment)
   else{
-    ribbon(root,entry,sport)
+    ribbon(root,entry,sport,images.gallery.staff,images.skyline)
     if(sport==='trampoline')decks(root,entry)
   }
   return root

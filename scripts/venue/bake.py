@@ -266,6 +266,10 @@ def main():
     out = args.out
     out.mkdir(exist_ok=True,parents=True)
     scene = configure(args)
+    if args.passes == ['officials']:
+        from officials import portraits
+        portraits(scene, out, render)
+        return
     if args.passes == ['portraits']:
         from gallery import portraits
         portraits(scene, out, render)

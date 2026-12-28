@@ -5,6 +5,7 @@ import {Color,DoubleSide,PerspectiveCamera,Vector3} from 'three'
 import {arenaById,championships} from '../arenas/catalog.js'
 import {start} from '../dmt/course.js'
 import {seating,upholstery} from './seats.js'
+import {eventFloor} from './competition.js'
 
 // A half-back, repeated on both returns, and a guard post. The first
 // placement is the actual fourth-row centre seat in bowl's left rear bay.
@@ -168,7 +169,7 @@ test('Two-argument calls, original venues and missing palettes use the bake unto
   }
 })
 
-test('Baku uses five contiguous sections shared by both tiers and both editions',()=>{
+test('the shared catalogue palette follows the bay boundaries around both corners',()=>{
   const source=rgb(lower(),8)
   for(const id of ['baku-2018','baku-2021']){
     const entry=arenaById(id)
@@ -186,6 +187,34 @@ test('Baku uses five contiguous sections shared by both tiers and both editions'
     for(const side of [-1,1]){
       assert.deepEqual(upholstery(entry,side*31,-22),upholstery(entry,side*25.2,-28))
       assert.deepEqual(upholstery(entry,side*34,-19),upholstery(entry,side*40,-13.3))
+    }
+  }
+})
+
+test('a Baku row mixes the five seat colours without moving a single chair',()=>{
+  for(const id of ['baku-2018','baku-2021']){
+    const event=eventFloor(arenaById(id))
+    const colours=new Set()
+    for(let i=-6;i<=6;i++){
+      const block=samples(.54*i)
+      const pan=lower(event,block)
+      colours.add(rgb(pan,8).join(','))
+      assert.deepEqual(pan.geometry.attributes.position.array,lower(undefined,block).geometry.attributes.position.array)
+    }
+    assert.ok(colours.size>=4&&colours.size<=event.seats.length,id)
+  }
+})
+
+test('the Baku covers skip chairs and people, preserving the steps and adjacent banks',()=>{
+  for(const id of ['baku-2018','baku-2021']){
+    const entry=eventFloor(arenaById(id))
+    for(const x of entry.covers)for(const gallery of [null,{width:384,height:800}]){
+      const triangles=(u,z)=>seating(samples(u,z),'bowl',entry,gallery).children[0].geometry.index.count/3
+      assert.equal(triangles(x,-18.05),4)
+      assert.equal(triangles(x,-23.4),4)
+      assert.ok(triangles(x,-25)>4)
+      assert.ok(triangles(0,-18.05)>4)
+      assert.ok(triangles(x,-13.3)>4)
     }
   }
 })

@@ -39,6 +39,17 @@ export function upholstery(entry,x,z){
   if(seats)return swatch(seats[section(x,z)%seats.length])
 }
 
+// In Baku the multicolour pattern is on individual pans. In Sochi
+// broad stripes are laid across the rake, interrupted at the stairs.
+function chairCover(entry,x,y,z,n){
+  if(entry.stand==='baku'||entry.stand==='acrobats'){
+    const key=Math.round(x*512)+Math.round(z*512)*1523+Math.round(y*512)*193
+    return ((Math.imul(key^(key>>>16),0x85ebca6b)>>>8)%n)
+  }
+  if(entry.stand==='iceberg')return (Math.floor(y*1.24)+section(x,z))%n
+  return section(x,z)%n
+}
+
 function coverPalettes(palette,kind,entry){
   const seats=fabrics(entry)
   if(!seats)return
@@ -49,16 +60,20 @@ function coverPalettes(palette,kind,entry){
   const [shadow,body,glint,white]=(kind==='drape'?[4,18,64,134]:[8,27,100,170]).map(i=>linear[i])
   return seats.map(hex=>{
     const dye=swatch(hex).toArray()
+    // The normalised dye alone cannot separate white seats from blue
+    // ones in Sochi. Keep the original swatch's lightness for that step.
+    const gain=entry.stand==='iceberg'?(luminance(...new Color(hex).toArray())>.5?6.5:1.93):
+      entry.stand==='baku'||entry.stand==='acrobats'?2.45:
+      entry.stand==='orange'?3.1:entry.stand==='pisuerga'?1.82:1
     const cover=palette.slice()
     for(let i=0;i<palette.length;i+=3){
       const light=luminance(palette[i],palette[i+1],palette[i+2])
       const peak=Math.max(2*light,palette[i],palette[i+1],palette[i+2])
-      // Equal luminance at both ends keeps the baked shading. Retain at
-      // least 18% of the original colour for the blue light in the room.
+      // Retain at least 18% of the original light for the blue in the room.
       const mix=.82*smoothstep(light,shadow,body)*(1-smoothstep(peak,glint,white))
       for(let j=0;j<3;j++){
         const c=palette[i+j]
-        cover[i+j]=Math.min(65535,Math.round(c+mix*(light*dye[j]-c)))
+        cover[i+j]=Math.min(65535,Math.round(c+mix*(light*gain*dye[j]-c)))
       }
     }
     return cover
@@ -120,7 +135,7 @@ export function seating(bytes,kind,entry,gallery){
   if(!shapes||!colors||colors>4096||offset>bytes.length)throw new Error('Invalid seating header')
   const palette=Uint16Array.from(bytes.subarray(16,offset),c=>linear[c])
   const covers=coverPalettes(palette,kind,entry)
-  const spectator=gallery&&spectators(kind,(entry?.year??0)*64+(entry?.edition??0))
+  const spectator=gallery&&spectators(kind,(entry?.year??0)*64+(entry?.edition??0),entry?.stand)
   const batches=new Map()
   let pointsRead=0,indicesRead=0
   for(let shape=0;shape<shapes;shape++){
@@ -143,6 +158,10 @@ export function seating(bytes,kind,entry,gallery){
     for(let i=0;i<copies;i++,offset+=record){
       const x=data.getInt16(offset,true)/512,y=data.getInt16(offset+2,true)/512
       const z=data.getInt16(offset+4,true)/512,yaw=data.getInt16(offset+6,true)*Math.PI/32768
+      // The tied covers occupy full rows on the long side in Baku.
+      // Keep the aisle rails and the seat banks around the corner.
+      if(chair&&z< -17&&z> -24.22&&entry?.covers?.some(centre=>
+        Math.abs(x-centre)<entry.coverWidth/2+.14))continue
       // Two 8.4 m bays per cell. The DMT camera can cull the other end
       // without per-chair draws, per-frame updates or a custom shader.
       const key=Math.round(x/16.8)+16*Math.floor((z+29.4)/16.8)
@@ -152,7 +171,7 @@ export function seating(bytes,kind,entry,gallery){
         batches.set(key,batch)
       }
       const figure=chair&&spectator&&spectator(x,y,z)
-      const shades=chair&&covers?covers[section(x,z)%covers.length]:palette
+      const shades=chair&&covers?covers[chairCover(entry,x,y,z,covers.length)]:palette
       const part=figure?{...figure,x,y,z,yaw}:{points,faces,x,y,z,yaw,light:offset+8,palette:shades}
       batch.parts.push(part)
       batch.vertices+=part.points.length/3

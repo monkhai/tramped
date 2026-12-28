@@ -280,10 +280,10 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     mount(training,install,look){
       prepareRoom=look?.prepareRoom
       replace=entry=>{
-        const competition=entry!==gym
-        const group=look?look.room(competition?entry:null,sport):competition?championship(entry,sport):training()
-        install(group,competition?entry:null)
-        look?.venue(group,competition?entry:null,sport)
+        const floor=entry===gym?null:look?.eventFloor?.(entry)??entry
+        const group=look?look.room(floor,sport):floor?championship(floor,sport):training()
+        install(group,floor)
+        look?.venue(group,floor,sport)
         if(room.children.length)disposeRoom(room.children[0])
         room.add(group)
       }

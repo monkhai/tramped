@@ -112,7 +112,11 @@ function finishCloth(material,key,body,trim=false){
       .replace('#include <opaque_fragment>','#include <opaque_fragment>\n'+coverContact)
       .replace('#include <bumpmap_pars_fragment>','#include <bumpmap_pars_fragment>\n'+stitching+(trim?vinyl:''))
       .replace('#include <normal_fragment_maps>','{\n'+body+(trim?relief:'')+'\n}')
-    if(!trim)lightLanding(shader)
+    if(!trim){
+      shader.uniforms.dmtZoneB={value:material.userData.zoneB}
+      shader.fragmentShader='uniform vec3 dmtZoneB;\n'+shader.fragmentShader
+      lightLanding(shader)
+    }
   }
   material.needsUpdate=true
 }
@@ -179,9 +183,10 @@ const upholstery=/* glsl */`
 // The target consists of sewn panels on one cover. The three foam inserts
 // underneath leave two softer channels through all colours. Reconstruct
 // coordinates from the live mesh, including its 6 mm setback at each end.
-function landingSurface(top,pad){
+function landingSurface(top,pad,zoneB){
   const m=top.material,{width,height}=top.geometry.parameters
   m.color.copy(pad)
+  m.userData.zoneB=zoneB?color(zoneB):new T.Color(.811,.449,.038)
   m.bumpMap=null
   m.normalMap=landingNormals(top.geometry.parameters)
   m.roughness=.328
@@ -190,14 +195,14 @@ function landingSurface(top,pad){
     float lengthwise=min(cut.x,${matLength}.-cut.x);
     float edge=min(lengthwise,${matWidth/2}-abs(cut.y));
     float joint=min(abs(cut.x-2.),abs(cut.x-4.));
-    // The gold field starts flush with the front of the mat. Its far
+    // Zone B starts flush with the front of the mat. Its far
     // edge is also the joint between the second and third foam blocks.
     float gold=max(cut.x-4.,abs(cut.y)-1.);
     float red=max(abs(cut.x-1.95)-1.25,abs(cut.y)-.50);
     float goldAA=max(.0001,.7*fwidth(gold)),redAA=max(.0001,.7*fwidth(red));
     float zoneB=1.-smoothstep(-goldAA,goldAA,gold);
     float zoneA=1.-smoothstep(-redAA,redAA,red);
-    vec3 dye=mix(diffuseColor.rgb,vec3(.811,.449,.038),zoneB);
+    vec3 dye=mix(diffuseColor.rgb,dmtZoneB,zoneB);
     dye=mix(dye,vec3(.518,.032,.028),zoneA);
     float seam=min(min(abs(gold),abs(red)),abs(edge-.022));
     float hemPixel=fwidth(edge);
@@ -759,6 +764,7 @@ export function dressDouble(group,entry){
   const railsMesh=frame.children.find(o=>o.material?.userData.cover)
   const top=course.children.find(o=>o.material?.userData.cover)
   const pad=color(entry?.pad??0x154d9e),foam=color(entry?.mat??0x20559d)
+  const landing=entry?.landing?color(entry.landing):pad
   const tape=pad.clone().multiplyScalar(.76),tab=pad.clone().multiplyScalar(.34)
   const material=railsMesh.material
   material.color.set(0xffffff)
@@ -767,7 +773,7 @@ export function dressDouble(group,entry){
   material.roughness=.46
   finishCloth(material,'film-dmt-bound-covers',upholstery,true)
   webbing(sheet,material.bumpMap)
-  landingSurface(top,pad)
+  landingSurface(top,landing,entry?.zoneB)
   suspension(frame,pad)
   labels(course,frame,material)
 
@@ -787,13 +793,13 @@ export function dressDouble(group,entry){
   const wings=clothBatch(),mats=clothBatch()
   rails(wings,pad,tape)
   replace(railsMesh,wings.geometry())
-  landingBase(mats,pad,foam,tape,tab)
+  landingBase(mats,landing,foam,tape,tab)
   const base=new T.Mesh(mats.geometry(),material)
   base.name='Landing blocks and safety mats'
   base.castShadow=base.receiveShadow=true
   course.add(base)
   groundDouble(course)
   const selvage=binding(sheet,material,color(0xe3ded0),true)
-  const valance=binding(top,material,pad,false)
+  const valance=binding(top,material,landing,false)
   return ()=>{selvage();valance()}
 }

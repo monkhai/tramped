@@ -269,9 +269,11 @@ async function checkLoading(base){
     await page.locator('.arena-option').filter({hasText:city}).first().click()
   }
   const current=()=>new URL(page.url()).searchParams.get('arena')
-  let release,requests=0,portraits=0
+  let release,requests=0,portraits=0,staff=0,skyline=0
   page.on('request',request=>{
     if(request.url().includes('/game/gallery-'))portraits++
+    if(request.url().includes('/game/officials-'))staff++
+    if(request.url().includes('/game/petersburg-'))skyline++
   })
   const hold=new Promise(resolve=>{release=resolve})
   const pattern='**/game/timber-seats-*.bin'
@@ -286,6 +288,7 @@ async function checkLoading(base){
     await page.waitForSelector('canvas[data-phase]')
     assert.equal(requests,0)
     assert.equal(portraits,0,'the training gym has no audience')
+    assert.equal(staff,0,'the training gym downloads no competition officials')
     assert.match(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--venue-still')),
       /gym-trampoline-landscape/)
     await choose('Tokyo 2019')
@@ -309,6 +312,12 @@ async function checkLoading(base){
     assert.equal(current(),'tokyo-2019')
     assert.equal(requests,2)
     assert.equal(portraits,1,'all competition rooms share one sheet')
+    assert.equal(staff,1,'both halls use the same officials after a failed switch')
+    assert.equal(skyline,0,'the skyline is not shared by other venues')
+    await choose('St. Petersburg 2018')
+    await busy.waitFor({state:'detached'})
+    assert.equal(current(),'st-petersburg-2018')
+    assert.equal(skyline,1,'the mural is fetched with its hall')
     assert.deepEqual(errors,[])
     console.log('Arena loading · initial hall, failed switch, retry, late response and reuse')
   }finally{
