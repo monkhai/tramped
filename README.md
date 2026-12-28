@@ -74,7 +74,7 @@ Each airborne twist tap applies to the current jump. A turn already in progress 
 
 The shaded band shows the full-power window around the bottom of your last flip’s bed contact. The dot marks when you released the arrow. Negative times are early. Carry depends on your landing and the direction of the next flip. After a half-out, the same arrow continues rotation even though front and back swap. **Fold speed** changes how quickly you close. **Pike** and **Tuck** set the rotation rates at full closure relative to layout.
 
-In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. A fresh twist takes 100 ms to prepare. Linked taps extend the same wrap, and starting another twist while the arms reopen can shorten preparation. At the same launch speed, release timing and body position, a later tap leaves less airtime at the same cruising speed. Puck turns at 86% of the straight rate.
+In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. A fresh twist takes 100 ms to prepare. Linked taps extend the same wrap, and starting another twist while the arms reopen can shorten preparation. At the same launch speed, release timing and body position, a later tap leaves less airtime at the same cruising speed.
 
 **Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
 
@@ -134,11 +134,11 @@ Use a full Git clone so the mobile build can read its pinned athlete artwork. On
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)
 
-[Watch the fabric and muscle close-ups](design/renders/material-study.mp4) · [See a triple pike in Free Play](design/renders/motion/pike.mp4) · [Watch the 20-second preview](design/renders/showcase.mp4) · [Compare the model with the paintings](design/renders/reference-match.mp4) · [Watch the same jumps before and after](design/renders/before-after.mp4) · [See all ten poses](design/renders/comparisons)
+[See a triple pike in Free Play](design/renders/motion/pike.mp4) · [Watch the 20-second preview](design/renders/showcase.mp4) · [Watch the same jumps before and after](design/renders/before-after.mp4) · [See all nine poses](design/renders/comparisons)
 
 Open the [standalone viewer](web/turntable.html) or [compare the seat drop locally](http://127.0.0.1:5280/turntable.html?pose=seat&angle=45). Drag to orbit and use the arrow keys to step a degree. Shift with an arrow moves 45°. Toggle Compare to see the model alone and drag vertically to tilt. When zoomed, drag up or down to inspect details.
 
-The [ten reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
+The [nine reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
 
 ## Develop
 

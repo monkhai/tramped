@@ -17,7 +17,7 @@ async function load(path){
 }
 const fields=['phase','stage','count','t','total','angle','spin','yaw','twist','x','v','vx',
   'airY','h','depth','peak','support','shape','twisting',
-  'pose','touching','outcome','hand','puckWeight','charge','armed','keys','buffer','facing']
+  'pose','touching','outcome','hand','charge','armed','keys','buffer','facing']
 
 // Skill names were added after this archive. Compare the landing data they describe.
 function archivedLanding(landing){

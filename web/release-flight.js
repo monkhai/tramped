@@ -9,8 +9,8 @@ export const releaseDefaults=Object.freeze({...defaults,speed:.732026,strictness
 export const releaseTick=1/200
 export const blendTime=.1
 const toRadians=Math.PI/180
-export const rank=Object.freeze({open:0,straight:1,twist:2,pike:3,puck:4,tuck:4})
-export const boost=Object.freeze({straight:.90,twist:.50,pike:1.22,puck:1.50,tuck:1.50})
+export const rank=Object.freeze({open:0,straight:1,twist:2,pike:3,tuck:4})
+export const boost=Object.freeze({straight:.90,twist:.50,pike:1.22,tuck:1.50})
 const stat=x=>Math.max(.1,Math.min(1,x))
 const arrow=k=>k==='ArrowLeft'||k==='ArrowRight'
 const mix=(a,b,w)=>a+(b-a)*w
@@ -59,7 +59,6 @@ export class ReleaseFlight extends Flight {
   get timeScale(){return this.settings.speed*(this.settings.focus?this.focusScale:1)}
   get fullSpin(){return .35*(6.8+7.7*stat(this.settings.flip))}
   get heldShape(){
-    if(this.legacyPuck&&this.keys.has('KeyA'))return 'puck'
     if(this.keys.has('KeyS'))return 'tuck'
     if(this.keys.has('KeyD'))return 'pike'
     if(this.keys.has('KeyF'))return 'straight'
@@ -150,8 +149,6 @@ export class ReleaseFlight extends Flight {
   }
   twistPreparation(){return blendTime}
   // Release plays the whole opening in one blend. The tick finishing
-  // the twist still displays puck, so reserve that tick as well.
-  get puckRecovery(){return blendTime+this.stepSize}
   twistTiming(){
     const cruise=180/(390+1010*stat(this.settings.twist))
     return {ramp:0,cruise,reach:cruise*.28}

@@ -21,7 +21,7 @@ async function runs(root){
 }
 
 const fields=['phase','stage','support','count','t','total','x','h','airY','vx','v','takeoffSpeed',
-  'angle','twist','yaw','contactX','peak','lastTurn','puckWeight','flipped','openNow']
+  'angle','twist','yaw','contactX','peak','lastTurn','flipped','openNow']
 const earlier=await runs(before),current=await runs('.')
 let total=0
 for(const [k,[game,demo]] of current.entries()){

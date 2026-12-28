@@ -4,7 +4,7 @@ import { Flight, bodyMeter, poses, tick } from './flight.js'
 
 const inertia = bodyMeter()
 function launch(jump, key) {
-  const f = new Flight({legacyPuck:true}, inertia)
+  const f = new Flight({}, inertia)
   f.press('Space')
   while (f.count < jump && f.total < 30) f.step()
   assert.equal(f.count, jump)
@@ -29,7 +29,7 @@ test('the accepted half twist window never closes and reopens during the first t
         if (key === 'KeyD' && i === 65) f.release(key)
         // Ask for a turn on a copy so the next tick still follows the
         // original tuck or pike clip, independent of all earlier requests.
-        const copy = Object.assign(new Flight({legacyPuck:true}, inertia), f, {keys:new Set(f.keys), turns:[]})
+        const copy = Object.assign(new Flight({}, inertia), f, {keys:new Set(f.keys), turns:[]})
         const turn = tap(copy)
         if (!turn) {
           closed = true
@@ -46,7 +46,6 @@ test('the accepted half twist window never closes and reopens during the first t
 
 test('both sides of the former timing gaps complete the requested turn and land', () => {
   for (const [jump, key, taps, shape] of [
-    [6, 'KeyA', [37, 38, 39], 'puck'],
     [9, 'KeyD', [108, 109, 110], 'straight']
   ]) {
     for (const at of taps) {
@@ -58,10 +57,9 @@ test('both sides of the former timing gaps complete the requested turn and land'
       const turn = tap(f)
       assert.equal(turn?.shape, shape)
       if (at === 108) assert.ok(turn.delay > 0 && turn.delay <= tick)
-      if(shape!=='puck')f.release(key)
+      f.release(key)
       while (f.phase === 'air') {
         const before = f.yaw
-        if(shape==='puck'&&!f.turns.length)f.release(key)
         f.step()
         if (f.yaw === before) continue
         assert.ok(f.t >= turn.start || f.phase === 'bed')
@@ -76,7 +74,7 @@ test('both sides of the former timing gaps complete the requested turn and land'
 })
 
 test('full poses retain their timing and an almost straight body can twist without an arm snap', () => {
-  for (const [key, steps, delay] of [['KeyA', 0, .32], ['KeyA', 62, .17], ['KeyS', 62, .24], ['KeyD', 65, .24]]) {
+  for (const [key, steps, delay] of [['KeyS', 62, .24], ['KeyD', 65, .24]]) {
     const f = launch(9, key)
     for (let i = 0; i < steps; i++) f.step()
     assert.ok(Math.abs(tap(f).delay - delay) < 1e-9)

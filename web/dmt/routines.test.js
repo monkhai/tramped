@@ -2,14 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bodyMeter} from '../flight.js'
 import {Pass} from './pass.js'
-import {example,frame,replay,visitPass} from './replay.js'
+import {example,frame,replay} from './replay.js'
 import {passDetails,skillName} from './routines.js'
 import {available} from '../../mobile/dmt/feedback.mjs'
 
 const meter=bodyMeter(),worlds={flatBed:'worlds'}
 function play(routine){
-  const legacyPuck=routine==='puck'||routine==='single'
-  const g=new Pass({...worlds,routine,legacyPuck},meter)
+  const g=new Pass({...worlds,routine},meter)
   for(let i=0;!g.ended&&i<1800;i++){example(g);g.step()}
   assert.equal(g.outcome?.ok,true,g.notice)
   return g
@@ -21,7 +20,7 @@ test('saved quarter twists keep the same amount as the skill tally',()=>{
 
 const passes={
   quad:'4× Back tuck',full:'3× Back pike full in',
-  split:'3× Back pike ½ in ½ out',puck:'3× Back puck full in',single:'Back puck full twist'
+  split:'3× Back pike ½ in ½ out'
 }
 
 test('a triple pike half-out connects to a quad by feel across both bed strokes at 1×',()=>{
@@ -84,13 +83,13 @@ for(const [name,title] of Object.entries(passes)){
     assert.equal(skillName(exit),title)
     assert.ok(mount.halves[0].at>2&&mount.halves[0].at<3)
     assert.ok(Math.abs(mount.flip-3)<.02)
-    assert.ok(Math.abs(exit.flip-(name==='quad'?4:name==='single'?1:3))<.02)
+    assert.ok(Math.abs(exit.flip-(name==='quad'?4:3))<.02)
     assert.equal(exit.twist,name==='quad'?0:1)
     if(exit.twist){
       const [first,last]=exit.halves
       assert.ok(first.at<1)
       assert.ok(name==='split'?last.at>=2:last.at<1)
-      assert.equal(first.shape,name==='puck'||name==='single'?'puck':'straight')
+      assert.equal(first.shape,'straight')
     }
     // The routine selection isn't present when replaying a player's inputs.
     const frames=replay(g.settings,meter,g.inputs),end=frames.at(-1)
@@ -110,25 +109,11 @@ for(const [name,title] of Object.entries(passes)){
     if(exit.twist){
       const early=frames.filter(f=>f.leg==='Dismount'&&f.turning&&f.t<.8)
       assert.ok(early.length>0)
-      for(const f of early)assert.equal(f.shape,exit.shape==='puck'?'tuck':'pike')
+      for(const f of early)assert.equal(f.shape,'pike')
     }
   })
 }
 
-test('the same full twist in puck gives a single, double or triple by charge alone',()=>{
-  const triple=play('puck')
-  const start=triple.inputs.findLast(e=>e.key==='ArrowRight'&&e.down)
-  for(const [delay,n] of [[78,1],[53,2],[0,3]]){
-    const inputs=triple.inputs.map(e=>e===start?{...e,at:e.at+delay}:e)
-    const end=replay(triple.settings,meter,inputs).at(-1)
-    assert.equal(end.result.zone,'A')
-    assert.ok(end.result.ok&&end.result.count<=1)
-    const skill=end.steps[1]
-    assert.equal(skill.twist,1)
-    assert.equal(skill.shape,'puck')
-    assert.ok(Math.abs(skill.flip-n)<.02)
-  }
-})
 
 test('stray keys cannot arm a flip before Run or start a second dismount charge',()=>{
   const g=new Pass(worlds,meter)
@@ -238,20 +223,4 @@ test('the mount has a triple ceiling and a lost charge never leaks through the h
   assert.equal(g.phase,'air')
   assert.equal(g.spin,0)
   assert.equal(g.twistGoal,0)
-})
-
-test('old Double Mini inputs still replay puck with no compatibility field in the header',()=>{
-  const original=play('puck')
-  const rows=original.inputs.map(input=>({...input,type:'input'}))
-  const settings={...original.settings}
-  delete settings.legacyPuck
-  let ended=false
-  visitPass(settings,meter,rows,undefined,game=>{
-    if(!game.ended)return
-    ended=true
-    assert.deepEqual(game.steps,original.steps)
-    assert.deepEqual(game.outcome,original.outcome)
-    return false
-  })
-  assert.ok(ended)
 })

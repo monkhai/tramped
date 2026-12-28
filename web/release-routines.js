@@ -10,21 +10,6 @@ const shapes = [
   {arrow:'ArrowRight', shape:'KeyD', open:.775},
   {}
 ]
-const twists = [
-  {},
-  {up:[.25]},
-  {shape:'KeyD', open:.61},
-  {up:[.10,.29]},
-  {shape:'KeyA', open:.75, up:[.29]},
-  {shape:'KeyD', open:.80, up:[.44]},
-  {arrow:'ArrowLeft', shape:'KeyS', open:.655},
-  // The first half twist changes facing. Switch arrows to flip backward again.
-  {arrow:'ArrowRight', shape:'KeyA', open:.900, up:[.025]},
-  {arrow:'ArrowLeft', shape:'KeyA', open:.805, up:[.050]},
-  {shape:'KeyA', open:.76, up:[.50]},
-  {shape:'KeyD', open:.90, up:[.64]}
-]
-
 function play(game, jumps){
   if(game.phase==='ready'&&!game.count)game.press('Space')
   const next=jumps[game.count]
@@ -49,7 +34,5 @@ function play(game, jumps){
 }
 
 export const releaseShapes=game=>play(game,shapes)
-export const releaseTwists=game=>play(game,twists)
 // Pause briefly on the final contact before returning to live play.
 export const releaseShapeSeconds=12.75
-export const releaseTwistSeconds=17.90

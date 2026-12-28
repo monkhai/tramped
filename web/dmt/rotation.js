@@ -7,7 +7,7 @@ import {clamp,smooth} from './course.js'
 const measurements=new WeakMap()
 function moments(meter){
   if(!measurements.has(meter))measurements.set(meter,{
-    puck:meter(poses.puck,0),pike:meter(poses.pike,0),tuck:meter(poses.tuck,0)
+    pike:meter(poses.pike,0),tuck:meter(poses.tuck,0)
   })
   return measurements.get(meter)
 }
@@ -24,7 +24,7 @@ export function spinRates(meter,worlds=false,version=2){
   const rates=Object.freeze({
     ...(key==='worlds'?competition:classic),
     neutral:.86,open:worlds?.86:.34,straight:layout,twist:layout*wrap,
-    puck:folded(mass.puck)*wrap,pike:folded(mass.pike),tuck:folded(mass.tuck)
+    pike:folded(mass.pike),tuck:folded(mass.tuck)
   })
   mass[key]=rates
   return rates
@@ -41,8 +41,7 @@ export function loadedRates(rates,meter,load,dismount){
     return rates.straight*(1+r)/(mass[shape]+r)
   }
   const tuck=dismount?rates.flatTuck:rates.mountTuck
-  return {...rates,twist:rates.twist*(1+.14*load),pike:fold('pike',rates.pikeReserve),tuck:fold('tuck',tuck),
-    puck:fold('puck',tuck)*rates.twist/rates.straight}
+  return {...rates,twist:rates.twist*(1+.14*load),pike:fold('pike',rates.pikeReserve),tuck:fold('tuck',tuck)}
 }
 
 // At constant angular momentum, speed varies inversely with inertia.

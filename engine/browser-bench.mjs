@@ -84,8 +84,8 @@ function benchmark(){
   },20)
   run('Athlete mesh, '+samples.length+' poses',m=>()=>{
     let value=0
-    for(const {pose,wrap,legs,name} of samples){
-      m.rig.applyPose(pose,false,wrap,legs)
+    for(const {pose,legs,name} of samples){
+      m.rig.applyPose(pose,false,legs)
       if(name==='seat')m.rig.plantHands((x,z)=>-.18+.05*Math.sin(x*2+z),.84)
       value+=m.anatomy.measure(m.rig,'center').center.y
     }

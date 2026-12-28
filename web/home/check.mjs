@@ -584,7 +584,6 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
-    assert.ok(await page.locator('#puck').isHidden())
     assert.equal(await page.locator('.pads > button:visible').count(), 7)
     assert.equal(await page.locator('#advice, #flip, #chargeValue').count(), 0)
     assert.equal(await color('#primary'), await color(pad('KeyS')))

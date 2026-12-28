@@ -114,7 +114,7 @@ test('both controllers keep clean bounces live and allow an immediate retry mid-
 
 test('inverted, folded and off-center crashes stay finite and settle on the bed, pad or floor',()=>{
   for(const [pose,angle,x,rotation] of [[poses.straight,180,0,0],[poses.pike,270,1.76,-1],
-      [poses.tuck,90,1.76,6],[poses.straight,40,2.3,2],[poses.puck,-135,-.7,-5],[poses.straight,0,4,0]]){
+      [poses.tuck,90,1.76,6],[poses.straight,40,2.3,2],[poses.pike,-135,-.7,-5],[poses.straight,0,4,0]]){
     const f=new Fall({pose,angle:angle*Math.PI/180,rotation,x,yaw:0,gravity:9.8,vx:.2,v:-7})
     for(let i=0;i<240&&!f.settled;i++){
       f.advance(1/24)

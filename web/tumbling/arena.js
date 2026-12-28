@@ -84,7 +84,7 @@ export async function arena(canvas){
         smooth((g.t/g.duration-.17)/.17)*(1-smooth((g.t/g.duration-.65)/.14)):0
       const visible=weight?{...pose,shoulderTwist:pose.shoulderTwist+16*weight,
         elbowTwist:pose.elbowTwist+62*weight,wristTwist:pose.wristTwist+12*weight}:pose
-      rig.applyPose(visible,false,0,legs)
+      rig.applyPose(visible,false,legs)
       body=measure(rig,'center')
       lastPose=pose
       lastLegs=legs

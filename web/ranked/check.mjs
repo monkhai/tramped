@@ -259,7 +259,6 @@ async function touchControls() {
     await tap('Start pass')
     await touch.locator('body[data-ranked=dmt]').waitFor()
     assert.ok(await bed.isHidden())
-    assert.ok((await touch.locator('#puck').count())===0)
     await centered(touch)
     await tap('Run')
     await touch.locator('#primary[aria-label=Jump]').waitFor()
@@ -276,7 +275,6 @@ async function touchControls() {
     await tap('Free play')
     await touch.locator('body:not([data-ranked]) #primary[aria-label=Run]').waitFor()
     assert.ok(await bed.isVisible())
-    assert.ok((await touch.locator('#puck').count())===0)
     assert.match(await bed.getAttribute('aria-label'),/Trial/)
   } catch (error) {
     await snapshot('failure')

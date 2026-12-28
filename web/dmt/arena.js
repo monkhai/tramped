@@ -48,7 +48,7 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
   scene.add(person)
   const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
   let warm=!!document.querySelector('.games-link')
-  let prevW,prevH,lastPose,lastLegs,lastWrap,body
+  let prevW,prevH,lastPose,lastLegs,body
   const point=new V()
   return (g,mode=0,detail=false,mountFrames)=>{
     // On iPhone the controls can sit below the picture or over its corners.
@@ -70,16 +70,14 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
-    const wrap=motion.puckWeight??0
     // A held shape only changes the world pivot. Strides and recovery
     // override the paired legs, even when the base pose is unchanged.
-    if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
+    if(legs!==lastLegs||pose!==lastPose){
       // After the feet gather, use the normal overhead hand and shoulder fit.
-      rig.applyPose(legs?.pose??pose,false,wrap,legs?.placement?.contact?null:legs)
+      rig.applyPose(legs?.pose??pose,false,legs?.placement?.contact?null:legs)
       body=measure(rig,g.phase==='run'?undefined:'center')
       lastPose=pose
       lastLegs=legs
-      lastWrap=wrap
     }
     let y=motion.y??g.airY
     let anchor=x,patch

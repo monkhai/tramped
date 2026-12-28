@@ -4,7 +4,7 @@ import {skillName} from './routines.js'
 const tickMs=1000*stepFrame
 const degrees=180/Math.PI
 const round=n=>Math.round(n*100)/100
-const controls={KeyA:'Puck',KeyD:'Pike',KeyS:'Tuck',KeyF:'Layout',ArrowUp:'Half twist'}
+const controls={KeyD:'Pike',KeyS:'Tuck',KeyF:'Layout',ArrowUp:'Half twist'}
 
 function control(s,{key,down,cancel,twist}){
   if(cancel)return 'Cancel holds'
@@ -26,7 +26,7 @@ export function runLog(game,{arena='gym',layout='desktop',ignored=[],athlete,mou
   if(!inputs.length)throw Error('Start a run before saving.')
   const pausedAt=game.ended?null:Math.round(game.total/stepFrame)
   const {flatBed='current',spotter=false,speed,strictness,jump,flip,twist,focus,unload,auto}=game.settings
-  const settings={flatBed,spotter,speed,strictness,jump,flip,twist,focus,unload,auto,legacyPuck:game.legacyPuck}
+  const settings={flatBed,spotter,speed,strictness,jump,flip,twist,focus,unload,auto}
   if(game.worlds)settings.rotationVersion=game.settings.rotationVersion
   const revision=typeof __DMT_REVISION__==='string'?__DMT_REVISION__:undefined
   const rows=[{type:'run',format:'tramped.dmt',version:1,revision,tickMs,arena,layout,athlete,settings}]

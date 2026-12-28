@@ -37,7 +37,7 @@ test('the fitted runner rolls through support with under 5 mm of slip and no kne
   for(const f of replay({},meter)){
     if(!f.run)break
     const legs=stride(f)
-    rig.applyPose(legs.pose,false,0,legs)
+    rig.applyPose(legs.pose,false,legs)
     const y=Math.max(legs.hipHeight,-measure(rig).minY)
     near(y,legs.hipHeight,.0005)
     const knees=rig.sides.map(side=>-side.knee.rotation.z*deg)
@@ -81,7 +81,7 @@ function checkEntry(flatBed){
     for(let n=0;n<200&&g.phase!=='air';n++,g.step()){
       const s=frame(g,false),legs=stride(s)
       const paired=legs?.placement?.contact
-      rig.applyPose(legs?.pose??g.pose,true,0,paired?null:legs)
+      rig.applyPose(legs?.pose??g.pose,true,paired?null:legs)
       const angles=rig.sides.flatMap(side=>
         ['thigh','knee','ankle','shoulder','elbow'].map(j=>side[j].rotation.z*deg))
       // Even during the roll from a flat foot to fully pointed toes,
@@ -116,7 +116,7 @@ test('the running grip opens during the hurdle and cannot leak into the next pos
   const rig=displayRig(),frames=replay({},meter)
   const mesh=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   function surface(pose,legs){
-    rig.applyPose(pose,false,0,legs)
+    rig.applyPose(pose,false,legs)
     return mesh.geometry.attributes.position.array.slice()
   }
   const bed=frames.find(f=>f.phase==='bed')
@@ -190,7 +190,7 @@ test('a jump outside the green band keeps both feet planted as the mount loads',
   function position(f){
     const legs=stride(f)
     assert.ok(legs?.placement)
-    rig.applyPose(legs.pose,true,0,legs.placement.contact?null:legs)
+    rig.applyPose(legs.pose,true,legs.placement.contact?null:legs)
     const {center}=measure(rig,'center')
     const at=entryAnchor(f,rig,center,legs.placement)
     const x=joint=>{
@@ -242,7 +242,7 @@ test('a jump outside the green band keeps both feet planted as the mount loads',
 function mountPosition(rig,f){
   const legs=stride(f),pose=legs?.pose??f.pose
   assert.ok(Object.values(pose).every(Number.isFinite),'invalid pose at '+f.total)
-  rig.applyPose(pose,false,f.puckWeight??0,legs?.placement?.contact?null:legs)
+  rig.applyPose(pose,false,legs?.placement?.contact?null:legs)
   const {center}=measure(rig,'center')
   const at=legs?.placement?entryAnchor(f,rig,center,legs.placement):{x:f.x,y:f.airY}
   const sin=Math.sin(f.angle),cos=Math.cos(f.angle)
@@ -286,18 +286,18 @@ test('Worlds fitted ankles descend and rise continuously at all 67 accepted jump
   }
 })
 
-test('the free edge supports a charged mount through the whole stroke, including a queued puck twist',()=>{
+test('the free edge supports a charged mount through the whole stroke, including a queued twist',()=>{
   const rig=displayRig()
   for(const [tick,arrow,release,twist] of [
     [529,'ArrowRight',40,false],[529,'ArrowLeft',110,true],
     [532,'ArrowRight',65,true],[555,'ArrowLeft',65,true],[592,'ArrowRight',40,false]
   ]){
-    const g=new TrialPass({legacyPuck:true},meter)
+    const g=new TrialPass({},meter)
     g.press('Space')
     g.press(arrow)
     for(let i=0;i<tick;i++)g.step()
     g.release('Space')
-    g.press(twist?'KeyA':'KeyD')
+    g.press(twist?'KeyF':'KeyD')
     while(g.phase==='hurdle')g.step()
     assert.equal(g.phase,'bed')
     let previous,last
@@ -315,7 +315,7 @@ test('the free edge supports a charged mount through the whole stroke, including
     const air=frame(g)
     assert.ok(air.flight&&air.flipped)
     assert.equal(air.turning,twist)
-    if(twist)assert.equal(g.turns[0].shape,'puck')
+    if(twist)assert.equal(g.turns[0].shape,'straight')
     const first=mountPosition(rig,air)
     assert.ok(Math.abs(first.head.x-previous.head.x)<.055,'head snapped at '+tick)
     const limit=mountPosition(rig,between(last,air,.99999))

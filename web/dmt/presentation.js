@@ -46,7 +46,7 @@ export function between(a,b,u){
   if(a.pose!==b.pose&&(a.pose.twistPull!==undefined||b.pose.twistPull!==undefined))
     pose.twistPull=mix(a.pose.twistPull??0,b.pose.twistPull??0)
   const s={...a,pose,t:a.t+u*stepFrame,airY:mix(height(a),height(b))}
-  for(const key of ['x','v','vx','angle','depth','matDent','puckWeight','ring','total'])
+  for(const key of ['x','v','vx','angle','depth','matDent','ring','total'])
     s[key]=mix(a[key],b[key])
   // Touchdown rebases yaw to the new facing, possibly a full turn away.
   const yaw=b.yaw-a.yaw

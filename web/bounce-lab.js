@@ -248,8 +248,7 @@ export class LabFlight extends PlayableSpring {
   twistTiming(shape){
     const normal=super.twistTiming(shape)
     if(!this.bedTune)return normal
-    const wrap=shape==='puck'?.86:1
-    const pace=this.tune.twist*this.lift*wrap*(.8+.2*this.timing)
+    const pace=this.tune.twist*this.lift*(.8+.2*this.timing)
     const cruise=normal.cruise*fullTwists/pace
     return {cruise,ramp:cruise*.23,reach:cruise*.23}
   }

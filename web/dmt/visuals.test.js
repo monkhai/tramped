@@ -124,7 +124,7 @@ test(athlete+' — the shaded rig preserves the running stride and exact planted
   const frames=replay({},meter,events)
   const run=frames.find(f=>f.run&&f.vx>7)
   const leg=stride(run)
-  const fitted=rig.applyPose(run.pose,false,0,leg)
+  const fitted=rig.applyPose(run.pose,false,leg)
   assert.equal(fitted.hold,0)
   for(const side of rig.sides){
     const limb=side.s>0?leg.near:leg.far
@@ -136,7 +136,7 @@ test(athlete+' — the shaded rig preserves the running stride and exact planted
   for(const offset of [1,8,22,34,48,64,78,96,112,145,210,291]){
     const f=frames[hit+offset]
     rig.root.rotation.set(0,f.yaw,f.angle,'ZYX')
-    const p=rig.applyPose(f.pose,false,0,stride(f))
+    const p=rig.applyPose(f.pose,false,stride(f))
     assert.equal(p.grab,0)
     const body=measure(rig)
     near(f.stance.hipY+body.minY,matHeight-f.matDent,.0005)

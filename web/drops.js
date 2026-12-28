@@ -29,7 +29,7 @@ export const flatAngle=(surface,yaw)=>surface==='feet'?0:
 // will be when the torso reaches the bed. Count only an open, completed
 // skill with room for both ends of the body, including lateral drift.
 export function approachDrop(game){
-  if(game.turns.length||game.heldShape||game.puckWeight>.1)return null
+  if(game.turns.length||game.heldShape)return null
   if(game.action!=='drop'&&(game.pose.hip>30||game.pose.knee>38))return null
   if(Math.abs(Math.sin(game.angle))<.62)return null
   const surface=Math.sin(game.angle)*Math.cos(game.yaw)>0?'back':'front'

@@ -5,7 +5,7 @@ import {renderer,movie} from './offscreen.mjs'
 
 const plan=[
   ['tuck',0,45],['tuck',45,90],['tuck',180,225],['pike',-45,0],
-  ['twist',0,45],['puck',90,45],['seat',45,0],['takeoff',45,90],
+  ['twist',0,45],['seat',45,0],['takeoff',45,90],
   ['front',-45,0],['back',45,0],['straight',90,45],['standing',45,90]
 ]
 const root='design/renders'

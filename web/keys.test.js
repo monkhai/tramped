@@ -26,7 +26,7 @@ test('reserved keys, invalid saved maps and duplicate assignments cannot break p
   assert.throws(()=>assign(standard,'Space','Escape'))
 })
 
-test('removing puck preserves custom bindings, including A assigned to tuck',()=>{
+test('restoring keys preserves custom bindings, including A assigned to tuck',()=>{
   const saved={...standard,KeyS:'KeyA',KeyA:'KeyS'}
   const restored=restoreBindings(saved)
   assert.deepEqual(restored,{...standard,KeyS:'KeyA'})

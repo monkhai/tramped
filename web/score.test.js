@@ -22,8 +22,6 @@ test('landings earn FIG difficulty in tenths from their actual rotation and shap
     [{twist:.25},'Quarter twist',0],
     [{twist:.5},'Half twist',1],
     [{twist:.75},'¾ twist',1],
-    [{twist:.5,shape:'puck'},'Puck + half twist',1],
-    [{direction:'back',flip:1,twist:.5,shape:'puck'},'Back puck + half twist',6],
     [{twist:1},'Full twist',2],
     [{twist:1.5},'1½ twists',3],
     [{direction:'front',flip:.995,shape:'tuck'},'Front tuck',5],
