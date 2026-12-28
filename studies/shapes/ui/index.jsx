@@ -1,49 +1,13 @@
 // shadcn/ui, New York registry (ui.shadcn.com/r/styles/new-york-v4).
 // Local JSX copies use the studio's CSS on the registry slots and import
 // only the Radix primitives we ship in the standalone page. See LICENSE.md.
-import * as React from 'react'
 import * as Slot from '@radix-ui/react-slot'
-import * as SliderPrimitive from '@radix-ui/react-slider'
-import * as TabsPrimitive from '@radix-ui/react-tabs'
 import * as ToggleGroupPrimitive from '@radix-ui/react-toggle-group'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 
 export function Button({variant = 'default', size = 'default', asChild = false, ...props}) {
   const Comp = asChild ? Slot.Root : 'button'
   return <Comp {...props} data-slot="button" data-variant={variant} data-size={size} />
-}
-
-export function Slider({defaultValue, value, min = 0, max = 100, labels, ...props}) {
-  const values = React.useMemo(() =>
-    Array.isArray(value) ? value : Array.isArray(defaultValue) ? defaultValue : [min, max],
-  [value, defaultValue, min, max])
-  return (
-    <SliderPrimitive.Root data-slot="slider" defaultValue={defaultValue}
-      value={value} min={min} max={max} {...props}>
-      <SliderPrimitive.Track data-slot="slider-track">
-        <SliderPrimitive.Range data-slot="slider-range" />
-      </SliderPrimitive.Track>
-      {values.map((_, index) =>
-        <SliderPrimitive.Thumb key={index} data-slot="slider-thumb" aria-label={labels[index]} />
-      )}
-    </SliderPrimitive.Root>
-  )
-}
-
-export function Tabs({orientation = 'horizontal', ...props}) {
-  return <TabsPrimitive.Root data-slot="tabs" data-orientation={orientation} orientation={orientation} {...props} />
-}
-
-export function TabsList({variant = 'default', ...props}) {
-  return <TabsPrimitive.List data-slot="tabs-list" data-variant={variant} {...props} />
-}
-
-export function TabsTrigger(props) {
-  return <TabsPrimitive.Trigger data-slot="tabs-trigger" {...props} />
-}
-
-export function TabsContent(props) {
-  return <TabsPrimitive.Content data-slot="tabs-content" {...props} />
 }
 
 export function ToggleGroup({spacing = 0, ...props}) {

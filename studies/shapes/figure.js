@@ -1,0 +1,35 @@
+import {Group} from 'three'
+import {measure, sockSupport} from '../../web/anatomy.js'
+import {contactSheet, springPlacement, springSupport} from '../../web/visuals/contact.js'
+import {frontView} from '../../web/visuals/front.js'
+import {seatView} from '../../web/visuals/seat.js'
+import {TRAMPOLINE} from '../trampoline/dimensions.js'
+
+// The same rig-space and world-space operations as web/scene.js. Keep
+// camera framing separate: orbiting must never change the gymnast or bed.
+export function figure(rig, trampoline) {
+  const pivot = new Group()
+  pivot.add(rig.root)
+  const fitSurface = contactSheet(trampoline, TRAMPOLINE.height)
+  const support = springSupport(rig, trampoline)
+  const {heightAt} = trampoline
+  return {pivot, place(frame) {
+    pivot.position.set(0, 0, 0)
+    pivot.rotation.set(0, 0, 0)
+    rig.root.position.set(0, 0, 0)
+    pivot.updateMatrixWorld(true)
+    const state = {...frame, ...fitSurface(frame)}
+    const pose = state.frontWeight ? frontView(state, heightAt, rig.female) : seatView(state, heightAt)
+    const fitted = rig.applyPose(pose, false)
+    rig.root.position.copy(measure(rig, 'center').center).negate()
+    pivot.rotation.set(0, -state.yaw, state.visualAngle ?? state.angle, 'ZYX')
+    pivot.updateMatrixWorld(true)
+    const {minY} = sockSupport(rig)
+    const contact = support(state, minY)
+    const {height, plant} = springPlacement(state, rig.joints, heightAt, fitted.sit, contact)
+    pivot.position.set(state.x, height, 0)
+    pivot.updateMatrixWorld(true)
+    if (plant) rig.plantHands(heightAt, plant)
+    return pivot.position
+  }}
+}

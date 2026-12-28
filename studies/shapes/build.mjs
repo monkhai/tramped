@@ -13,7 +13,7 @@ const {outputFiles} = await build({
   define: {__CLIPS__: JSON.stringify(await savedClips()), 'process.env.NODE_ENV': '"production"'},
   ...engineBundle, loader: {...engineBundle.loader, '.svg': 'dataurl'}
 })
-const licenses = ['three', 'react', '@radix-ui/react-slider', '@floating-ui/dom', 'lucide-react']
+const licenses = ['three', 'react', '@radix-ui/react-toggle-group', '@floating-ui/dom', 'lucide-react']
 const notices = await Promise.all(licenses.map(name => read('../../node_modules/' + name + '/LICENSE')))
 notices.push(await read('ui/LICENSE.md'))
 const script = outputFiles[0].text.replaceAll('</script', '<\\/script')
