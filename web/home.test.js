@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {existsSync, readFileSync} from 'node:fs'
+import {WebSocket} from 'ws'
 import {gameServer} from './serve.mjs'
 import {games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
 import {athleteKey, readAthlete, athleteUrl} from './home/options.js'
@@ -53,8 +54,7 @@ test('gymnast links keep the venue and can override storage without writing to i
 
 for (const [path, template] of Object.entries({
   'trampoline.html':'template.html',
-  'dmt/index.html':'dmt/template.html',
-  'dmt/touch.html':'dmt/template.html'
+  'dmt/index.html':'dmt/template.html'
 })) {
   test('the hosted header replaces only the brand on ' + path, () => {
     assert.ok(path in games)
@@ -80,9 +80,14 @@ test('the site server exposes only the release pages and their assets', async t 
   for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js']) {
     assert.equal((await request(path)).status, 404, path)
   }
+  const oldTouch = '/dmt/touch.html?arena=birmingham-2011&athlete=female&lab=twist'
+  const redirected = await fetch('http://127.0.0.1:' + server.address().port + oldTouch, {redirect:'manual'})
+  assert.equal(redirected.status, 308)
+  assert.equal(redirected.headers.get('Location'), '/dmt/' + new URL(oldTouch, 'https://example.org').search)
   assert.equal((await request('/', 'POST')).status, 405)
   if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
   assert.equal(existsSync(new URL('../dist/tumbling/index.html', import.meta.url)), false)
+  assert.equal(existsSync(new URL('../dist/dmt/touch.html', import.meta.url)), false)
   for (const path of ['/', '/dmt', '/dmt/', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
     assert.equal((await request(path)).status, 200, path)
   }
@@ -122,7 +127,7 @@ test('desktop games share one immutable set of venue and athlete artwork', async
   assert.ok(module,'the study needs a hashed browser entry')
   const viewer=await (await request(module[1])).text()
   const panels=new Set(viewer.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.png/g))
-  assert.equal(panels.size,10,'each pose must have a separate comparison sheet')
+  assert.equal(panels.size,9,'each pose must have a separate comparison sheet')
   let shared
   for(const path of ['/trampoline.html','/dmt/']){
     const page=await (await request(path)).text()
@@ -153,4 +158,41 @@ test('desktop games share one immutable set of venue and athlete artwork', async
       await response.body.cancel()
     }
   }
+})
+
+test('the leaderboard flag controls discovery, reads, writes and live admission', async t => {
+  let enabled = false
+  const db = {query:() => assert.fail('A disabled request must not reach Postgres')}
+  const server = gameServer({site:true,db,enabled:()=>enabled}).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => server.close())
+  const origin = 'http://127.0.0.1:'+server.address().port
+  const request = (path,method='GET') => fetch(origin+path,{method})
+  const features = await request('/api/features')
+  assert.equal(features.headers.get('Cache-Control'),'no-store')
+  assert.deepEqual(await features.json(),{leaderboard:false})
+  for (const path of ['/api/leaderboard','/api/ios']) {
+    assert.equal((await request(path+'?event=trampoline')).status,404)
+    assert.equal((await request(path,'POST')).status,404)
+  }
+  assert.equal((await request('/api/ranked')).status,404)
+  await Promise.all(['event=trampoline','event=dmt','run=00000000-0000-0000-0000-000000000000'].map(query =>
+    new Promise((resolve,reject) => {
+      const ws = new WebSocket(origin.replace(/^http/,'ws')+'/api/ranked?'+query,{
+        headers:query.startsWith('run') ? {authorization:'Bearer '+'a'.repeat(43)} : {origin}
+      })
+      ws.on('error',reject)
+      ws.on('open',() => { ws.close(); reject(Error('A disabled socket upgraded')) })
+      ws.on('unexpected-response',(_,response) => {
+        response.resume()
+        if (response.statusCode===404) resolve()
+        else reject(Error('Unexpected upgrade status '+response.statusCode))
+      })
+    })
+  ))
+  enabled = true
+  assert.deepEqual(await (await request('/api/features')).json(),{leaderboard:true})
+  assert.equal((await request('/api/leaderboard')).status,400)
+  assert.equal((await request('/api/ios')).status,400)
+  assert.equal((await request('/api/ranked')).status,426)
 })

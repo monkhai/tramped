@@ -16,7 +16,7 @@ const speed=g=>Math.round(Math.abs(g.spin)*180/Math.PI)
 // bed. Flight times start on the first airborne tick, in simulation ms.
 const lowPoint={2:476,4:1332,5:1783}
 function fly({Game=TwistTrial,jump=4,charge=100,arrow='ArrowRight',shape='KeyF',taps=[],open=1860,brakeMs,flipCarry,act}={}){
-  const g=new Game(strongHeightRun.settings,meter,clips)
+  const g=new Game({...strongHeightRun.settings},meter,clips)
   if(brakeMs!==undefined)g.settings.brakeMs=brakeMs
   if(flipCarry!==undefined)g.settings.flipCarry=flipCarry
   g.press('Space')
@@ -64,8 +64,8 @@ test('at equal height a slower flip leaves more time after the fifth twist',()=>
   }
 })
 
-test('layout uses Free Play arm timing and puck half twists always pull in during the trial',()=>{
-  for(const shape of ['KeyF','KeyA']){
+test('layout uses Free Play arm timing in the trial',()=>{
+  for(const shape of ['KeyF']){
     for(const [taps,pull] of [[[300],false],[[300,400],true],[[300,465],false],[[300,400,570],true]]){
       for(const Game of [PlayableSpring,CoastTrial]){
         let peak=0,elbow=0
@@ -76,7 +76,7 @@ test('layout uses Free Play arm timing and puck half twists always pull in durin
           elbow=Math.max(elbow,pose.elbow)
         }})
         assert.equal(result.twist,taps.length/2)
-        const bent=pull||Game===CoastTrial&&shape==='KeyA'
+        const bent=pull
         assert.ok(bent?peak>.98&&elbow>120:peak===0&&elbow<10)
         // Both spacings complete the same turn on the trial clock.
         if(Game===CoastTrial&&shape==='KeyF'&&taps.length===2)assert.deepEqual(fulls,[805])
@@ -85,58 +85,7 @@ test('layout uses Free Play arm timing and puck half twists always pull in durin
   }
 })
 
-test('A holds puck before and after a twist, with bent arms only for halves',()=>{
-  for(const amounts of [[.5],[.25],[.25,.25],[.5,.25],[.25,.5]]){
-    let elbow=poses.straight.elbow,peak=0
-    const {result}=fly({Game:CoastTrial,shape:'KeyA',act(g,ms){
-      if(ms===300||ms===400&&amounts.length>1)g.press('ArrowUp',amounts[(ms-300)/100])
-      if(ms===340||ms===440)g.release('ArrowUp')
-      if(ms<285||ms>850)return
-      const pose=springFrame(g).pose
-      assert.equal(pose.hip,poses.puck.hip)
-      assert.ok(Math.abs(pose.elbow-elbow)<12)
-      elbow=pose.elbow
-      if(!g.turns.length||g.turns[0].straightArms)assert.equal(g.pose.elbow,poses.straight.elbow)
-      if(g.twisting)peak=Math.max(peak,elbow)
-    }})
-    assert.equal(result.twist,amounts.reduce((a,b)=>a+b))
-    assert.equal(result.twistShape,'puck')
-    assert.equal(peak>120,amounts.includes(.5))
-  }
-})
 
-test('A switches a moving twist between puck and layout without changing the twist clock',()=>{
-  for(const key of ['KeyS','KeyD','KeyA','KeyF']){
-    const taps=key==='KeyF'?[300,460,620,780,940,1100]:[300,400,500,600,700,800]
-    let previous
-    const run=change=>fly({Game:CoastTrial,jump:5,taps,act(g,ms){
-      if(ms===50&&key!=='KeyF')g.press(key)
-      if(!change)return
-      if([510,630,755,900].includes(ms)){
-        if(g.keys.has('KeyA'))g.release('KeyA')
-        else g.press('KeyA')
-      }
-      if(ms<475||ms>1020)return
-      const pose=springFrame(g).pose
-      if([485,620,745,870,1020].includes(ms)){
-        const folded=g.keys.has('KeyA')
-        assert.equal(g.twistShape,folded?'puck':'straight')
-        assert.equal(pose.hip,folded?poses.puck.hip:poses.straight.hip)
-        if(key==='KeyF')assert.equal(pose.elbow>120,folded)
-      }
-      if(previous){
-        assert.ok(g.twist>previous.twist)
-        assert.ok(Math.abs(pose.hip-previous.hip)<6)
-        assert.ok(Math.abs(pose.shoulder-previous.shoulder)<5)
-      }
-      previous={twist:g.twist,hip:pose.hip,shoulder:pose.shoulder}
-    }})
-    const baseline=run(false),changed=run(true)
-    assert.equal(changed.result.twist,3)
-    assert.deepEqual(changed.fulls,baseline.fulls)
-    for(let i=0;i<=changed.fulls.at(-1)/5;i++)assert.equal(changed.trace[i][2],baseline.trace[i][2])
-  }
-})
 
 test('bed taps keep their actual spacing for the arms when queued for toe-off',()=>{
   for(const [gap,fold] of [[10,1],[28,0]]){
@@ -246,7 +195,7 @@ test('twist timing starts fresh on the next bounce, including turns queued on th
 
 test('plain shapes match Free Play and folded twists keep the pre-cadence timing',()=>{
   for(const options of [{},{shape:'KeyD'},{shape:'KeyD',open:1330,taps:[1330]},
-    {shape:'KeyA',taps:together(3)},{shape:'KeyS'}]){
+    {shape:'KeyS'}]){
     const original=fly({...options,Game:options.taps?FixedRateSpring:PlayableSpring})
     const trial=fly(options)
     assert.deepEqual(trial.trace,original.trace)
@@ -254,8 +203,8 @@ test('plain shapes match Free Play and folded twists keep the pre-cadence timing
   }
 })
 
-test('the twist trial accepts quarter and half taps with either layout or the puck key',()=>{
-  for(const shape of ['KeyF','KeyA']){
+test('the twist trial accepts quarter and half taps from layout',()=>{
+  for(const shape of ['KeyF']){
     let pose
     const {trace,result}=fly({jump:5,Game:CoastTrial,shape,act(g,ms){
       if(ms===300)g.press('ArrowUp',.25)
@@ -263,7 +212,7 @@ test('the twist trial accepts quarter and half taps with either layout or the pu
       if(ms===340||ms===440)g.release('ArrowUp')
       if(ms===425)pose=g.twistShape
     }})
-    assert.equal(pose,shape==='KeyF'?'straight':'puck')
+    assert.equal(pose,'straight')
     assert.equal(result.twist,.75)
     for(let i=1;i<trace.length;i++)assert.ok(trace[i][2]>=trace[i-1][2]-1e-9)
   }
@@ -430,7 +379,7 @@ test('F → FD → three taps → F carries a pike rudy out through the opening'
   }
 })
 
-test('opening keeps the twist clock and leaves untwisted and puck flights alone',()=>{
+test('opening keeps the twist clock and leaves untwisted flights alone',()=>{
   for(const [charge,open,count,flips,brakeMs] of [[10,1015,5,1,400],[10,1125,5,1],[40,1855,5,2],[100,1885,4,3],[100,1885,6,0]]){
     const options={jump:5,charge,open,taps:together(count),brakeMs}
     const {result,fulls}=fly({...options,Game:CoastTrial})
@@ -438,7 +387,7 @@ test('opening keeps the twist clock and leaves untwisted and puck flights alone'
     if(flips)assert.ok(result.ok&&result.to==='feet'&&Math.round(result.flip)===flips&&result.twist===count)
     else assert.equal(result.reason,'Twist unfinished')
   }
-  for(const options of [{open:850},{shape:'KeyD'},{shape:'KeyA',taps:together(3)}]){
+  for(const options of [{open:850},{shape:'KeyD'}]){
     assert.deepEqual(fly({...options,Game:CoastTrial}).trace,fly({...options,Game:TakeoffTrial}).trace)
   }
 })

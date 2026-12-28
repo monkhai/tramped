@@ -31,7 +31,7 @@ const clock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed),capture))
 const percent=v=>100*clamp(v)+'%'
 const nameOf=s=>s.phase==='run'?'Run-up':s.phase==='hurdle'?'Hurdle':
   s.phase==='landed'?'Landing':s.phase==='miss'?'Stopped':
-  s.phase==='salto'&&s.shape==='twist'?'Twist':s.phase==='salto'&&s.shape==='puck'?'Puck':labels[s.type]
+  s.phase==='salto'&&s.shape==='twist'?'Twist':labels[s.type]
 const short={roundoff:'RO',flic:'FL',whip:'W',straight:'L',pike:'P',tuck:'T'}
 function sequence(s){
   text('current',nameOf(s))

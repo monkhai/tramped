@@ -44,7 +44,7 @@ test('Double Mini keeps the run, inverted dismount and two-step recovery in all 
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
-    rig.applyPose(legs?.pose??f.pose,false,f.puckWeight,legs)
+    rig.applyPose(legs?.pose??f.pose,false,legs)
     const {center,minY}=measure(rig)
     const y=f.run?trackHeight+Math.max(legs.hipHeight,-minY)+center.y:f.airY
     if(!f.stance)rig.root.position.copy(center).negate()

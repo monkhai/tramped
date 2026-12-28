@@ -56,7 +56,7 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     }
     return y
   }
-  let lastPose,lastWrap,fitted,body
+  let lastPose,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
     const wide=!shot&&look&&zoom<1
     const scale=look?(canvas.magnification??1):1
@@ -98,19 +98,18 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
       frontView(state,trampoline.heightAt,rig.female):seatView(state,trampoline.heightAt)
     const pose=!surface||!sample?sourcePose:state.firstDrop?
       look.firstDrop(sourcePose,sample.time):look.reach(sourcePose,state)
-    const wrap=motion.puckWeight??0
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.
-    if(pose!==lastPose||wrap!==lastWrap||fitted?.sit){
+    if(pose!==lastPose||fitted?.sit){
       // The preparation only changes arms and head. Keep the original
       // reference centre for the drop and all visible support readings.
       if(sourcePose!==pose){
-        rig.applyPose(sourcePose,true,wrap)
+        rig.applyPose(sourcePose,true)
         body=measure(rig,'center')
       }
-      fitted=rig.applyPose(pose,false,wrap)
+      fitted=rig.applyPose(pose,false)
       if(sourcePose===pose)body=measure(rig,'center')
-      lastPose=pose;lastWrap=wrap
+      lastPose=pose
     }
     rig.root.position.copy(body.center).negate()
     // In rig space +X is forward and +Z is the athlete's right.

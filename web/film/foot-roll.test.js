@@ -175,7 +175,7 @@ for(const sex of ['male','female']){
       assert.ok(shift<=previous&&(!applied||shift>0))
       previous=shift
     }
-    for(const folded of [poses.pike,poses.tuck,poses.puck,{...pose,ankle:30}]){
+    for(const folded of [poses.pike,poses.tuck,{...pose,ankle:30}]){
       assert.ok(roll.apply(frame,pose))
       assert.equal(roll.apply(frame,folded),false)
       assert.deepEqual(toes(),raw)

@@ -119,4 +119,4 @@ async function handle(db,req) {
   return publish(db,id,{id:record.session_id},ticket,nickname)
 }
 
-export const iosHandler = db => jsonHandler(db,handle)
+export const iosHandler = (db,enabled) => jsonHandler(db,handle,enabled)

@@ -13,6 +13,39 @@ const errors = []
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
 
+async function checkHiddenLeaderboard() {
+  const page = await browser.newPage({viewport:{width:1440,height:900}})
+  if (!server) await page.route('**/api/features', route => route.fulfill({json:{leaderboard:false}}))
+  const connections = []
+  page.on('websocket', socket => connections.push(socket.url()))
+  try {
+    await page.goto(origin+'/?board=trampoline')
+    await page.waitForFunction(async () => await window.trampedLeaderboardAvailable === false)
+    assert.equal(await page.getByRole('button',{name:'Leaderboard'}).count(),0)
+    assert.equal(await page.locator('#leaderboard').count(),0)
+    assert.ok(await page.getByRole('link',{name:'Play Trampoline'}).isVisible())
+    assert.ok(await page.getByRole('link',{name:'Play Double Mini'}).isVisible())
+    assert.equal(new URL(page.url()).search,'')
+    await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    await snap(page,'leaderboard-off-home')
+    for (const path of ['/trampoline.html','/dmt/']) {
+      await page.goto(origin+path+'?ranked=1')
+      await page.waitForURL(origin+path)
+      await page.waitForFunction(async () => await window.trampedLeaderboardAvailable === false)
+      assert.equal(await page.locator('.ranked-slot, .ranked-connecting').count(),0)
+      assert.ok(await page.getByRole('link',{name:'Back to games'}).isVisible())
+      if (path==='/trampoline.html') {
+        await page.waitForSelector('#stage canvas[data-phase=ready]')
+        await snap(page,'leaderboard-off-trampoline')
+      }
+    }
+    assert.deepEqual(connections,[])
+    console.log('Leaderboard hidden on Home and both ranked links open Free Play')
+  } finally {
+    await page.close()
+  }
+}
+
 async function checkLeaderboard(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
@@ -39,6 +72,7 @@ async function checkLeaderboard(mobile) {
   // Keep layout checks deterministic even when the deployed board is empty.
   // check:ranked uses a fresh Postgres schema, real WebSockets and guest posting.
   const reads = []
+  await page.route('**/api/features', route => route.fulfill({json:{leaderboard:true}}))
   await page.route('**/api/leaderboard?event=*', route => {
     const event = new URL(route.request().url()).searchParams.get('event')
     reads.push(event)
@@ -51,7 +85,7 @@ async function checkLeaderboard(mobile) {
   })
   try {
     await page.goto(origin)
-    assert.ok(await trigger.isVisible())
+    await trigger.waitFor({state:'visible'})
     assert.ok(await dialog.isHidden())
     await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
     await captureStage('web-home')
@@ -144,6 +178,7 @@ async function exercise(mobile) {
   const sizes = mobile ? [[320,480], [320,568], [480,320], [568,320], [667,375], [852,393], [768,1024], [1024,768], [393,852]]
     : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
+  await page.route('**/api/features', route => route.fulfill({json:{leaderboard:true}}))
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
   const tap = selector => mobile ? page.tap(selector) : page.click(selector)
@@ -218,7 +253,7 @@ async function exercise(mobile) {
       if (width === 568) await snap(page, 'landscape-settings')
     }
     assert.equal(await page.isChecked('#audio'), false)
-    const miniPath = mobile ? '/dmt/touch.html' : '/dmt/'
+    const miniPath = '/dmt/'
     const preview = page.getByRole('dialog', {name:'Choose arena'})
     const venue = async name => assert.equal(await preview.locator('h2').textContent(), name)
     const painted = async (id, sport) => {
@@ -445,7 +480,7 @@ async function exercise(mobile) {
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
       })), 'Game controls fit inside the viewport and can be pressed')
     }
-    assert.equal(await page.locator('.pads > button:visible').count(), 8)
+    assert.equal(await page.locator('.pads > button:visible').count(), 7)
     await checkGameControls()
     await snap(page, label + '-free-play')
     if (mobile) {
@@ -591,7 +626,6 @@ async function exercise(mobile) {
     assert.ok(await page.isChecked('#reduceGPU'), 'Double Mini inherits the rendering preference')
     await tap('#reduceGPU')
     await tap('#resume')
-    assert.ok(await page.locator('#puck').isHidden())
     assert.equal(await page.locator('.pads > button:visible').count(), 7)
     assert.equal(await page.locator('#advice, #flip, #chargeValue').count(), 0)
     assert.equal(await color('#primary'), await color(pad('KeyS')))
@@ -641,7 +675,9 @@ async function exercise(mobile) {
       await status('#angle', '061°')
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Pike at 61 degrees/)
       assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
-      assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')
+      const returnToGame = new URL(await page.getAttribute('.brand', 'href'))
+      assert.equal(returnToGame.pathname, '/trampoline.html')
+      assert.equal(returnToGame.searchParams.get('athlete'), 'female')
       assert.deepEqual(await studyFiles(), ['female','knee','lighting','textile','womens-arm'])
       await page.selectOption('#gymnast', 'male')
       await page.waitForFunction(() => document.getElementById('model').getAttribute('aria-label').startsWith('Male gymnast. Pike'))
@@ -655,7 +691,7 @@ async function exercise(mobile) {
         'A shared view must leave the saved preference intact')
       const suffix = '?start=1&feel=spring&bed=return&stats=max&demo=seat#demo'
       await page.goto(origin + '/' + suffix)
-      await page.waitForURL(origin + '/trampoline.html' + suffix)
+      await page.waitForURL(origin + '/trampoline.html?demo=seat#demo')
       await status('#mode', 'Seat drop')
       await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }
@@ -671,6 +707,7 @@ try {
     await once(server, 'listening')
   }
   origin = process.env.PREVIEW_URL ? new URL(process.env.PREVIEW_URL).origin : 'http://127.0.0.1:' + server.address().port
+  await checkHiddenLeaderboard()
   await checkLeaderboard(true)
   await checkLeaderboard(false)
   await exercise(true)

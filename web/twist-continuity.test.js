@@ -25,15 +25,15 @@ function tap(g,key='ArrowUp',amount){
 }
 const rig=displayRig()
 function armPositions(g){
-  const {pose,puckWeight}=springFrame(g)
-  const {hold}=rig.applyPose(pose,true,puckWeight)
+  const {pose}=springFrame(g)
+  const {hold}=rig.applyPose(pose,true)
   const chest=rig.joints.chest.matrixWorld.clone().invert()
   const local=bone=>new Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(chest)
   return rig.sides.map(side=>({wrist:local(side.wrist),elbow:local(side.elbow),hold}))
 }
 
-test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>{
-  for(const [key,shape] of [['KeyF','straight'],['KeyD','straight'],['KeyA','puck']]){
+test('relaxed quarter twists keep straight arms from layout, pike',()=>{
+  for(const [key,shape] of [['KeyF','straight'],['KeyD','straight']]){
     const g=setup()
     g.press(key)
     advance(g,25)
@@ -46,7 +46,6 @@ test('relaxed quarter twists keep straight arms from layout, pike and puck',()=>
       if(g.twist>twist){
         assert.equal(g.pose.elbow,poses.straight.elbow)
         assert.equal(g.pose.hip,poses[shape].hip)
-        assert.equal(g.puckWeight,0)
         rates.push(g.twist-twist)
       }
     }
@@ -121,7 +120,7 @@ test('another tap with the same target keeps the hands moving through the pull',
 })
 
 test('the wrists stay down or travel all the way to the shoulder without jumping',()=>{
-  for(const key of ['KeyF','KeyA']){
+  for(const key of ['KeyF']){
     for(const gap of [150,174,175,176,190,200,275]){
       const g=setup()
       g.press(key)
@@ -137,7 +136,6 @@ test('the wrists stay down or travel all the way to the shoulder without jumping
           peak=Math.max(peak,wrist.y)
           assert.ok(wrist.x<.20,'wrist reached too far forward')
           if(key==='KeyF')assert.ok(Math.abs(elbow.z)<.21)
-          if(key==='KeyA'&&wrist.y<-.26)assert.ok(Math.abs(wrist.z)>.19,'wrist inside thigh')
           if(previous[i]){
             const limit=gap<175?.065:.025
             assert.ok(wrist.distanceTo(previous[i])<limit,'wrist jumped in one tick')

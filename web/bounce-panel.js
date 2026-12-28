@@ -318,7 +318,7 @@ export function bouncePanel(params,change,jump){
         lastTwist=game.lastTwist
         const t=lastTwist
         twist.querySelector('.lab-caption b').textContent=t?'#'+String(t.jump).padStart(2,'0'):''
-        twist.querySelector('.lab-caption span').textContent=t?(t.shape==='puck'?'Puck':'Straight'):''
+        twist.querySelector('.lab-caption span').textContent=t?'Straight':''
         const values=t?[(t.startMs/1000).toFixed(2)+' s',t.prepMs+' ms',t.turnsPerSecond.toFixed(2)]:[]
         twist.querySelectorAll('.lab-values b').forEach((b,i)=>b.textContent=values[i]??'—')
       }

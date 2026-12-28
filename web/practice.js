@@ -201,8 +201,8 @@ function displayKeys(){
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
     'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
-    (Practice===PlayableSpring?'Rapid taps spin faster and draw the arms in. Hold '+label(map.KeyA)+' to flip or twist in puck. Release it during a twist to straighten. Tuck and pike open to straight before you twist. ':
-      'Tuck and pike open to straight for twists. Quick linked taps draw the arms in. Hold '+label(map.KeyA)+' for puck. Half twists bend the arms in puck. Quarter twists keep them straight. ')+
+    (Practice===PlayableSpring?'Rapid taps spin faster and draw the arms in. Tuck and pike open to straight before you twist. ':
+      'Tuck and pike open to straight for twists. Quick linked taps draw the arms in. ')+
     'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
@@ -230,7 +230,6 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
 function press(action,timestamp,twist){
-  if(ranked?.active&&action==='KeyA')return
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
@@ -432,7 +431,7 @@ async function init(){
   }
   $('loader').hidden=true
   ready=true
-  ranked=rankedGame('trampoline',{
+  rankedGame('trampoline',{
     start(next){
       closeMenu()
       const game=new PlayableSpring(trampolineSettings,meter,clips)
@@ -452,9 +451,11 @@ async function init(){
       clock=practiceClock
       change(player)
     }
+  }).then(game=>{
+    ranked=game
+    pictureOnly(canvas,ranked,resize)
+    if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   })
-  pictureOnly(canvas,ranked,resize)
-  if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   frame(performance.now())
 }
 init().catch(error=>{

@@ -12,8 +12,11 @@
     const params = new URLSearchParams(location.search)
     // Return from the gym onto the board's navy background on first paint.
     if (['trampoline','dmt'].includes(params.get('board'))) document.documentElement.dataset.boardEntry = ''
-    if (['start', 'feel', 'controls', 'stats', 'bed', 'lift', 'demo'].some(key => params.has(key))) {
-      location.replace('/trampoline.html' + location.search + location.hash)
+    const oldOptions = ['start', 'feel', 'controls', 'stats', 'bed', 'lift']
+    if (params.has('demo') || oldOptions.some(key => params.has(key))) {
+      for (const key of oldOptions) params.delete(key)
+      const query = params.toString()
+      location.replace('/trampoline.html' + (query ? '?' + query : '') + location.hash)
     }
   </script>
   <link rel="stylesheet" href="/home.css">
@@ -58,6 +61,7 @@
       </span>
     </a>
   </main>
+  <template id="leaderboard-template">
   <dialog id="leaderboard" aria-labelledby="leaderboard-title">
     <div class="leaderboard-shell">
       <div class="leaderboard-toolbar">
@@ -89,6 +93,7 @@
       </div>
     </div>
   </dialog>
+  </template>
   <dialog id="preferences" aria-labelledby="settings-title">
     <form method="dialog">
       <h1 id="settings-title"><img src="/assets/settings.svg" alt="Settings" draggable="false"></h1>

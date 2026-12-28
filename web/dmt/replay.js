@@ -21,10 +21,10 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 // The example is a player, not an animation. No state edits, waypoint
 // tracking, endpoint correction or use of the landing signal before contact.
 const examples={
-  mount:[{shape:'KeyS',half:975},{shape:'KeyD',half:600}],
+  mount:[{shape:'KeyS',half:1015},{shape:'KeyD',half:600}],
   spotter:[
     {shape:'KeyD',half:605,worlds:1155,previous:1175,projected:1480,trial:1300},
-    {shape:'KeyS',half:950,worlds:730,previous:895,projected:1000,trial:945}
+    {shape:'KeyS',half:990,worlds:790,previous:895,projected:1000,trial:945}
   ]
 }
 export function example(g){
@@ -63,9 +63,9 @@ export function frame(g,copy=true){
   if(g.usesCadenceArms&&g.turns.length){
     // A tap between ticks can start a turn while the previous pose
     // still includes the block. Begin from the unmodified shape until
-    // the arm or puck blend supplies its own intermediate pose.
+    // the arm blend supplies its own intermediate pose.
     const rise=flight&&g.v>0
-    const body=rise&&!g.armFold&&!g.twistPoseChange?g.basePose:pose
+    const body=rise&&!g.armFold?g.basePose:pose
     pose=twistArms(g,body)
     if(rise)pose=takeoffPose(g,pose,1-g.armFold)
   }
@@ -88,7 +88,7 @@ export function frame(g,copy=true){
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.usableCharge(g.charge),armed:g.setup?.flip??g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
     turning:!!g.turns.length,
-    twist:g.twist,puckWeight:g.puckWeight,roll,powered:g.powered,
+    twist:g.twist,roll,powered:g.powered,
     canRelease:g.settingUp&&!g.setup?.flip||g.phase==='bed'&&!g.entry&&!g.queuedFlip||flight&&g.stage==='rise'&&!g.flipped&&g.leg!=='Entry',
     shape:g.heldShape,notice:g.notice,
     result:g.outcome,reason:g.ended&&!g.outcome.ok?missFeedback(g.lastLanding,g.notice):'',

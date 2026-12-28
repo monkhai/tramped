@@ -52,7 +52,7 @@ function leverage(g,load,piked){
   // The block can power one fold. After spending time with knees
   // bent, extending into a pike uses the unassisted pike inertia, and
   // vice versa. A fleeting change spends only part of the leg drive.
-  const bent=smooth((g.tuckTime+g.puckTime)/shapeTime('tuck'))
+  const bent=smooth(g.tuckTime/shapeTime('tuck'))
   const scale=load.pike+(load.heldPike-load.pike)*piked
   const pike=blendRate(rates.pike,load.free.pike,bent,rates.inertiaBlend)*scale
   const tuck=blendRate(rates.tuck,load.free.tuck,piked,rates.inertiaBlend)
@@ -61,7 +61,7 @@ function leverage(g,load,piked){
 
 // The shared controller requests a signed speed. Only the projection
 // left for somersaulting can turn the body. Measure actual yaw this tick
-// so queued, separate, quarter and puck turns all spend the same resource.
+// so queued, separate, and quarter turns all spend the same resource.
 // Re-align gradually when the arms open, including between short wraps.
 export function projectSpin(g,request,dt){
   const load=g.flightLoad

@@ -26,7 +26,6 @@ const shots={
   tuckFace:{pose:'tuck',span:1.14,dy:-.108,w:940,h:960,az:1.57},
   pike:{pose:'pike',span:.85,angle:-.15,w:1440,h:772},
   pikeThree:{pose:'pike',span:.89,angle:-.15,w:1440,h:772,az:.94},
-  puck:{pose:'puck',span:1.68,dy:-.03,w:760,h:980,az:.88},
   feet:{pose:'straight',span:.386,dy:-1.039,w:800,h:760,lift:.04},
   feetThree:{pose:'straight',span:.386,dy:-1.039,w:800,h:760,az:.98,lift:.04},
   rails:{pose:'straight',span:3.45,lift:6,focus:-.15,y:4,az:.47,w:1552,h:970},
@@ -135,7 +134,7 @@ window.renderStudy={
     world.resize(w,h)
     const sample=shot.seat?seats[shot.seat]:live!=null?samples[Math.round(live*200)]:{
       phase:'air',settings:{progressive:true},h:y-1.2,x:0,t:.5,duration:1,airY:y,angle,yaw:0,
-      pose:poses[pose],puckWeight:+(pose==='puck')
+      pose:poses[pose]
     }
     const info=world.render(sample,az,zoom,span?{span,focus,lift,distance:shot.distance}:undefined)
     return {info,pixels:canvas.toDataURL('image/png').split(',')[1]}

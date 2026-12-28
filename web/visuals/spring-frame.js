@@ -1,9 +1,9 @@
 import {MathUtils} from 'three'
+import {blendTime} from '../release-flight.js'
 import {poses,signed} from '../flight.js'
 import {flatAngle} from '../drops.js'
 import {SpringFlight} from '../spring-flight.js'
 import {flatReach,seatReach} from '../spring-bed.js'
-import {blendTime} from '../release-flight.js'
 import {armReach,backPose,feetPose,flatApproach} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
@@ -19,13 +19,12 @@ export function twistArms(game,pose){
   const turn=game.turns[0],pull=game.armFold
   const age=game.t-turn.start+turn.delay
   const overhead=turn.entry.shoulder>90&&age<.20
-  const puck=turn.shape==='puck'||game.twistPoseChange?clamp(pose.hip/poses.puck.hip,0,1):0
-  if(!overhead&&!pull&&!puck)return pose
+  if(!overhead&&!pull)return pose
   const p={...pose}
   const low=1-(1-pull)**2
   if(pull){
     for(const key in lowArms)p[key]=lerp(poses.straight[key],lowArms[key],low)
-    p.spread=lerp(poses.puck.spread*puck,4,low)
+    p.spread=lerp(0,4,low)
   }
   if(overhead){
     // Lead with the elbows so the hands drop near the face instead of
@@ -34,26 +33,18 @@ export function twistArms(game,pose){
     const lift=armReach(game)
     const lag=turn.entry.shoulder*lift*(down-follow)*(1-low)
     p.shoulder=lerp(turn.entry.shoulder*lift,pull?p.shoulder:turn.goal.shoulder,down)-.18*lag
-    p.spread=lerp(turn.entry.spread*lift,pull?p.spread:poses.puck.spread*puck,down)
+    p.spread=lerp(turn.entry.spread*lift,pull?p.spread:0,down)
     p.elbow+=lag
     p.wrist+=.18*lag
   }
   p.twistPull=pull
-  if(puck){
-    // Follow the actual hip bend when the puck key changes mid-turn.
-    // Sweep around the raised thighs before rotating the forearms in.
-    const folded=puck*smoothstep(age,0,blendTime)*smoothstep(turn.end-game.t,0,blendTime)
-    const clear=puck*smoothstep(pull,0,.3)*(1-smoothstep(pull,.3,.56))
-    p.spread=lerp(p.spread,4,folded)+3*clear
-    p.shoulderTwist+=19*clear
-  }
   return p
 }
 
 // Only visual channels cross a display interval. Keyboard/touch state,
 // landing verdicts, the session clock and energy all stay on the live tick.
 function geometry(game){
-  const {x,h,airY,hullY,angle,yaw,puckWeight=0,phase,support,surface}=game
+  const {x,h,airY,hullY,angle,yaw,phase,support,surface}=game
   const approach=flatApproach(game)
   let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??backPose(game,approach)
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
@@ -83,7 +74,7 @@ function geometry(game){
   const tilt=game.frontTilt??(landing?signed(flatAngle('front',yaw)-angle):0)
   const offset=tilt*smoothstep(game.frontProgress??1,0,1)
   const visualAngle=angle+offset
-  return {x,h,airY,hullY:low,angle,visualAngle,yaw,puckWeight,seatWeight,frontWeight,
+  return {x,h,airY,hullY:low,angle,visualAngle,yaw,seatWeight,frontWeight,
     pose:game.outBounce?.pose??pose,surface,phase,t:game.t,v:game.v,spin:game.spin,
     planted:!!game.outBounce?.bottom}
 }
@@ -205,7 +196,7 @@ export function springFrame(game){
   const frame=geometry(game),prev=game.previousFrame
   if(prev){
     const u=game.fraction
-    for(const key of ['x','h','airY','hullY','puckWeight','seatWeight','frontWeight','v','spin']){
+    for(const key of ['x','h','airY','hullY','seatWeight','frontWeight','v','spin']){
       frame[key]=lerp(prev[key],frame[key],u)
     }
     frame.t=lerp(prev.phase===frame.phase?prev.t:0,frame.t,u)

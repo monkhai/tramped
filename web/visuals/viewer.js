@@ -8,15 +8,14 @@ import registration from './registration.json' with {type:'json'}
 import tuck from '../../design/reference-turns/tuck.png'
 import pike from '../../design/reference-turns/pike.png'
 import straight from '../../design/reference-turns/straight.png'
-import puck from '../../design/reference-turns/puck.png'
 import twist from '../../design/reference-turns/twist.png'
 import takeoff from '../../design/reference-turns/takeoff.png'
 import front from '../../design/reference-turns/front.png'
 import back from '../../design/reference-turns/back.png'
 import seat from '../../design/reference-turns/seat.png'
 import standing from '../../design/reference-turns/standing.png'
-const art={tuck,pike,straight,puck,twist,takeoff,front,back,seat,standing}
-const order=['standing','takeoff','straight','tuck','pike','twist','puck','seat','front','back']
+const art={tuck,pike,straight,twist,takeoff,front,back,seat,standing}
+const order=['standing','takeoff','straight','tuck','pike','twist','seat','front','back']
 const tall=['standing','takeoff','straight','twist']
 const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')
@@ -33,7 +32,7 @@ kit.value=arenaById(params.get('leotard')).id
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
 const linkedPose=Object.hasOwn(names,params.get('pose'))
 let name=linkedPose?params.get('pose'):'standing'
-// The ten source paintings are all of the men's kit. A copied link or
+// The nine source paintings are all of the men's kit. A copied link or
 // an athlete switch must never pair them with the women's wardrobe.
 let compareArt=params.has('compare')?params.get('compare')!=='0':linkedPose&&athlete!=='female'
 let compare=compareArt&&athlete!=='female'

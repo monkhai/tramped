@@ -2,7 +2,6 @@
 // follows a smooth spline. Its width is perpendicular to the tangent,
 // so a diagonal pull has the same depth and edge radius as a straight one.
 // Coordinates and signed displacements are millimetres.
-const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const bell=t=>Math.exp(-t*t)
 
 export function reliefField(width,height,origin){

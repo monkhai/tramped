@@ -66,8 +66,6 @@ const replayKeys=buttons.map(b=>{
 })
 function showTrialControls(){
   const trial=!!game.trial
-  visible('puck',trial)
-  for(const key of replayKeys)if(key.dataset.replayKey==='KeyA')key.hidden=!trial
   for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
   for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
 }
@@ -368,7 +366,7 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(key==='KeyR')return reset()
   if(key==='KeyC')return switchCamera()
-  if(key==='KeyA'&&!game.trial)return switchSound()
+  if(key==='KeyA')return switchSound()
   if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
     if(key==='Space')toggle()
@@ -458,17 +456,18 @@ gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
 ).then(draw=>{
   render=draw
   ready=true
-  ranked=rankedGame('dmt',{
+  rankedGame('dmt',{
     start(next){clock=next;reset();return game},
     leave(){clock=practiceClock;reset()}
+  }).then(rankedMode=>{
+    ranked=rankedMode
+    pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
+    if(!ranked?.pending){
+      if(new URLSearchParams(location.search).has('watch'))showReplay(true)
+      else bed.start?.()
+    }
   })
-  pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
-  if(!ranked?.pending){
-    if(new URLSearchParams(location.search).has('watch'))showReplay(true)
-    else bed.start?.()
-  }
-  if(review)loop(performance.now())
-  else requestAnimationFrame(loop)
+  requestAnimationFrame(loop)
 }).catch(error=>{
   text('loader',/WebGL context/i.test(error?.message)?
     'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.')

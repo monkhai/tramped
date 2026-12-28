@@ -21,7 +21,7 @@ function until(g,stop,act=()=>{}){
   return g
 }
 function launch(leg='Mount',shape='KeyF',release=true,settings={}){
-  const g=new TrialPass(settings,meter,clips)
+  const g=new TrialPass({...settings},meter,clips)
   until(g,g=>g.phase==='bed'&&g.nextLeg===leg&&ms(g)===60,example)
   if(release)g.release('ArrowRight')
   g.press(shape)
@@ -71,7 +71,7 @@ test('live Trial and replay run at 85% while older trials keep their own clock',
 test('one block factor scales every shape and the base twist rate, with less on the incline',()=>{
   for(const leg of ['Mount','Spotter','Dismount']){
     const factor=leg==='Dismount'?.95:.91
-    for(const key of ['KeyF','KeyS','KeyD','KeyA']){
+    for(const key of ['KeyF','KeyS','KeyD']){
       const rates=[4,10].map(rotationVersion=>{
         const g=launch(leg,key,true,{rotationVersion,spotter:leg==='Spotter'})
         until(g,g=>ms(g)===600)
@@ -410,7 +410,7 @@ test('archived projection · a pike cannot reuse the block by adding tuck just b
 })
 
 test('archived projection · a full in leaves too little rotation for a triple half out in any mount shape',()=>{
-  for(const key of ['KeyF','KeyD','KeyS','KeyA']){
+  for(const key of ['KeyF','KeyD','KeyS']){
     for(const first of [-115,135]){
       const r=projectedAttempt('Mount',key,{taps:[first,first<0?75:235,1350],open:1395})
       assert.ok(r.twist>=1.45)
@@ -420,10 +420,10 @@ test('archived projection · a full in leaves too little rotation for a triple h
 })
 
 test('archived projection · a dismount cannot fit three twists into three flips, even changing shapes or queuing on the flat bed',()=>{
-  for(const spotter of [false,true])for(const key of ['KeyF','KeyD','KeyS','KeyA']){
+  for(const spotter of [false,true])for(const key of ['KeyF','KeyD','KeyS']){
     for(const taps of [[-115,75,175,275,375,475],[90,190,290,390,490,590],[220,320,420,520,620,720]]){
       const r=projectedAttempt('Dismount',key,{spotter,taps,open:1690,
-        fold:key==='KeyF'?'KeyS':'KeyA',change:taps[0]<0?undefined:125})
+        fold:key==='KeyF'?'KeyS':'KeyD',change:taps[0]<0?undefined:125})
       assert.ok(r.twist<3-15/360||r.flip*360<1057,`${key} ${r.twist} twists in ${r.flip} flips`)
     }
   }
@@ -541,61 +541,7 @@ test('the 150 ms brake keeps 1.25% of the wrapped speed after a held layout, tuc
   }
 })
 
-test('puck is explicit, live during a turn and straight-armed for a quarter',()=>{
-  const g=launch()
-  until(g,g=>ms(g)>=300)
-  g.press('KeyA')
-  g.press('ArrowUp',.25)
-  g.release('ArrowUp')
-  until(g,g=>g.twisting)
-  assert.equal(g.twistShape,'puck')
-  assert.equal(g.armFold,0)
-  until(g,g=>!g.turns.length)
-  assert.equal(g.twist,.25)
-  until(g,g=>ms(g)>=650)
-  g.press('ArrowUp')
-  g.release('ArrowUp')
-  until(g,g=>g.twisting)
-  assert.equal(g.twistShape,'puck')
-  assert.ok(frame(g,false).pose.elbow>115)
-  g.release('KeyA')
-  g.step()
-  assert.equal(g.heldShape,'straight')
-  assert.equal(g.turns[0].shape,'straight')
-  until(g,g=>!g.turns.length)
-  assert.equal(g.twist,.75)
-})
 
-test('changing puck during an early twist preserves the chest set across taps and lift-off',()=>{
-  for(const amount of [.25,.5])for(const queued of [false,true])for(const puck of [false,true]){
-    const g=new TrialPass({},meter,clips)
-    g.press('Space')
-    g.press('ArrowLeft')
-    for(let i=0;i<555;i++)g.step()
-    g.release('Space')
-    g.press(puck?'KeyA':'KeyD')
-    until(g,g=>g.phase==='bed'&&ms(g)===65)
-    g.release('ArrowLeft')
-    if(queued)g.press('ArrowUp',amount)
-    let previous=frame(g,false).pose
-    until(g,g=>g.phase==='air'&&ms(g)>=180,g=>{
-      if(g.phase==='air'&&ms(g)===20&&!queued){
-        const before=frame(g,false).pose
-        g.press('ArrowUp',amount)
-        assert.equal(frame(g,false).pose.lean,before.lean)
-      }
-      if(g.phase==='air'&&ms(g)===25){
-        if(puck)g.release('KeyA')
-        else g.press('KeyA')
-      }
-      const {pose}=frame(g,false)
-      for(const key of ['lean','lumbar','middle','neck'])
-        assert.ok(Math.abs(pose[key]-previous[key])<1.5,key+' snapped at '+ms(g)+' ms')
-      previous=pose
-    })
-    assert.equal(g.twistGoal,amount)
-  }
-})
 
 test('early twist taps retain their spacing across the plant and toe-off',()=>{
   // The arm choice depends on real button spacing, including in earlier 1× saves.
@@ -635,12 +581,11 @@ test('all trial examples land by input alone, including Rudy out with F under S'
         ['Triff half out','pike'],['Quad back','tuck']
       ])
     }
-    if(!['puck','rudy','quad'].includes(routine))continue
+    if(!['rudy','quad'].includes(routine))continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
     assert.equal(header.settings.rotationVersion,10)
     assert.equal(header.settings.speed,.85)
     const inputs=rows.filter(r=>r.type==='input')
-    if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))
     let previous
     visitPass(header.settings,meter,inputs,clips,pass=>{
       const s=frame(pass,false)
@@ -669,7 +614,7 @@ test('a version 4 pike Rudy still plays from its saved inputs after the Trial up
   assert.deepEqual(saved.outcome,g.outcome)
 })
 
-test('trial touch players can hold F underneath pike and puck without stealing another finger',()=>{
+test('trial touch players can hold F underneath pike and ignore unsupported shape keys',()=>{
   const keys=new Set()
   let trial=true
   const p=pads((key,down)=>{if(down)keys.add(key);else keys.delete(key)},()=>trial)
@@ -678,12 +623,12 @@ test('trial touch players can hold F underneath pike and puck without stealing a
   p.down(3,'ArrowUp')
   p.slide(2,'KeyF')
   assert.deepEqual([...keys],['KeyF','KeyD','ArrowUp'])
-  p.slide(2,'KeyA')
-  assert.deepEqual([...keys],['KeyF','ArrowUp','KeyA'])
+  p.slide(2)
+  assert.deepEqual([...keys],['KeyF','KeyD','ArrowUp'])
   p.up(2);p.up(3)
   assert.deepEqual([...keys],['KeyF'])
   trial=false
   p.down(2,'KeyD')
-  p.down(3,'KeyA')
+  p.down(3)
   assert.deepEqual([...keys],['KeyF'])
 })

@@ -12,15 +12,13 @@ function until(f,test){
   }
   assert.fail('Timed out on jump '+f.count)
 }
-function attempt(start,puck=false,hold=false){
+function attempt(start,hold=false){
   const f=new ReleaseFlight({},()=>1)
   f.press('Space')
   until(f,()=>f.phase==='air')
-  if(puck)f.press('KeyA')
   until(f,()=>Math.round(f.t*1000)===start)
   tap(f)
-  if(puck&&!hold)f.release('KeyA')
-  if(!puck&&hold)f.press('KeyF')
+  if(hold)f.press('KeyF')
   until(f,()=>f.t>=.3-1e-9)
   tap(f)
   until(f,()=>f.phase!=='air')
@@ -36,19 +34,9 @@ test('a straight twist ending on the last tick lands on feet and preserves the n
   }
   assert.equal(edge.lastLanding.twist,1)
   assert.equal(late.lastLanding.twist,.5)
-  assert.equal(attempt(140,false,true).lastLanding.reason,'Release the shape before landing')
+  assert.equal(attempt(140,true).lastLanding.reason,'Release the shape before landing')
 })
 
-test('releasing puck early lets the linked turn finish straight',()=>{
-  for(const start of [0,35,40]){
-    const f=attempt(start,true)
-    assert.equal(f.lastLanding.ok,true)
-    assert.equal(f.lastLanding.twist,1)
-    assert.equal(f.lastLanding.twistShape,'straight')
-    assert.equal(f.touch.hip,0)
-  }
-  assert.equal(attempt(0,true,true).lastLanding.ok,false)
-})
 test('a twist tap at the end of coasting expires before the next jump',()=>{
   const f=new ReleaseFlight({},()=>1)
   f.press('Space')

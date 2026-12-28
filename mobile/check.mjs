@@ -48,9 +48,16 @@ if(process.platform==='darwin'){
 }
 assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
-assert.ok(ctx.artMaps[0].length>2e6&&ctx.artMaps[1].length>8e5)
-const fittedMap=await loadImage(Buffer.from(ctx.artMaps[2]))
-assert.deepEqual([fittedMap.width,fittedMap.height],[1536,2048],'Incomplete female material atlas')
+// Compression changes with the number of painted poses. Check the
+// exact textures passed to Metal and decode them at the expected size.
+const maps=[['weave',3072,2304],['fiber',1792,1920],['female-fiber',1536,2048]]
+assert.equal(ctx.artMaps.length,maps.length)
+for(const [i,[name,width,height]] of maps.entries()){
+  const bytes=Buffer.from(ctx.artMaps[i])
+  assert.ok(bytes.equals(fs.readFileSync('../web/visuals/'+name+'.png')),name+' differs from source')
+  const image=await loadImage(bytes)
+  assert.deepEqual([image.width,image.height],[width,height],name+' atlas')
+}
 for(const item of player)assert.equal(item.extra.length,item.pos.length*4)
 for(const o of ctx.drawList){
   assert.equal(o.pos.length,o.norm.length)

@@ -100,27 +100,23 @@ function spreadCorrection(p,frame){
   // An interrupted layout can go straight to a held shape on the next
   // tick. Follow the interpolated joints through that last interval.
   // The fitted fingers can start closing above 24° of elbow bend.
-  const puck=frame.action==='puck'&&!turn
-  const free=(1-smoothstep(p.elbow,3,24))*(puck?1:1-smoothstep(Math.max(p.hip,p.knee),0,55))
+  const free=(1-smoothstep(p.elbow,3,24))*(1-smoothstep(Math.max(p.hip,p.knee),0,55))
   const beforeTurn=turn?smoothstep(turn.start-frame.t,0,Math.min(.010,turn.delay)):1
   const beforeSeat=1-smoothstep(p.seatTouch??0,0,.1)
   const weight=free*beforeTurn*beforeSeat*smoothstep(-frame.v,0,1)*
     smoothstep(frame.stroke.entry-frame.stroke.low,.65,.75)
   if(!weight)return 0
-  // An unwrapped puck keeps 14° of spread per arm. If it replaces a
-  // layout, carry that width in with the knees instead of flaring out.
-  const wide=65,apart=puck?poses.puck.spread*p.knee/poses.puck.knee:0
-  if(p.spread<=apart)return 0
+  const wide=65
   // A layout can carry the entire width of the arm circle into the last
   // two ticks of a 100 ms clip. Invert Flight.posture's 65° sine arc to
   // find where that width would start closing. Join it at zero lateral
   // speed and follow the shoulder even after the clip metadata clears.
-  const limit=Math.asin(Math.min(1,(p.spread-apart)/wide))
+  const limit=Math.asin(Math.min(1,p.spread/wide))
   const u=Math.min(1,p.shoulder*DEG2RAD/limit)
   // Once the shape changes, only finish closing excess width on the
   // final interpolation interval. Leave held shapes and exits alone.
   if(frame.activeShape!=='open'&&(frame.curve||u===1))return 0
-  const spread=u===1?p.spread:lerp(apart,p.spread,Math.sin(u*Math.PI/2))
+  const spread=u===1?p.spread:p.spread*Math.sin(u*Math.PI/2)
   // Keep a late tap that will reach the bed mid-clip on its original
   // path. The arms decelerate to rest, so remaining time scales with
   // the square root of remaining travel. Fading on height alone would
@@ -141,7 +137,7 @@ export function reach(pose,frame){
   const {phase,stroke}=frame
   if(!frame.surface||!Number.isFinite(frame.time)||!stroke?.touch||
      (phase!=='bed'&&phase!=='air')||frame.firstDrop||frame.finishing||frame.planted||
-     frame.fall||pose.sit||frame.puckWeight||
+     frame.fall||pose.sit||
      frame.support!=='feet'||frame.liftoffSupport!=='feet'||stroke.support!=='feet'||
      stroke.foldStart!=null)return pose
   // A pike tapped on descent begins the seat approach at a tiny positive

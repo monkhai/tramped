@@ -66,7 +66,7 @@ export async function turntable(canvas,exporting=false,athlete,appearance){
   function pose(name){
     if(name===current)return
     setStill(pivot,rig,name)
-    if(fit)frame={state:{pose:stillPose(name),stance:name==='standing',puckWeight:Number(name==='puck')}}
+    if(fit)frame={state:{pose:stillPose(name),stance:name==='standing'}}
     const rim=[]
     fit?.apply()
     try{

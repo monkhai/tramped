@@ -8,6 +8,7 @@ import {windowShadow} from '../visuals/window-shadow.js'
 import {reliefNormals} from '../visuals/skin.js'
 import {athleteLight} from '../film/skin-light.js'
 import {weights,openLight} from '../visuals/shading.js'
+import profile from '../visuals/shading.json' with {type:'json'}
 
 // The limb charts undo only the bind spread, preserving the contours
 // of the tailored forearm and calf through the full joint range.
@@ -196,7 +197,7 @@ export function tailor(rig,palette,geometry){
   material.name=rig.female?'Competition leotard':'Singlet and whites'
   material.customProgramCacheKey=()=>rig.female?'cast-leotard':'cast-singlet'
   const kit=kitUniforms(rig)
-  const mixes=new Float32Array(10)
+  const mixes=new Float32Array(profile.order.length)
   const shapeA={value:new Vector4()},shapeB={value:new Vector4()},shapeC={value:new Vector4()}
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,kit,{shapeA,shapeB,shapeC,castBones:palette.uniform,
@@ -214,7 +215,7 @@ export function tailor(rig,palette,geometry){
     weights(p,mixes)
     shapeA.value.fromArray(mixes)
     shapeB.value.fromArray(mixes,4)
-    shapeC.value.set(mixes[8],mixes[9],openLight(mixes[0],p.grab??0),openLight(mixes[1],p.cradle??0))
+    shapeC.value.set(mixes[8],0,openLight(mixes[0],p.grab??0),openLight(mixes[1],p.cradle??0))
   }
   return {material,light}
 }

@@ -7,7 +7,7 @@ import {sampleReplay} from './replay.js'
 // The sheet continues through release at full strength before it rings.
 function endpoint(a,b,h){
   if(a.phase!==b.phase)return {...a,t:a.t+h,x:b.x,airY:b.airY,vx:b.vx,v:b.v,
-    pose:b.pose,angle:b.angle,yaw:b.yaw,puckWeight:b.puckWeight,
+    pose:b.pose,angle:b.angle,yaw:b.yaw,
     surface:a.phase==='bed'?b.surface:a.surface,depth:b.depth}
   if(a.footfalls!==b.footfalls){
     // Finish the swing without dragging the new footprint across the mat.

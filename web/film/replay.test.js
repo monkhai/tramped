@@ -38,13 +38,12 @@ test('integer steps and incompatible contacts return the original snapshot',()=>
 
 test('wrapped whole-body and joint angles take the short arc and events stay on the left tick',()=>{
   const a=Object.freeze({phase:'air',stage:'rise',total:3,keys:new Set(['KeyS']),charge:.5,
-    angle:1079*rad,yaw:-179*rad,puckWeight:.2,pose:Object.freeze({hip:15,wristTwist:178})})
+    angle:1079*rad,yaw:-179*rad,pose:Object.freeze({hip:15,wristTwist:178})})
   const b=Object.freeze({phase:'air',stage:'fall',total:3.005,keys:new Set(),charge:0,
-    angle:rad,yaw:179*rad,puckWeight:.8,pose:Object.freeze({hip:35,wristTwist:-178})})
+    angle:rad,yaw:179*rad,pose:Object.freeze({hip:35,wristTwist:-178})})
   const frames=Object.freeze([a,b]),s=sampleReplay(frames,.5)
   near(s.angle,1080*rad)
   near(s.yaw,-180*rad)
-  near(s.puckWeight,.5)
   assert.deepEqual(s.pose,{hip:25,wristTwist:180})
   for(const k of ['keys','stage','total','charge'])assert.equal(s[k],a[k])
   sampleReplay(frames,.95)

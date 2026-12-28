@@ -204,7 +204,7 @@ window.prepare=async(who,kit)=>{
 }
 window.capture=async(pose,step)=>{
   const {who,rig,kit,pivot,build,original,frame}=subject
-  frame.state={pose:stillPose(pose),stance:pose==='standing',puckWeight:Number(pose==='puck')}
+  frame.state={pose:stillPose(pose),stance:pose==='standing'}
   setStill(pivot,rig,pose)
   const meshes=[],parts=[]
   try{

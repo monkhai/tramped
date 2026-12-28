@@ -32,7 +32,7 @@ async function check(athlete){
   const first=await read()
   if(out)await writeFile(join(out,athlete+'-front.png'),first)
   const poses=await page.locator('#poses button').allTextContents()
-  assert.equal(poses.length,10)
+  assert.equal(poses.length,9)
   // Read a grid of actual resolved pixels. Detect both an empty canvas and
   // a camera that clips the crown or toes at one of the registered views.
   const frames=await page.evaluate(async()=>{
@@ -63,7 +63,7 @@ async function check(athlete){
     return frames
   })
   assert.deepEqual(errors,[])
-  assert.equal(frames.length,80)
+  assert.equal(frames.length,poses.length*8)
   for(const face of frames){
     assert.equal(face.error,0,JSON.stringify(face))
     assert.ok(face.area>200&&face.margin>0,JSON.stringify(face))

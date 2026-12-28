@@ -14,7 +14,7 @@ const rig=displayRig(),meter=bodyMeter()
 // recovery stride supplies a world-space hip position instead.
 function geometry(f){
   rig.root.rotation.set(0,f.yaw,f.angle,'ZYX')
-  rig.applyPose(f.pose,false,f.puckWeight,stride(f))
+  rig.applyPose(f.pose,false,stride(f))
   const {center,minY}=measure(rig)
   const hip=f.stance?new Vector3(f.stance.hipX,f.stance.hipY,0):
     new Vector3(f.x,f.airY,0).sub(center)
@@ -103,7 +103,7 @@ test('Worlds presents the same contact, yaw and landing between ticks live and i
 })
 
 test('a short final flight tick shares the descent and the rising net never stops at toe-off',()=>{
-  for(const routine of ['quad','split','full','puck']){
+  for(const routine of ['quad','split','full']){
     const frames=replay({flatBed:'worlds',routine},meter)
     const shown=frames.map((f,i)=>between(f,frames[i+1],0))
     const travel=i=>shown[i].airY-shown[i-1].airY

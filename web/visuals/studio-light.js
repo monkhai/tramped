@@ -101,7 +101,7 @@ const skinLight=`
 `
 
 // Fitted to the shadow, midpoint and highlight distributions of the
-// ten painted studies. These curves run in linear light. Zero stays black
+// nine painted studies. These curves run in linear light. Zero stays black
 // and highlights ease toward white. Only the athlete receives this grade.
 const warmth=`
   vec3 warmSkin(vec3 c){

@@ -22,7 +22,7 @@ Open **Settings** with the gear. Under **Gymnast**, choose **Male** or **Female*
 
 Open **Choose arena** and swipe, click the arrows or use the left and right keys. Switch between **Trampoline** and **Double Mini** to preview each apparatus. **Use** saves the venue for both games. Back or Escape cancels the preview. The arrow beside the Tramped logo returns to the poster. When local storage is available the browser remembers the venue and switches.
 
-Double Mini opens the two-thumb layout for a coarse primary pointer and the keyboard layout otherwise. Both layouts also have direct links below.
+Double Mini supports touch, mouse and keyboard on the same page.
 
 ## Run a preview
 
@@ -40,11 +40,10 @@ Open [the local preview](http://127.0.0.1:5280/). Set `PORT` to use another port
 | --- | --- |
 | `/` | Split poster |
 | `/trampoline.html` | Free Play |
-| `/dmt/` | Double Mini with keyboard and pointer controls |
-| `/dmt/touch.html` | Double Mini with the two-thumb controls |
+| `/dmt/` | Double Mini |
 | `/turntable.html` | Athlete viewer |
 
-Old links to `/` with `start`, `feel`, `bed`, `lift`, `stats`, `controls` or `demo` still open Free Play with their query and fragment intact. An ordinary tracking parameter leaves the visitor on the poster.
+Old `/dmt/touch.html` links redirect to `/dmt/` with their settings. Old Trampoline links to `/` still open Free Play. The redirect drops the retired `start`, `feel`, `bed`, `lift`, `stats` and `controls` options and carries over other settings and the fragment.
 
 [The site builder](../../web/home/build.mjs) uses the existing offline bundles and adds a return link to the hosted copies. The standalone games, `npm run play`, native iPhone builds and Power Tumbling keep their own entry points.
 

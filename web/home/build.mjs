@@ -10,8 +10,9 @@ import {games, homeFiles, hostedGame, previews} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
-// Clear the old generated page on incremental builds as well as fresh deploys.
+// Clear retired pages left by earlier builds.
 await rm(dest('tumbling/index.html'), {force:true})
+await rm(dest('dmt/touch.html'), {force:true})
 await mkdir(dest('assets'), {recursive:true})
 for (const file of homeFiles) await copyFile(source(file), dest(file))
 await appendFile(dest('home.css'), '\n' + await readFile(source('../arenas/wardrobe.css'), 'utf8'))
@@ -78,7 +79,8 @@ async function modulePage(file, script) {
   if (shell===page) throw Error('Missing standalone script in '+file)
   return shell
 }
-await writeFile(dest('turntable.html'), await modulePage('../turntable.html', asset('viewer')))
+const viewer = await modulePage('../turntable.html', asset('viewer'))
+await writeFile(dest('turntable.html'), viewer.replace('href="index.html"', 'href="/trampoline.html"'))
 for (const [route, file] of Object.entries(games)) {
   await mkdir(new URL('.', dest(route)), {recursive:true})
   const script = asset(route==='trampoline.html'?'trampoline':'dmt')

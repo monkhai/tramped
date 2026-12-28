@@ -124,7 +124,7 @@ export async function appearance(athlete){
       apply(feet){
         const {fitted,state,legs}=frame?.()??{}
         const pose=legs?{...state?.pose,grab:0,cradle:0,hold:legs.grip??0,sit:0}:
-          fitted??fittedPose(state?.pose??{},state?.puckWeight)
+          fitted??fittedPose(state?.pose??{})
         palette.update(feet?.right,feet?.left,pose,state)
         light(pose)
       },

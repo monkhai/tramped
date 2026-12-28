@@ -1,11 +1,23 @@
-import {board,score,startLabel} from '../ranked/api.js'
+import {board,leaderboardAvailable,score,startLabel} from '../ranked/api.js'
 
 const boards = {
   trampoline:{format:'10-skill routine',art:'tuck',lines:'orbit'},
   dmt:{format:'Two-skill pass',art:'entry',lines:'track'}
 }
 
-export function leaderboard(gymnast) {
+export async function leaderboard(gymnast) {
+  const url = new URL(location.href)
+  const requested = url.searchParams.get('board')
+  if (requested !== null) {
+    url.searchParams.delete('board')
+    history.replaceState(history.state,'',url)
+  }
+  if (!await leaderboardAvailable()) {
+    delete document.documentElement.dataset.boardEntry
+    return
+  }
+  const template = document.querySelector('#leaderboard-template')
+  template.replaceWith(template.content)
   const trigger = document.querySelector('#open-leaderboard')
   const dialog = document.querySelector('#leaderboard')
   const find = selector => dialog.querySelector(selector)
@@ -213,12 +225,8 @@ export function leaderboard(gymnast) {
   trigger.onpointerenter = trigger.onpointerdown = () => preload(selected)
   trigger.onclick = open
   find('.leaderboard-back').onclick = close
-  const url = new URL(location.href)
-  const requested = url.searchParams.get('board')
   if (Object.hasOwn(boards,requested)) {
     selected = requested
-    url.searchParams.delete('board')
-    history.replaceState(history.state,'',url)
     open()
   }
   addEventListener('pagehide',() => { revision++; snapshots.clear() })

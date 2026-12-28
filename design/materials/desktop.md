@@ -34,7 +34,7 @@ The [athlete study](../../web/turntable.html) and both games use the same [surfa
 
 The [body shadow pass](../../web/film/body-depth.js) projects the final hand, leg and sock contours with the same vertex shader and pose uniforms as the colour pass. The [window light](../../web/film/sunlight.js) uses the same surfaces, including the opaque hair, when a gymnast crosses the direct beam. Both passes leave joint positions and collision surfaces alone.
 
-[Cycles](../../scripts/athlete/cycles/README.md) evaluates visibility on the dressed surface in all ten study poses. Additional samples isolate the light blocked by the hands. The [grip tests](../../web/cast/grip.test.js) check all five fingertips on both sides against the actual shin triangles. The [driver tests](../../web/cast/driver.test.js) compare the joints, physical measurements and hidden sock patches against the original rig. Held views and posters [measure the visible mesh](../../web/cast/framing.js) with the same pose palette used to draw it.
+[Cycles](../../scripts/athlete/cycles/README.md) evaluates visibility on the dressed surface in all nine study poses. Additional samples isolate the light blocked by the hands. The [grip tests](../../web/cast/grip.test.js) check all five fingertips on both sides against the actual shin triangles. The [driver tests](../../web/cast/driver.test.js) compare the joints, physical measurements and hidden sock patches against the original rig. Held views and posters [measure the visible mesh](../../web/cast/framing.js) with the same pose palette used to draw it.
 
 ## Repeating the checks
 

@@ -437,7 +437,10 @@ test('a triple tuck half-out can connect to a lighter double pike half-out',()=>
     until(g,s=>s.phase==='bed')
     g.release('ArrowRight')
     g.press(key)
-    until(g,s=>s.phase==='air'&&s.t>=(goal===3?.975:1.195)-1e-7)
+    // Twisting opens the tuck to straight. Hold the fold a little
+    // longer on the triple to finish all three flips before contact.
+    const halfOut=goal===3?1.05:1.195
+    until(g,s=>s.phase==='air'&&s.t>=halfOut-1e-7)
     g.press('ArrowUp')
     g.release('ArrowUp')
     g.advance(.09)
@@ -448,6 +451,7 @@ test('a triple tuck half-out can connect to a lighter double pike half-out',()=>
   until(g,s=>s.ended)
   assert.equal(g.outcome.zone,'A')
   assert.equal(g.outcome.message,'Stuck it')
+  assert.deepEqual(g.steps.map(step=>step.shape),['tuck','pike'])
   for(const [i,step] of g.steps.entries()){
     near(step.flip,3-i,.05)
     near(step.twist,.5)

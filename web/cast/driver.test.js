@@ -29,8 +29,8 @@ for(const athlete of ['male','female']){
     const baseline=socks(reference),patches=socks(driver)
     assert.equal(driver.root.getObjectsByProperty('isMesh',true).length,2)
     const a=createPalette(reference),b=createPalette(driver)
-    const states=[...Object.keys(names).map(n=>[stillPose(n),false,Number(n==='puck')]),
-      [poses.straight,true],[feetBend],[{},false,0,stride],[poses.pike],[poses.takeoff]]
+    const states=[...Object.keys(names).map(n=>[stillPose(n)]),
+      [poses.straight,true],[feetBend],[{},false,stride],[poses.pike],[poses.takeoff]]
     for(const args of [...states,...states.reverse()]){
       assert.deepEqual(driver.applyPose(...args),reference.applyPose(...args))
       assert.deepEqual(measure(driver),measure(reference))

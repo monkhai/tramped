@@ -74,6 +74,8 @@ def light_planes(folder, who, points, faces, cuts):
         return output
     order = json.loads((Path(__file__).resolve().parents[3] /
                         'web/visuals/shading.json').read_text())['order']
+    if len(order) != 9:
+        raise ValueError("ATH5 reserves channel 9 and stores hand release in channels 10 and 11")
     neighbours = np.bincount(faces.ravel(), minlength=len(points))
     def visibility(file):
         a = np.fromfile(file, dtype='<f4').astype(float)
@@ -139,7 +141,7 @@ def dress(c, folder, light):
     # Column-major deltas for spatially coherent values and low-entropy
     # joint indices. United surface, no duplicated UV seams.
     streams = [
-        struct.pack('<4sIII', b'ATH4', n, len(faces), int(c.female)),
+        struct.pack('<4sIII', b'ATH5', n, len(faces), int(c.female)),
         delta(faces, '<u4'), delta(xyz.T, '<i2'),
         delta(np.rint(np.clip(cuts[:, :2].T, -.12, .12)*250000), '<i2'),
         np.rint(255*cuts[:, 2:].T).astype('u1').tobytes(),
@@ -152,7 +154,7 @@ def dress(c, folder, light):
     (folder/(who+'.bin')).write_bytes(packed)
     print(who, n, 'vertices', len(faces), 'triangles', len(packed), 'bytes',
           'coverage', int(np.sum(cuts[:, 0] > 0)), 'visibility',
-          np.percentile(levels[:10], [1, 25, 50, 95]))
+          np.percentile(levels[:9], [1, 25, 50, 95]))
 
 
 if __name__ == '__main__':

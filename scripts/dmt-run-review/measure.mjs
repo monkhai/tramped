@@ -20,7 +20,7 @@ function sample(motion){
   for(const f of frames){
     if(!f.run)break
     const legs=motion(f),pose=legs.pose??f.pose
-    rig.applyPose(pose,false,0,legs)
+    rig.applyPose(pose,false,legs)
     const body=measure(rig),raw=-body.minY
     const y=raw+legs.weight*(Math.max(raw,legs.hipHeight)-raw)
     const i=stepIndex(f.x),side=rig.sides[i%2],m=side.ankle.matrixWorld.elements
@@ -36,7 +36,7 @@ function sample(motion){
   for(const [tick,f] of frames.entries()){
     if(!['bed','hurdle'].includes(f.phase))continue
     const legs=motion(f)
-    rig.applyPose(legs?.pose??f.pose,true,0,legs?.placement?.contact?null:legs)
+    rig.applyPose(legs?.pose??f.pose,true,legs?.placement?.contact?null:legs)
     const [left,right]=rig.sides
     const points=s=>s.hand.matrixWorld.elements
     const a=points(left),b=points(right)

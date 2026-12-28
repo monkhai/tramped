@@ -12,7 +12,7 @@ const plan=[
   ['twist',45,'upper'],['seat',0,'whole'],['tuck',45,'whole'],
   ['standing',90,'whole'],['pike',0,'whole'],['twist',90,'upper'],
   ['tuck',90,'whole'],['tuck',0,'whole'],['tuck',225,'whole'],['tuck',315,'whole'],
-  ['puck',45,'whole'],['takeoff',90,'whole'],['straight',45,'whole'],
+  ['takeoff',90,'whole'],['straight',45,'whole'],
   ['front',0,'whole'],['back',0,'whole']
 ]
 const image=async path=>(await readFile(path)).toString('base64')

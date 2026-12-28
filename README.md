@@ -52,8 +52,8 @@ npm run play
 | --- | --- |
 | Space | Hold through contact to build height |
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
-| A, S, D, F | Hold puck (Free Play only), tuck, pike or layout. Release to open |
-| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. In Free Play, hold A to twist in puck and release A to straighten. |
+| S, D, F | Hold tuck, pike or layout. Release to open |
+| ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. |
 | C | Cycle cameras. From Side, press four times for the fixed wide shot, then once more for Front. |
 | − or + | Zoom out or in. You can also scroll over the picture. Click the zoom value to reset to 1×. |
 | R | Recenter after a miss |
@@ -63,9 +63,9 @@ Recenter starts the live skill tally again at 1. Pause shows all attempts in the
 
 Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
-**Height run** demonstrates a series of linked jumps. **Menu → Triple tuck** shows a charged back flip with a timed opening. The demo pauses your own session and returns to it afterwards.
+**Height run** demonstrates a series of linked jumps. The demo pauses your own session and returns to it afterwards.
 
-**Menu → Seat drop** shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
+The **Seat drop** demo shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
 ### Bounce lab
 
@@ -77,7 +77,7 @@ Each airborne twist tap applies to the current jump. A turn already in progress 
 
 The shaded band shows the full-power window around the bottom of your last flip’s bed contact. The dot marks when you released the arrow. Negative times are early. Carry depends on your landing and the direction of the next flip. After a half-out, the same arrow continues rotation even though front and back swap. **Fold speed** changes how quickly you close. **Pike** and **Tuck** set the rotation rates at full closure relative to layout.
 
-In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. A fresh twist takes 100 ms to prepare. Linked taps extend the same wrap, and starting another twist while the arms reopen can shorten preparation. At the same launch speed, release timing and body position, a later tap leaves less airtime at the same cruising speed. Puck turns at 86% of the straight rate.
+In **Timing**, **Last twist** shows the start of rotation after takeoff, preparation time and cruising speed in turns per game second. A fresh twist takes 100 ms to prepare. Linked taps extend the same wrap, and starting another twist while the arms reopen can shorten preparation. At the same launch speed, release timing and body position, a later tap leaves less airtime at the same cruising speed.
 
 **Copy link** shares the selected model and remembers all eight sliders for switching back to Tuned. **Save run** downloads inputs, takeoffs, settings and landings as JSONL from the last reset. Each Timing twist records one start per continuous wrap. Row timestamps use 5 ms simulation ticks. Save before retrying a miss.
 
@@ -94,7 +94,7 @@ Run `node studies/rotation/straight.mjs` to repeat the [input comparisons](studi
 
 ### Straight twists
 
-[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial adds **Flip carry** and **Brake time** sliders to Free Play. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist and **A** for puck.
+[Try straight twists](http://127.0.0.1:5280/?lab=twist) with `npm run play`, or open `/trampoline.html?lab=twist` on the hosted site. Remove `lab=twist` for ordinary Free Play. The trial adds **Flip carry** and **Brake time** sliders to Free Play. Free Play uses tap spacing for twist speed. The trial uses flip speed at the first wrap and accepts twist taps on the bed. Both support **Shift + ↑** for a quarter twist.
 
 In both versions, a single tap from layout keeps the arms straight. Linked taps less than 175 ms apart draw the arms in. Spacing them farther apart lets the arms extend again. The trial also uses the spacing of taps queued on the bed.
 
@@ -110,11 +110,10 @@ Both settings apply on the next opening and stay in the URL across retries. Comp
 
 Hold **F** underneath **S** or **D**. Tap **↑** while folded or while opening to use the same twist timing from tuck and pike. Both open to a straight twist. Once the body has fully returned to layout, the ordinary layout timing applies.
 
-Hold **A** for puck. Arms stay down when flipping in puck, bend for a half twist and stay straight for a quarter. Release **A** mid-turn to straighten and press it again to return to puck. The twist continues on its original clock.
 
 The faster you flip when you start the first twist from layout, the longer a twist takes. The game samples flip speed before the wrap adds its boost. The extra time per full twist rises from 35 ms at 276°/s to a maximum of 140 ms at 552°/s. Each successive full turn takes another 10 ms. Pausing between wraps keeps that pace and turn count until you land. These are gameplay settings for the trial.
 
-[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits, puck twists and regular Double Mini keep their previous timing.
+[Play the earlier curve](http://127.0.0.1:5280/?lab=twist&curve=chart) to compare the steeper slowdown after 1½ twists. Pike exits and regular Double Mini keep their previous timing.
 
 ### Rotation lab
 
@@ -144,9 +143,9 @@ The [desktop athletes](web/cast/ORIGIN.md) are two different fits of Meta’s Mo
 
 ![The playable gymnast in the practice gym](design/renders/in-flight.png)
 
-[Watch the fabric and muscle close-ups](design/renders/material-study.mp4) · [See a triple pike in Free Play](design/renders/motion/pike.mp4) · [Watch the 20-second preview](design/renders/showcase.mp4) · [Compare the model with the paintings](design/renders/reference-match.mp4) · [Watch the same jumps before and after](design/renders/before-after.mp4) · [See all ten poses](design/renders/comparisons)
+[See a triple pike in Free Play](design/renders/motion/pike.mp4) · [Watch the 20-second preview](design/renders/showcase.mp4) · [Watch the same jumps before and after](design/renders/before-after.mp4) · [See all nine poses](design/renders/comparisons)
 
-The [ten reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
+The [nine reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
 
 ## Develop
 

@@ -10,7 +10,7 @@ export function frame(g){
   return {
     tick:g.tick,total:g.total,t:g.t,duration:g.duration??0,phase:g.phase,
     x:a.x,airY:a.y??g.airY,angle:a.angle,yaw:a.yaw,pose:a.pose,legs:g.legs,
-    stance:g.stance,puckWeight:g.puckWeight,v:g.v,vx:g.vx,
+    stance:g.stance,v:g.v,vx:g.vx,
     type:g.type,count:g.count,shape:g.shape,halves:g.halves,
     next:g.next,mode:g.mode,quality:g.quality,press:g.lastPress,lastSnap:g.lastSnap,
     cue:openingCue(g),support:g.support,contactX:g.contactX,dent:g.dent,

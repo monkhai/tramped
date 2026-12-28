@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node pack.mjs && expo start --lan",
-    "ios": "node pack.mjs && expo prebuild -p ios && node debug.cjs && expo run:ios --device",
+    "ios": "node pack.mjs && expo prebuild -p ios && node configure-ios-bundling.cjs && expo run:ios --device",
     "test": "sh test.sh"
   },
   "private": true

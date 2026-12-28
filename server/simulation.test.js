@@ -143,7 +143,7 @@ test('Double Mini requires two skills and a stable landing, never the run-up alo
   assert.match(straight.result.reason,/mount and dismount/)
 })
 
-test('puck is reserved for Double Mini when twisting from a tuck',()=>{
+test('twisting from tuck uses straight in both ranked events',()=>{
   const attempt = simulation('trampoline')
   const g = attempt.game
   attempt.input('Space',1)
@@ -154,7 +154,7 @@ test('puck is reserved for Double Mini when twisting from a tuck',()=>{
   assert.equal(g.turns[0].shape,'straight')
   const pass = simulation('dmt')
   while (!pass.result) { example(pass.game); pass.advance(pass.tick+1) }
-  assert.equal(pass.game.steps[0].twistShape,'puck')
+  assert.equal(pass.game.steps[0].twistShape,'straight')
 })
 
 test('live verifier refuses scores, arbitrary state, resets, invalid edges, skipped time and time travel',()=>{

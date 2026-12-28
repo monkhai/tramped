@@ -204,7 +204,7 @@ try{
   await page.keyboard.press('Escape')
   console.log('Double Mini · shared badges, keyboard jump, camera, visible leotard swap on a paused replay, portrait selection')
 
-  // The touch URL shares the desktop Double Mini page and replay controls.
+  // The same Double Mini link works with a touch primary pointer.
   await page.setViewportSize({width:390,height:844})
   await page.locator('.games-link').click()
   const suffix='?arena='+championships[6].id+'&athlete=female&leotard='+championships[3].id
@@ -214,8 +214,8 @@ try{
   assert.equal(await page.locator('.mini').getAttribute('href'),'/dmt/'+suffix)
   const device=await page.context().newCDPSession(page)
   await device.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2})
-  await page.waitForFunction(()=>document.querySelector('.mini').pathname==='/dmt/touch.html')
-  assert.equal(await page.locator('.mini').getAttribute('href'),'/dmt/touch.html'+suffix)
+  await page.waitForFunction(()=>matchMedia('(pointer: coarse)').matches)
+  assert.equal(await page.locator('.mini').getAttribute('href'),'/dmt/'+suffix)
   await page.locator('.mini').click()
   await ready()
   await verify(championships[6])
@@ -246,7 +246,7 @@ try{
   await verify(championships[1])
   await toggle.click()
   await checkBadges([championships[0],championships[6],championships[1]])
-  assert.equal(new URL(await modal.locator('[data-sport=dmt]').getAttribute('href')).pathname,'/dmt/touch.html')
+  assert.equal(new URL(await modal.locator('[data-sport=dmt]').getAttribute('href')).pathname,'/dmt/')
   console.log('Poster · selected venue, touch controls, landscape replay, return to Trampoline')
   assert.deepEqual(errors,[])
 }finally{

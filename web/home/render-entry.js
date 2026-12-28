@@ -44,7 +44,7 @@ async function entry(saved, athlete) {
   person.add(rig.root)
   scene.add(person)
   const legs = stride(g)
-  rig.applyPose(legs.pose, false, g.puckWeight, legs)
+  rig.applyPose(legs.pose, false, legs)
   const {center} = measure(rig, 'center')
   const {x, y, patch} = entryAnchor(g, rig, center, legs.placement)
   rig.root.position.copy(center).negate()

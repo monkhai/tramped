@@ -15,8 +15,7 @@ export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sp
 
 export const games = {
   'trampoline.html': '../index.html',
-  'dmt/index.html': '../dmt/index.html',
-  'dmt/touch.html': '../dmt/index.html'
+  'dmt/index.html': '../dmt/index.html'
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),

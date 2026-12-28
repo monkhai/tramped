@@ -164,7 +164,7 @@ test('a late layout closes both arms through the whole clip including its last d
 })
 
 test('a mid-circle input releases the correction before the turn or grip',()=>{
-  for(const key of ['KeyA','KeyD','KeyS','ArrowUp']){
+  for(const key of ['KeyD','KeyS','ArrowUp']){
     const g=flight()
     g.advance(5.3,strongHeightRun.input)
     let prev=sample(g)
@@ -174,7 +174,7 @@ test('a mid-circle input releases the correction before the turn or grip',()=>{
       g.step()
       match(prev,sample(g,0))
       const s=sample(g)
-      const fit=fittedPose(s.pose,s.frame.puckWeight)
+      const fit=fittedPose(s.pose)
       if(fit.hold||fit.grab||fit.cradle||fit.sit||g.twisting)assert.equal(s.draw,s.pose)
       prev=s
     }
@@ -206,7 +206,7 @@ test('a pike interrupting a layout inherits the remaining gaze without restartin
 })
 
 test('interrupting a late layout keeps the last free-arm sample and yields to the next grip',()=>{
-  for(const [ticks,key] of [[17,'KeyD'],[18,'KeyA'],[19,'KeyS'],[17,'ArrowUp']]){
+  for(const [ticks,key] of [[17,'KeyD'],[18,'KeyS'],[19,'KeyS'],[17,'ArrowUp']]){
     const g=flight()
     g.advance(5.3,strongHeightRun.input)
     g.press('KeyF')
@@ -221,12 +221,9 @@ test('interrupting a late layout keeps the last free-arm sample and yields to th
       for(const u of [.5,1]){
         prev=sample(g,u)
         const {pose,draw,frame}=prev
-        const fit=fittedPose(pose,frame.puckWeight)
+        const fit=fittedPose(pose)
         const turning=frame.turns[0]&&frame.t>=frame.turns[0].start
         if(fit.hold||fit.grab||fit.cradle||fit.sit||turning)assert.equal(draw.spread,pose.spread)
-        // The last two ticks of a layout can become an entire puck.
-        // Its extended arms should never swing wider than the final pose.
-        if(key==='KeyA')assert.ok(draw.spread<=poses.puck.spread)
       }
     }
     assert.equal(prev.draw.spread,prev.pose.spread)
@@ -368,7 +365,7 @@ test('a late tuck yields to the grip and stays excluded throughout the folded co
 })
 
 test('a shape tapped on descent inherits the current gaze and releases it before the hold',()=>{
-  for(const key of ['KeyA','KeyD','KeyS','KeyF']){
+  for(const key of ['KeyD','KeyS','KeyF']){
     const g=flight()
     g.press('Space')
     for(let i=0;i<440&&!(g.count===1&&g.t>1.34);i++)g.step()
@@ -464,7 +461,7 @@ test('unsupported and finishing shots reuse the input pose and replay needs no m
   assert.notEqual(draw,pose)
   for(const change of [{surface:null},{time:undefined},{stroke:null},{phase:'ready'},
     {firstDrop:true},{fall:{}},{phase:'miss'},{support:'front'},{support:'back'},{support:'seat'},
-    {planted:true},{finishing:true},{seatWeight:.1},{puckWeight:1},{turns:[{}]},
+    {planted:true},{finishing:true},{seatWeight:.1},{turns:[{}]},
     {liftoffSupport:'seat'},{angle:Math.PI},{stroke:{...frame.stroke,low:frame.stroke.entry-.5}}]){
     assert.equal(reach(pose,{...frame,...change}),pose)
   }

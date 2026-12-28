@@ -27,7 +27,7 @@ for(const name of order){
   setStill(pivot,rig,name)
   const model=shape(pivot)
   const {count,list,kind}=model
-  // The ten full-pose paintings belong to the original fit. The leotard
+  // The full-pose paintings belong to the original fit. The leotard
   // and leg studies use a fixed atlas, built separately by fiber.mjs.
   const maps=female?null:transfer(name,model)
   const ao=ambient(model,samples)

@@ -8,7 +8,7 @@ export function unpackAthlete(bytes,female){
   const raw=gunzipSync(bytes)
   const header=new DataView(raw.buffer,raw.byteOffset,raw.byteLength)
   const count=header.getUint32(4,true),faces=header.getUint32(8,true)
-  if(header.getUint32(0)!==0x41544834||header.getUint32(12,true)!==Number(female)||
+  if(header.getUint32(0)!==0x41544835||header.getUint32(12,true)!==Number(female)||
      !count||count>155000||!faces||raw.length<16+count*36+faces*12)throw Error('Invalid athlete mesh')
   let cursor=16
   function stream(Type,n,deltas=true){

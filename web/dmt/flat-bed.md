@@ -7,7 +7,7 @@
 Run `npm run build:site` and `npm run preview`. Open `/dmt/` for keyboard or `/dmt/touch.html` for touch. Worlds is the web default. The standalone file and native wrapper still start on Current. Use `?bed=current`, `?bed=deep` or `?bed=worlds` to compare.
 
 - **Watch dip** starts 180 ms before the second contact at ¼ speed. Pause and drag through compression. Look for the arms reaching overhead, the toes rolling up off the bed and the stretch before the tuck. Add `&contact=1` to open this view directly.
-- **Watch pass** plays a triple pike half-out into the selected dismount. Choose a quad tuck, a triple pike with a half-in half-out or full-in, a full-in triple puck or a full-twisting single in puck. The URL option `&routine=quad`, `split`, `full`, `puck` or `single` sets the initial choice. Touch also offers a double pike lesson.
+- **Watch pass** plays a triple pike half-out into the selected dismount. Choose a quad tuck, a triple pike with a half-in half-out or full-in. The URL option `&routine=quad`, `split` or `full` sets the initial choice. Touch also offers a double pike lesson.
 - **Play** uses the same controls as the example. Selecting a routine never chooses a skill for you. Follow the [timing guide](README.md#half-outs-from-the-incline) to set the flip, choose a shape and open. Earlier or later inputs change the result.
 
 ## What changed in play

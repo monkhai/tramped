@@ -34,7 +34,7 @@ Tap the trophy on Home to open the iOS standings. A ranked Trampoline routine st
 
 App Attest silently checks the installation for ranked play. Browsing requires no device check or account. Web and iOS have separate rankings and share one pool of nicknames. Each name stays with the installation or browser that claimed it for 12 months after the last ranked start or post. Reinstalling the app loses access to the old name.
 
-The [service guide](../server/README.md) covers the board switch and signed-device checks. Simulators and devices with posting paused can run a ten-skill practice routine locally. Practice scores have no run ID and cannot be published. For the local UI test, run the site preview on port 5292 and set `TRAMPED_LOCAL_BOARD=1` for the test runner. The simulator build recognizes the `--local-leaderboard` launch argument. It still requires App Attest for posting.
+The [service guide](../server/README.md) covers the visibility flag, board switch and signed-device checks. When the leaderboard is visible, simulators and devices with posting paused can run a ten-skill practice routine locally. Practice scores have no run ID and cannot be published. For the local leaderboard UI tests, run the site preview on port 5292 and set `TRAMPED_LOCAL_BOARD=1` for both the server and the test runner. The simulator build recognizes the `--local-leaderboard` launch argument. It still requires App Attest for posting.
 
 ## Championship arenas
 

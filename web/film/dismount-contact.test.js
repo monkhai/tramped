@@ -86,7 +86,7 @@ for(const athlete of ['male','female']){
         person.rotation.set(0,0,0)
         rig.root.position.set(0,0,0)
         person.updateMatrixWorld(true)
-        rig.applyPose(f.pose,false,f.puckWeight)
+        rig.applyPose(f.pose)
         const {center}=measure(rig,'center')
         const patch=dismountContact(f,rig,center)
         rig.root.position.copy(center).negate()

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Vector3} from 'three'
 import {unpackAthlete} from './unpack.js'
+import {tailor} from './material.js'
+import {weights} from '../visuals/shading.js'
 import {createPalette} from './palette.js'
 import {displayRig} from '../visuals/rig.js'
 import {names,stillPose} from '../visuals/stills.js'
@@ -56,6 +58,27 @@ for(const who of ['male','female']){
     mesh.dispose()
   })
 
+  test(who+' uses the nine registered lights and leaves the spare channel neutral',()=>{
+    const mesh=unpackAthlete(data,female)
+    const rig=displayRig(who)
+    const {material,light}=tailor(rig,createPalette(rig),mesh)
+    const shader={vertexShader:'',fragmentShader:'',uniforms:{}}
+    material.onBeforeCompile(shader)
+    const {shapeA,shapeB,shapeC}=shader.uniforms
+    const {shadeC}=mesh.attributes
+    for(let i=0;i<shadeC.count;i++)assert.equal(shadeC.array[i*4+1],160)
+    for(const name of Object.keys(names)){
+      const fit=rig.applyPose(stillPose(name))
+      light(fit)
+      const samples=[...shapeA.value,...shapeB.value,shapeC.value.x]
+      assert.deepEqual(samples,[...weights(fit)],name)
+      assert.equal(shapeC.value.y,0)
+      assert.ok([shapeC.value.z,shapeC.value.w].every(Number.isFinite))
+    }
+    material.dispose()
+    mesh.dispose()
+  })
+
   test(who+' plate samples remain bound through every held shape',()=>{
     const rig=displayRig(who)
     const mesh=unpackAthlete(data,female)
@@ -69,7 +92,7 @@ for(const who of ['male','female']){
       assert.ok(palette.point(mesh,i,p).distanceTo(source)<1e-5,'bind at '+i)
     }
     for(const name of Object.keys(names)){
-      rig.applyPose(stillPose(name),false,Number(name==='puck'))
+      rig.applyPose(stillPose(name))
       palette.update()
       for(let i=0;i<position.count;i+=47){
         palette.point(mesh,i,p)

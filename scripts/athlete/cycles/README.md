@@ -84,7 +84,7 @@ angles, including when drawing the shadows and the maple reflection.
 python3 scripts/athlete/cast/pack.py "$WORK/source" --out web/cast
 node scripts/athlete/cycles/export.mjs --out "$WORK/geometry" --poses all --steps 0
 photograph "$WORK/geometry" --visibility --samples 1024 --out "$WORK/sky" \
-  --poses tuck pike straight puck twist takeoff front back seat standing
+  --poses tuck pike straight twist takeoff front back seat standing
 python3 scripts/athlete/cast/pack.py "$WORK/source" --out web/cast --visibility "$WORK/sky"
 node --test web/cast/*.test.js web/film/body-depth.test.js
 ```
@@ -92,8 +92,8 @@ node --test web/cast/*.test.js web/film/body-depth.test.js
 The first pack creates dressed meshes with uniform visibility. Step zero
 exports only geometry. For standing, straight, tuck and pike the second
 visibility pass excludes hand occluders to measure how much light returns
-when a grip opens. Runtime storage uses ten visibility planes and two
-release channels per vertex. Changing topology or vertex order requires a
+when a grip opens. Runtime storage uses nine visibility planes, one unused channel
+and two release channels per vertex. Changing topology or vertex order requires a
 fresh bake. Regenerate material charts after changing any mesh or shader.
 
 The [textile atlas](../../../web/cast/textile.webp) contains eight
