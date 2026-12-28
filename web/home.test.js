@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {existsSync, readFileSync} from 'node:fs'
+import {WebSocket} from 'ws'
 import {gameServer} from './serve.mjs'
 import {games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
 import {athleteKey, readAthlete, athleteUrl} from './home/options.js'
@@ -107,4 +108,41 @@ test('the site server exposes only the release pages and their assets', async t 
     }
   }
   assert.equal(shared.size,1,'both sports must share the renderer')
+})
+
+test('the leaderboard flag controls discovery, reads, writes and live admission', async t => {
+  let enabled = false
+  const db = {query:() => assert.fail('A disabled request must not reach Postgres')}
+  const server = gameServer({site:true,db,enabled:()=>enabled}).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => server.close())
+  const origin = 'http://127.0.0.1:'+server.address().port
+  const request = (path,method='GET') => fetch(origin+path,{method})
+  const features = await request('/api/features')
+  assert.equal(features.headers.get('Cache-Control'),'no-store')
+  assert.deepEqual(await features.json(),{leaderboard:false})
+  for (const path of ['/api/leaderboard','/api/ios']) {
+    assert.equal((await request(path+'?event=trampoline')).status,404)
+    assert.equal((await request(path,'POST')).status,404)
+  }
+  assert.equal((await request('/api/ranked')).status,404)
+  await Promise.all(['event=trampoline','event=dmt','run=00000000-0000-0000-0000-000000000000'].map(query =>
+    new Promise((resolve,reject) => {
+      const ws = new WebSocket(origin.replace(/^http/,'ws')+'/api/ranked?'+query,{
+        headers:query.startsWith('run') ? {authorization:'Bearer '+'a'.repeat(43)} : {origin}
+      })
+      ws.on('error',reject)
+      ws.on('open',() => { ws.close(); reject(Error('A disabled socket upgraded')) })
+      ws.on('unexpected-response',(_,response) => {
+        response.resume()
+        if (response.statusCode===404) resolve()
+        else reject(Error('Unexpected upgrade status '+response.statusCode))
+      })
+    })
+  ))
+  enabled = true
+  assert.deepEqual(await (await request('/api/features')).json(),{leaderboard:true})
+  assert.equal((await request('/api/leaderboard')).status,400)
+  assert.equal((await request('/api/ios')).status,400)
+  assert.equal((await request('/api/ranked')).status,426)
 })

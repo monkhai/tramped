@@ -403,7 +403,7 @@ async function init(){
   }
   $('loader').hidden=true
   ready=true
-  ranked=rankedGame('trampoline',{
+  rankedGame('trampoline',{
     start(next){
       closeMenu()
       const game=new PlayableSpring(trampolineSettings,meter,clips)
@@ -421,8 +421,10 @@ async function init(){
       clock=practiceClock
       change(player)
     }
+  }).then(game=>{
+    ranked=game
+    if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   })
-  if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   frame(performance.now())
 }
 init().catch(error=>{

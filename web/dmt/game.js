@@ -400,14 +400,16 @@ function loop(now){
 arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
   render=draw
   ready=true
-  ranked=rankedGame('dmt',{
+  rankedGame('dmt',{
     start(next){clock=next;reset();return game},
     leave(){clock=practiceClock;reset()}
+  }).then(rankedMode=>{
+    ranked=rankedMode
+    if(!ranked?.pending){
+      if(new URLSearchParams(location.search).has('watch'))showReplay(true)
+      else bed.start?.()
+    }
   })
-  if(!ranked?.pending){
-    if(new URLSearchParams(location.search).has('watch'))showReplay(true)
-    else bed.start?.()
-  }
   requestAnimationFrame(loop)
 }).catch(error=>{
   text('loader','Could not load the gym. WebGL 2 required.')

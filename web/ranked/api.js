@@ -2,6 +2,22 @@ export const title = event => event === 'dmt' ? 'Double Mini' : 'Trampoline'
 export const startLabel = event => event === 'dmt' ? 'Start pass' : 'Start routine'
 export const score = value => (value/100).toFixed(2)
 
+async function readLeaderboardAvailability() {
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(),3000)
+  try {
+    const response = await fetch('/api/features',{cache:'no-store',signal:timeout.signal})
+    return response.ok && (await response.json())?.leaderboard === true
+  } catch {
+    return false
+  } finally { clearTimeout(timer) }
+}
+
+export function leaderboardAvailable() {
+  // The early preload script and game bundle share this request.
+  return window.trampedLeaderboardAvailable ??= readLeaderboardAvailability()
+}
+
 export function rankedSocket(event) {
   const url = new URL('/api/ranked',location.href)
   url.protocol = location.protocol==='https:' ? 'wss:' : 'ws:'

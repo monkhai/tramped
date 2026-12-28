@@ -75,6 +75,7 @@ private struct BoardUnavailable: LocalizedError {
 
 @MainActor
 final class NativeRanking: ObservableObject {
+    private struct Features: Decodable { let leaderboard: Bool }
     private struct Challenge: Decodable { let nonce: String; let enroll: Bool }
     private struct Grant: Decodable { let id, token: String }
     private struct Retry: Encodable { let retry = true; let proof: String }
@@ -140,6 +141,14 @@ final class NativeRanking: ObservableObject {
         }
         #endif
         return "https://tramped.vercel.app"
+    }
+
+    func leaderboardAvailable() async -> Bool {
+        guard let url = URL(string: host + "/api/features") else { return false }
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+        guard let (data, response) = try? await network.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        return (try? JSONDecoder().decode(Features.self, from: data))?.leaderboard == true
     }
 
     private func request<T: Decodable>(_ query: String = "", body: [String:String]? = nil, bearer: String? = nil) async throws -> T {

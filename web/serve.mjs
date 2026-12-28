@@ -6,6 +6,8 @@ import {liveDatabase} from '../server/db.js'
 import {handler} from '../server/handler.js'
 import {iosHandler} from '../server/ios.js'
 import {attachLive} from '../server/live.js'
+import {leaderboardEnabled} from '../server/leaderboard-flag.js'
+import {featureHandler} from '../api/features.js'
 
 const game=new URL('index.html',import.meta.url)
 const study=new URL('turntable.html',import.meta.url)
@@ -22,15 +24,19 @@ for(const route of ['/dmt','/dmt/'])siteRoutes.set(route,siteRoutes.get('/dmt/in
 const mime={css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp',jpg:'image/jpeg',
   png:'image/png',bin:'application/octet-stream'}
 
-export function gameServer({site=false,db=site?liveDatabase():null}={}){
+export function gameServer({site=false,db=site?liveDatabase():null,
+  enabled=()=>process.env.TRAMPED_LOCAL_BOARD==='1' || leaderboardEnabled()}={}){
   const files=site?siteRoutes:routes
-  const api=handler(db)
-  const ios=iosHandler(db)
+  const api=handler(db,enabled)
+  const ios=iosHandler(db,enabled)
+  const features=featureHandler(enabled)
   const server=createServer(async (request,response)=>{
     const path=request.url.split('?')[0]
     const end=code=>{response.writeHead(code);response.end()}
     if(site&&path==='/api/leaderboard')return api(request,response)
     if(site&&path==='/api/ios')return ios(request,response)
+    if(site&&path==='/api/features')return features(request,response)
+    if(site&&path==='/api/ranked')return end(await enabled()?426:404)
     if(!['GET','HEAD'].includes(request.method))return end(405)
     if(site&&path==='/dmt/touch.html'){
       response.writeHead(308,{Location:'/dmt/'+request.url.slice(path.length)})
@@ -48,7 +54,7 @@ export function gameServer({site=false,db=site?liveDatabase():null}={}){
       response.end(request.method==='HEAD'?undefined:page)
     }catch{end(503)}
   })
-  if(site)attachLive(server,db)
+  if(site)attachLive(server,db,enabled)
   return server
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

@@ -12,10 +12,14 @@ createdb tramped_local
 export LEADERBOARD_DATABASE_URL=postgresql://localhost/tramped_local
 LEADERBOARD_ADMIN_URL="$LEADERBOARD_DATABASE_URL" npm run leaderboard:migrate
 npm run build:site
-PORT=5292 npm run preview
+TRAMPED_LOCAL_BOARD=1 PORT=5292 npm run preview
 ```
 
-Open [localhost](http://localhost:5292/) and choose the trophy or start a routine from the gym. If the database is absent, the hosted games still have free play. The standalone HTML games do not open a leaderboard connection.
+Open [localhost](http://localhost:5292/) and choose the trophy or start a routine from the gym. Omit `TRAMPED_LOCAL_BOARD` to preview the default with the leaderboard hidden. If the database is absent, the hosted games still have free play. The standalone HTML games do not open a leaderboard connection.
+
+## Leaderboard visibility
+
+The Tramped Vercel project uses a boolean flag named `leaderboard`. Keep it Off in Development, Preview, and Production until the feature is ready. The server uses the project's Vercel identity to evaluate it and defaults to Off if there is no value. Web and iOS read `GET /api/features`. Web checks on page load, and iOS checks on launch and when it comes to the foreground. The flag applies to both web boards and the iOS board. The server checks it independently on leaderboard requests and ranked admission.
 
 ## Verify the change
 

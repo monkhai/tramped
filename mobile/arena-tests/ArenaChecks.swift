@@ -125,7 +125,9 @@ final class ArenaChecks: XCTestCase {
 
     func testRoutineFromStandings() throws {
         try XCTSkipUnless(app.launchArguments.contains("--local-leaderboard"), "Requires the local standings service")
-        app.buttons["Leaderboard"].tap()
+        let trophy = app.buttons["Leaderboard"]
+        XCTAssertTrue(trophy.waitForExistence(timeout: 5))
+        trophy.tap()
         let start = app.buttons["Practice routine"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         start.tap()
@@ -140,7 +142,8 @@ final class ArenaChecks: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
 
-    func testRoutineOutBounce() {
+    func testRoutineOutBounce() throws {
+        try XCTSkipUnless(app.launchArguments.contains("--local-leaderboard"), "Requires the local standings service")
         app.buttons["Play Trampoline"].tap()
         let start = app.buttons["Practice routine"]
         XCTAssertTrue(start.waitForExistence(timeout: 15))
@@ -179,9 +182,11 @@ final class ArenaChecks: XCTestCase {
         XCTAssertEqual(end.value as? String, "Practice · 0/10")
     }
 
-    func testLeaderboard() {
+    func testLeaderboard() throws {
+        try XCTSkipUnless(app.launchArguments.contains("--local-leaderboard"), "Requires the local standings service")
         let trophy = app.buttons["Leaderboard"]
         let gear = app.buttons["Settings"]
+        XCTAssertTrue(trophy.waitForExistence(timeout: 5))
         XCTAssertTrue(trophy.isHittable)
         XCTAssertFalse(trophy.frame.intersects(gear.frame))
         capture("Leaderboard on Home")

@@ -8,7 +8,7 @@ const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core'
 const output = process.env.SITE_SCREENSHOTS
 if (output) await mkdir(output,{recursive:true})
 const {db,close} = await testDatabase()
-const server = gameServer({site:true,db}).listen(0,'127.0.0.1')
+const server = gameServer({site:true,db,enabled:()=>true}).listen(0,'127.0.0.1')
 await once(server,'listening')
 const origin = 'http://localhost:'+server.address().port
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,

@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {leaderboardEnabled} from './leaderboard-flag.js'
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -123,12 +124,13 @@ export async function readRequest(req) {
   catch { throw new RequestError(400,'Invalid JSON') }
 }
 
-export function jsonHandler(db,handle) {
+export function jsonHandler(db,handle,enabled = leaderboardEnabled) {
   return async (req,res) => {
     res.setHeader('Content-Type','application/json; charset=utf-8')
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
     try {
+      requireValue(await enabled(),'Not found',404)
       requireValue(db,'Ranked play is offline. Free play is still available.',503)
       const start = performance.now()
       const data = await handle(db,req,res)

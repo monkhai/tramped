@@ -13,6 +13,39 @@ const errors = []
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
 
+async function checkHiddenLeaderboard() {
+  const page = await browser.newPage({viewport:{width:1440,height:900}})
+  if (!server) await page.route('**/api/features', route => route.fulfill({json:{leaderboard:false}}))
+  const connections = []
+  page.on('websocket', socket => connections.push(socket.url()))
+  try {
+    await page.goto(origin+'/?board=trampoline')
+    await page.waitForFunction(async () => await window.trampedLeaderboardAvailable === false)
+    assert.equal(await page.getByRole('button',{name:'Leaderboard'}).count(),0)
+    assert.equal(await page.locator('#leaderboard').count(),0)
+    assert.ok(await page.getByRole('link',{name:'Play Trampoline'}).isVisible())
+    assert.ok(await page.getByRole('link',{name:'Play Double Mini'}).isVisible())
+    assert.equal(new URL(page.url()).search,'')
+    await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    await snap(page,'leaderboard-off-home')
+    for (const path of ['/trampoline.html','/dmt/']) {
+      await page.goto(origin+path+'?ranked=1')
+      await page.waitForURL(origin+path)
+      await page.waitForFunction(async () => await window.trampedLeaderboardAvailable === false)
+      assert.equal(await page.locator('.ranked-slot, .ranked-connecting').count(),0)
+      assert.ok(await page.getByRole('link',{name:'Back to games'}).isVisible())
+      if (path==='/trampoline.html') {
+        await page.waitForSelector('#stage canvas[data-phase=ready]')
+        await snap(page,'leaderboard-off-trampoline')
+      }
+    }
+    assert.deepEqual(connections,[])
+    console.log('Leaderboard hidden on Home and both ranked links open Free Play')
+  } finally {
+    await page.close()
+  }
+}
+
 async function checkLeaderboard(mobile) {
   const label = mobile ? 'phone' : 'desktop'
   const viewport = mobile ? {width:393, height:852} : {width:1440, height:900}
@@ -39,6 +72,7 @@ async function checkLeaderboard(mobile) {
   // Keep layout checks deterministic even when the deployed board is empty.
   // check:ranked uses a fresh Postgres schema, real WebSockets and guest posting.
   const reads = []
+  await page.route('**/api/features', route => route.fulfill({json:{leaderboard:true}}))
   await page.route('**/api/leaderboard?event=*', route => {
     const event = new URL(route.request().url()).searchParams.get('event')
     reads.push(event)
@@ -51,7 +85,7 @@ async function checkLeaderboard(mobile) {
   })
   try {
     await page.goto(origin)
-    assert.ok(await trigger.isVisible())
+    await trigger.waitFor({state:'visible'})
     assert.ok(await dialog.isHidden())
     await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
     await captureStage('web-home')
@@ -144,6 +178,7 @@ async function exercise(mobile) {
   const sizes = mobile ? [[320,480], [320,568], [480,320], [568,320], [667,375], [852,393], [768,1024], [1024,768], [393,852]]
     : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
+  await page.route('**/api/features', route => route.fulfill({json:{leaderboard:true}}))
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
   const tap = selector => mobile ? page.tap(selector) : page.click(selector)
@@ -650,6 +685,7 @@ try {
     await once(server, 'listening')
   }
   origin = process.env.PREVIEW_URL ? new URL(process.env.PREVIEW_URL).origin : 'http://127.0.0.1:' + server.address().port
+  await checkHiddenLeaderboard()
   await checkLeaderboard(true)
   await checkLeaderboard(false)
   await exercise(true)
