@@ -84,6 +84,16 @@ export function projectSpin(g,request,dt){
   const available=load.capacity*Math.max(0,1-g.tiltLoad)
   const body=load.unit*g.blockCharge*leverage(g,load,piked)*g.wrapGain
   const rise=load.unit*(g.rates.tuck-g.rates.neutral)*dt/(.8*blendTime)
-  const speed=Math.min(Math.abs(request),body,available,Math.abs(g.priorSpin)+rise)
+  let speed=Math.min(Math.abs(request),body,available,Math.abs(g.priorSpin)+rise)
+  // Spread the loss from a tight fold into a high kick-out over the
+  // extension. Keep the player’s actual spin and the turn load as limits.
+  if(g.kickOut&&g.t-g.kickOut.start<g.kickOut.duration){
+    const {start,rate,duration}=g.kickOut
+    const line=load.unit*g.blockCharge*load.layout
+    const carry=1-smooth((g.t-start)/duration)
+    const high=smooth((g.duration-g.t)/duration)
+    const held=line+Math.max(0,rate-line)*carry*high
+    speed=Math.max(speed,Math.min(held,Math.abs(g.priorSpin),available))
+  }
   return Math.sign(request)*speed
 }

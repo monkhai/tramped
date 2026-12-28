@@ -31,7 +31,7 @@ function launch(leg='Mount',shape='KeyF',release=true,settings={}){
 test('the optional flight keeps the Worlds run, chest setup, bed timing and unshaped launch',()=>{
   const original=livePass(worlds,meter,clips),trial=livePass(trialSettings,meter,clips)
   assert.equal(original.settings.rotationVersion,2)
-  assert.equal(trial.settings.rotationVersion,8)
+  assert.equal(trial.settings.rotationVersion,9)
   assert.equal(original.timeScale,1)
   assert.equal(trial.timeScale,springDefaults.speed)
   for(let i=0;i<900&&trial.phase!=='air';i++){
@@ -52,7 +52,7 @@ test('the optional flight keeps the Worlds run, chest setup, bed timing and unsh
 })
 
 test('live Trial and replay use the Trampoline clock while older saves keep real time',()=>{
-  for(const rotationVersion of [3,4,5,6,7,trialSettings.rotationVersion]){
+  for(const rotationVersion of [3,4,5,6,7,8,trialSettings.rotationVersion]){
     const settings={...trialSettings,rotationVersion,...(rotationVersion===3?{speed:1}:{})}
     const g=livePass(settings,meter,clips)
     assert.ok(g.trial)
@@ -112,7 +112,7 @@ test('finishing a held shape before releasing the arrow keeps the gradual loss o
 })
 
 test('an early mount pike closes through the flip without snapping the legs backwards',()=>{
-  for(const rotationVersion of [4,5,6,7,trialSettings.rotationVersion])for(const fold of [0,5,45,90,95,100,105,110,175]){
+  for(const rotationVersion of [4,5,6,7,8,trialSettings.rotationVersion])for(const fold of [0,5,45,90,95,100,105,110,175]){
     const g=launch('Mount',fold?'KeyF':'KeyD',true,{rotationVersion})
     let lastSpeed=speed(g),furthest=-Infinity
     until(g,g=>ms(g)>=fold+320,g=>{
@@ -306,6 +306,56 @@ test('a held pike leaves room for a late half-out even after a straight set',()=
   }
 })
 
+// Hold F under the fold and let go of it during the half-out. Only
+// the release of D or S moves relative to the fixed tap.
+function kickOut(release,{leg='Mount',key='KeyD',rotationVersion}={}){
+  const rates=[],yaw=[]
+  const result=attempt(leg,'KeyF',{
+    rotationVersion,fold:key,change:100,taps:[1350],open:1500,
+    observe(g,t){
+      if(t===release)g.release(key)
+      if(t>=1350&&t<=1650)yaw.push(g.twist)
+      rates[t]=speed(g)
+    }
+  })
+  return {rates,yaw,result}
+}
+
+test('the half-out starts on the same tick either side of a completed kick-out',()=>{
+  // The last 5 ms of hip travel used to replace 95 ms of arm preparation.
+  const start=run=>1350+5*run.yaw.findIndex(y=>y>0)
+  assert.equal(start(kickOut(1250,{rotationVersion:8})),1455)
+  assert.equal(start(kickOut(1255,{rotationVersion:8})),1360)
+  for(const leg of ['Mount','Dismount'])for(const key of ['KeyD','KeyS']){
+    const held=kickOut(1395,{leg,key})
+    assert.equal(start(held),1455)
+    for(const release of [1200,1245,1250,1255,1300,1345]){
+      const run=kickOut(release,{leg,key})
+      assert.deepEqual(run.yaw,held.yaw,leg+' '+key+' at '+release)
+    }
+  }
+})
+
+test('an early kick-out into F keeps flip speed through extension and still brakes as the feet come down',()=>{
+  const old=kickOut(1200,{rotationVersion:8})
+  const early=kickOut(1200),late=kickOut(1350)
+  assert.ok(!old.result.ok)
+  assert.deepEqual(early.yaw,late.yaw)
+  for(const {result} of [early,late]){
+    assert.ok(result.ok)
+    assert.equal(result.shape,'pike')
+    assert.equal(result.skill,'Triff half out')
+    assert.equal(result.twist,.5)
+  }
+  assert.ok(early.rates[1300]>old.rates[1300]+150)
+  assert.ok(early.rates[1300]<late.rates[1300])
+  assert.ok(early.rates[1650]>late.rates[1650])
+  for(let t=1205;t<=1350;t+=5){
+    const loss=early.rates[t-5]-early.rates[t]
+    assert.ok(loss>=0&&loss<10,'kick-out at '+t+' ms')
+  }
+})
+
 test('fast mount folds spend more drive in a wrap, including a last-second double full out',()=>{
   for(const [hurdle,out] of [[564,1005],[575,1000]]){
     const taps=[out,out+100,out+200,out+300]
@@ -481,7 +531,7 @@ test('all trial examples land by input alone, including Rudy out with F under S'
     }
     if(!['puck','rudy','quad'].includes(routine))continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,8)
+    assert.equal(header.settings.rotationVersion,9)
     assert.equal(header.settings.speed,springDefaults.speed)
     const inputs=rows.filter(r=>r.type==='input')
     if(routine==='puck')assert.ok(inputs.some(r=>r.key==='KeyA'&&r.control==='Puck'))

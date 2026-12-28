@@ -2,7 +2,7 @@ import {SpringFlight} from '../spring-flight.js'
 import {withTrialFlight} from '../twist-trial.js'
 import {impulseRate} from '../timed-flight.js'
 import {boost,blendTime,releaseTick} from '../release-flight.js'
-import {blendRate,shapeTime,wrapTime,kickRate} from './rotation.js'
+import {blendRate,shapeTime,openingTime,wrapTime,kickRate} from './rotation.js'
 import {smooth} from './course.js'
 import {flightLoad,projectSpin,trialCurve} from './flight-load.js'
 
@@ -113,6 +113,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     super.resetShapes()
     this.foldReserve=0
     this.spinRamp=null
+    this.kickOut=null
     this.flightLoad=null
     this.driveSpin=null
     this.tiltLoad=0
@@ -128,6 +129,14 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     const cruise=timing.cruise*(1+this.flightLoad.pace*this.blockCharge)
     return {...timing,cruise}
   }
+  twistPreparation(shape,goal){
+    const delay=super.twistPreparation(shape,goal)
+    if(this.settings.rotationVersion<9||shape!=='straight')return delay
+    // A fold or kick-out can finish during the arm reach. It can't pay
+    // for the reach. Only a previous wrap can leave the arms in place.
+    if(this.activeShape!=='twist'||this.spinBlend.activeShape!=='twist')return blendTime
+    return Math.max(delay,this.blendElapsed,this.spinBlend.blendElapsed)
+  }
   openWrap(){
     if(this.flightLoad&&this.wrapExit!=='open'){
       // Brake from the actual somersault speed. The projection already
@@ -137,8 +146,16 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
       this.wrapGain=1
     }
     super.openWrap()
+    this.kickOut=null
   }
   changeSpin(from,to){
+    // The kick-out has already paid for extending the hips. Keep the
+    // same arm recovery as a wrap that started while still folded.
+    if(this.kickOut&&from==='straight'&&to==='twist'&&this.turns[0]?.shape==='straight'){
+      this.foldWrap=true
+      return
+    }
+    if(to==='open'||from==='twist')this.kickOut=null
     const layout=this.smoothSet&&this.flipped&&!this.kicks&&from==='open'&&to==='straight'
     super.changeSpin(from,to)
     if(this.smoothSet&&!this.twistGoal&&to==='straight'&&(from==='pike'||from==='tuck')){
@@ -165,12 +182,23 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
       return step*blendTime/shapeTime('pike')
     return step
   }
+  trackKickOut(dt){
+    const from=this.spinBlend.activeShape,form=this.impulseShape
+    const line=form==='straight'||(form==='twist'&&this.turns[0]?.shape==='straight')
+    // One extension can carry into one straight wrap. Refolding or
+    // choosing puck ends it. Sample the speed before restoring driveSpin.
+    if(!line&&form!=='open')this.kickOut=null
+    if(line&&!this.kickOut&&(from==='tuck'||from==='pike')){
+      this.kickOut={start:this.t-dt,rate:Math.abs(this.spin),duration:shapeTime(from)}
+    }
+  }
   updateShape(dt){
     if(this.flightLoad){
       // Keep the shared controller's requested rate separate. Feeding
       // projected speed back into it would pay for the same twist twice.
       this.priorTwist=this.twist
       this.priorSpin=this.spin
+      if(this.settings.rotationVersion>=9&&this.flipped)this.trackKickOut(dt)
       if(this.driveSpin!==null)this.spin=this.driveSpin
     }
     if(this.smoothSet&&this.flipped&&!this.twistGoal){
@@ -203,6 +231,13 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     return projectSpin(this,requested,dt)
   }
   requestedSpin(dt){
+    if(this.kickOut&&this.foldWrap&&this.wrapExit==='fold'&&this.spinBlend.nextShape==='open'){
+      // Overlap up to 75 ms of the arm recovery with braking only
+      // during the final reach, within about 32° of feet down.
+      const near=smooth((.215-(this.duration-this.t))/openingTime)
+      const feet=smooth((Math.cos(this.angle)-.85)/.15)
+      if(this.spinBlend.blendElapsed>=blendTime*(1-.75*near*feet))this.openWrap()
+    }
     const rate=super.rotationStep(dt)
     if(!this.spinRamp)return rate
     this.momentum=rate

@@ -49,8 +49,8 @@ function support(g){
   })
 }
 // Runway, block, contact, recovery and scoring are common to both flights.
-export const trialSettings=Object.freeze({flatBed:'worlds',rotationVersion:8})
-const trialVersions=[3,4,5,6,7,trialSettings.rotationVersion]
+export const trialSettings=Object.freeze({flatBed:'worlds',rotationVersion:9})
+const trialVersions=[3,4,5,6,7,8,trialSettings.rotationVersion]
 export const usesTrial=settings=>settings?.flatBed===trialSettings.flatBed&&trialVersions.includes(settings.rotationVersion)
 
 const onMiniBed=Flight=>class extends Flight{
