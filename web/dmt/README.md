@@ -24,20 +24,18 @@ npm run play
 
 [Play Trial](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist) · [Watch a triple tuck Rudy out into a quad tuck](http://127.0.0.1:5280/dmt/?bed=worlds&lab=twist&routine=rudy&watch=1)
 
-Trial uses Trampoline’s 0.732× clock for the entire pass, including the run and replay. Worlds stays at 1×. Both use the same chest setup, charge window and automatic rebound. Switch between **Trial** and **Worlds** in the bed menu between passes. The normal Double Mini link still opens Worlds.
+Trial runs at **0.85×** through the run, both flights and normal replay. Regular Worlds remains the default at 1×. Switch between them in the bed menu between passes. Both keep the same run, automatic chest setup, release window and automatic rebound.
 
-- **Mount.** A full-charge layout rotates a little slower than in Trampoline. The incline gives a quicker twist than the dismount. A double layout with 4½ twists and a triple tuck Rudy out are both possible. For the Rudy, hold **F**, add **S** early, tap **↑** three times, release **S** during the twist and then release **F**.
-- **Triple pike half-out.** Hold **D** directly or follow **Watch pass**. Hold **F** through takeoff, add **D** early, then tap **↑** as you start the last half flip. Release **D** just before or during the tap, then let go of **F**. A closed pike builds up to the flat bed’s pike multiplier over 300 ms of game time.
-- **Dismount.** The flat bed supports a deeper tuck. Holding **S** through the first three flips leaves enough rotation for a quad tuck. Pike and layout give less rotation. Twisting takes more of the available flip speed on this bed.
-- **Both flights.** **S** and **D** open to a straight twist. Hold **A** to twist in puck. Release **D** or **S** onto held **F** to extend while continuing to flip. Tap **↑** to twist. A fresh straight twist takes 100 ms to prepare, even when the hips are already opening. Let go of **F** to prepare for landing. Press **H** for the sound control.
+- **Triple pike half-out.** Hold **D** directly or follow **Watch pass**. Hold **F** through takeoff, add **D** early, then tap **↑** after two flips. Release **D** during the tap and then let go of **F**.
+- **Triple tuck Rudy out.** Hold **F**, add **S** early, tap **↑** three times, release **S** during the twist and then release **F**.
+- **Dismount.** The flat bed supports a deeper tuck. Hold **S** through three flips and release during the fourth to open for the quad.
+- **Both flights.** **D** and **S** extend into a straight twist. Hold **A** to twist in puck. A fresh straight twist has 100 ms of preparation even if the hips are opening. Use **H** for sound.
 
-The trial computes how much of the takeoff can go into flipping on each 5 ms step. Vertical speed, the hip and knee angles, time spent folded and the actual twist rate all contribute. Changing folds draws on the leg drive left from the same takeoff. The incline also tracks the peak flip speed gained above layout. A twist out of a fast fold uses more of that drive than a twist from layout. The coefficients in [flight-load.js](flight-load.js) are gameplay parameters. The solver never checks a skill name or a target number of turns. [Trial tests](twist-trial.test.js) exercise the timing limits using ordinary inputs.
+Trial 10 uses [Trampoline’s flight controller](../twist-trial.js) for twist timing, the brief flip acceleration in a straight twist, recovery and the 150 ms brake with 1.25% carry. A twist during an extension starts from the flip speed reached at the tap. The previous [per-frame limit](flight-load.js) only runs for archived trials.
 
-Trial adds 0.75% to the available flip drive on mount and dismount. The actual speed still depends on the shape and takeoff. Redirecting the extra speed from a held mount pike costs some flip speed during a twist. The turn rate stays the same.
+[The DMT takeoff](air.js) scales the charged shape impulse and base twist rate to **91% on mount and spotter** and **95% on dismount**. These are tuning values taken from the earlier pike settings. They apply to the Double Mini block. A charged pike or deep dismount tuck can still rotate faster than the same shape on Trampoline, which has a longer flight. The [timing tests](twist-trial.test.js) use normal inputs throughout. No skill names or target counts determine the result.
 
-A high kick-out sheds the extra speed of the fold over the extension, up to 300 ms from pike or 225 ms from tuck. Less flight time means less carry. After a half-out, the landing brake can overlap the arm recovery as the feet approach upright near contact. A full brake still takes 150 ms and leaves 1.25% of the flip speed at its start.
-
-Trial saves use `settings.rotationVersion` 9. Versions 3 through 8 retain their original flight rules and recorded clock. The controls below describe regular Worlds.
+New Trial saves use `settings.rotationVersion` 10. Versions 3 through 9 keep their original rules and recorded speed. The controls below describe regular Worlds.
 
 ## Half-outs from the incline
 

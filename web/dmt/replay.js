@@ -23,8 +23,8 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 const examples={
   mount:[{shape:'KeyS',half:975},{shape:'KeyD',half:600}],
   spotter:[
-    {shape:'KeyD',half:605,worlds:1155,previous:1175,trial:1480},
-    {shape:'KeyS',half:950,worlds:730,previous:895,trial:1000}
+    {shape:'KeyD',half:605,worlds:1155,previous:1175,projected:1480,trial:1300},
+    {shape:'KeyS',half:950,worlds:730,previous:895,projected:1000,trial:945}
   ]
 }
 export function example(g){
@@ -47,7 +47,8 @@ export function example(g){
   const chargeAt=g.worlds&&g.leg==='Entry'?1345:0
   if(g.leg!=='Dismount'&&g.v<0&&!g.hand&&time>=chargeAt)g.press('ArrowRight')
   if(g.leg==='Entry')return
-  const half=g.usesFlightLoad?trick.trial:g.trial?trick.previous:g.worlds?trick.worlds:trick.half
+  let half=g.worlds?trick.worlds:trick.half
+  if(g.trial)half=g.scaledBlock?trick.trial:g.usesFlightLoad?trick.projected:trick.previous
   if(time===half)g.press('ArrowUp')
   if(time===half+45)g.release(trick.shape)
   if(time===half+65)g.release('ArrowUp')

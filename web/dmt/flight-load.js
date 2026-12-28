@@ -3,7 +3,8 @@ import {blendTime} from '../release-flight.js'
 import {clamp,smooth} from './course.js'
 import {blendRate,loadedRates,openingTime,shapeTime,spinRates} from './rotation.js'
 
-// DMT Trial only. Lift is the reference vertical speed (m/s). Layout and
+// Archived DMT Trial versions 5–9. New trials use the shared Trampoline
+// rotation controller. Lift is the reference vertical speed (m/s). Layout and
 // pike scale the arrow and rig rates respectively. Pace stretches the
 // half-turn duration at full charge. Turn load is seconds of somersault
 // capacity per revolution of yaw, recovery is its decay time in seconds.

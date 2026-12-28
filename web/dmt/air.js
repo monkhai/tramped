@@ -104,10 +104,21 @@ export class WorldsFlight extends SpringFlight{
 export class TrialFlight extends withTrialFlight(SpringFlight){
   get trial(){return true}
   get smoothSet(){return this.settings.rotationVersion>=4}
-  get usesFlightLoad(){return this.settings.rotationVersion>=5}
+  // Versions 5–9 projected the requested spin onto a second, per-frame
+  // limit. Keep that model for replays only. New passes scale the block
+  // once and let Trampoline handle the entire wrap, recovery and brake.
+  get usesFlightLoad(){return this.settings.rotationVersion>=5&&this.settings.rotationVersion<=9}
+  get scaledBlock(){return this.settings.rotationVersion>=10}
+  get bedStrength(){
+    // Both the mount and spotter return to the bed. Reserve the stronger
+    // block for the dismount. These are tuning factors, not spring constants.
+    if(!this.scaledBlock)return 1
+    return this.leg==='Dismount'?.95:.91
+  }
+  get blockDrive(){return this.blockCharge*this.bedStrength}
   get settingMount(){return this.smoothSet&&this.leg==='Mount'&&!this.twistGoal}
   get layoutSpeed(){
-    return impulseRate({spin:0,pendingSpin:this.blockCharge*this.fullSpin*(1+boost.straight)})
+    return impulseRate({spin:0,pendingSpin:this.blockDrive*this.fullSpin*(1+boost.straight)})
   }
   resetShapes(){
     super.resetShapes()
@@ -125,6 +136,10 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
   }
   twistTiming(shape){
     const timing=super.twistTiming(shape)
+    if(this.scaledBlock){
+      // Trampoline still adds the flip-dependent cost at the first wrap.
+      return {...timing,cruise:timing.cruise/this.bedStrength,reach:timing.reach/this.bedStrength}
+    }
     if(!this.flightLoad)return timing
     const cruise=timing.cruise*(1+this.flightLoad.pace*this.blockCharge)
     return {...timing,cruise}
@@ -166,7 +181,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     // set. Holding layout or going straight into a wrap cannot spend it.
     if(layout){
       const unit=this.rates.pike/(1+boost.pike)
-      this.foldReserve=Math.sign(this.pendingSpin)*this.blockCharge*this.fullSpin*
+      this.foldReserve=Math.sign(this.pendingSpin)*this.blockDrive*this.fullSpin*
         (1+boost.straight)*Math.max(0,unit-1)
       this.pendingSpin-=this.foldReserve
     }else if(this.foldReserve){
@@ -179,7 +194,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     // The incline's longer hip motion lets the flip advance with the
     // fold. At 100 ms the legs sweep backwards on an early pike.
     if(this.settingMount&&this.action==='pike')
-      return step*blendTime/shapeTime('pike')
+      return step*blendTime/shapeTime('pike')*this.bedStrength
     return step
   }
   trackKickOut(dt){
@@ -216,6 +231,9 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
         this.spinRamp={start:this.t-dt,duration,opening}
       }
     }
+    // A twist can interrupt the extension onto F. Start it at the
+    // current rate instead of restoring the momentum of the closed fold.
+    if(this.scaledBlock&&this.spinRamp?.opening&&this.turns.length)this.spinRamp=null
     if(this.spinRamp){
       // Run the shared controller on its own rate, including any
       // braking or interruption on the tick a shape completes.
@@ -252,7 +270,7 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
     if(opening)goal=Math.sign(rate)*Math.min(this.layoutSpeed,Math.abs(rate)*.8)
     else if(!this.kicks||this.straightLead||this.foldReserve&&this.nextShape==='pike'){
       const gain=this.nextShape==='straight'?1+boost.straight:this.rates[this.nextShape]
-      const request=Math.sign(rate)*this.blockCharge*this.fullSpin*gain
+      const request=Math.sign(rate)*this.blockDrive*this.fullSpin*gain
       goal=impulseRate({spin:0,pendingSpin:request})
     }
     // Apply only this tick's share of the remaining change. The target
@@ -286,12 +304,16 @@ export class TrialFlight extends withTrialFlight(SpringFlight){
   shapeBoost(to,state){
     const rates=this.rates
     const unit=rates.pike/(1+boost.pike)
-    // Keep the same total gain for partial and full straight-to-pike
-    // transitions. Only a completed layout needs a separate reserve.
-    if(state.kicks)return this.blockCharge*unit*super.shapeBoost(to)
+    // Reserve the loaded bed's leverage for the initial set. Later
+    // changes use Trampoline's diminishing impulses at the same strength.
+    if(state.kicks){
+      const drive=this.scaledBlock?this.blockDrive:this.blockCharge*unit
+      return drive*super.shapeBoost(to)
+    }
     const form=to==='twist'&&this.turns[0]?.shape==='puck'?'puck':to
     const rate=form==='straight'?unit*(1+boost.straight):rates[form]
-    return this.blockCharge*this.fullSpin*(rate-rates.neutral)
+    // The block already supplied the neutral turn before the first fold.
+    return this.blockCharge*this.fullSpin*(rate*this.bedStrength-rates.neutral)
   }
   twistTap(last,tap=this.t){
     // DMT records whole simulation ticks. Keep arm selection identical

@@ -43,7 +43,7 @@ const version7={
   ...version6,
   first:{shape:'KeyF',fold:100,foldKey:'KeyD',out:1350,open:1500}
 }
-const trial={
+const version8={
   first:version7.first,
   rudy:{...version7.rudy,out:1090},
   exits:{
@@ -54,7 +54,18 @@ const trial={
     single:version7.exits.single
   }
 }
-const archived={3:previous,4:previous,5:version5,6:version6,7:version7}
+const archived={3:previous,4:previous,5:version5,6:version6,7:version7,8:version8,9:version8}
+const trial={
+  first:{shape:'KeyF',fold:100,foldKey:'KeyD',out:1195,open:1345},
+  rudy:{shape:'KeyF',fold:10,foldKey:'KeyS',out:1005,open:1360},
+  exits:{
+    quad:{shape:'KeyS',open:1560},
+    split:{shape:'KeyD',entry:1,out:1390,open:1435},
+    full:{shape:'KeyD',entry:2,open:1630},
+    puck:{shape:'KeyA',entry:2,open:1305},
+    single:{shape:'KeyA',entry:2,open:1195,chargeAt:1585}
+  }
+}
 export function worldsExample(g){
   const dismount=g.nextLeg==='Dismount'
   const {first,rudy,exits}=g.trial?(archived[g.settings.rotationVersion]??trial):worlds
