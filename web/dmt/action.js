@@ -17,7 +17,7 @@ export function activate(game,clock,time){
   else{
     clock.at(time,true)
     if(primaryAction(game)!==action)return false
-    game.press('Space')
+    clock.press(game,'Space')
   }
   return true
 }

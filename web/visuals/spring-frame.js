@@ -7,6 +7,7 @@ import {blendTime} from '../release-flight.js'
 import {armReach,backPose,feetPose,flatApproach} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
+import {OutBounce} from './out-bounce.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
 
@@ -83,7 +84,8 @@ function geometry(game){
   const offset=tilt*smoothstep(game.frontProgress??1,0,1)
   const visualAngle=angle+offset
   return {x,h,airY,hullY:low,angle,visualAngle,yaw,puckWeight,seatWeight,frontWeight,
-    pose,surface,phase,t:game.t,v:game.v,spin:game.spin}
+    pose:game.outBounce?.pose??pose,surface,phase,t:game.t,v:game.v,spin:game.spin,
+    planted:!!game.outBounce?.bottom}
 }
 
 // Check a landing against the moving bed without advancing the live
@@ -154,13 +156,17 @@ export class PlayableSpring extends SpringFlight {
   }
   reset(){
     super.reset()
+    this.outBounce=null
     this.previousFrame=null
     this.openingToSeat=false
     this.frontDuration=null
     this.frontTilt=this.frontProgress=this.frontReach=0
     this.dropTarget=this.lastDrop=this.dropView=0
   }
-  step(dt){
+  startOutBounce(){
+    this.outBounce=new OutBounce(this)
+  }
+  step(dt=this.stepSize){
     if(this.phase!=='ready'&&!this.fall){
       const frame=geometry(this)
       frame.surface={...frame.surface,heights:frame.surface.heights.slice()}
@@ -168,9 +174,13 @@ export class PlayableSpring extends SpringFlight {
     }
     const wasPike=this.nextShape==='pike'
     this.lastDrop=this.dropView
-    super.step(dt)
-    advanceView(this,dt??this.stepSize)
-    advanceFront(this,dt??this.stepSize)
+    if(this.outBounce?.bottom)this.outBounce.settle(this,dt)
+    else{
+      super.step(dt)
+      this.outBounce?.guide(this)
+    }
+    advanceView(this,dt)
+    advanceFront(this,dt)
     const opening=this.nextShape==='open'||this.nextShape==='straight'
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)

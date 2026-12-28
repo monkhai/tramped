@@ -199,3 +199,53 @@ for(const name of ['male','female']){
   assert.equal(checked.size,6,name+' must bind both legs, both feet, skin and torso')
 }
 console.log('Both gymnasts match the web skin, torso, leg and foot inputs byte for byte')
+
+// Run the mobile input bridge into the same live verifier used by WebSockets.
+// Keep the virtual refresh at 10 Hz so the server sees genuine clock gaps.
+const {LiveRun}=await import('../server/simulation.js')
+const verifier=new LiveRun('trampoline')
+const counts=[]
+let practiceResult
+ctx.arenaRanked=(frame,count)=>{
+  if(count===-1)verifier.receive(JSON.parse(frame),ms)
+  else {
+    counts.push(count)
+    if(count===11)practiceResult=JSON.parse(frame)
+  }
+}
+ctx.rankedRun(true,ms)
+let last=0
+for(let i=0;i<600&&!verifier.attempt.result;i++){
+  const g=verifier.attempt.game
+  const turn=g.phase==='air'&&g.t>.3&&g.count>last
+  if(turn)last=g.count
+  frame(...turn?[3,-3]:[])
+  ms+=80
+}
+assert.deepEqual(counts,[1,2,3,4,5,6,7,8,9,10,11])
+assert.equal(verifier.attempt.result.points,2951)
+assert.equal(verifier.attempt.result.repeats,9)
+assert.deepEqual(practiceResult,verifier.attempt.result)
+// Keep pressing twist, flip and tuck after the ten landings. A single
+// straight out-bounce must finish before iOS can present the card. The
+// verifier would reject any further input sent by the bridge.
+let outPeak=0, contacts=0, airborne=false
+for(let i=0;i<60;i++){
+  const [height,charge,,,missed]=frame(3,-3,1,-1,5,-5)
+  assert.equal(charge,0)
+  assert.equal(missed,0)
+  if(height>0)airborne=true
+  if(height<0&&airborne){contacts++;airborne=false}
+  outPeak=Math.max(outPeak,height)
+  if(i<25)assert.equal(counts.at(-1),11)
+  ms+=80
+}
+assert.ok(outPeak>2&&outPeak<5)
+assert.equal(contacts,1)
+assert.deepEqual(counts.slice(10),[11,-3])
+assert.ok(first[0]<0&&first[0]>-.2)
+ctx.rankedRun(false,ms)
+const previous=counts.length
+frame(3,-3)
+assert.equal(counts.length,previous)
+console.log('iOS finishes 10 linked skills at 29.51, then shows one unscored out-bounce')
