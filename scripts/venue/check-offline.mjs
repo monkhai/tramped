@@ -26,10 +26,10 @@ try{
   assert.equal(await page.locator('#title').textContent(),'Pamplona')
   assert.equal(await page.locator('#women').getAttribute('aria-pressed'),'true')
   const model=page.locator('#model')
-  const front=await model.screenshot()
+  const profile=await model.screenshot()
   await page.click('#rotate')
   await rendered()
-  assert.ok(!front.equals(await model.screenshot()),'Turn must rotate the model')
+  assert.ok(!profile.equals(await model.screenshot()),'Turn must rotate the model')
   await page.click('#detail')
   await model.press('Home')
   await rendered()
@@ -53,6 +53,7 @@ try{
   }
   async function openArenas(){
     await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=ready]'))
+    assert.match(await page.locator('#camera').getAttribute('aria-label'),/view Side$/)
     await page.click('#chooseArena')
   }
   // Check the actual fitted kit, both game paths, and both ways back.

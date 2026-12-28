@@ -37,7 +37,7 @@ let name=linkedPose?params.get('pose'):'standing'
 // an athlete switch must never pair them with the women's wardrobe.
 let compareArt=params.has('compare')?params.get('compare')!=='0':linkedPose&&athlete!=='female'
 let compare=compareArt&&athlete!=='female'
-let angle=degrees(Number(params.get('angle')??(compare?0:90))||0),pitch=0,zoom=1,offset=0
+let angle=degrees(Number(params.get('angle'))||0),pitch=0,zoom=1,offset=0
 let playing=false,start=0,origin=0,drag=null,queued=false,view
 let previous=''
 const images={}

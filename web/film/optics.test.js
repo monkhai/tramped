@@ -10,7 +10,8 @@ import {firstDrop,track} from './camera.js'
 import {castOnCourt,receiver} from './transmission.js'
 import {eventLights} from './banks.js'
 import {training,championship} from './format.js'
-import {courseView} from '../dmt/camera.js'
+import {courseView,sideMode} from '../dmt/camera.js'
+import {start} from '../dmt/course.js'
 import {weaveBed} from './webbing.js'
 import {dressPads} from './padding.js'
 import {bedShadow} from './bed-shadow.js'
@@ -140,8 +141,9 @@ test('A narrow Double Mini window keeps the whole opening shot inside the room',
     for(const aspect of [.2,.31,.4,.46,.75,1,1.85,3]){
       const camera=new PerspectiveCamera(36,aspect,.1,115)
       const reference=camera.clone()
-      courseView(camera,{phase:'ready'},mode,0,0,competing,room)
-      courseView(reference,{phase:'ready'},mode,0,0,competing)
+      const side=mode===sideMode
+      courseView(camera,{phase:'ready'},mode,start,1,competing,room)
+      courseView(reference,{phase:side?'run':'ready'},mode,start,1,competing)
       camera.updateMatrixWorld()
       const eye=camera.position
       assert.ok(eye.z<room.near&&eye.y<room.top&&Math.abs(eye.x)<room.half)

@@ -11,7 +11,7 @@ const athletes={female:el('women'),male:el('men')}
 const saved=history.state,params=new URLSearchParams(location.search)
 let female=(saved?.athlete??params.get('athlete'))!=='male'
 let kit=arenaById(saved?.kit??params.get('leotard')??'pamplona-2025')
-let detail=saved?.detail??true,angle=saved?.angle??90
+let detail=saved?.detail??true,angle=saved?.angle??0
 let view,pointer,queued=false
 
 const buttons=arenas.map(entry=>{
@@ -127,7 +127,7 @@ canvas.onkeydown=e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return
   if(e.key==='ArrowLeft')angle+=15
   else if(e.key==='ArrowRight')angle-=15
-  else if(e.key==='Home')angle=90
+  else if(e.key==='Home')angle=0
   else return
   e.preventDefault()
   request()

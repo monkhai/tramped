@@ -19,11 +19,12 @@ async function check(path){
   const capture=async()=>PNG.sync.read(await canvas.screenshot())
   const camera=page.locator('#camera')
   const dmt=path.startsWith('dmt/')
-  const angles=dmt?['Follow','Side','High','Front']:['Side','Angled right','Angled left','Close','Wide','Front']
-  assert.match(await camera.getAttribute('aria-label'),/view Front$/)
+  const angles=dmt?['Follow','High','Front','Side']:['Angled right','Angled left','Close','Wide','Front','Side']
+  assert.match(await camera.getAttribute('aria-label'),/view Side$/)
   for(const name of angles){
     await page.keyboard.press('c')
     assert.ok((await camera.getAttribute('aria-label')).endsWith('view '+name))
+    if(dmt)assert.equal(await page.locator('#replayCamera').textContent(),name)
   }
   const initial=await capture()
   const layout=await canvas.boundingBox()
@@ -123,6 +124,7 @@ async function checkReplayStart(){
   try{
     await page.goto(new URL('../web/dmt/index.html?watch',import.meta.url).href)
     await page.waitForFunction(()=>window.stepPicture(10)==='replay',null,{polling:30})
+    assert.equal(await page.locator('#replayCamera').textContent(),'Side')
     const result=await page.evaluate(()=>{
       const $=id=>document.getElementById(id)
       const frame=()=>Number($('seek').value)

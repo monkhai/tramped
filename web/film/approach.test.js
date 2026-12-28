@@ -5,12 +5,12 @@ import {bodyMeter} from '../flight.js'
 import {Pass} from '../dmt/pass.js'
 import {example,frame,stepFrame} from '../dmt/replay.js'
 import {runSpeed,hurdleSpeed} from '../dmt/approach.js'
-import {courseView} from '../dmt/camera.js'
+import {courseView,sideMode} from '../dmt/camera.js'
 import {trackHeight} from '../dmt/course.js'
 import {stride} from '../dmt/stride.js'
 import {entryAnchor} from '../dmt/entry-contact.js'
 import {impact} from '../dmt/sound.js'
-import {training} from './format.js'
+import {training,championship} from './format.js'
 import {sampleReplay} from './replay.js'
 import {sampleApproach} from './approach.js'
 
@@ -21,6 +21,23 @@ function runner(){
   game.press('Space')
   return game
 }
+
+test('Side opens on the runner without a camera cut when Run is pressed',()=>{
+  const g=new Pass({},meter),ready=frame(g,false)
+  g.press('Space')
+  const running=frame(g,false)
+  for(const room of [training,championship])for(const aspect of [16/9,9/16]){
+    const camera=new PerspectiveCamera(32,aspect,.1,115)
+    function project(f){
+      courseView(camera,f,sideMode,f.x,f.airY,room===championship,room)
+      camera.updateMatrixWorld()
+      return [trackHeight,trackHeight+1.9].map(y=>new Vector3(f.x,y,0).project(camera))
+    }
+    const initial=project(ready)
+    for(const p of initial)assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1&&Math.abs(p.z)<1)
+    assert.deepEqual(project(running),initial)
+  }
+})
 
 test('the Side camera carries a runway mark the same distance every draw at 60, 120 and 240 Hz',()=>{
   const camera=new PerspectiveCamera(32,1920/1080,.1,115),mark=new Vector3()

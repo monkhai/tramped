@@ -3,7 +3,13 @@ import {mat,smooth} from './course.js'
 import {followHeight} from '../visuals/camera.js'
 
 const {lerp}=MathUtils
-export const frontMode=3
+export const sideMode=1,frontMode=3
+
+// Desktop Side and Front open on the runner. Keep the apparatus
+// overview for the other angles and the embedded course.
+export function bedPreview(g,mode,bounds){
+  return g.phase==='ready'&&mode!==frontMode&&!(mode===sideMode&&bounds)
+}
 
 // Dolly backwards with the runner instead of looking down the full
 // twenty-metre lane. Rise above the near pad as the mount comes into
@@ -24,8 +30,8 @@ function frontView(camera,x,y){
 
 export function courseView(camera,g,mode,x,y,competing,bounds){
   if(mode===frontMode)return frontView(camera,x,y)
-  const ratio=camera.aspect,side=mode===1,high=mode===2
-  if(g.phase==='ready'){
+  const ratio=camera.aspect,side=mode===sideMode,high=mode===2
+  if(bedPreview(g,mode,bounds)){
     const f=Math.max(1,(competing?1.36:1.61)/ratio)
     const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
     const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)

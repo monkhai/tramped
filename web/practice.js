@@ -36,8 +36,8 @@ const arenas=arenaPicker('trampoline',()=>{
 })
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[
-  ['Front',frontAzimuth,1],['Side',0,1],['Angled right',.55,1],
-  ['Angled left',-.55,1],['Close',.49,1.92],['Wide',0,.9],
+  ['Side',0,1],['Angled right',.55,1],['Angled left',-.55,1],
+  ['Close',.49,1.92],['Wide',0,.9],['Front',frontAzimuth,1],
 ]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]

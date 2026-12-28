@@ -1,5 +1,5 @@
 import {renderBudget} from '../film/render-budget.js'
-import {frontMode} from './camera.js'
+import {sideMode,frontMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {gameLighting} from '../visuals/game-light.js'
@@ -179,7 +179,7 @@ function switchSound(){
     $('sound').title='Audio unavailable'
   }
 }
-const views=[['Front',frontMode],['Follow',0],['Side',1],['High',2]]
+const views=[['Side',sideMode],['Follow',0],['High',2],['Front',frontMode]]
 function switchCamera(){
   camera=(camera+1)%views.length
   const [view]=views[camera]

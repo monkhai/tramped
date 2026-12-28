@@ -11,7 +11,7 @@ import {entryAnchor} from './entry-contact.js'
 import {dismountContact} from '../film/dismount-contact.js'
 import {launchHeight} from './approach.js'
 import {trackHeight,floor,mat} from './course.js'
-import {courseView,frontMode} from './camera.js'
+import {courseView,bedPreview} from './camera.js'
 
 const lerp=T.MathUtils.lerp
 function training({daylight}={}){
@@ -89,7 +89,10 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       view(g,mode,focusX,startY)
       look.prepare(renderer,scene,camera)
     }
-    const legs=look?sprint(stride(g),g):stride(g)
+    // Start with the same planted feet as frame zero of the approach.
+    // The idle simulation's launch height would sink the socks into the lane.
+    const strideState=look&&g.phase==='ready'?{phase:'run',x}:g
+    const legs=look?sprint(stride(strideState),strideState):stride(g)
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
@@ -100,7 +103,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     if(legs!==lastLegs||pose!==lastPose||wrap!==lastWrap){
       // After the feet gather, use the normal overhead hand and shoulder fit.
       rig.applyPose(legs?.pose??pose,false,wrap,legs?.placement?.contact?null:legs)
-      body=measure(rig,g.phase==='run'?undefined:'center')
+      body=measure(rig,strideState.phase==='run'?undefined:'center')
       lastPose=pose
       lastLegs=legs
       lastWrap=wrap
@@ -113,7 +116,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       y=at.y
       patch=at.patch
     }else if(legs&&g.phase!=='landed'){
-      if(g.phase==='run'){
+      if(strideState.phase==='run'){
         const planted=body.center.y-body.minY+trackHeight
         y=lerp(planted,Math.max(planted,trackHeight+legs.hipHeight+body.center.y),legs.weight)
       }else{
@@ -139,28 +142,28 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       shadow.material.opacity=.48/(1+lift*1.8)
       shadow.scale.setScalar(.87+.54*lift)
     }
-    light(g.phase==='ready'?bedAim:person.position)
+    const overview=bedPreview(g,mode,look?.bounds)
+    light(overview?bedAim:person.position)
     if(!early||Math.max(2,startY)!==Math.max(2,y))view(g,mode,focusX,y)
-    // The front view starts at the far end of the runway. Warm both
-    // the athlete and the apparatus over the bed before the first frame.
+    // Warm the athlete and apparatus together, even when the camera
+    // opens at the far end of the runway.
     if(warm){
       warm=false
       const startX=person.position.x
       person.position.x=bedAim.x
-      const moveCamera=mode===frontMode||g.phase!=='ready'
-      if(moveCamera){
+      if(!overview){
         light(bedAim)
         view({phase:'ready'},mode,0,0)
       }
       draw()
       person.position.x=startX
-      if(moveCamera){
-        light(g.phase==='ready'?bedAim:person.position)
+      if(!overview){
+        light(person.position)
         view(g,mode,focusX,y)
       }
     }
-    // Ready is a separate establishing shot. Its cut to the approach
-    // must not count as camera travel across the entire runway.
-    draw(sample&&{...sample,view:g.phase==='ready'?-1:mode,v:g.v},g,legs)
+    // A cut from the apparatus to the approach must not count as
+    // camera travel across the entire runway.
+    draw(sample&&{...sample,view:overview?-1:mode,v:g.v},g,legs)
   }
 }

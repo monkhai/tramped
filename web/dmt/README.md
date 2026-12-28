@@ -34,7 +34,7 @@ The top-right tally lists skills completed in the current pass and clears when y
 | ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. An early release during the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ or Shift + ↑ | In flight, tap for a half twist or hold Shift for a quarter twist with straight arms. Tuck goes to puck. Pike opens to straight. |
-| C | Cycle Follow, Side and High. High shows foot placement during compression. |
+| C | Start in Side and cycle through Follow, High and Front. High shows foot placement during compression. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |
 | V, P | Watch the example from the start screen or review a finished attempt. |
