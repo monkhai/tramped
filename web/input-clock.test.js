@@ -3,6 +3,7 @@ import test from 'node:test'
 import {Flight} from './flight.js'
 import {ReleaseFlight} from './release-flight.js'
 import {SpringFlight,maxStats} from './spring-flight.js'
+import {CoastTrial} from './twist-trial.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {Score} from './score.js'
 
@@ -224,8 +225,8 @@ test('delayed airborne keydowns each keep their original timing and rotation',()
 })
 
 test('the 175 ms arm cutoff holds between ticks and after a late keydown',()=>{
-  function reach(start,gap,late){
-    const game=new SpringFlight({...maxStats,unload:true},()=>1)
+  function reach(Game,start,gap,late){
+    const game=new Game({...maxStats,unload:true},()=>1)
     game.press('Space')
     for(let i=0;i<400&&!game.count;i++)game.step()
     const clock=inputClock(dt=>game.advance(dt),()=>game)
@@ -242,7 +243,9 @@ test('the 175 ms arm cutoff holds between ticks and after a late keydown',()=>{
   }
   for(const [gap,expected] of [[174.9,1],[175,0],[175.1,0]]){
     for(const start of [200,202,206]){
-      for(const late of [false,true])assert.equal(reach(start,gap,late),expected)
+      for(const Game of [SpringFlight,CoastTrial]){
+        for(const late of [false,true])assert.equal(reach(Game,start,gap,late),expected)
+      }
     }
   }
 })

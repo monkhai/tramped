@@ -430,13 +430,22 @@ async function exercise(mobile) {
       await page.waitForFunction(selector => document.querySelector(selector).style.getPropertyValue('--charge') === '0%', pad(key))
       assert.equal(await page.isVisible('#gameStatus'), false)
     }
+    const checkStartClear = async selector => {
+      const start = await page.locator('.ranked-start').boundingBox()
+      const control = await page.locator(selector).boundingBox()
+      assert.ok(start && control && (start.x + start.width <= control.x || control.x + control.width <= start.x ||
+        start.y + start.height <= control.y || control.y + control.height <= start.y),
+        'Ranked start must leave ' + selector + ' unobstructed')
+    }
     const checkGameControls = async () => {
-      assert.ok(await page.locator('nav > button, .pads button').evaluateAll(buttons => buttons.every(button => {
+      assert.ok(await page.locator('.ranked-end').isHidden())
+      assert.ok(await page.locator('nav > button:not([hidden]), .pads button:not([hidden])').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
         return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
       })), 'Game controls fit inside the viewport and can be pressed')
     }
+    assert.equal(await page.locator('.pads > button:visible').count(), 8)
     await checkGameControls()
     await snap(page, label + '-free-play')
     if (mobile) {
@@ -553,6 +562,19 @@ async function exercise(mobile) {
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.equal(await canvas.getAttribute('data-controls'), 'release')
     assert.equal(await page.isVisible('#timer'), false)
+    await page.goto(origin + '/trampoline.html' + arenaSearch + '&lab=twist&curve=coast')
+    await page.waitForSelector('#stage canvas[data-phase=ready]')
+    await checkStartClear('.coast-control')
+    if (mobile) {
+      await page.setViewportSize({width:660,height:760})
+      await tap('#pause')
+      await tap('[data-minutes="1"]')
+      await tap('#new')
+      await page.waitForSelector('#timer')
+      await checkStartClear('.coast-control')
+      await checkStartClear('#timer')
+      await page.setViewportSize(viewport)
+    }
     await tap('.games-link')
     await page.waitForSelector('.mini')
     assert.equal(new URL(page.url()).pathname, '/')
@@ -562,10 +584,16 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
-    assert.equal(await page.locator('.pads > button').count(), 7)
+    assert.ok(await page.locator('#puck').isHidden())
+    assert.equal(await page.locator('.pads > button:visible').count(), 7)
     assert.equal(await page.locator('#advice, #flip, #chargeValue').count(), 0)
     assert.equal(await color('#primary'), await color(pad('KeyS')))
-    await checkGameControls()
+    for (const size of mobile ? [{width:320,height:568}, {width:480,height:320}, viewport] : [viewport]) {
+      await page.setViewportSize(size)
+      await checkGameControls()
+      await checkStartClear('#bedToggle')
+      await checkStartClear('#routine')
+    }
     assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
     await snap(page, label + '-double-mini')
     if (mobile) await tap('[data-key=Space]')

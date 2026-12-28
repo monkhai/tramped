@@ -48,7 +48,7 @@ function hardware(root,m){
     for(let i=0;i<hooks.length;i++){
       const {s,x,side,pin,r}=hooks[i]
       const z=side*bedWidth/2,dy=offsetAt(g,s,x,z)
-      base.set(x,bed(x)+dy,z*(1-.10*Math.abs(dy)))
+      base.set(x,bed(x)+dy,drawIn(g,z,dy))
       span(wire,i,base,pin,.0035)
       span(sleeve,i,base,pin,r,.135,.86)
     }
@@ -72,13 +72,21 @@ function hardware(root,m){
   }
 }
 
+// The side springs extend as the webbing sinks. Move each hook with its
+// actual seam vertex, including during the first oscillation after lift.
+export function drawIn(g,z,offset){
+  const edge=2*z/bedWidth
+  const pull=g.flatStroke&&g.surface ? .10+.55*edge*edge : .10
+  return z*(1-pull*Math.abs(offset))
+}
 export function offsetAt(g,s,x,z,patch){
   const edge=2*z/bedWidth
   const offset=g.fall?-g.fall.depth*g.fall.terrain.profile(x):
     g.surface?displacement(g.surface,s,z)*(g.ring?Math.min(1,g.ring/.1):1):0
-  const raw=offset*(1-.55*edge**4)
+  const taper=g.flatStroke&&g.surface ? .28 : .55
+  const raw=offset*(1-taper*edge**4)
   if(!patch)return raw
-  // The two socks press one strip of the incline. Blend smoothly back
+  // The two socks press one strip of the bed. Blend smoothly back
   // to the independent material points before reaching the side springs.
   const cover=(1-smooth((Math.abs(x-g.plant)-.18)/.32))*(1-smooth((Math.abs(z)-.20)/.25))
   return raw+(patch.level-raw)*patch.strength*cover
@@ -116,7 +124,7 @@ function sheet(root,m){
     for(let i=0;i<n;i++){
       const s=S[i],z=Z[i],x=X[i]
       const offset=offsetAt(g,s,clamp(x,0,end),z,patch)
-      p.setXYZ(i,x,railLevel(x)+offset,z*(1-.10*Math.abs(offset)))
+      p.setXYZ(i,x,railLevel(x)+offset,drawIn(g,z,offset))
       // Indirect light falls off inside the trough and directly under
       // the socks. Attenuate the woven fibres, leaving the holes clear.
       const shadow=occlusion?occlusion*Math.exp(-32*(x-plant)**2-27*z*z):0

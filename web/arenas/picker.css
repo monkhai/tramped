@@ -19,6 +19,7 @@
   display:none;position:absolute;bottom:-1px;right:-3px;color:#ffd66e;stroke:#101f35;stroke-width:2px;
   width:15px;height:15px;filter:drop-shadow(0 1px 1px #09111e)}
 .arena-controls .earned .arena-mark svg:last-child,#arenas .arena-grid>div .earned i svg{display:block}
+body[data-view=live] .arena-controls .earned .arena-mark svg:last-child{display:none}
 .arena-controls.awarded{border-color:#ffd66e;box-shadow:0 0 14px #ffc55254}
 .arena-controls.awarded small{color:#ffd66e}
 @media(prefers-reduced-motion:no-preference){

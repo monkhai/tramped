@@ -1,20 +1,68 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Texture,Vector3} from 'three'
+import {PerspectiveCamera,Texture,Vector3} from 'three'
 import {bodyMeter,poses} from '../flight.js'
 import {displayRig} from '../visuals/rig.js'
 import {shadeAthlete} from '../visuals/shading.js'
 import {stillPose} from '../visuals/stills.js'
 import {measure} from '../anatomy.js'
-import {matHeight} from './course.js'
+import {matHeight,bedWidth,flatHeight} from './course.js'
+import {padThickness} from './dimensions.js'
 import {Pass} from './pass.js'
 import {example,replay} from './replay.js'
 import {stride} from './stride.js'
+import {view} from './camera.js'
 
 const near=(a,b,d=.00001)=>assert.ok(Math.abs(a-b)<=d,a+' expected '+b+' ± '+d)
 const point=node=>new Vector3().setFromMatrixPosition(node.matrixWorld)
 const palm=({s,wrist})=>new Vector3(0,0,-s).transformDirection(wrist.matrixWorld)
+
+test('Worlds keeps the full reach in frame through both higher flights and the close-up',()=>{
+  const camera=new PerspectiveCamera(),point=new Vector3(),meter=bodyMeter()
+  const frames=replay({flatBed:'worlds'},meter,[
+    {at:0,key:'Space',down:true},{at:556,key:'Space',down:false},{at:800,key:'Space',down:true}
+  ])
+  assert.equal(frames.at(-1).result.zone,'A')
+  const sizes=[[1180/720,0],[844/390,74/390],[393/472,0]]
+  for(const [aspect,inset] of sizes)for(const mode of [0,1,2]){
+    camera.aspect=aspect
+    for(const detail of [false,true]){
+      let last
+      for(const f of frames){
+        if(!f.flight||detail&&f.leg!=='Dismount')continue
+        view(camera,f,mode,f.x,f.airY,detail,inset)
+        assert.ok(camera.position.y<9.78,'camera above the rafters')
+        camera.updateMatrixWorld()
+        // Allow 1.23 m above the centre for outstretched fingertips.
+        const top=point.set(f.x,f.airY+1.23,0).project(camera)
+        assert.ok(top.y<.98-2*inset&&Math.abs(top.x)<.9,'clipped reach in view '+mode)
+        const screen=point.set(f.x,f.airY,0).project(camera).y
+        if(last?.leg===f.leg&&Math.abs(f.airY-last.y)>.003)
+          assert.ok((screen-last.screen)*(f.airY-last.y)>0,'camera overtook the jump')
+        last={leg:f.leg,y:f.airY,screen}
+      }
+    }
+  }
+})
+
+test('Watch dip keeps a clear sightline over the near pad to the loaded foot',()=>{
+  const camera=new PerspectiveCamera()
+  const frames=replay({flatBed:'worlds'},bodyMeter())
+  const bottom=frames.filter(f=>f.phase==='bed'&&f.leg==='Dismount')
+    .reduce((p,f)=>p.depth>f.depth?p:f)
+  const sock=new Vector3(bottom.plant,flatHeight-bottom.depth,.125)
+  for(const [aspect,inset] of [[1180/720,0],[844/390,74/390],[393/472,0]]){
+    camera.aspect=aspect
+    view(camera,bottom,0,bottom.x,bottom.airY,true,inset)
+    camera.updateMatrixWorld()
+    const eye=camera.position
+    const rail=sock.clone().lerp(eye,(bedWidth/2-sock.z)/(eye.z-sock.z))
+    assert.ok(rail.y>flatHeight+.021+padThickness)
+    const foot=sock.clone().project(camera)
+    assert.ok(foot.y>-.65&&Math.abs(foot.x)<.52,'foot obscured by replay controls')
+  }
+})
 
 test('The packed normal update matches Three.js on every posed upper-body vertex',()=>{
   const r=displayRig()

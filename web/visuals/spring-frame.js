@@ -15,7 +15,7 @@ const {clamp,lerp,smoothstep}=MathUtils
 // across the chest is fitted on the rig, separately from finger curl.
 const lowArms={shoulder:-42,shoulderTwist:-25,elbow:130,elbowSide:0,
   wrist:60,wristSide:3,wristTwist:60}
-function twistArms(game,pose){
+export function twistArms(game,pose){
   const turn=game.turns[0],pull=game.armFold
   const age=game.t-turn.start+turn.delay
   const overhead=turn.entry.shoulder>90&&age<.20
@@ -59,7 +59,7 @@ function geometry(game){
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
-  if(game.usesCadenceTwist&&game.turns.length)pose=twistArms(game,pose)
+  if(game.usesCadenceArms&&game.turns.length)pose=twistArms(game,pose)
   // The final tick of a shape blend can be reassigned to a different
   // collision shape on impact. A shorter collision radius is not lift.
   const sin=Math.sin(angle)
@@ -89,9 +89,10 @@ function geometry(game){
 }
 
 // Check a landing against the moving bed without advancing the live
-// controller. Neither forecast runs while a twist is in progress.
+// controller. Keep the actual flight rules but step without drawing or
+// recursively forecasting. Neither forecast runs during a twist.
 function previewFlight(state){
-  return Object.assign(Object.create(SpringFlight.prototype),state,{
+  return Object.assign(Object.create(Object.getPrototypeOf(state)),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
@@ -103,7 +104,9 @@ function opensOnSeat(state){
   if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
   const copy=previewFlight(state)
   for(let i=0;i<Math.ceil(blendTime/state.stepSize);i++){
-    copy.step()
+    // Keep the live controller's rotation law, skipping the drawing and
+    // this same visual prediction on the simulated frames.
+    SpringFlight.prototype.step.call(copy)
     if(copy.phase!=='air'||copy.activeShape!=='pike')break
   }
   return copy.phase==='bed'&&copy.support==='seat'
@@ -114,7 +117,7 @@ function opensOnSeat(state){
 // allowing enough time to turn smoothly after a last-moment opening.
 function frontDuration(state){
   const copy=previewFlight(state)
-  for(let i=0;i<Math.ceil(.4/state.stepSize)&&copy.phase==='air';i++)copy.step()
+  for(let i=0;i<Math.ceil(.4/state.stepSize)&&copy.phase==='air';i++)SpringFlight.prototype.step.call(copy)
   if(copy.phase!=='bed'||copy.support!=='front')return 0
   return Math.max(.12,copy.total-state.total+.02)
 }

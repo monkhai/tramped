@@ -2,10 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bodyMeter} from '../../web/flight.js'
 import {replay} from '../../web/dmt/replay.js'
-import {primaryAction} from '../../web/dmt/action.js'
+import {primaryAction,chargeLabel} from '../../web/dmt/action.js'
+import {passDetails} from '../../web/dmt/routines.js'
+import {missFeedback} from '../../web/practice-controls.js'
+import {passSkills} from '../../web/dmt/skills.js'
 import {pads} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
-import {atGreen,available,details,guide,position} from './feedback.mjs'
+import {available} from './feedback.mjs'
 
 test('one thumb can slide shapes while another charges exactly one flip',()=>{
   const events=[]
@@ -42,22 +45,44 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   const meter=bodyMeter()
   const events=lesson(meter)
   const frames=replay({},meter,events)
-  assert.deepEqual(events.filter(e=>e.key==='Space').map(e=>[e.at,e.down]),[[0,true],[556,false],[859,true]])
+  assert.deepEqual(events.filter(e=>e.key==='Space').map(e=>[e.at,e.down]),[[0,true],[556,false]])
   const green=frames[555]
-  assert.ok(atGreen(green))
-  assert.ok(position(green.x)>position(green.window.early))
-  assert.ok(position(green.x)<position(green.window.late))
-  assert.equal(guide(green)[0],'Jump now')
+  assert.ok(green.x>green.window.early&&green.x<green.window.late)
   assert.equal(primaryAction(green),'Jump')
   assert.equal(available(green,'ArrowUp'),false)
   assert.equal(available(green,'KeyD'),false)
   assert.equal(available(green,'ArrowRight'),true)
-  assert.equal(guide(frames[689])[0],'Release Front')
-  assert.equal(guide(frames[832])[0],'Tap ½ Twist')
+  assert.equal(chargeLabel(frames[689],'ArrowRight'),'100%')
+  assert.equal(chargeLabel(frames[832],'ArrowRight'),'')
   const last=frames.at(-1)
   assert.equal(last.result.message,'Stuck it')
   assert.equal(last.result.zone,'A')
-  assert.equal(details(last),'Half out pike  /  Straight jump')
+  assert.match(passDetails(last,true),/^2× front pike ½ out\s+\/\s+Straight$/)
+  assert.equal(passSkills(last.steps),'Half out pike  /  Straight jump')
   assert.equal(last.steps[0].twist,.5)
   assert.ok(Math.abs(last.steps[0].flip-2)<.05)
+})
+
+test('Worlds confirms the selected pike and partial charge through the push',()=>{
+  const meter=bodyMeter(),options={flatBed:'worlds'}
+  const frames=replay(options,meter,lesson(meter,undefined,options))
+  const push=frames.filter(f=>f.armed&&f.phase==='bed')
+  assert.ok(push.length>10)
+  for(const f of push){
+    assert.equal(f.shape,'pike')
+    assert.equal(chargeLabel(f,'ArrowRight'),'76%')
+    assert.equal(chargeLabel(f,'ArrowLeft'),'')
+  }
+  assert.equal(chargeLabel(frames.find(f=>f.flight),'ArrowRight'),'')
+  assert.equal(frames.at(-1).result.message,'Stuck it')
+})
+
+test('a miss reports the angle in either direction without prescribing a button press',()=>{
+  for(const sign of [-1,1]){
+    const message='Rotation unfinished'
+    const miss=angle=>passDetails({result:{ok:false,message},
+      reason:missFeedback({reason:message,flip:sign*angle/360})},true)
+    assert.equal(miss(1048),'1048° · 32° short of 1080°')
+    assert.equal(miss(1470),'1470° · 30° past 1440°')
+  }
 })

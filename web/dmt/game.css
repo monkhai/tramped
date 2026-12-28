@@ -47,3 +47,32 @@ body[data-view=load] .deck{visibility:hidden}
   #replayCamera{display:none}
   #transport .row{gap:4px}
 }
+
+/* Keep the example selector next to Watch without crowding the arena picker. */
+:root{--gold:var(--sun)}
+body:not([data-view=ready]) #routine{display:none}
+#routine{max-width:170px}
+#bedToggle{margin-left:0}
+#saveRun,#saveReplay{white-space:nowrap}
+#saveReplay svg,#saveRun svg{width:16px;height:16px}
+#result .row button{padding-inline:10px}
+@media(max-width:1010px){
+  header{position:relative}
+  header #routine{position:absolute;top:calc(100% + 10px);right:12px}
+}
+@media(max-width:560px){
+  header #bedToggle{position:absolute;top:calc(100% + 10px);left:10px;margin:0}
+  body[data-view=replay] header #bedToggle{display:none}
+  #saveRun svg{display:none}
+  #result .row button{font-size:13px;padding-inline:8px}
+  #transport button{padding-inline:6px}
+}
+
+/* The trial has one more shape key. Let short screens stack the
+   existing arrow labels just as portrait does. */
+@media(max-width:820px) and (orientation:landscape){
+  .pads:has(#puck:not([hidden])) button{flex-direction:column;gap:2px;padding:2px 1px}
+}
+@media(max-width:380px){
+  .pads:has(#puck:not([hidden])) button[data-flip]{flex-grow:1.2}
+}

@@ -98,7 +98,8 @@ export class Score {
     const skill=difficulty>0||event.ok&&Math.round(event.twist*4)>0
     this.chain=skill?this.chain+1:0
     if(skill){
-      const entry={...this.last,number:this.skillHistory.length+1}
+      // Recenter starts a new attempt without erasing the pause history.
+      const entry={...this.last,number:(this.recentSkills.at(-1)?.number??0)+1}
       this.skillHistory.push(entry)
       this.recentSkills=[...this.recentSkills.slice(-9),entry]
     }

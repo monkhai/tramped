@@ -157,7 +157,7 @@ try{
     el.dispatchEvent(new Event('input',{bubbles:true}))
     return el.value
   })
-  await checkPrint('body > canvas',championships[3])
+  await checkPrint('#stage canvas',championships[3])
   assert.equal(await progress.inputValue(),index)
   await page.keyboard.press('c')
   await verify(championships[4])
