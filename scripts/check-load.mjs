@@ -92,7 +92,13 @@ async function visit(origin, route, athlete, before) {
           art:game.filter(r => /\.(webp|png|bin)$/.test(r.name)).map(r => new URL(r.name).pathname
             .slice(6).replace(/-[A-Z0-9]{8}\./,'.')).sort(),
           gameBytes:total(game),
-          staticBytes:total(resources.filter(r => !new URL(r.name).pathname.startsWith('/api/')))
+          staticBytes:total(resources.filter(r => {
+            const path = new URL(r.name).pathname
+            // Chrome may probe for a favicon even without a link. Count the
+            // empty response in total bytes, outside the game asset cache.
+            if (path === '/favicon.ico' && r.responseStatus === 204 && r.encodedBodySize === 0) return false
+            return !path.startsWith('/api/')
+          }))
         }
       })
       console.log(name, visit, ms + ' ms', bytes + ' B', gameBytes + ' B from /game/')
