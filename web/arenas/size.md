@@ -4,15 +4,16 @@ There are 21 venue choices and 21 leotard choices including the originals. Each 
 
 ## Desktop builds with the fitted athletes
 
-The [desktop renderer](../../design/materials/desktop.md) uses the same two models, lighting archive and fabric in the study and both games. The hosted pages share content-hashed files. They only load the chosen model and the current room. The viewer requests a reference painting when Compare opens.
+The [desktop renderer](../../design/materials/desktop.md) uses the same two models, lighting archive and fabric in the study and both games. The hosted pages share content-hashed files. They load the chosen model and the current room. The competition halls share one 98 KB crowd image that the training gym skips. The viewer requests a reference painting when Compare opens.
 
 The following sizes are from a local desktop build, rounded to 0.1 MB (1,000,000 bytes). For a first visit, count the uncompressed HTML plus the decoded response body sizes for requests under `/game/` at Ready. This measures packaged WebP and binary files before the renderer expands them in memory. It excludes Home, its poster images, HTTP headers and any transport compression. The offline pages include both athletes and every outfit. Each game also includes all four interiors.
 
 | Page | Cold hosted assets | Offline file |
 | --- | ---: | ---: |
-| Trampoline, Pamplona 2025, woman | 5.3 MB | 14.7 MB |
-| Trampoline, training gym, man | 7.2 MB | 14.7 MB |
-| Double Mini, Tokyo 2019, woman | 6.1 MB | 14.7 MB |
+| Trampoline, Pamplona 2025, woman | 5.5 MB | 15.2 MB |
+| Trampoline, Birmingham 2023, woman | 6.3 MB | 15.2 MB |
+| Trampoline, training gym, man | 7.2 MB | 15.2 MB |
+| Double Mini, Tokyo 2019, woman | 6.4 MB | 15.2 MB |
 | Pose viewer, woman | 4.1 MB | 25.0 MB |
 | Pose viewer, man, Compare off | 4.4 MB | 25.0 MB |
 
@@ -20,7 +21,7 @@ Run `npm run web`, `npm run dmt` and `node web/home/build.mjs` before measuring.
 
 ## Both games in one folder
 
-`npm run offline` bundles the desktop wardrobe and both games into a single shared script in `web/offline/Tramped/games`. Each HTML file loads only its own entry point. The script is 14.7 MB uncompressed. The entire folder is about 10.4 MB as a ZIP. Keep its directory structure when extracting it so the games and the wardrobe can link to one another.
+`npm run offline` bundles the desktop wardrobe and both games into a single shared script in `web/offline/Tramped/games`. Each HTML file loads only its own entry point. The script is 15.3 MB uncompressed. The entire folder is about 10.8 MB as a ZIP. Keep its directory structure when extracting it so the games and the wardrobe can link to one another.
 
 ## Original collection
 

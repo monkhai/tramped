@@ -4,6 +4,7 @@ import {CanvasTexture,Group,Mesh,MeshBasicMaterial,PlaneGeometry,Texture,Vector3
 import {runway,trackHeight} from '../dmt/course.js'
 import {frameWidth,front,padThickness,railLevel} from '../dmt/dimensions.js'
 import {coverContact,groundDouble} from './double-shadow.js'
+import {gymLights,eventLights} from './banks.js'
 import {court} from './floor.js'
 import {championship,training} from './format.js'
 
@@ -35,8 +36,8 @@ function fixture(entry){
 
 for(const event of [false,true])test((event?'Competition':'Gym')+' throws the inclined wings and runway lip along the venue lights',()=>{
   const {layers,geometry}=fixture(event?{floor:0x174781}:null)
-  const lights=event?[new Vector3(2.8,7,4.2),new Vector3(-5,6,-4)]:
-    [new Vector3(2.6,5.4,6.6),new Vector3(-5,6,-3.5)]
+  const {key,rim}=event?eventLights:gymLights
+  const lights=[new Vector3(...key.offset),new Vector3(...rim.offset)]
   const wings=layers.filter(layer=>layer.path.length===16)
   assert.equal(wings.length,2)
   const y=railLevel(front)+.021+padThickness

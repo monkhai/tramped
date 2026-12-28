@@ -63,7 +63,8 @@ const art = {
   male:[asset('male'),asset('elbow')],
   female:[asset('female'),asset('womens-arm'),asset('knee')],
   shared:['lighting','floor','textile'].map(asset),
-  rooms:Object.fromEntries(interiors.map(id=>[id,[asset(id),asset(id==='gym'?'storage':id+'-seats')]]))
+  rooms:Object.fromEntries(interiors.map(id=>[id,id==='gym'?
+    [asset(id),asset('storage')]:[asset(id),asset(id+'-seats'),asset('gallery')]]))
 }
 const early = await build({
   entryPoints:[fileURLToPath(source('../ranked/preload.js'))], bundle:true, target:['es2021','safari16'],

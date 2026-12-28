@@ -1,4 +1,5 @@
 import {BufferGeometry,Color,Float32BufferAttribute,MathUtils,Mesh,MeshBasicMaterial} from 'three'
+import {roomType} from './format.js'
 import {ticket} from '../arenas/art.js'
 import {paint} from '../dmt/materials.js'
 
@@ -21,7 +22,7 @@ function runs(sport){
 // for the aluminium and rubber, so the whole assembly uses one material.
 const width=608,height=160,atlasW=2048,atlasH=384
 const origin=i=>[16+640*(i%3),16+192*Math.floor(i/3)]
-const white=[1984/atlasW,.5]
+const white=[2044/atlasW,.5]
 
 function artwork(entry){
   const tile=document.createElement('canvas')
@@ -31,8 +32,7 @@ function artwork(entry){
   c.save()
   ticket(tile,entry)
   c.restore()
-  // Feather the edges of the ticket into the small city lockup. Keep the
-  // original emblem here only, never blown up across the landing zone.
+  // Feather the ticket into the print on both the perimeter and flown fabric.
   c.globalCompositeOperation='destination-in'
   for(const [w,h] of [[tile.width,0],[0,tile.height]]){
     const mask=c.createLinearGradient(0,0,w,h)
@@ -284,6 +284,44 @@ function tension(c,random){
   c.fillRect(0,3,width,1)
 }
 
+// The last 128 pixels of the same map hold the stage flags. Leave
+// the rightmost eight white for the frame and shoe vertices.
+function flagInk(c,entry,art){
+  const [base,a,b]=entry.colors
+  c.save()
+  c.translate(1980,12)
+  c.beginPath()
+  c.rect(-60,-12,120,384)
+  c.clip()
+  const cloth=c.createLinearGradient(-72,-20,69,374)
+  for(const [t,color] of [[0,b],[.21,base],[.57,base],[.92,a],[1,b]])cloth.addColorStop(t,color)
+  c.fillStyle=cloth
+  c.fillRect(-60,-12,120,384)
+  c.imageSmoothingQuality='high'
+  const longName=entry.city.includes(' ')
+  c.drawImage(art,-60,longName?4:14,120,longName?92:96)
+  c.fillStyle='#f3f6ff'
+  c.textAlign='center'
+  c.font='bold 16px "Helvetica Neue",Arial,sans-serif'
+  // Leave room for the year without squeezing two-word hosts onto one line.
+  const city=entry.city.toUpperCase()
+  if(longName){
+    const last=city.lastIndexOf(' ')
+    c.fillText(city.slice(0,last),0,103,95)
+    c.fillText(city.slice(last+1),0,120,95)
+  }else c.fillText(city,0,120,95)
+  c.font='300 27px "Helvetica Neue",Arial,sans-serif'
+  c.fillText(entry.year,0,148)
+  c.fillStyle=a
+  c.fillRect(-13,154,26,1.5)
+  c.translate(0,286)
+  c.rotate(-.96)
+  c.scale(.23,.91)
+  c.translate(-spread*.5,-80)
+  landscape(c,entry)
+  c.restore()
+}
+
 function print(entry,sport,ground,pale){
   const art=artwork(entry)
   const [,accent,trim]=entry.colors
@@ -293,6 +331,7 @@ function print(entry,sport,ground,pale){
     c.fillRect(0,0,w,h)
     c.fillStyle='#fff'
     c.fillRect(1920,0,128,h)
+    if(roomType(entry)==='drape')flagInk(c,entry,art)
     for(let i=0;i<6;i++){
       c.save()
       c.translate(...origin(i))
@@ -451,6 +490,36 @@ function frame(solid,contact,start,end,design,light){
   }
 }
 
+// The flown graphics meet the bridge in competition._stage. A slight
+// roll along the warp and two weighted seams catch the side light.
+// Keep both flags inside the perimeter draw, including on the runway.
+function stageFlags(solid){
+  const rows=[0,.006,.09,.27,.55,.76,.92,.994,1]
+  for(const side of [-1,1]){
+    // Three short webbing loops join the hem to the lower truss chord.
+    for(const dx of [-1.38,0,1.38]){
+      const x=6.14*side+dx,strap=[.026,.034,.06]
+      const a=solid.point([x-.044,11.14,-17.49],strap)
+      solid.point([x+.044,11.14,-17.49],strap)
+      solid.point([x+.044,11.42,-17.7],strap)
+      solid.point([x-.044,11.42,-17.7],strap)
+      solid.quad(a,a+1,a+2,a+3)
+    }
+    for(let i=0;i<=24;i++)for(const [j,t] of rows.entries()){
+      const u=i/24,x=6.14*side+3.03*(u-.5)
+      const y=1.17+10.05*t-.045*Math.sin(u*Math.PI)*t
+      const phase=32*u+.91*Math.sin(8*u+side*3*t)+1.24*t
+      const fold=Math.cos(phase)
+      const z=-17.66+.046*Math.sin(phase)+.081*Math.sin(4*t+side*u)
+      const key=.35+.19*t+.17*Math.cos(t*9+.67*side)
+      const shade=key*(1+.24*fold+.062*Math.sin(phase*2))*(j===0||j===rows.length-1?.38:1)
+      const tint=[.89*shade,.95*shade,1.21*shade+.024]
+      const n=solid.point([x,y,z],tint,[(1926+u*108)/atlasW,(12+t*360)/atlasH])
+      if(i&&j)solid.quad(n-rows.length-1,n-1,n,n-rows.length)
+    }
+  }
+}
+
 export function ribbon(group,entry,sport){
   // Tokyo's sign stock is white with the red disc over cobalt carpet.
   const ground=entry.art==='sunrise'?entry.colors[2]:entry.colors[0]
@@ -462,6 +531,7 @@ export function ribbon(group,entry,sport){
     screen:new Color('#8db5e0'),level:pale?.35:.51
   }
   const solid=batch(print(entry,sport,ground,pale)),contact=batch()
+  if(roomType(entry)==='drape')stageFlags(solid)
   for(const [a,b,panels] of runs(sport)){
     const step=(b-a)/panels.length
     panels.forEach((design,i)=>frame(solid,contact,a+step*i,a+step*(i+1),design,light))

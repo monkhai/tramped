@@ -266,6 +266,10 @@ def main():
     out = args.out
     out.mkdir(exist_ok=True,parents=True)
     scene = configure(args)
+    if args.passes == ['portraits']:
+        from gallery import portraits
+        portraits(scene, out, render)
+        return
     court = room(scene,args)
     # Store only the space outside the optical box. Camera, gymnast, bed,
     # track and scoring marks all live on the inside at native resolution.

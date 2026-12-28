@@ -30,12 +30,12 @@ export const gymLights=lighting(
   0xe4eeff,0xffdbb7,1.49
 )
 
-// The principal event bank hangs high above the front edge of the deck.
-// A lower bank at the back separates dark fabric from the empty stands.
+// The warm front row reaches the gymnast's face as well as the floor.
+// A cooler row cuts a rim along the far shoulder against the gallery.
 export const eventLights=lighting(
-  bank([2.8,7,4.2],0xf9fbff,3.2),
-  bank([-5,6,-4],0xd6e4ff,2.17),
-  0xe3edff,0xbed0e4,1.64
+  bank([2.8,6.8,5.85],0xfff1e3,3.98),
+  bank([-4.8,5.65,-5.78],0xcfe1ff,2.55),
+  0xe3eeff,0xb8cfea,1.06
 )
 
 // Integrate the projected solid angle of each row, once at each of

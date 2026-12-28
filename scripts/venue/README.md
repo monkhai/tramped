@@ -1,6 +1,6 @@
 # Desktop venue artwork
 
-The two standalone games and their hosted versions read the same [ten local assets](../../web/film/assets). Playing, building and testing the game does not require Blender or access to an image service. The instructions below reproduce the artwork when the room geometry, illumination or equipment changes.
+The two standalone games and their hosted versions read the same [eleven local assets](../../web/film/assets). Playing, building and testing the game does not require Blender or access to an image service. The instructions below reproduce the artwork when the room geometry, illumination or equipment changes.
 
 ## Source files
 
@@ -22,35 +22,54 @@ set -eu
 : "${BAKE:?set BAKE to an absolute scratch directory}"
 : "${BLENDER:?set BLENDER to the Blender executable}"
 source_dir="$PWD/scripts/venue"
-node scripts/venue/equipment.mjs "$BAKE/frame.f32" "$BAKE/event.f32"
-(
+bake_room() (
   cd "$BAKE"
-  bake_room() {
-    name="$1"
-    scale="$2"
-    samples="$3"
-    shift 3
-    "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 42 \
-      --python "$source_dir/bake.py" -- "$name" --out "$name" \
-      --scale "$scale" --samples "$samples" --passes "$@"
-  }
-  bake_room gym 1 512 props
-  bake_room gym 1.76 144 view front left right vault court probe contact bounce glare
-  bake_room bowl 1.76 144 seats view front left right vault court probe contact bounce glare
-  for room in timber drape; do
-    bake_room "$room" 1.76 144 seats view front left right vault probe bounce glare
-  done
+  name="$1"
+  scale="$2"
+  samples="$3"
+  shift 3
+  "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 42 \
+    --python "$source_dir/bake.py" -- "$name" --out "$name" \
+    --scale "$scale" --samples "$samples" --passes "$@"
 )
+```
+
+### Full rebuild
+
+```sh
+node scripts/venue/equipment.mjs "$BAKE/frame.f32" "$BAKE/event.f32"
+bake_room gym 1 512 props
+bake_room gym 1.76 144 view front left right vault court probe contact bounce glare
+bake_room bowl 1 64 portraits
+bake_room bowl 1.76 144 seats view front left right vault court probe contact bounce glare
+for room in timber drape; do
+  bake_room "$room" 1.76 144 seats view front left right vault probe bounce glare
+done
 node scripts/venue/pack.mjs "$BAKE"
 node --test web/lighting.test.js web/film/*.test.js
 ```
 
 For a proof, render only `--passes view` at `--scale .5 --samples 12`. Reusing the same output directory leaves passes you did not request in place. Regenerate all dependent passes before packing. Pass a second directory to `pack.mjs` to inspect a trial set without replacing the checked-in assets.
 
+### Rebuild only the competition interiors
+
+For changes to the galleries, drapes and seating, define `bake_room` as above and run this shorter sequence from the repository root. It needs no downloaded inputs.
+
+```sh
+bake_room bowl 1 64 portraits
+for room in bowl timber drape; do
+  bake_room "$room" 1.76 144 seats front left right vault probe bounce glare
+done
+node scripts/venue/pack.mjs "$BAKE" --arenas
+```
+
+The target directory must contain the existing `lighting.bin`. This path preserves its gym panorama and diffuse grid, the gym walls and storage, and the shared floor atlas. Use the full recipe when changing the field lights, court, contact shadows or daylight hall.
+
 ## What changes together
 
 - **Walls and vault.** The four off-axis projections share an optical centre. [format.js](../../web/film/format.js) defines the common metre dimensions, atlas charts and edge gutters. A game point `(x,y,z)` is `(x,-z,y+height)` in Blender, with height 1.15 m for Trampoline and zero for Double Mini. The [terrace profile](../../web/film/terrace.js) follows the tiers built by `competition.py`.
 - **Equipment and seats.** Keep the storage objects and lower seating hidden from the wall camera, while casting shadows and bouncing light. Rebuild `props` for the gym, or `seats` for each competition room. Their vertex colours are converted with the same display transform as the walls. Parallax comes from the actual meshes and the live camera.
+- **Audience.** [gallery.py](gallery.py) builds clothed figures with different poses. The two upper galleries are part of the wall images. The isolated `portraits` pass renders 64 seated views for the lower bleachers into `bowl/gallery.png`. The packer fits them into eight rows of 48 × 96 pixel cells and leaves 32 white rows for the rails and remaining seats. Keep those dimensions in sync with [audience.js](../../web/film/audience.js). Occupied seats use six triangles and share the existing seating draws. The game keeps copies of a portrait at least four seats apart on the lower tier. The hanging banners in the curtain halls use the free edge of the perimeter map.
 - **Ground.** The gym and the bowl each supply a court and a contact texture. All three competition halls share the same floor. The gym reflects the equipment, the moving bed and the athlete in the varnish. `equipment.mjs` exports only fixed hardware. A changed support, pad or platform needs a new export and `contact` pass. The moving trampoline surface, springs, gymnast, Double Mini equipment and scoring graphics are drawn in the browser.
 - **Sun.** In the gym the west windows admit a low winter sun. The Blender travel direction `(1, .284, -.18)` is the opposite of the [live shader](../../web/film/sunlight.js) direction to the sun after coordinate conversion. Rebuild the gym, including its stored equipment and lighting probes, if the sun moves. Update the six-pane aperture test, live depth camera and court projection together when moving windows.
 - **Bright sources.** The last pass, `glare`, isolates the emitters and visible sky from a single position. A [spherical filter](./glare.py) scatters their light at three angular scales. The [packer](./scatter.mjs) projects it into the three wall charts and the roof chart before WebP encoding. Keep this pass last because it replaces the materials.

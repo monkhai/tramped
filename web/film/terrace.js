@@ -29,20 +29,22 @@ function stage(dx,dz,h,t){
   // side returns too, so both charts give the same depth on a corner ray.
   const forward=Math.max(.001,-dz)
   const centre=Math.abs(eye.x+dx*(eye.z+20.31)/forward)
-  const cloth=lerp(20.31,23.37,smoothstep(centre,9.84,13.84))
+  const cloth=lerp(20.31,23.37,smoothstep(centre,9.15,12.65))
   const side=(35.33-Math.sign(dx)*eye.x)/Math.max(.001,Math.abs(dx))
-  const drop=lerp(1,Math.min(side,(eye.z+cloth)/forward),smoothstep(h,0,1.6))
-  if(h>=3.58)return drop
+  const drop=lerp(1,Math.min(side,(eye.z+cloth)/forward),Math.min(1,h/.94))
+  // Put the last change of depth behind the back of the top row. Above
+  // that, the pleats stay plumb when tracking down the runway.
+  if(h>=2.9)return drop
 
   // Six portable rows flank the stage. Their backs reach 2.58 m.
   // Leave the centre, the open corners and the ends of the three side
   // bays free of seating. Feather the ends over several mesh columns.
   const x=Math.abs(eye.x+t*dx),z=-eye.z-t*dz
-  const span=smoothstep(x,10.6,14.6)*smoothstep(z,-9.7,-5.7)
+  const span=smoothstep(x,10.2,17.4)*smoothstep(z,-9.7,-5.7)
   // Allow one bay for the change of depth. A tighter turn folds the
   // return over itself when looking along it from the runway start.
   const corner=smoothstep(Math.min(x-end,z-back),-4.2,4.2)
-  const seats=span*(1-corner)*(1-smoothstep(h,2.95,3.58))
+  const seats=span*(1-corner)*(1-smoothstep(h,2.31,2.9))
   return lerp(drop,t,seats)
 }
 

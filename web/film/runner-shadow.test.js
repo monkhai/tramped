@@ -4,6 +4,7 @@ import {ShaderChunk,ShaderLib,Texture,Vector3} from 'three'
 import {createAthlete} from '../../pose/athlete.js'
 import {incline} from '../dmt/course.js'
 import {castOnLane,footContact} from './runner-shadow.js'
+import {gymLights,eventLights} from './banks.js'
 import {court} from './floor.js'
 import {training,championship} from './format.js'
 
@@ -130,8 +131,9 @@ test('one shadow evaluation per light keeps the woven alpha and later hall hooks
 // construction before the rig is ready. No renderer or generated images.
 function lane(event){
   const room=event?championship:training
-  const key=event?new Vector3(2.8,7,4.2):new Vector3(2.6,5.4,6.6)
-  const rim=new Vector3(-5,6,event?-4:-3.5),competition={value:+event}
+  const banks=event?eventLights:gymLights
+  const key=new Vector3(...banks.key.offset),rim=new Vector3(...banks.rim.offset)
+  const competition={value:+event}
   let nodes
   const cast=castOnLane(()=>nodes,competition,key,rim)
   const floor=court(room,new Texture(),new Texture(),event?{floor:0x2672b8}:null,'dmt',cast)

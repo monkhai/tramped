@@ -143,9 +143,9 @@ test('Each seating row meets both returns at its Blender radius, including the b
 })
 
 test('The portable banks leave the central drop, wings and side masking at their own depths',()=>{
-  const points=[[0,2,-20.31],[0,6,-20.31]]
+  const points=[[0,2,-20.31],[0,6,-20.31],[-8,1.1,-20.31],[8,1.1,-20.31]]
   for(const s of [-1,1]){
-    points.push([s*20,6,-23.37],[s*35.33,6,0])
+    points.push([s*20,6,-23.37],[s*20,2.96,-23.37],[s*35.33,6,0],[s*35.33,2.96,0])
     for(let j=0;j<=6;j++){
       const h=.48+j*.305,r=j*.82
       points.push([s*20,h,-17.5-r],[s*(29.4+r),h,-2])

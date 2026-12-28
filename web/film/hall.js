@@ -80,6 +80,25 @@ function upperSeats({geometry,material},entry){
   }
 }
 
+// Gel the two wings using the event ink. The blue curtain pass already
+// contains the light on each pleat. Tint its vertices once at setup,
+// fading out at the roof truss and the portable seating on either side.
+function stageLight({geometry,material},entry){
+  const {smoothstep}=T.MathUtils
+  const gel=new T.Color(entry.colors[1])
+  gel.multiplyScalar(1/Math.max(gel.r,gel.g,gel.b,.01))
+  const {position}=geometry.attributes
+  const tint=new T.BufferAttribute(new Float32Array(position.count*3),3)
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i)),y=position.getY(i)
+    const beam=(.26+.74*smoothstep(x,.3,6.9))*(1-smoothstep(x,9.6,13.8))
+    const w=beam*smoothstep(-position.getZ(i),15,18)*(1-smoothstep(y,9,11.4))
+    tint.setXYZ(i,1+w*(1.58*gel.r-.24),1+w*(.81*gel.g-.28),1+w*(.56*gel.b-.51))
+  }
+  geometry.setAttribute('color',tint)
+  material.vertexColors=true
+}
+
 function texture(image){
   const map=new T.Texture(image)
   map.colorSpace=T.SRGBColorSpace
@@ -97,7 +116,8 @@ export function venue(images,background,entry,sport,transmission,reflection){
   const wall=shell(space,atlas,!!entry,type==='drape')
   openTunnels(wall.geometry,type)
   if(type==='bowl')upperSeats(wall,entry)
-  if(entry)wall.add(seating(images.seats[type],type,entry,true))
+  if(type==='drape')stageLight(wall,entry)
+  if(entry)wall.add(seating(images.seats[type],type,entry,images.gallery))
   background(wall)
   root.add(wall)
   const equipment=entry?null:storage(images.gear)

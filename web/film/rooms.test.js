@@ -46,3 +46,20 @@ test('a failed switch leaves the previous interior intact and can be retried',as
   assert.equal(rooms.images.timber,'timber photo')
   assert.equal(attempt,2)
 })
+
+test('the crowd is lazy, shared by all events and retried with the first hall',async()=>{
+  const calls=[]
+  const rooms=roomLibrary(async kind=>kind,async kind=>kind+' rails',async()=>{
+    calls.push('crowd')
+    if(calls.length===1)throw Error('missing sheet')
+    return 'portraits'
+  })
+  await rooms.load('gym')
+  assert.equal(calls.length,0)
+  await assert.rejects(rooms.load('timber'),/missing sheet/)
+  assert.deepEqual(rooms.images,{seats:{},gym:'gym',gear:'gym rails'})
+  await Promise.all(['timber','bowl','drape'].map(rooms.load))
+  assert.equal(calls.length,2)
+  assert.equal(rooms.images.gallery,'portraits')
+  assert.equal(rooms.images.seats.drape,'drape rails')
+})

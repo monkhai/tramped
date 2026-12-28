@@ -210,7 +210,11 @@ def _materials(kind):
         baffle=finish('attenuator', '#333849' if not timber else '#69513b', .8),
         shadow=finish('recesses', '#0c0e14', .92),
         masking=finish('wool serge', '#12141a', .95),
-        marker=finish('step marker', '#e5d1ad', emission=.28),
+        marker=finish('step marker', '#ffdd9a', emission=1.26),
+        digits=finish('backlit type', '#f3f6ff', emission=.82),
+        track=finish('guide light', '#ffba64' if timber else '#629fff', emission=1.87),
+        box=finish('suite lining', '#91623e' if timber else '#524f5e', .71),
+        screen=finish('monitor', '#7abbff', .34, emission=.63),
         exit=finish('escape light', '#7cd9b9', emission=.82),
         soffit=finish('opal recessed strip', '#ffdfae' if timber else '#dbdbef', emission=1.23),
         lens=finish('sports optic', '#f1f6ff', .3, emission=6.2),
@@ -235,7 +239,7 @@ def _materials(kind):
         _surface(p.lamella, (.48, 8.5, 11.), .32)
         _surface(p.panel, (.5, 3., 13.), .32)
     if drape:
-        p.velvet = [finish('velour A', '#161823', .96), finish('velour B', '#1b1d28', .96)]
+        p.velvet = [finish('velour A', '#30334a', .94), finish('velour B', '#31344b', .94)]
         for fabric in p.velvet:
             _surface(fabric, (1.85, 1.85, .3), .18, .075)
     return p
@@ -398,8 +402,9 @@ def _terrace(m, p, tier, bank, seats):
             m.block(p.step, (x, y+going*.75, z+rise*.25), (half, going*.5, rise*.5))
             for yy, zz in ((y, z+.016), (y+going*.5, z+rise*.5)):
                 m.block(p.edge, (x, yy+.027, zz+.005), (half-.045, .044, .011))
-            if side == 1 and j % 3 == 1:
-                m.block(p.marker, (x-.226, y-.003, z-.088), (.113, .012, .033))
+            if j % 2 == 1:
+                m.block(p.dark, (x-.22*side, y-.004, z-.078), (.199, .018, .063))
+                m.block(p.marker, (x-.22*side, y-.015, z-.079), (.139, .012, .023))
     rails = m if tier == _UPPER else seats
     _stair_rails(rails, p, tier, _BAY/2)
     # Kick board, shadow gap and an open balustrade in front of the first row.
@@ -468,6 +473,33 @@ def _tunnel(m, p, bowl, seats):
         m.block(p.soffit, (-1.34, 6.24, 2.916), (.495, .128, .032))
 
 
+def _camera(p):
+    """A boxed broadcast lens, fluid head and tripod on the media deck."""
+    m = _Batch()
+    for i in range(3):
+        a = .32+i*2*pi/3
+        foot = (.63*cos(a), .63*sin(a), .037)
+        joint = (.31*cos(a), .31*sin(a), .874)
+        hub = (.074*cos(a), .074*sin(a), 1.441)
+        m.pipe(p.rubber, foot, (foot[0], foot[1], .093), .052)
+        m.pipe(p.zinc, foot, joint, .025)
+        m.pipe(p.steel, joint, hub, .043)
+        m.pipe(p.dark, foot, (0., 0., .24), .018)
+    m.pipe(p.dark, (0., 0., 1.38), (0., 0., 1.576), .146, 12)
+    m.block(p.dark, (0., .046, 1.766), (.352, .737, .355))
+    m.block(p.steel, (0., -.343, 1.761), (.396, .414, .386))
+    m.block(p.rubber, (0., -.548, 1.761), (.369, .031, .354))
+    m.pipe(p.steel, (0., -.574, 1.761), (0., -.581, 1.761), .131, 16)
+    m.pipe(p.shadow, (0., -.581, 1.761), (0., -.593, 1.761), .113, 16)
+    m.block(p.screen, (.034, -.594, 1.812), (.053, .012, .016))
+    m.block(p.dark, (0., .32, 2.03), (.32, .129, .192))
+    m.block(p.marker, (0., -.331, 1.977), (.115, .086, .039))
+    for side in (-1, 1):
+        m.pipe(p.steel, (side*.126, .13, 1.721), (side*.32, .569, 1.36), .024)
+    m.cable(p.rubber, (.164, .22, 1.721), (.42, .74, .018), .356, .017)
+    return m
+
+
 def _sound_position(m, p, seats):
     """Closed sound position in a cutback of the lower bank."""
     _, z0, _, going, rise = _LOWER
@@ -487,16 +519,40 @@ def _sound_position(m, p, seats):
         m.block(p.dark, (x, y+.34, z+1.139), (.636, .067, .379), axes)
         m.pipe(p.steel, (x, y+.42, z+.851), (x, y+.42, z+1.15), .029)
         m.cable(p.rubber, (x+.08, y+.36, z+1.062), (x-.118, y+.632, z+.904), .081, .009)
+    m.stamp(_camera(p), (-1.35, y+1.67, z), .092)
     m.block(p.rubber, (1.466, y+.364, z+.999), (.571, .598, .287))
     for i in range(3):
         m.block(p.steel, (1.466, y+.063, z+.9+i*.092), (.516, .012, .023))
+        m.block(p.screen, (1.266, y+.055, z+.9+i*.092), (.072, .008, .023))
 
 
 def _concourse(m, p, timber, passage):
     """Recess under the cantilever, with service doors and acoustic returns."""
     z = _LOWER[1] + _LOWER[2]*_LOWER[4]
     m.block(p.step, (0, 9.79, z-.098), (_BAY, 3.18, .196))
-    m.block(p.wall, (0, 11.38, 5.392), (_BAY, .29, 2.716))
+    if passage:
+        m.block(p.wall, (0, 11.38, 5.392), (_BAY, .29, 2.716))
+    else:
+        # Recessed hospitality suite. The suspended lights and back wall
+        # are seen at different depths through the row of mullions.
+        m.block(p.wall, (0, 11.38, z+.39), (_BAY, .29, .78))
+        m.block(p.wall, (0, 11.38, z+2.49), (_BAY, .29, .46))
+        for side in (-1, 1):
+            m.block(p.wall, (side*3.94, 11.38, z+1.51), (1.38, .29, 1.54))
+            m.block(p.steel, (side*3.277, 12.52, z+1.51), (.095, 3., 1.54))
+        m.block(p.box, (0., 13.96, z+1.49), (6.55, .2, 2.27))
+        m.block(p.panel, (0., 12.49, z+.733), (6.53, 3.17, .116))
+        m.block(p.dark, (0., 12.49, z+2.33), (6.53, 3.17, .068))
+        for x in (-2.16, -.06, 2.14):
+            m.block(p.steel, (x, 12.84, z+2.084), (1.35, .35, .079))
+            m.block(p.soffit, (x, 12.84, z+2.041), (1.29, .34, .012))
+            m.block(p.panel, (x+.24, 13.75, z+1.395), (1.12, .177, .627))
+        for k in range(7):
+            m.block(p.rubber, ((k-3)*.91, 11.76, z+.927), (.617, .15, .443))
+        # A cool feed reflected against the warm suite lining.
+        m.block(p.shadow, (1.82, 13.61, z+1.58), (1.03, .09, .598))
+        m.block(p.screen, (1.82, 13.55, z+1.58), (.948, .038, .525))
+        m.block(p.panel, (1.82, 13.524, z+1.441), (.948, .019, .202))
     m.block(p.steel, (-4.01, 10.12, 5.385), (.38, .62, 2.736))
     if passage:
         m.block(p.shadow, (0, 11.144, z+1.113), (2.96, .19, 2.226))
@@ -508,7 +564,7 @@ def _concourse(m, p, timber, passage):
         m.block(p.exit, (0, 11.012, z+2.387), (.436, .092, .153))
         m.block(p.soffit, (0, 9.552, 6.699), (1.68, .122, .048))
     else:
-        m.block(p.shadow, (0, 11.14, z+1.51), (6.56, .21, 1.52))
+        m.block(p.steel, (0, 11.02, z+1.856), (6.56, .095, .049))
         for k in range(-3, 4):
             m.block(p.steel, (k*1.082, 11.017, z+1.51), (.068, .104, 1.551))
         m.block(p.panel, (0, 10.959, z+.771), (6.69, .366, .108))
@@ -522,6 +578,11 @@ def _concourse(m, p, timber, passage):
     # Separate the balcony lip from the overhang with a shadow reveal.
     m.block(p.dark, (0., 8.145, 6.891), (_BAY, .062, .169))
     m.block(p.steel, (0., 8.078, 6.801), (_BAY, .181, .041))
+    m.block(p.track, (0., 7.981, 6.876), (_BAY-.075, .024, .023))
+    m.block(p.dark, (-3.12, 9.394, 5.946), (1.116, .154, .66))
+    m.block(p.track, (-3.12, 9.308, 5.661), (1.04, .018, .032))
+    for x in (-3.42, -2.82):
+        m.pipe(p.steel, (x, 9.39, 6.21), (x, 9.39, 6.76), .026)
     for x in (-4.18, -2.09, 0., 2.09):
         m.block(p.steel, (x, 8.154, 7.179), (.024, .031, .399))
     if timber:
@@ -620,23 +681,37 @@ def _stands(hall):
         if hall.drape:
             break
 
+    banks = []
+
     def bay(bank, pos, yaw):
+        banks.append((bank, pos, yaw))
         for part in sections[bank]:
             if part is not None:
                 hall.link(part, pos, yaw)
         def local(x, y, z):
             return (pos[0]+x*cos(yaw)-y*sin(yaw), pos[1]+x*sin(yaw)+y*cos(yaw), z)
 
+        if not hall.drape:
+            label = bpy.data.curves.new('Section', 'FONT')
+            label.body = str(100 + len(banks))
+            label.align_x = label.align_y = 'CENTER'
+            label.size = .498
+            label.materials.append(p.digits)
+            sign = hall.link(label, local(-3.12, 9.309, 5.962), yaw)
+            sign.rotation_euler[0] = pi/2
         if not hall.drape and bank != 'entry':
+            if len(banks) % 3 != 1:
+                hall.light('Suite', local(.67, 12.41, 6.14), local(-.3, 13.95, 5.06),
+                           47. if hall.timber else 58., (1., .621, .343), (3.76, .218))
             hall.light('Concourse strip', local(-1.7, 9.566, 6.55), local(-1.7, 10.36, 4.12),
-                       16., (1., .78, .58) if hall.timber else (.78, .86, 1.), (1.21, .142))
+                       47., (1., .78, .58) if hall.timber else (.78, .86, 1.), (1.21, .142))
         if bank in ('entry', 'tunnel'):
             if bank == 'entry':
                 hall.light('Passage light', local(0., 9.541, 6.61), local(0., 11., 5.04),
-                           27., (1., .806, .629), (1.66, .17))
+                           74., (1., .806, .629), (1.66, .17))
             else:
                 hall.light('Tunnel return', local(1.58, 8.58, 2.835), local(1.03, 9.61, .71),
-                           23., (1., .723, .428) if hall.timber else (.46, .57, 1.), (.33, .98))
+                           78., (1., .723, .428) if hall.timber else (.46, .57, 1.), (.33, .98))
                 if hall.bowl:
                     hall.light('Tunnel threshold', local(-1.34, 6.24, 2.86), local(-1.76, 4.12, 1.19),
                                48., (.49, .651, 1.), (.47, .14), spread=108.)
@@ -660,6 +735,9 @@ def _stands(hall):
         for i, bank in enumerate(end[::side]):
             y = _REAR - (i+.5)*_BAY
             bay(bank, (side*_END, y, 0.), -side*pi/2)
+    if not hall.drape:
+        from gallery import balconies
+        balconies(hall, banks, _UPPER, _PITCH, _opening)
 
 
 def _arch_height(x):
@@ -1104,7 +1182,7 @@ def _flying_bars(hall):
                 x, y, z, gel, watts, cone = targets[i]
                 aim = (x, y, z)
                 lens = _wash_can(m, p, at(u, 0., -.258), aim, p.optic[gel])
-                power = watts*(.42 if hall.timber else 1.)
+                power = watts*(.88 if hall.timber else 1.)
                 hall.light('Raking light on folded seats', lens, aim, power, hall.wash[gel],
                            .145, cone=cone)
             elif hall.bowl and i in (0, 1, 4, 5, 7):
@@ -1160,7 +1238,27 @@ def _stage(hall):
             active = x == 5.68
             lens = _wash_can(m, p, (side*x, 18.31, 14.17), aim, p.optic[0] if active else p.idle)
             if active:
-                hall.light('Header light', lens, aim, 1400., (.14, .28, 1.), .17, cone=34.)
+                hall.light('Header light', lens, aim, 3960., (.14, .33, 1.), .17, cone=42.)
+        # A staggered row of floor cans grazes the folds from below.
+        for i, x in enumerate((1.63, 4.57, 7.91, 10.24)):
+            aim = (side*(x-.61), 20.48, 5.96)
+            gel = i%2
+            lens = _wash_can(m, p, (side*x, 18.94, .104), aim, p.optic[gel], (0., 0., .391))
+            hall.light('Footlight', lens, aim, 1540.+330*i, hall.wash[gel], .127, cone=45.)
+        # A second truss, cabling and visible optics just below the header.
+        x = side*6.14
+        hall.link(_truss(p, 9.62, .347).mesh('Tormentor'), (x, 17.83, 11.47))
+        for dx in (-4.27, -.408, 4.28):
+            m.pipe(p.steel, (x+dx, 17.83, 11.677), (x+dx, 18.31, 14.239), .027)
+        m.cable(p.dark, (x-4.27, 17.83, 11.43), (x+4.27, 17.83, 11.43), .53)
+        for i in range(6):
+            pos = (x+side*(i-2.5)*1.66, 17.83, 11.25)
+            _wash_can(m, p, pos, (side*2., 0., 1.), p.optic[i%2] if i%3 else p.idle,
+                      core=p.lens if i in (1, 4) else None)
+        hall.light('Wing return', (x, 16.24, 12.37), (x+.23, 17.85, 11.42), 183.,
+                   (.34, .51, 1.), (6.25, .48))
+        hall.light('Backcloth', (side*4.77, 15.05, 9.76), (side*1.8, 20.4, 7.45),
+                   448., (.22, .37, 1.), (5.93, 1.52))
     # Side light catches only the facing slopes of the pleats. The two
     # towers have different focuses and the central drop stays in shadow.
     for x, z, aim_x, aim_z, gel, watts, cone in (
@@ -1232,6 +1330,9 @@ def _equipment(hall):
         hall.link(case, (side*cx, cy, 0.), side*.079)
         if side < 0:
             hall.link(case, (side*(cx-1.38), cy+.082, 0.), -.209)
+    if hall.drape:
+        m.stamp(_camera(p), (8.68, 18.52, 0.), -.46)
+        m.cable(p.rubber, (9.1, 18.68, .039), (11.87, 18.25, .05), .02)
     hall.link(m.mesh('PA • motor and safety bonds'))
 
 
@@ -1254,7 +1355,7 @@ def _lighting(hall):
     p, frame = hall.p, _Batch()
     lamps = [_house_fixture(p, active) for active in (False, True)]
     house = (1., .798, .61) if hall.timber else (.74, .82, 1.)
-    scale = .53 if hall.timber else .86 if hall.drape else 1.28
+    scale = .95 if hall.timber else 1.17 if hall.drape else 1.48
     for x, watts in ((-25.81, 186), (-17.08, 57), (-5.86, 0), (5.86, 68), (17.08, 141), (25.81, 0)):
         if hall.drape and abs(x) < 12.:
             continue
@@ -1281,7 +1382,7 @@ def _lighting(hall):
         height = 13.41 if hall.bowl else 17.22
         for x, gel, watts in ((-23., 0, 226), (-6., 1, 144), (11., 0, 132), (24., 1, 217)):
             hall.light('Upper gallery', (x, 21.63, height), (x+2.7, 33.1, 10.14),
-                       watts*scale*(1.6 if hall.bowl else 1.), hall.wash[gel], (4.43, .842), spread=81.)
+                       watts*scale*(2.25 if hall.bowl else 2.18), hall.wash[gel], (4.43, .842), spread=81.)
         # The under-balcony backlights graze the rolled edges of the seats.
         # Short, louvred strips keep the player out of the throw.
         for x, offset, gel, watts in ((-16.9, 2.96, 0, 87), (6.8, -1.65, 1, 62), (22.9, -2.1, 0, 113)):
@@ -1289,12 +1390,27 @@ def _lighting(hall):
             frame.block(p.steel, (x, 25.762, 6.488), (2.04, .064, .285))
             frame.block(p.optic[gel], (x, 25.96, 6.452), (1.71, .128, .027))
             hall.light('Seat rim', (x, 25.91, 6.333), (x+offset, 21.69, 2.98),
-                       watts*scale*(1.7 if hall.bowl else 1.), hall.wash[gel], (1.77, .149), spread=77.)
+                       watts*scale*(2.92 if hall.bowl else 2.39), hall.wash[gel], (1.77, .149), spread=77.)
+    if hall.timber:
+        # Warm spill on the slatted return, cooler bars at the ends of
+        # each bay. Recess the downlights under the acoustic fins.
+        for i in range(-3, 4):
+            x = i*_BAY
+            frame.block(p.larch, (x, 34.97, 13.77), (_BAY-.06, .855, .112))
+            frame.block(p.lamella, (x, 34.55, 13.84), (_BAY-.06, .088, .211))
+            frame.block(p.soffit, (x, 34.78, 13.705), (4.78, .108, .021))
+            for dx in (-3.92, 3.92):
+                frame.beam(p.larch, (x+dx, 35.43, 14.04), (x+dx, 30.81, 17.96), .192, .229)
+                frame.block(p.lamella, (x+dx, 35.31, 13.15), (.26, .37, 3.28))
+            hall.light('Slat graze', (x, 34.73, 14.02), (x-.32, 35.74, 16.16),
+                       127., (1., .61, .28), (4.3, .153), spread=110.)
+            hall.light('Aisle pool', (x+2.6, 27.72, 15.65), (x+4.3, 31., 9.43),
+                       223., (.56, .74, 1.), .27, cone=43.)
     hall.link(frame.mesh('House light suspension and balcony strips'))
 
 
 def build_arena(kind='bowl'):
-    """Add one empty competition hall to the current scene and return its collection."""
+    """Add one competition hall to the current scene and return its collection."""
     if kind not in ('bowl', 'timber', 'drape'):
         raise ValueError(f'Unknown competition arena {kind!r}')
     hall = _Hall(kind)

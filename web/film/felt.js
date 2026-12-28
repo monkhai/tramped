@@ -94,15 +94,19 @@ export const felt=/* glsl */`
     // Project the view along the 4:6 key direction in each cut.
     float rake=dot(eye.xz*lay,vec2(.555,.832));
     float nap=.56*pile.r+(.223+.048*rake)*pile.g;
-    float shade=1.+.047*lot+(1.-.27*wear)*nap-.039*wear;
+    float shade=1.+.076*lot+(1.15-.31*wear)*nap-.058*wear;
 
     // Keep the baked field light. The last bank falls off towards the
     // seats, sharing the pools of light on the ribbon at z = -11.8 m.
     vec3 wash=colour/vec3(.156,.265,.391);
-    float rear=smoothstep(4.8,13.,-p.y);
+    float rear=smoothstep(1.4,13.,-p.y);
     float bank=cos(.82*p.x-.6+.12*(p.y+11.8));
-    wash*=.835-.227*rear+(.022+.047*rear)*bank;
-    wash*=1.+rear*vec3(-.061,0.,.035);
+    // The edge of each elliptical light pool meets the next on the
+    // walk behind the landing mats. Keep the running lane evenly lit.
+    float edge=abs(p.y+1.28*bank+.85);
+    float key=1.-smoothstep(2.1,6.8,edge);
+    wash*=.38+.56*key+(.05+.097*rear)*bank;
+    wash*=mix(vec3(1.045,1.,.972),vec3(.67,.81,1.23),rear);
 
     float value=dot(floorTone,vec3(.213,.715,.072));
     vec3 dye=mix(floorTone,vec3(value),.133+.025*wear);

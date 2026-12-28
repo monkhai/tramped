@@ -1,5 +1,5 @@
-import {BufferAttribute,BufferGeometry,Color,DoubleSide,Group,MathUtils,Mesh,MeshBasicMaterial} from 'three'
-import {audience} from './audience.js'
+import {BufferAttribute,BufferGeometry,Color,DoubleSide,Group,MathUtils,Mesh,MeshBasicMaterial,SRGBColorSpace,Texture} from 'three'
+import {spectators} from './audience.js'
 
 // SEA1, written by scripts/venue/seating.py. The palette has already gone
 // through the same AgX look and exposure as the plate. Interpolate it in
@@ -69,8 +69,10 @@ function bank(batch,bytes,material){
   const {vertices,elements,parts}=batch
   const positions=new Float32Array(vertices*3),colors=new Uint16Array(vertices*3)
   const indices=vertices>65535?new Uint32Array(elements):new Uint16Array(elements)
+  // A constant UV samples white for the rails and unoccupied seats.
+  const coords=material.map&&new Uint16Array(vertices*2)
   let base=0,element=0
-  for(const {points,faces,x,y,z,yaw,light,palette,colors:figure} of parts){
+  for(const {points,faces,x,y,z,yaw,light,palette,uv,tint} of parts){
     const c=Math.cos(yaw),s=Math.sin(yaw)
     for(let i=0;i<faces.length;i++)indices[element++]=base+faces[i]
     for(let i=0;i<points.length;i+=3){
@@ -79,8 +81,9 @@ function bank(batch,bytes,material){
       positions[j+1]=y+points[i+1]
       positions[j+2]=z-s*points[i]+c*points[i+2]
     }
-    if(figure){
-      colors.set(figure,3*base)
+    if(uv){
+      for(let i=0;i<uv.length;i++)coords[2*base+i]=Math.round(uv[i]*65535)
+      for(let i=0;i<points.length;i+=3)colors.set(tint,3*base+i)
       base+=points.length/3
       continue
     }
@@ -101,14 +104,13 @@ function bank(batch,bytes,material){
   geometry.setIndex(new BufferAttribute(indices,1))
   geometry.setAttribute('position',new BufferAttribute(positions,3))
   geometry.setAttribute('color',new BufferAttribute(colors,3,true))
+  if(coords)geometry.setAttribute('uv',new BufferAttribute(coords,2,true))
   const mesh=new Mesh(geometry,material)
   mesh.name='Lower seats and rails'
   return mesh
 }
 
-let crowd
-export function seating(bytes,kind,entry,occupied=false){
-  const spectator=occupied&&(crowd??=audience(linear))
+export function seating(bytes,kind,entry,gallery){
   if(!(bytes instanceof Uint8Array)||bytes.length<16)throw new Error('Missing seating header')
   const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
   if(data.getUint32(0)!==0x53454131)throw new Error('Unknown seating format')
@@ -118,6 +120,7 @@ export function seating(bytes,kind,entry,occupied=false){
   if(!shapes||!colors||colors>4096||offset>bytes.length)throw new Error('Invalid seating header')
   const palette=Uint16Array.from(bytes.subarray(16,offset),c=>linear[c])
   const covers=coverPalettes(palette,kind,entry)
+  const spectator=gallery&&spectators(kind,(entry?.year??0)*64+(entry?.edition??0))
   const batches=new Map()
   let pointsRead=0,indicesRead=0
   for(let shape=0;shape<shapes;shape++){
@@ -164,6 +167,12 @@ export function seating(bytes,kind,entry,occupied=false){
   const root=new Group()
   root.name='Lower tier'
   const material=new MeshBasicMaterial({vertexColors:true,side:DoubleSide,toneMapped:false,fog:false})
+  if(gallery){
+    material.map=new Texture(gallery)
+    material.map.colorSpace=SRGBColorSpace
+    material.map.needsUpdate=true
+    material.alphaTest=.44
+  }
   material.color.setScalar(kind==='drape'?1.03:1.26)
   for(const batch of batches.values())root.add(bank(batch,bytes,material))
   return root

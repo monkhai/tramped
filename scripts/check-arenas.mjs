@@ -269,7 +269,10 @@ async function checkLoading(base){
     await page.locator('.arena-option').filter({hasText:city}).first().click()
   }
   const current=()=>new URL(page.url()).searchParams.get('arena')
-  let release,requests=0
+  let release,requests=0,portraits=0
+  page.on('request',request=>{
+    if(request.url().includes('/game/gallery-'))portraits++
+  })
   const hold=new Promise(resolve=>{release=resolve})
   const pattern='**/game/timber-seats-*.bin'
   try{
@@ -282,6 +285,7 @@ async function checkLoading(base){
     await page.goto(base+'/trampoline.html')
     await page.waitForSelector('canvas[data-phase]')
     assert.equal(requests,0)
+    assert.equal(portraits,0,'the training gym has no audience')
     assert.match(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--venue-still')),
       /gym-trampoline-landscape/)
     await choose('Tokyo 2019')
@@ -304,6 +308,7 @@ async function checkLoading(base){
     await busy.waitFor({state:'detached'})
     assert.equal(current(),'tokyo-2019')
     assert.equal(requests,2)
+    assert.equal(portraits,1,'all competition rooms share one sheet')
     assert.deepEqual(errors,[])
     console.log('Arena loading · initial hall, failed switch, retry, late response and reuse')
   }finally{

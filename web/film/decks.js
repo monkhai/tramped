@@ -181,14 +181,15 @@ function cushion(b,{x,y,z=0,length,width,thickness,angle=0},s,entry,seed,outer){
     // The meet palette describes the perceived colours. Leave headroom
     // for the two direct lights on the white, high-reflectance floor mats.
     const pale=smoothstep(Math.max(cover.r,cover.g,cover.b),.42,.86)
-    cover.multiplyScalar(.73-.152*pale+.014*Math.sin(seed*9.72))
+    cover.multiplyScalar(.67-.18*pale+.024*Math.sin(seed*9.72))
   }else cover.multiplyScalar(.96)
   const side=dye(floor?entry.matEdge??entry.pad:entry.pad,wedge?.97:.89)
   const dark=side.clone().lerp(dye(0x101d32),.56).multiplyScalar(.55)
   function point(u,v,w,n,color,finish,uv,cut){
     const p=vec(x+s*(cs*u-sn*(v-h/2)),y+sn*u+cs*(v-h/2),z+s*w)
     if(floor){
-      const light=floorLight(p)
+      // The outer mats turn away from the field key at the corners.
+      const light=floorLight(p)*(1-.31*smoothstep(Math.abs(p.x)+.46*p.z,2.74,5.8))
       finish[0]*=light
       // Covered areas retain more of the cool sky and carpet bounce.
       color={r:color.r*(.856+.144*light),g:color.g*(.96+.04*light),b:color.b*(1.074-.074*light)}

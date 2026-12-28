@@ -204,21 +204,36 @@ test('a seated crowd reuses each venue’s batches and costs fewer triangles tha
   for(const kind of ['bowl','drape','timber']){
     const bytes=readFileSync(new URL('./assets/'+kind+'-seats.bin',import.meta.url))
     const empty=seating(bytes,kind)
-    const full=seating(bytes,kind,undefined,true)
-    const repeat=seating(bytes,kind,arenaById('sofia-2022'),true)
+    const gallery={width:384,height:800}
+    const first=arenaById('sofia-2022')
+    const full=seating(bytes,kind,first,gallery)
+    const repeat=seating(bytes,kind,first,gallery)
+    const other=seating(bytes,kind,arenaById('birmingham-2023'),gallery)
     const totals=bank=>bank.children.reduce(([n,t],{geometry:g})=>
       [n+g.attributes.position.count,t+g.index.count/3],[0,0])
     const [before,triangles]=totals(empty),[after,occupied]=totals(full)
     assert.equal(full.children.length,empty.children.length)
-    assert.ok(after<=before&&occupied<triangles*.85,kind+' seating budget')
+    assert.ok(after<before*.8&&occupied<triangles*.7,kind+' seating budget')
+    let varied=false
     for(const [i,mesh] of full.children.entries()){
       assert.equal(mesh.material,full.children[0].material)
-      assert.equal(mesh.material.map,null)
+      assert.equal(mesh.material.map.image,gallery)
+      assert.equal(mesh.material.transparent,false)
+      assert.ok(mesh.material.alphaTest>0)
+      const {position,uv}=mesh.geometry.attributes
+      assert.equal(uv.count,position.count)
+      assert.ok(uv.normalized)
+      assert.deepEqual(uv.array,repeat.children[i].geometry.attributes.uv.array)
       assert.equal(mesh.castShadow,false)
-      assert.deepEqual(mesh.geometry.attributes.position.array,repeat.children[i].geometry.attributes.position.array)
+      const next=other.children[i].geometry.attributes
+      assert.deepEqual(position.array,next.position.array)
+      if(uv.array.some((v,j)=>v!==next.uv.array[j]))varied=true
+      assert.deepEqual(position.array,repeat.children[i].geometry.attributes.position.array)
     }
-    for(const bank of [empty,full,repeat]){
+    assert.ok(varied,kind+' varied spectators')
+    for(const bank of [empty,full,repeat,other]){
       for(const mesh of bank.children)mesh.geometry.dispose()
+      bank.children[0].material.map?.dispose()
       bank.children[0].material.dispose()
     }
   }

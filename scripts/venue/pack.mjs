@@ -1,4 +1,4 @@
-// node scripts/venue/pack.mjs <bake directory> [asset directory]
+// node scripts/venue/pack.mjs <bake directory> [asset directory] [--arenas]
 // Each interior gets one mipmapped atlas. The floor draws at full
 // resolution in a separate pass, including the camera-dependent gloss.
 import {createCanvas,loadImage} from '@napi-rs/canvas'
@@ -7,9 +7,12 @@ import {resolve,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {scatter} from './scatter.mjs'
 import {floorAtlas,hallAtlas,interiors,training,championship} from '../../web/film/format.js'
+import {splitLighting} from '../../web/film/irradiance.js'
 
-const root=resolve(process.argv[2]??'.')
-const dest=resolve(process.argv[3]??fileURLToPath(new URL('../../web/film/assets/',import.meta.url)))
+const arenasOnly=process.argv.includes('--arenas')
+const args=process.argv.slice(2).filter(arg=>arg!=='--arenas')
+const root=resolve(args[0]??'.')
+const dest=resolve(args[1]??fileURLToPath(new URL('../../web/film/assets/',import.meta.url)))
 await mkdir(dest,{recursive:true})
 
 async function save(canvas,name,quality){
@@ -45,7 +48,7 @@ async function hall(name){
     const image=await loadImage(join(root,name,face+'.png'))
     tile(ctx,hallAtlas[face],image,false,expose,face)
   }
-  await save(atlas,name,93)
+  await save(atlas,name,gym?93:90)
 }
 
 async function occlusion(room){
@@ -80,8 +83,28 @@ async function floor(){
   await save(atlas,'floor',96)
 }
 
+async function audience(){
+  // Leave a solid white strip at v=0 for untextured hardware in the
+  // same draw. Each portrait has transparent borders on all four sides.
+  const canvas=createCanvas(384,800),ctx=canvas.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  ctx.drawImage(await loadImage(join(root,'bowl','gallery.png')),0,0,384,768)
+  ctx.fillStyle='white'
+  ctx.fillRect(0,768,384,32)
+  await save(canvas,'gallery',90)
+}
+
 const probes=[],fields=[]
 for(const name of interiors){
+  if(arenasOnly&&name==='gym'){
+    // The gym has daylight and its own wood floor. Preserve the two
+    // pieces it owns in the shared lighting file byte for byte.
+    const {probes:previous,field}=splitLighting(await readFile(join(dest,'lighting.bin')))
+    const index=interiors.indexOf(name),stride=field.length/interiors.length
+    probes.push(previous[index])
+    fields.push(field.subarray(index*stride,(index+1)*stride))
+    continue
+  }
   await hall(name)
   const probe=await readFile(join(root,name,'light.bin'))
   if(probe.length!==128*64*4)throw Error('Incomplete reflection panorama for '+name)
@@ -91,8 +114,11 @@ for(const name of interiors){
   fields.push(field)
 }
 await writeFile(join(dest,'lighting.bin'),Buffer.concat([...probes,...fields]))
-await floor()
+if(!arenasOnly){
+  await floor()
+  await copyFile(join(root,'gym','storage.bin'),join(dest,'storage.bin'))
+}
+await audience()
 for(const name of ['bowl','drape','timber']){
   await copyFile(join(root,name,'seats.bin'),join(dest,name+'-seats.bin'))
 }
-await copyFile(join(root,'gym','storage.bin'),join(dest,'storage.bin'))

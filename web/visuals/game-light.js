@@ -4,6 +4,7 @@ import bowl from '../film/assets/bowl.webp'
 import drape from '../film/assets/drape.webp'
 import timber from '../film/assets/timber.webp'
 import floor from '../film/assets/floor.webp'
+import gallery from '../film/assets/gallery.webp'
 import gear from '../film/assets/storage.bin'
 import bowlSeats from '../film/assets/bowl-seats.bin'
 import drapeSeats from '../film/assets/drape-seats.bin'
@@ -70,7 +71,8 @@ const steel=`
 export async function gameLighting(athlete,{cutout=false,entry}={}){
   const loader=new T.ImageLoader()
   const art={gym,bowl,drape,timber},models={gym:gear,bowl:bowlSeats,drape:drapeSeats,timber:timberSeats}
-  const {images,load,prepareRoom}=roomLibrary(type=>loader.loadAsync(art[type]),type=>bytes(models[type]))
+  const {images,load,prepareRoom}=roomLibrary(
+    type=>loader.loadAsync(art[type]),type=>bytes(models[type]),()=>loader.loadAsync(gallery))
   // The optional still exporter mounts every venue synchronously. Games
   // request only the initial venue, then fetch other halls on selection.
   const rooms=cutout?[]:entry?[prepareRoom(entry)]:interiors.map(load)
