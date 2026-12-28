@@ -13,18 +13,18 @@ const close=(x,y,eps=1e-7)=>assert.ok(Math.abs(x-y)<eps,x+' ≠ '+y)
 const plan=changes=>planLanding({x:0,support:0,height:1,vx:0,v:-8,spin:0,inertia:.18,facing:1,...changes})
 const meter=bodyMeter()
 
-// Play the normal Mount example through the second takeoff. Vary only
-// when we open the pike, optionally omitting the second half twist.
-function attempt(ms,turn=true,offset=0){
-  const g=new Pass({},meter)
+// Start with the quad tuck example. Vary the timing of a late half-out
+// on dismount, or use the split-twist pike to face the other way.
+function attempt(ms,tuck=true,offset=0){
+  const g=new Pass({routine:tuck?'quad':'split'},meter)
   for(let i=0;i<2400&&!g.ended;i++){
     if(g.phase==='air'&&g.leg==='Dismount'){
       const time=Math.round(g.t*1000)
       // Translate the same airborne trial for mat-edge checks only.
       if(time===300)g.x+=offset
-      if(turn&&time===ms)g.press('ArrowUp')
-      if(time===ms+45)g.release('KeyD')
-      if(turn&&time===ms+65)g.release('ArrowUp')
+      if(time===ms)g.press('ArrowUp')
+      if(time===ms+45)g.release(tuck?'KeyS':'KeyD')
+      if(time===ms+55)g.release('ArrowUp')
     }else example(g)
     g.step()
   }
@@ -85,7 +85,7 @@ test('mirrored impacts mirror every support and velocity in world coordinates',(
 })
 
 test('earlier and later half-outs give backward steps, a stick, then forward steps',()=>{
-  for(const [ms,expected,sign] of [[575,2,-1],[585,1,-1],[600,0,0],[610,1,1],[620,2,1]]){
+  for(const [ms,expected,sign] of [[1340,2,-1],[1350,1,-1],[1360,0,0],[1370,1,1],[1380,2,1]]){
     const g=attempt(ms),p=g.landing
     assert.equal(g.outcome.zone,zone(g.plant))
     assert.equal(g.outcome.count,expected)
@@ -103,10 +103,10 @@ test('earlier and later half-outs give backward steps, a stick, then forward ste
 })
 
 test('zone is measured at touchdown and a catch beyond the mat fails',()=>{
-  const inside=attempt(620,true,.75)
+  const inside=attempt(1380,true,.45)
   assert.equal(inside.outcome.zone,'A')
   assert.equal(zone(inside.landing.rest.base),'B')
-  const outside=attempt(620,true,3.5)
+  const outside=attempt(1380,true,3.1)
   assert.equal(zone(outside.plant),'C')
   assert.equal(zone(outside.landing.rest.base),'')
   assert.equal(outside.outcome.message,'No room to step')
@@ -115,7 +115,7 @@ test('zone is measured at touchdown and a catch beyond the mat fails',()=>{
 })
 
 test('back and forward are body-relative while the distance stays signed in screen space',()=>{
-  const right=attempt(610),left=attempt(705,false)
+  const right=attempt(1370),left=attempt(1400,false)
   assert.equal(right.outcome.message,'1 step forward')
   assert.equal(left.outcome.message,'1 step back')
   assert.ok(right.outcome.travel>0&&left.outcome.travel>0)
@@ -124,7 +124,7 @@ test('back and forward are body-relative while the distance stays signed in scre
 
 test('the mesh tracks its centre of mass and planted sock through compression, stepping and salute',()=>{
   const rig=createAthlete()
-  for(const g of [attempt(575),attempt(600),attempt(620),attempt(715,false),attempt(720,false)]){
+  for(const g of [attempt(1340),attempt(1360),attempt(1380),attempt(1415,false),attempt(1425,false)]){
     const p=g.landing
     while(g.t<p.duration){
       const prev=g.stance
@@ -153,7 +153,7 @@ test('the mesh tracks its centre of mass and planted sock through compression, s
 })
 
 test('an unreachable landing loads the feet before falling in the direction of lost balance',()=>{
-  for(const [ms,sign] of [[570,-1],[630,1]]){
+  for(const [ms,sign] of [[1335,-1],[1385,1]]){
     const g=attempt(ms)
     assert.equal(g.outcome.message,'Lost balance')
     assert.equal(g.lastLanding.ok,false)
@@ -168,7 +168,7 @@ test('an unreachable landing loads the feet before falling in the direction of l
 })
 
 test('replay keeps all foot placements and emits one strike per recovery step',()=>{
-  const g=attempt(620),frames=replay(g.settings,meter,g.inputs)
+  const g=attempt(1380),frames=replay(g.settings,meter,g.inputs)
   const i=frames.findIndex(f=>f.ended)
   const strikes=[]
   for(let j=i;j<frames.length;j++){

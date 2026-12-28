@@ -24,12 +24,12 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 ## First pass
 
 1. Tap **Run** and lift your thumb. The athlete keeps running.
-2. Tap the same button, now **Jump**, as the gymnast crosses the green stripe on the runway. That takes about 2.8 seconds on Worlds and 3.8 on Current or Deeper.
-3. The bed rebounds automatically. For a straight pass, leave the controls alone after Jump. An extra **Lift** tap adds no height.
+2. Tap the same button, now **Jump**, as the gymnast crosses the green stripe on the runway. That takes about 3.3 seconds at the 0.85× game speed.
+3. The bed rebounds automatically. For a straight pass, leave the controls alone after Jump.
 
-**Watch pass** on Current shows a double front pike half-out and a straight dismount. On Worlds, choose this lesson or a triple front pike half-out into one of five [dismounts](../../web/dmt/README.md#half-outs-from-the-incline). The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
+**Watch pass** starts with a double front pike half-out and a straight dismount. You can also choose a [two-skill example](../../web/dmt/README.md#half-outs-from-the-incline) or **Flat bed · ¼×**. The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
 
-For the **Worlds triple into quad**, hold Front during the run. Jump on the stripe, hold Pike and release Front as the incline loads. Just after two somersaults, tap ½ Twist with your right thumb and lift your left thumb off Pike. Hold Back on the same side as the original Front button. Release Back as the flat bed loads, hold Tuck and let go after three somersaults. Check the last inversion in replay. The legs should already be straight as the feet point up.
+For the **triple into quad**, hold Front during the run. Jump on the stripe, hold Pike and release Front as the incline loads. Just after two somersaults, tap ½ Twist with your right thumb and lift your left thumb off Pike. Hold Back on the same side as the original Front button. Release Back as the flat bed loads, hold Tuck and open during the fourth somersault.
 
 The percentage on the direction button shows your charge. Both beds keep the full amount through compression and early rebound. It fades on a later release. Only your own presses and the result trigger haptics.
 

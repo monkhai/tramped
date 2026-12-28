@@ -10,7 +10,7 @@ const bundle=await build({entryPoints:[path('game.mjs')],platform:'browser',bund
   ...engineBundle,target:['es2021','safari16'],minify:true,define:{__CLIPS__:JSON.stringify(await savedClips()),
     __DMT_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null)}})
 const style=await read('game.css')+await read('../../web/arenas/picker.css')+
-  await read('../../web/arenas/wardrobe.css')+await read('../../web/dmt/bed-preview.css')
+  await read('../../web/arenas/wardrobe.css')+await read('../../web/dmt/examples.css')
 const license=await read('../../node_modules/three/LICENSE')
 const page=(await read('template.html'))
   .replace('/* STYLE */',()=>style)

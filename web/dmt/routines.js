@@ -3,65 +3,18 @@ import {stepLabel} from './skills.js'
 // Times in ms from the start of each contact or flight. Like the player,
 // these examples only have access to the buttons and the pass clock.
 export const routines={
-  quad:{title:'Quad tuck',shape:'KeyS',open:1230},
-  split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1175,open:1220},
-  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1470}
+  quad:{title:'Quad tuck',shape:'KeyS',open:1560},
+  split:{title:'3× pike · ½ in ½ out',shape:'KeyD',entry:1,out:1390,open:1435},
+  full:{title:'3× pike · full in',shape:'KeyD',entry:2,open:1630}
 }
-const worlds={first:{shape:'KeyD',out:1115,open:1160},exits:routines}
-// Archived trials keep their own example inputs, including the pike Rudy.
-const previous={
-  first:{shape:'KeyD',out:1130,open:1175},
-  rudy:{shape:'KeyF',fold:110,foldKey:'KeyD',out:815,open:1315},
-  exits:{
-    quad:{shape:'KeyS',open:1465},
-    split:{shape:'KeyD',entry:1,out:1250,open:1295},
-    full:{shape:'KeyD',entry:2,open:1465},
-  }
-}
-const version5={
-  first:{shape:'KeyD',out:1400,open:1445},
-  rudy:{shape:'KeyF',fold:30,foldKey:'KeyS',out:1090,open:1445},
-  exits:{
-    quad:{shape:'KeyS',open:1555},
-    split:{shape:'KeyD',entry:1,out:1315,open:1360},
-    full:{shape:'KeyD',entry:2,open:1640},
-  }
-}
-const version6={
-  first:{shape:'KeyD',out:1410,open:1455},
-  rudy:{shape:'KeyF',fold:10,foldKey:'KeyS',out:1095,open:1445},
-  exits:version5.exits
-}
-const version7={
-  ...version6,
-  first:{shape:'KeyF',fold:100,foldKey:'KeyD',out:1350,open:1500}
-}
-const version8={
-  first:version7.first,
-  rudy:{...version7.rudy,out:1090},
-  exits:{
-    quad:{shape:'KeyS',open:1535},
-    split:{shape:'KeyD',entry:1,out:1280,open:1325},
-    full:{shape:'KeyD',entry:2,open:1620},
-  }
-}
-const archived={3:previous,4:previous,5:version5,6:version6,7:version7,8:version8,9:version8}
-const trial={
-  first:{shape:'KeyF',fold:100,foldKey:'KeyD',out:1195,open:1345},
-  rudy:{shape:'KeyF',fold:10,foldKey:'KeyS',out:1005,open:1360},
-  exits:{
-    quad:{shape:'KeyS',open:1560},
-    split:{shape:'KeyD',entry:1,out:1390,open:1435},
-    full:{shape:'KeyD',entry:2,open:1630},
-  }
-}
-export function worldsExample(g){
+const first={shape:'KeyF',fold:100,foldKey:'KeyD',out:1195,open:1345}
+const rudy={shape:'KeyF',fold:10,foldKey:'KeyS',out:1005,open:1360}
+
+export function mountExample(g){
   const dismount=g.nextLeg==='Dismount'
-  const profile=g.trial?(archived[g.settings.rotationVersion]??trial):worlds
-  const {first,rudy,exits}=profile
-  const routine=g.settings.routine
-  const exit=(Object.hasOwn(routines,routine)?exits[routine]:null)??exits.quad
-  const mount=rudy&&g.settings.routine==='rudy'?rudy:first
+  const {routine}=g.settings
+  const exit=Object.hasOwn(routines,routine)?routines[routine]:routines.quad
+  const mount=routine==='rudy'?rudy:first
   const skill=dismount?exit:mount
   const t=Math.round(g.t*1000)
   if(g.phase==='ready')g.press('Space')
@@ -75,7 +28,7 @@ export function worldsExample(g){
     if(skill.entry&&t===115)g.press('ArrowUp')
     if(skill.entry&&t===165)g.release('ArrowUp')
   }else if(g.phase==='air'){
-    if(!dismount&&t===(exit.chargeAt??1195))g.press('ArrowRight')
+    if(!dismount&&t===1195)g.press('ArrowRight')
     if(skill.entry===2&&t===75)g.press('ArrowUp')
     if(skill.entry===2&&t===130)g.release('ArrowUp')
     if(skill.fold){

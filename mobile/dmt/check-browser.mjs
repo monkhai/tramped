@@ -2,6 +2,8 @@
 // The test owns the display clock so a busy host can't move the hurdle tap.
 import assert from 'node:assert/strict'
 import {mkdir,readFile} from 'node:fs/promises'
+import {Pass} from '../../web/dmt/pass.js'
+import {example} from '../../web/dmt/replay.js'
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const capture=process.env.DMT_SCREENSHOTS
 if(capture)await mkdir(capture,{recursive:true})
@@ -20,8 +22,7 @@ function clock(){
     window.addEventListener(type,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
   }
   window.renderTick=tick=>{
-    const speed=new URLSearchParams(location.search).get('bed')==='worlds'?1:.732026
-    const next=800+tick*5/speed
+    const next=800+tick*5/.85
     do{
       time=Math.min(next,time+350)
       const batch=Array.from(queue.values())
@@ -30,7 +31,7 @@ function clock(){
     }while(time<next)
   }
 }
-async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,tapLift=false,athlete='male',web=!mobile}={}){
+async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',web=!mobile}={}){
   const errors=[]
   const page=await browser.newPage({deviceScaleFactor:1,hasTouch:!keyboard,isMobile:mobile,
     viewport:mobile?{width:393,height:852}:{width:1180,height:720}})
@@ -40,7 +41,6 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     await page.addInitScript(clock)
     const url=new URL(web?'../../web/dmt/index.html':'build/DoubleMini.html',import.meta.url)
     if(athlete==='female')url.searchParams.set('athlete',athlete)
-    if(worlds)url.searchParams.set('bed','worlds')
     if(combo==='quad')url.searchParams.set('arena','pamplona-2025')
     await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:80,timeout:45000})
@@ -53,10 +53,10 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     }
     const touch=(...points)=>protocol.send('Input.dispatchTouchEvent',{type:points.length?'touchStart':'touchEnd',touchPoints:points})
     const snap=async n=>{
-      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(athlete==='female'?'female-':'')+(worlds?'worlds-':'')+(combo?combo+'-':'')+(web?(mobile?'web-phone':'desktop'):'ios')+'-'+n+'.png'})
+      if(capture&&!keyboard)await page.screenshot({path:capture+'/'+(athlete==='female'?'female-':'')+(combo?combo+'-':'')+(web?(mobile?'web-phone':'desktop'):'ios')+'-'+n+'.png'})
     }
     const actionName=()=>page.locator(web?'#action':primary).innerText().then(x=>x.trim())
-    const liftLit=(replay=false)=>page.locator(web&&replay?
+    const spaceLit=(replay=false)=>page.locator(web&&replay?
       '#replayKeys [data-replay-key=Space].active':'[data-key=Space][aria-pressed=true]').count()
     const scrub=at=>page.locator('#seek').evaluate((el,i)=>{
       el.value=i
@@ -77,11 +77,8 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     const press=async()=>keyboard?page.keyboard.down('Space'):touch(run)
     const release=async()=>keyboard?page.keyboard.up('Space'):touch()
     await snap('ready')
-    if(worlds&&keyboard){
-      await page.locator('#bedToggle').press('Enter')
-      await page.locator('#playBed').press('Enter')
-      assert.equal(await page.evaluate(()=>document.activeElement.closest('#bedPanel')===null),true)
-    }
+    assert.equal(await page.locator('#bedToggle,#bedPanel').count(),0)
+    assert.ok(await page.locator('#routine option[value=rudy]').count())
     await press()
     await tick(32)
     await release()
@@ -114,43 +111,44 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
         await page.setViewportSize({width:1180,height:720})
       }
     }
-    // Drive the two-skill example through the real controls. Keep the
-    // shape held while a second finger taps the half-out.
-    async function halfOut(start,release,shape,twist){
-      await tick(start)
-      if(keyboard)await page.keyboard.down('ArrowRight')
-      else await touch(await centre('[data-key=ArrowRight]',1))
-      await tick(release)
-      const code=shape==='KeyS'?'s':'d'
-      if(keyboard){
-        await page.keyboard.up('ArrowRight')
-        await page.keyboard.down(code)
-      }else{
-        await touch()
-        await touch(await centre('[data-key='+shape+']'))
+    if(combo){
+      // Drive the example through real key and pointer edges, holding F
+      // under the fold and keeping the other fingers down on key-up.
+      const pass=new Pass({routine:combo})
+      for(let i=0;i<1800&&!pass.ended;i++){example(pass);pass.step()}
+      assert.equal(pass.outcome?.zone,'A')
+      const fingers=new Map()
+      let id=0
+      for(const {key,at,down} of pass.inputs){
+        if(key==='Space')continue
+        if(combo==='quad'&&at===729){
+          await tick(694)
+          const charge=web?await page.locator('[data-key=ArrowRight]').evaluate(el=>el.style.getPropertyValue('--charge')):
+            await page.locator('#rightCharge').innerText()
+          assert.equal(charge,'100%')
+        }
+        if(combo==='quad'&&at===948&&key==='ArrowRight')await checkFlight(946,'half-out')
+        if(combo==='quad'&&at===1389)await checkFlight(1387,'last-flip')
+        await tick(at)
+        if(keyboard){
+          if(down)await page.keyboard.down(key)
+          else await page.keyboard.up(key)
+        }else if(down){
+          fingers.set(key,await centre('[data-key='+key+']',++id))
+          await touch(...fingers.values())
+        }else{
+          await protocol.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[fingers.get(key)]})
+          fingers.delete(key)
+        }
+        if(at===1052&&key==='ArrowRight'&&!web)
+          assert.equal(await page.locator('#rightFlip').innerText(),'Back')
       }
-      if(combo==='quad'){
-        await tick(release+4)
-        const charge=web?await page.locator('[data-key=ArrowRight]').evaluate(el=>el.style.getPropertyValue('--charge')):
-          await page.locator('#rightCharge').innerText()
-        assert.equal(charge,'100%')
-        await checkFlight(twist-2,'half-out')
-      }
-      await tick(twist)
-      if(keyboard)await page.keyboard.down('ArrowUp')
-      else await touch(await centre('[data-key='+shape+']'),await centre('[data-key=ArrowUp]',1))
-      await tick(twist+9)
-      if(keyboard){
-        await page.keyboard.up(code)
-        await page.keyboard.up('ArrowUp')
-      }else await touch()
-    }
-    if(combo)await halfOut(566,690,'KeyD',932)
-    else if(mobile){
-      await tick(worlds?613:566)
+      assert.equal(fingers.size,0)
+    }else if(mobile){
+      await tick(607)
       await touch(await centre('[data-key=ArrowRight]',1))
       if(web){
-        await tick(605)
+        await tick(640)
         const charge=key=>page.locator('[data-key='+key+']').evaluate(el=>parseFloat(el.style.getPropertyValue('--charge')))
         const partial=await charge('ArrowRight')
         assert.ok(partial>0&&partial<100)
@@ -165,7 +163,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       await touch(pike)
       await tick(811)
       await snap('pike')
-      const twist=worlds?921:833
+      const twist=921
       await tick(twist)
       await touch(pike,await centre('[data-key=ArrowUp]',1))
       await tick(twist+7)
@@ -173,58 +171,12 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       await tick(twist+9)
       await touch()
     }
-    await tick(combo?945:worlds?942:859)
-    assert.equal(await actionName(),'Lift')
-    if(tapLift){
-      await press()
-      await release()
-    }
-    if(combo){
-      const tuck=combo==='quad'
-      const shape=tuck?'KeyS':'KeyD',key=tuck?'s':'d'
-      await tick(948)
-      if(keyboard)await page.keyboard.down('ArrowRight')
-      else await touch(await centre('[data-key=ArrowRight]',1))
-      if(combo==='quad'){
-        await tick(1000)
-        assert.equal(await liftLit(),Number(tapLift))
-      }
-      await tick(1052)
-      const hold=mobile&&await centre('[data-key='+shape+']')
-      if(keyboard){
-        await page.keyboard.up('ArrowRight')
-        await page.keyboard.down(key)
-      }else{
-        if(!web)assert.equal(await page.locator('#rightFlip').innerText(),'Back')
-        await touch()
-        await touch(hold)
-      }
-      async function twist(at){
-        await tick(at)
-        const pad=mobile&&await centre('[data-key=ArrowUp]',1)
-        if(keyboard)await page.keyboard.down('ArrowUp')
-        else await touch(hold,pad)
-        await tick(at+8)
-        if(keyboard)await page.keyboard.up('ArrowUp')
-        else{
-          // Lift just the twisting thumb. The other stays on the shape.
-          await protocol.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[pad]})
-        }
-      }
-      if(combo!=='quad')await twist(1063)
-      await tick(1079)
-      await snap('takeoff')
-      assert.equal(await liftLit(),0,'Lift has already powered the flat bed')
-      if(combo!=='quad')await twist(combo==='split'?1311:1093)
-      else await checkFlight(1320,'kick-out')
-      await tick({quad:1324,split:1320,full:1369}[combo])
-      if(keyboard)await page.keyboard.up(key)
-      else await touch()
-    }
-    else{
+    if(!combo){
       await tick(1008)
-      await snap('lift')
+      await snap('rebound')
     }
+    assert.equal(await actionName(),'Auto')
+    assert.equal(await spaceLit(),0)
     await tick(1670)
     await snap('result')
     const result=await page.locator('#result').innerText()
@@ -232,8 +184,8 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
     assert.match(result,/Stuck it/i)
     const skills=web?await page.locator('#skillTally').innerText():result
     if(combo){
-      assert.match(skills,/Triff half out pike/i)
-      assert.match(skills,{quad:/Quad back tuck/i,full:/Full in triple pike/i,
+      assert.match(skills,combo==='rudy'?/Triff Rudy out tuck/i:/Triff half out pike/i)
+      assert.match(skills,{quad:/Quad back tuck/i,rudy:/Quad back tuck/i,full:/Full in triple pike/i,
         split:/Triff half in half out pike/i}[combo])
     }else if(mobile)assert.match(skills,/Half out pike/i)
     if(combo==='quad'){
@@ -258,20 +210,22 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       }
       assert.equal(rows[0].settings.flatBed,'worlds')
       assert.equal(rows[0].settings.auto,true)
+      assert.equal(rows[0].settings.speed,.85)
+      assert.equal(rows[0].settings.rotationVersion,10)
       assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),
-        tapLift?['Run','Jump','Lift']:['Run','Jump'])
+        ['Run','Jump'])
       assert.deepEqual(rows.filter(r=>r.type==='takeoff').map(r=>r.powered),[true,true])
       assert.ok(rows.some(r=>r.type==='ignored'&&r.key==='KeyD'&&r.phase==='run'))
-      assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='KeyD').map(r=>r.at),[690,941])
+      assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='KeyD').map(r=>r.at),[729,957])
       assert.deepEqual(rows.at(-1).skills.map(s=>s.name),['3× Front pike ½ out','4× Back tuck'])
       await page.locator('#review').evaluate(el=>el.click())
       await tick(1671)
       assert.equal(await download('#saveReplay'),text)
       let now=1671
-      for(const [at,lit] of [[1100,0],[1000,Number(tapLift)],[1100,0]]){
+      for(const at of [1100,1000,1100]){
         await scrub(at)
         await tick(++now)
-        assert.equal(await liftLit(true),lit,'replay Lift at '+at)
+        assert.equal(await spaceLit(true),0,'automatic rebound at '+at)
       }
     }
     if(mobile&&combo==='full'){
@@ -299,7 +253,7 @@ async function exercise({mobile=false,keyboard=false,worlds=false,combo=false,ta
       assert.equal(await actionName(),'Run')
       assert.equal(await page.locator('#skillTally li').count(),0)
     }
-    console.log(athlete,worlds?'Worlds':'Current',!web?'iOS offline':mobile?'Web touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
+    console.log(athlete,combo||'practice',!web?'iOS offline':mobile?'Web touch':keyboard?'Space':'Browser tap',result.replaceAll('\n',' '))
     assert.deepEqual(errors,[])
   }finally{await page.close()}
 }
@@ -309,14 +263,10 @@ try{
   await exercise({mobile:true,athlete:'female',web:true})
   await exercise()
   await exercise({keyboard:true})
-  await exercise({mobile:true,worlds:true})
-  await exercise({keyboard:true,worlds:true})
-  for(const combo of ['quad','split','full']){
-    await exercise({mobile:true,worlds:true,combo})
-    await exercise({keyboard:true,worlds:true,combo})
+  for(const combo of ['quad','split','full','rudy']){
+    await exercise({mobile:true,combo})
+    await exercise({keyboard:true,combo})
   }
-  await exercise({mobile:true,worlds:true,combo:'quad',tapLift:true})
-  await exercise({keyboard:true,worlds:true,combo:'quad',tapLift:true})
-  await exercise({mobile:true,worlds:true,combo:'quad',web:true})
-  await exercise({mobile:true,worlds:true,combo:'quad',athlete:'female'})
+  await exercise({mobile:true,combo:'quad',web:true})
+  await exercise({mobile:true,combo:'quad',athlete:'female'})
 }finally{await browser.close()}

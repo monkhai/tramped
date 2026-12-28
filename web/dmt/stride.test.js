@@ -4,7 +4,7 @@ import {createAthlete} from '../../pose/athlete.js'
 import {bodyMeter} from '../flight.js'
 import {displayRig} from '../visuals/rig.js'
 import {measure} from '../anatomy.js'
-import {Pass,TrialPass} from './pass.js'
+import {Pass} from './pass.js'
 import {frame,replay,stepFrame} from './replay.js'
 import {between} from './presentation.js'
 import {impact} from './sound.js'
@@ -58,16 +58,13 @@ test('the fitted runner rolls through support with under 5 mm of slip and no kne
 })
 
 test('all 33 jump timings preserve the last stride, knee drive, gather and overhead block',()=>{
-  for(const flatBed of ['current','worlds'])checkEntry(flatBed)
-})
-function checkEntry(flatBed){
   const rig=createAthlete({contactsOnly:true})
   const runner=new Pass({},meter)
   runner.press('Space')
   let count=0
   for(let tick=0;runner.phase==='run'&&runner.x<=runner.window.late;tick++,runner.step()){
     if(runner.x<runner.window.early)continue
-    const g=new Pass({flatBed},meter)
+    const g=new Pass({},meter)
     g.press('Space')
     for(let j=0;j<tick;j++)g.step()
     const running=stride(g)
@@ -110,7 +107,7 @@ function checkEntry(flatBed){
     count++
   }
   assert.equal(count,33)
-}
+})
 
 test('the running grip opens during the hurdle and cannot leak into the next pose on a seek',()=>{
   const rig=displayRig(),frames=replay({},meter)
@@ -143,9 +140,9 @@ test('both fitted soles load the incline together through compression and extens
     if(m.material?.name==='Rib knit socks')socks.push(m)
   })
   assert.equal(socks.length,2)
-  for(const [flatBed,arrow] of [['current'],['worlds'],['worlds','ArrowRight'],['worlds','ArrowLeft']])
+  for(const arrow of [undefined,'ArrowRight','ArrowLeft'])
   for(const tick of [541,556,573]){
-    const g=new Pass({flatBed},meter)
+    const g=new Pass({},meter)
     g.press('Space')
     let loaded=0
     for(let i=0;i<tick+180&&g.phase!=='air';i++,g.step()){
@@ -180,7 +177,7 @@ test('both fitted soles load the incline together through compression and extens
       assert.deepEqual(f.surface.heights,g.surface.heights)
       loaded++
     }
-    assert.ok(loaded>=(flatBed==='worlds'?25:28))
+    assert.ok(loaded>=25)
     if(arrow)assert.ok(Math.abs(g.angle)>.24)
   }
 })
@@ -202,7 +199,7 @@ test('a jump outside the green band keeps both feet planted as the mount loads',
   // In the recorded jump (tick 577) the pike started 115 ms before
   // contact, with the front charge released 40 ms into compression.
   for(const jump of [529,538,576,577,580,590,595]){
-    const g=new TrialPass({},meter)
+    const g=new Pass({},meter)
     let last,first,prev,bottom
     for(let i=0;i<800&&g.phase!=='air'&&!g.ended;i++,g.step()){
       if(i===0)g.press('Space')
@@ -257,7 +254,7 @@ test('Worlds fitted ankles descend and rise continuously at all 67 accepted jump
   const rig=displayRig()
   const ankleY=f=>mountPosition(rig,f).ankle.y
   for(let tick=529;tick<=595;tick++){
-    const g=new Pass({flatBed:'worlds'},meter)
+    const g=new Pass({},meter)
     g.press('Space')
     for(let i=0;i<tick;i++)g.step()
     g.release('Space')
@@ -292,7 +289,7 @@ test('the free edge supports a charged mount through the whole stroke, including
     [529,'ArrowRight',40,false],[529,'ArrowLeft',110,true],
     [532,'ArrowRight',65,true],[555,'ArrowLeft',65,true],[592,'ArrowRight',40,false]
   ]){
-    const g=new TrialPass({},meter)
+    const g=new Pass({},meter)
     g.press('Space')
     g.press(arrow)
     for(let i=0;i<tick;i++)g.step()

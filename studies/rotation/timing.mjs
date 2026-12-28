@@ -1,31 +1,33 @@
 // Build-time comparison only. Replay the same charge and full twist in the
-// regular Timing lab. Never install the study integrator in a playable game.
+// regular Trampoline game. Never install the study integrator in a playable game.
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {bodyMeter,poses} from '../../web/flight.js'
-import {strongHeightRun} from '../../web/spring-demo.js'
-import {LabFlight} from '../../web/bounce-lab.js'
+import {createPracticeFlight} from '../../web/practice-mode.js'
 
 export async function gameRates() {
   const meter=bodyMeter(), clips=session(poses,await savedClips()).clips
-  const settings={...strongHeightRun.settings,auto:true}
-  const tune={model:'timing',build:75,window:160,carry:4,twist:4}
   const rates={}
   for(const [name,key] of Object.entries({straight:'KeyF',pike:'KeyD',tuck:'KeyS'})){
-    const g=new LabFlight(settings,meter,clips,tune)
+    const g=createPracticeFlight(meter,clips)
     rates[name]=[]
-    for(let i=0;i<=2028;i++,g.step()){
-      if(!i)g.press('Space')
-      if(i===1501)g.press('ArrowRight')
-      if(i===1721){g.release('ArrowRight');g.press(key)}
-      if(i===1870||i===1890)g.press('ArrowUp')
-      if(i===1876||i===1896)g.release('ArrowUp')
-      if([1838,1908,2028].includes(i)){
-        if(g.count!==5 || g.phase!=='air' || g.activeShape!==(i===1908?'twist':name))
-          throw Error('Timing comparison no longer samples the expected pose')
+    g.press('Space')
+    for(let i=0;i<2300&&rates[name].length<3;i++,g.step()){
+      if(g.count===4){
+        if(g.phase==='air'&&g.v<0&&!g.hand)g.press('ArrowRight')
+        if(g.stage==='rebound'&&g.hand){g.release('ArrowRight');g.press(key)}
+      }
+      if(g.count!==5||g.phase!=='air')continue
+      const ms=Math.round(g.t*1000)
+      if(ms===600||ms===700)g.press('ArrowUp')
+      if(ms===630||ms===730)g.release('ArrowUp')
+      if([450,800,1400].includes(ms)){
+        if(g.activeShape!==(ms===800?'twist':name))
+          throw Error('Trampoline comparison no longer samples the expected pose')
         rates[name].push(Math.abs(g.spin)*180/Math.PI)
       }
     }
+    if(rates[name].length!==3)throw Error('Incomplete Trampoline comparison')
   }
   return rates
 }

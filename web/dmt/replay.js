@@ -1,7 +1,7 @@
-import {Pass,TrialPass,usesTrial} from './pass.js'
+import {Pass,passSettings} from './pass.js'
 import {takeoffPose} from './rotation.js'
 import {twistArms} from '../visuals/spring-frame.js'
-import {worldsExample} from './routines.js'
+import {mountExample} from './routines.js'
 import {releaseTick} from '../release-flight.js'
 import {contactPlane} from './rebound.js'
 import {missFeedback} from '../practice-controls.js'
@@ -20,38 +20,24 @@ export function replayIndex({frames,i,speed},seconds,timeScale){
 
 // The example is a player, not an animation. No state edits, waypoint
 // tracking, endpoint correction or use of the landing signal before contact.
-const examples={
-  mount:[{shape:'KeyS',half:1015},{shape:'KeyD',half:600}],
-  spotter:[
-    {shape:'KeyD',half:605,worlds:1155,previous:1175,projected:1480,trial:1300},
-    {shape:'KeyS',half:990,worlds:790,previous:895,projected:1000,trial:945}
-  ]
-}
 export function example(g){
+  if(!g.settings.spotter)return mountExample(g)
   const time=Math.round(g.t*1000)
-  const spotter=g.settings.spotter
-  if(g.worlds&&!spotter)return worldsExample(g)
-  const trick=examples[spotter?'spotter':'mount'][g.nextLeg==='Dismount'?1:0]
+  const {shape,half}=g.nextLeg==='Dismount'?{shape:'KeyS',half:945}:{shape:'KeyD',half:1300}
   if(g.phase==='ready')g.press('Space')
-  if(g.phase==='run'){
-    if(!spotter&&g.x>=-6&&!g.hand)g.press('ArrowRight')
-    if(g.x>=-3.85)g.release('Space')
-  }
+  if(g.phase==='run'&&g.x>=-3.85)g.release('Space')
   if(g.phase==='bed'&&g.hand&&time===60){
     g.release('ArrowRight')
-    g.press(trick.shape)
+    g.press(shape)
   }
   if(g.phase!=='air')return
-  if(!g.settings.auto&&!g.keys.has('Space'))g.press('Space')
   // A double needs less momentum than a triple. Start its charge later
   // on the descent so the pike can stay closed past the top of the arc.
-  const chargeAt=g.worlds&&g.leg==='Entry'?1345:0
+  const chargeAt=g.leg==='Entry'?1345:0
   if(g.leg!=='Dismount'&&g.v<0&&!g.hand&&time>=chargeAt)g.press('ArrowRight')
   if(g.leg==='Entry')return
-  let half=g.worlds?trick.worlds:trick.half
-  if(g.trial)half=g.scaledBlock?trick.trial:g.usesFlightLoad?trick.projected:trick.previous
   if(time===half)g.press('ArrowUp')
-  if(time===half+45)g.release(trick.shape)
+  if(time===half+45)g.release(shape)
   if(time===half+65)g.release('ArrowUp')
 }
 
@@ -60,7 +46,7 @@ export function frame(g,copy=true){
   const flight=g.phase==='air',run=g.phase==='run'
   const live=g.fall??g
   let pose=g.pose
-  if(g.usesCadenceArms&&g.turns.length){
+  if(g.turns.length){
     // A tap between ticks can start a turn while the previous pose
     // still includes the block. Begin from the unmodified shape until
     // the arm blend supplies its own intermediate pose.
@@ -80,10 +66,9 @@ export function frame(g,copy=true){
     footfalls:g.footfalls,stance:g.stance,landingLoad:g.landing?.load,landingX:g.landing?.x,
     arrival:g.landing?g.impact:null,stepTravel:g.landing?g.matX-g.landing.support:0,
     hullY:g.phase==='bed'?g.bodyHeight-contactPlane:0,
-    ...(g.worlds?{worlds:true,extension:g.extension,settingUp:g.settingUp,clearance:g.clearance,
-      canCharge:g.canCharge,
-      reversed:Math.cos(flight&&g.v<0&&g.leg!=='Dismount'?g.yawGoal:g.startYaw)<0,
-      queued:g.setup?.twists?.length??(g.phase==='bed'?g.twistQueued:0)}:null),
+    extension:g.extension,settingUp:g.settingUp,clearance:g.clearance,canCharge:g.canCharge,
+    reversed:Math.cos(flight&&g.v<0&&g.leg!=='Dismount'?g.yawGoal:g.startYaw)<0,
+    queued:g.setup?.twists?.length??(g.phase==='bed'?g.twistQueued:0),
     ...(g.flatStroke?{flatStroke:true,footLevel:g.footLevel}:null),
     surface:g.ring||g.phase==='bed'?copy?{...g.surface,heights:g.surface.heights.slice()}:g.surface:null,
     hand:g.hand,charge:g.usableCharge(g.charge),armed:g.setup?.flip??g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
@@ -105,11 +90,11 @@ export function replay(options,meter,events,clips,capture=frame){
 // Scrubbing and run files use the same clock and event order. A diagnostic
 // can inspect the charge just before key-up, without saving the mesh per tick.
 export function visitPass(options,meter,events,clips,onTick,beforeInput){
-  // Fill in only the settings absent from older JSONL headers. Live
-  // input arrays have no row type and follow the current defaults.
-  if(events?.[0]?.type==='input')options={auto:false,rotationVersion:1,...options}
-  const Game=usesTrial(options)?TrialPass:Pass
-  const g=new Game(options,meter,clips)
+  // Older JSONL files encode inputs, not poses. Playing them against a
+  // different clock or rotation model would report a different landing.
+  if(events?.[0]?.type==='input'&&options?.rotationVersion!==passSettings.rotationVersion)
+    throw Error('Replay this pass with the original build that recorded it.')
+  const g=new Pass(options,meter,clips)
   g.recording=false
   let index=0
   for(let i=0;i<=3300;i++){

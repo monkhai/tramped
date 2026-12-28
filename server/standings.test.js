@@ -4,8 +4,7 @@ import {randomUUID,randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {setTimeout as delay} from 'node:timers/promises'
 import WebSocket from 'ws'
-import {tickMs} from '../web/ranked/rules.js'
-import {build,LiveRun} from './simulation.js'
+import {simulation,build,LiveRun} from './simulation.js'
 import {example} from '../web/dmt/replay.js'
 import {gameServer} from '../web/serve.mjs'
 import {testDatabase} from './test-db.js'
@@ -41,6 +40,15 @@ async function fixture(db,session,points,inputs=[randomUUID()],event='trampoline
 const post = (db,session,card,nickname='Skybound') => publish(db,card.id,session,card.ticket,nickname)
 const board = async (db,event='trampoline',platform) => (await standings(db,event,platform)).entries
 
+postgres('new physics starts separate boards with the same posting and review settings',async db=>{
+  const boards=async rules=>(await db.query(
+    'SELECT platform,event,enabled,review_at FROM boards WHERE rules=$1 ORDER BY platform,event',[rules]
+  )).rows
+  const previous=await boards(3)
+  assert.equal(previous.length,4)
+  assert.deepEqual(await boards(4),previous)
+})
+
 postgres('a verified post reserves one normalized nickname and leaves a conflicting scorecard usable',async db => {
   const me = await guest(db)
   const other = await guest(db)
@@ -53,7 +61,7 @@ postgres('a verified post reserves one normalized nickname and leaves a conflict
   assert.equal(results[0].rank,1)
   // The pre-launch reset must never run again on subsequent deploys.
   await migrate(db)
-  assert.deepEqual((await db.query('SELECT DISTINCT rules FROM boards ORDER BY rules')).rows,[{rules:2},{rules:3}])
+  assert.deepEqual((await db.query('SELECT DISTINCT rules FROM boards ORDER BY rules')).rows,[{rules:2},{rules:3},{rules:4}])
   await assert.rejects(post(db,me,first,'Renamed'),{status:409})
   await discard(db,first.id,me,first.ticket)
   assert.deepEqual(await board(db),[{nickname:'Skybound',points:3210,rank:1}])
@@ -211,7 +219,7 @@ postgres('the winning pass retains its raw landings after private inputs expire,
     a.advance(a.tick+1)
   }
   const recording = run.recording()
-  assert.equal(a.result.points,1740)
+  assert.equal(a.result.points,2370)
   assert.deepEqual(recording.landings.map(s=>s.leg),['Mount','Dismount'])
   for (const [i,{raw}] of recording.landings.entries()) {
     assert.equal(raw.flip,a.game.steps[i].flip)
@@ -229,9 +237,9 @@ postgres('the winning pass retains its raw landings after private inputs expire,
   assert.equal((await post(db,me,{id,ticket})).state,'review')
   assert.deepEqual(await board(db,'dmt'),[])
   await moderate(db,id,'approve')
-  const expected = [{rank:1,nickname:'Skybound',points:1740,skills:[
-    {label:'Triff half out tuck',difficulty:480,repeat:false},
-    {label:'Double back half out pike',difficulty:260,repeat:false}
+  const expected = [{rank:1,nickname:'Skybound',points:2370,skills:[
+    {label:'Triff half out pike',difficulty:570,repeat:false},
+    {label:'Quad back tuck',difficulty:800,repeat:false}
   ]}]
   assert.deepEqual(await board(db,'dmt'),expected)
   await expire(db)
@@ -540,7 +548,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
   await assert.rejects(reserveApp(db,'trampoline',device,build),{status:503})
   assert.equal((await db.query('SELECT * FROM app_installations')).rowCount,0)
   assert.equal((await db.query('SELECT * FROM sessions')).rowCount,0)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-3'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-4'")
   const query = db.query.bind(db)
   let calls = 0
   db.query = (...args)=>{ calls++; return query(...args) }
@@ -556,7 +564,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
   assert.equal(calls,2)
   const owner = await activate('fresh')
   assert.deepEqual(owner,{session_id:row.session_id,entrant_id:device.id,public_key:device.publicKey,
-    counter:'0',board_id:'ios-trampoline-3',event:'trampoline'})
+    counter:'0',board_id:'ios-trampoline-4',event:'trampoline'})
   assert.equal(calls,3)
   await assert.rejects(activate('fresh'),{status:409})
   assert.equal(calls,4)
@@ -584,7 +592,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
 
 postgres('a live iOS retry uses a fresh grant for the same installation and resets the clock',async (db,t) => {
   const {origin,send} = await api(db,t,'/api/ios')
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-3'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-4'")
   // Test the transport after the App Attest boundary. Each start gets a
   // different session token, even when the installation stays the same.
   const {rows:[device]} = await db.query('INSERT INTO app_installations(key_id,public_key) VALUES ($1,$2) RETURNING id',
@@ -599,6 +607,7 @@ postgres('a live iOS retry uses a fresh grant for the same installation and rese
   const write = data => ws.send(JSON.stringify(data))
   // Play a genuine missed landing, measured in real time.
   const verdict = receive()
+  const {tickMs} = simulation('trampoline')
   const start = performance.now()
   write([0,'Space',1])
   for (const frame of [[10,'ArrowLeft',1],[100],[220,'ArrowLeft',0],[320],[400],[460]]) {
@@ -662,7 +671,7 @@ postgres('native challenges are single-use and isolated from browser cookies, or
   assert.equal((await send(start,{origin})).status,403)
   assert.equal((await send({...start,platform:'web'})).status,400)
   assert.equal((await send({...start,intent:'resume'})).status,400)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-3'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-4'")
   const query = db.query.bind(db)
   let calls = 0
   db.query = (...args)=>{ calls++; return query(...args) }

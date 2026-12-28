@@ -1,13 +1,13 @@
-import {maxStats,highBounceLaunch,springDefaults} from '../spring-flight.js'
-import {WorldsFlight,TrialFlight} from './air.js'
+import {maxStats,highBounceLaunch} from '../spring-flight.js'
+import {MiniFlight} from './air.js'
 import {spinRates,loadedRates,takeoffPose} from './rotation.js'
 import {footProfile,brace,matReach,landingFor,settleLanding} from './landing-motion.js'
 import {releaseTick} from '../release-flight.js'
 import {standing,poses,signed,bodyMeter,commands} from '../flight.js'
 import {standingPlane} from '../spring-bed.js'
 import {Fall} from '../fall.js'
-import {MiniBed,block,transfer,contactPlane,displacement,ringTime,reboundFor} from './rebound.js'
-import {tunedBed,flatTension,flatPose,flatLevel,returnPose,prepareReturn,rollingSole} from './flat-bed.js'
+import {MiniBed,block,transfer,contactPlane,displacement,ringTime,rebound} from './rebound.js'
+import {flatTension,flatPose,flatLevel,returnPose,prepareReturn,rollingSole} from './flat-bed.js'
 import {start,barHeight,flatHeight,matHeight,bed,end,corner,floor,along,region,canPlantMount,returnArea,zone,clamp,smooth} from './course.js'
 import {runSpeed,acceleration,launchHeight,hurdleSpeed,hurdleCarry,plantPose,releaseWindow,blend,drive,hurdlePose} from './approach.js'
 
@@ -48,21 +48,17 @@ function support(g){
     return hit
   })
 }
-// Runway, block, contact, recovery and scoring are common to both flights.
-export const trialSettings=Object.freeze({flatBed:'worlds',rotationVersion:10})
-const trialVersions=[3,4,5,6,7,8,9,trialSettings.rotationVersion]
-export const usesTrial=settings=>settings?.flatBed===trialSettings.flatBed&&trialVersions.includes(settings.rotationVersion)
+// Version and bed identify the physics in exported recordings. They are
+// fixed for every live pass, example and replay.
+export const passSettings=Object.freeze({...maxStats,unload:true,auto:true,recover:false,
+  progressive:false,focus:false,flatBed:'worlds',rotationVersion:10,speed:.85})
 
-const onMiniBed=Flight=>class extends Flight{
-  constructor(options={},meter=bodyMeter(),clips){
-    // Regular Worlds runs at real time. Trials and replays supply their own speed.
-    if(options.flatBed==='worlds')options={speed:1,rotationVersion:2,...options}
-    // Pass.step keeps Run and Jump manual. Once on the apparatus, use
-    // the spring's regular powered stroke on every return to the bed.
-    super({...maxStats,unload:true,auto:true,...options,recover:false,progressive:false},meter,clips)
+export class Pass extends MiniFlight {
+  constructor({spotter=false,routine}={},meter=bodyMeter(),clips){
+    super({...passSettings,spotter,routine},meter,clips)
   }
   createDynamics(){return new MiniBed()}
-  get bufferBedTwists(){return this.worlds}
+  get isDoubleMini(){return true}
   reset(){
     super.reset()
     this.x=start
@@ -97,11 +93,10 @@ const onMiniBed=Flight=>class extends Flight{
     return this.phase==='air'?standingPlane+this.airY-this.destination-centerHeight:super.bodyHeight
   }
   get destination(){return this.leg==='Dismount'?matHeight:flatHeight}
-  get worlds(){return this.settings.flatBed==='worlds'}
   // Buffer a release before the feet arrive. Only the next bed can use
   // the saved charge. A held fold or a missed landing still costs the pass.
   get settingUp(){
-    if(!this.worlds||this.entry)return false
+    if(this.entry)return false
     if(this.phase==='air')return this.leg!=='Dismount'&&this.duration-this.t<=setupTime
     if(this.phase!=='hurdle')return false
     const x=this.x+this.vx*setupTime+this.hurdleFoot.dx
@@ -110,7 +105,6 @@ const onMiniBed=Flight=>class extends Flight{
   // The constrained body moves smoothly through the turning point even
   // when individual spring nodes oscillate. Roll onto the toes as it rises.
   get extension(){
-    if(!this.worlds)return
     if(this.phase!=='bed'||this.v<=0)return 0
     const stroke=Math.max(.01,contactPlane-this.contactLow)
     return 1-clamp((contactPlane-this.bodyHeight)/stroke)**2
@@ -118,7 +112,6 @@ const onMiniBed=Flight=>class extends Flight{
   get ended(){return this.phase==='miss'||this.phase==='landed'}
   get entry(){return !!this.settings.spotter&&!this.count}
   get canCharge(){
-    if(!this.worlds)return true
     if(this.phase==='ready'||this.ended||this.entry||this.setup?.flip)return false
     if(this.phase==='bed')return !this.queuedFlip
     return this.phase!=='air'||this.leg!=='Dismount'||!this.flipped&&this.v>0
@@ -144,16 +137,14 @@ const onMiniBed=Flight=>class extends Flight{
   }
   press(key,twist){
     if(key!=='KeyR'&&(this.ended||!commands.includes(key)))return
-    if(this.worlds){
-      if(this.phase==='ready'&&key!=='Space'&&key!=='KeyR')return
-      if(this.phase==='run'&&shapeKeys[key])return
-      if((key==='ArrowLeft'||key==='ArrowRight')&&!this.canCharge)return
-    }
+    if(this.phase==='ready'&&key!=='Space'&&key!=='KeyR')return
+    if(this.phase==='run'&&shapeKeys[key])return
+    if((key==='ArrowLeft'||key==='ArrowRight')&&!this.canCharge)return
     if(this.entry||this.leg==='Entry'&&this.phase==='air'&&!this.settingUp){
       // Charge the spotter while the straight entry is descending.
       if(key==='ArrowUp'||!this.count&&key.startsWith('Arrow'))return
     }
-    if(this.worlds&&key==='ArrowUp'&&this.phase!=='air'&&this.phase!=='bed'&&!this.settingUp)return
+    if(key==='ArrowUp'&&this.phase!=='air'&&this.phase!=='bed'&&!this.settingUp)return
     if(!this.keys.has(key)){
       this.record({key,down:true,...(twist===undefined?{}:{twist})})
       if(shapeKeys[key]&&this.settingUp)this.setup={...this.setup,[key]:true}
@@ -171,7 +162,7 @@ const onMiniBed=Flight=>class extends Flight{
   // The dismount hand has to leave the twist pad and set the next
   // direction in a single descent. Give it a shorter charge than the run.
   advanceCharge(dt){
-    if(!this.worlds||this.leg!=='Mount')return super.advanceCharge(dt)
+    if(this.leg!=='Mount')return super.advanceCharge(dt)
     if(this.total-this.chargeStarted>dt+1e-9)this.charge=Math.min(1,this.charge+dt/.33)
   }
   // A held direction can use the block throughout compression and for
@@ -179,8 +170,7 @@ const onMiniBed=Flight=>class extends Flight{
   // including across toe-off, so a single tick never drops the bonus.
   // A new airborne charge doesn't belong to the previous bed.
   get releasingBlock(){
-    return this.worlds&&(this.phase==='bed'||this.stage==='rise'&&!this.flipped&&
-      this.chargeStarted<=this.turnaround)
+    return this.phase==='bed'||this.stage==='rise'&&!this.flipped&&this.chargeStarted<=this.turnaround
   }
   usableCharge(charge){
     if(!this.releasingBlock||this.phase==='bed'&&this.status==='compression')return charge
@@ -218,26 +208,23 @@ const onMiniBed=Flight=>class extends Flight{
   resetShapes(){
     super.resetShapes()
     this.load=0
-    this.lineRate=0
     this.halves=[]
-    this.rates=spinRates(this.inertia,this.worlds,this.settings.rotationVersion)
     // The second flight starts higher relative to its landing surface.
-    if(this.worlds)this.rates={...this.rates,neutral:this.count ? .668 : .72}
+    this.rates={...spinRates(this.inertia),neutral:this.count ? .668 : .72}
     this.momentum=0
-    this.spinForm='neutral'
-    this.gainFrom=this.gain=this.rates.neutral
   }
   launchRotation(){
     super.launchRotation()
     this.momentum=this.spin
-    if(this.worlds&&this.powered)this.rates=loadedRates(this.rates,this.inertia,this.load,this.leg==='Dismount')
+    if(this.powered)this.rates=loadedRates(this.rates,this.inertia,this.load,this.leg==='Dismount')
   }
+  get canQueueTwist(){return this.settingUp||super.canQueueTwist}
   requestTwist(amount=.5){
     // A half-out still in progress owns the twist button. Only queue
     // a fresh half-in in the last 80 ms before the next contact.
     if(this.settingUp&&(this.phase!=='air'||this.duration-this.t<=.08)){
-      this.setup={...this.setup,twists:[...(this.setup?.twists??[]),amount]}
-      if(this.trial)this.setup.tapTimes=[...(this.setup.tapTimes??[]),this.total]
+      this.setup={...this.setup,twists:[...(this.setup?.twists??[]),amount],
+        tapTimes:[...(this.setup?.tapTimes??[]),this.total]}
       return true
     }
     return super.requestTwist(amount)
@@ -246,33 +233,31 @@ const onMiniBed=Flight=>class extends Flight{
     super.advanceYaw()
     // Mark the midpoint of each half turn against the actual roll. Keep
     // prior input-clock and replay snapshots immutable.
-    if(this.worlds&&this.twist>=this.halves.length*.5+.25){
+    if(this.twist>=this.halves.length*.5+.25){
       const at=Math.abs(this.angle-this.startAngle)/(2*Math.PI)
       this.halves=[...this.halves,{at,shape:this.twistShape}]
     }
   }
   result(to,reason){
     const result=super.result(to,reason)
-    if(!this.worlds)return result
     return Object.freeze({...result,halves:this.halves})
   }
   takeoffAge(target,dt){
     const age=super.takeoffAge(target,dt)
     // The first six frames of the takeoff clips hold the pose which the
     // block has already reached. Spend that time on the moving joints.
-    return this.worlds?age+.1:age
+    return age+.1
   }
   posture(dt){
     super.posture(dt)
-    if(this.worlds&&this.v>0&&!this.usesCadenceArms)this.pose=takeoffPose(this)
     if(this.leg==='Dismount'&&this.v<0)brace(this,dt)
-    else if(this.worlds&&this.v<0)prepareReturn(this,dt)
+    else if(this.v<0)prepareReturn(this,dt)
   }
   turnBody(){
     super.turnBody()
     // Set the chest after that blend. While wrapping, the last layer
     // is the visible arm sweep in frame(), so it finishes the set there.
-    if(this.usesCadenceArms&&this.v>0&&!this.turns.length)this.pose=takeoffPose(this)
+    if(this.v>0&&!this.turns.length)this.pose=takeoffPose(this)
   }
   step(dt=releaseTick){
     if(this.ended){
@@ -362,15 +347,15 @@ const onMiniBed=Flight=>class extends Flight{
       if(twists)this.bedTwists=twists
       if(tapTimes)this.bedTapTimes=tapTimes
     }
-    if(initial)this.v=block(this.incomingVX,this.v,reboundFor(this.worlds).redirect)
+    if(initial)this.v=block(this.incomingVX,this.v)
     this.entrySpeed=this.v
     this.impactEnergy=.5*this.v**2
-    const dismount=this.nextLeg==='Dismount'&&tunedBed(this.settings.flatBed)
+    const dismount=this.nextLeg==='Dismount'
     // The spotter also plants on the flat sheet, but still needs the
     // firmer vertical bounce that sets up a second landing on that sheet.
-    this.flatStroke=dismount||this.worlds&&this.nextLeg==='Spotter'
-    if(dismount)this.dynamics.grid.springScale=flatTension(x,this.settings.flatBed)
-    if(this.worlds&&this.flatStroke)this.footAnchor=this.x+rollingSole(this).dx
+    this.flatStroke=dismount||this.nextLeg==='Spotter'
+    if(dismount)this.dynamics.grid.springScale=flatTension(x)
+    if(this.flatStroke)this.footAnchor=this.x+rollingSole(this).dx
     this.prepared=0
     this.blockAngle=0
     this.footLevel=0
@@ -390,7 +375,7 @@ const onMiniBed=Flight=>class extends Flight{
     if(this.v<0)super.power()
   }
   observe(){
-    if(!this.worlds||this.phase!=='bed')return super.observe()
+    if(this.phase!=='bed')return super.observe()
     // A DMT plant already locks both feet. Respond to the first upward
     // velocity and release at the first unloaded step near rest. Ignore
     // isolated gaps between spring nodes while the bed is still loaded.
@@ -410,8 +395,7 @@ const onMiniBed=Flight=>class extends Flight{
       this.pose=blend(this.touch,this.count?bend:blockBend,smooth(u))
     }else{
       this.fromBottom??=this.pose
-      const progress=1-this.depth/Math.max(.01,this.maxDepth)
-      this.pose=blend(this.fromBottom,poses.takeoff,this.extension??smooth(progress))
+      this.pose=blend(this.fromBottom,poses.takeoff,this.extension)
     }
     this.basePose=this.pose
   }
@@ -421,11 +405,11 @@ const onMiniBed=Flight=>class extends Flight{
       this.v=this.dynamics.athlete.vel[1]
       const sheet=displacement(this.surface,along(this.plant),0)
       const hull=this.bodyHeight-contactPlane
-      this.footLevel=this.flatStroke?flatLevel(hull,sheet,this.worlds):sheet
+      this.footLevel=this.flatStroke?flatLevel(hull,sheet):sheet
       this.depth=Math.max(0,-this.footLevel)
       this.maxDepth=Math.max(this.depth,this.maxDepth||0)
       this.contactLow=Math.min(this.contactLow,this.bodyHeight)
-      if(this.worlds&&this.armed){
+      if(this.armed){
         // The net arrests the feet first. The hips pass over that support
         // as the normal velocity reverses. Build the open-body rotation
         // here so there is no instant spin-up when the toes leave the bed.
@@ -435,15 +419,14 @@ const onMiniBed=Flight=>class extends Flight{
       this.angle=this.impact.angle-signed(this.impact.angle)*.82*smooth(this.t/.155)+this.blockAngle
       this.jointAngle=this.angle
       this.contactPose()
-      if(this.worlds)this.pose=takeoffPose(this)
-      const rolling=this.flatStroke&&this.worlds
-      const sole=rolling?rollingSole(this):this.sole
-      this.x=(rolling?this.footAnchor:this.plant)-sole.dx
+      this.pose=takeoffPose(this)
+      const sole=this.flatStroke?rollingSole(this):this.sole
+      this.x=(this.flatStroke?this.footAnchor:this.plant)-sole.dx
       // The sheet overshoots its rest height. Keep moving with it, then
       // follow the unloaded athlete while the contact filter confirms lift.
       let rise=this.footLevel
       if(this.status==='rebound'){
-        if(this.worlds&&!this.flatStroke)rise=hull
+        if(!this.flatStroke)rise=hull
         else if(!this.touching)rise=Math.max(this.footLevel,hull)
       }
       this.airY=bed(this.plant)+rise+sole.height
@@ -475,10 +458,9 @@ const onMiniBed=Flight=>class extends Flight{
     // The compact bed dissipates more work and gives a shorter stroke.
     const launch=highBounceLaunch(this.v,y,this.impactEnergy/this.gravity,
       this.pushWork,this.tuckExtension,this.gravity)
-    const response=reboundFor(this.worlds)
-    const retained=launch*(this.count?response.returnRetention:response.mountRetention)
+    const retained=launch*(this.count?rebound.returnRetention:rebound.mountRetention)
     this.exit=transfer(this.nextLeg,x,vx,tilt,spin,retained,this.settings.strictness,
-      response.projection,this.worlds?this.x-x:0)
+      this.x-x)
     this.v=this.exit.v
     this.leg=this.nextLeg
     this.takeoffY=bed(x)
@@ -491,10 +473,10 @@ const onMiniBed=Flight=>class extends Flight{
     this.touching=false
     super.takeoff()
     // Count the turn earned on the bed as part of the same skill.
-    if(this.worlds)this.startAngle-=this.blockAngle
+    this.startAngle-=this.blockAngle
     // Estimate the time left for an open arrival. The shoulders and hips
     // sit lower than on takeoff. Only intersect() ends a flight.
-    const height=this.worlds?this.inertia.sole(this.leg==='Dismount'?matReach(this.vx):returnPose(this),0,0).height:centerHeight
+    const height=this.inertia.sole(this.leg==='Dismount'?matReach(this.vx):returnPose(this),0,0).height
     this.duration=(this.v+Math.sqrt(this.v**2+2*this.gravity*(this.airY-height-this.destination)))/this.gravity
   }
   finish(){
@@ -529,15 +511,5 @@ const onMiniBed=Flight=>class extends Flight{
     this.t=0
     this.fall=new Fall(this,missTerrain(clamp(this.x,0,end)))
     this.turns=[]
-  }
-}
-
-export const Pass=onMiniBed(WorldsFlight)
-export class TrialPass extends onMiniBed(TrialFlight){
-  constructor(settings,...args){
-    // Live play and Watch pass share a clock. Saved runs keep their recorded pace.
-    const rotationVersion=trialVersions.includes(settings?.rotationVersion)?settings.rotationVersion:trialSettings.rotationVersion
-    const speed=rotationVersion>=10?.85:springDefaults.speed
-    super({speed,...settings,...trialSettings,rotationVersion},...args)
   }
 }

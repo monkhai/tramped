@@ -79,13 +79,10 @@ body[data-ranked=trampoline] .deck[inert] .pads { opacity:.32 }
   body[data-ranked=trampoline]:not(.reduce) .pads { transition:opacity .3s ease }
 }
 body[data-ranked] :is(.arena-controls,#demo,#reset,#pause,#help,#watch,#again,#retry,#result,#gameStatus),
-body[data-ranked=dmt] :is(#bedToggle,#routine),
-body[data-ranked=trampoline] :is(#bounce-lab,.coast-control),
+body[data-ranked=dmt] #routine,
 #playback:not([hidden]) ~ .ranked-slot,
 body[data-view=replay] .ranked-slot,
 body:not([data-ranked]):is([data-view=live],[data-view=load]) .ranked-slot { display:none!important }
-/* The Trampoline trial uses the first grid cell for its two sliders. */
-body:not([data-ranked]) .coast-control:not([hidden]) ~ .ranked-slot { grid-row:2 }
 @media(max-width:650px),(max-height:520px){
   .ranked-slot .ranked-start { min-height:36px; font-size:12px; padding:7px 11px }
   .ranked-live strong { font-size:17px }
@@ -97,17 +94,10 @@ body:not([data-ranked]) .coast-control:not([hidden]) ~ .ranked-slot { grid-row:2
 @media(max-width:670px),(max-height:520px) {
   #timer:not([hidden]) ~ .ranked-slot { margin-top:44px }
 }
-/* Below the Double Mini header, keep the bed, ranked start and example
-   selector on one row. The bed becomes an icon at 430px. */
+/* Leave room for ranked start beside the example selector. */
 @media(max-width:560px) {
-  main { --bed-width:96px }
-  header #bedToggle { width:var(--bed-width) }
-  #progress ~ .ranked-slot { margin-inline-start:calc(var(--bed-width) + 4px) }
   #progress ~ .ranked-slot .ranked-start { min-height:44px }
-  header #routine { min-height:44px; max-width:min(170px,calc(100% - var(--bed-width) - 120px)) }
-}
-@media(max-width:430px) {
-  main { --bed-width:44px }
+  header #routine { min-height:44px; max-width:min(170px,calc(100% - 120px)) }
 }
 @media(max-width:530px) {
   body[data-ranked] .games-link picture { background:url(/assets/mark.svg) center / contain no-repeat; width:27px; height:27px }

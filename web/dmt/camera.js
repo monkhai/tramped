@@ -27,35 +27,34 @@ export function view(camera,g,mode,x,y,detail,topInset=0,competing=false){
     const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
     // Only the slow-motion contact study comes in close. Hold the bed
     // steady during loading and ease back out as the gymnast leaves it.
-    const zoom=detail?smooth((3.75-y)/(g.worlds?1.75:1.65))*(1-smooth((x-2.4)/1.1)):0
+    const zoom=detail?smooth((3.75-y)/1.75)*(1-smooth((x-2.4)/1.1)):0
     const aim=lerp(lerp(x+1.44,next,smooth((x+4.6)/4.9)),1.92,zoom)
     const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
     const follow=smooth((y-2.0)/2.8)
     // Leave the bed still during the push. Keep some of the rise visible
     // through the apex, including the hands on a fully extended jump.
-    const pan=g.worlds?followHeight(y,0,.61,1.8,2.8):1.38*follow
-    const room=g.worlds ? .58*attention+.64*pan : .43*follow
-    const focus=high?1.03+(g.worlds?1.4*pan+.20*zoom:follow*.75):
-      lerp(1.23,1.74,attention)-.41*finish*(1-follow)+pan-(g.worlds ? .10 : .39)*zoom
+    const pan=followHeight(y,0,.61,1.8,2.8)
+    const room=.58*attention+.64*pan
+    const focus=high?1.03+1.4*pan+.20*zoom:
+      lerp(1.23,1.74,attention)-.41*finish*(1-follow)+pan-.10*zoom
     const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+room
     let distance=10.4
     // In phone landscape the timing bar overlays the top of the canvas.
     // Reserve room above the hands while keeping the same lower edge.
-    const inset=g.worlds?topInset:0
     const full=Math.max(wide,7.25/ratio)
     const crop=lerp(full,Math.max(ratio<1?3.6:4.2,3.28/ratio),zoom)
-    const span=crop/(1-inset)
+    const span=crop/(1-topInset)
     // Ease the close-up towards the body as the lens widens. Otherwise
     // the zoom can briefly reverse the apparent direction of travel.
-    const study=detail&&g.worlds&&mode===0
-    const track=g.worlds&&detail ? (study?.85:.7)*(1-crop/full)*smooth((y-1.6)/.7) : 0
-    const target=lerp(focus,y,track)+span*inset*.5
+    const study=detail&&mode===0
+    const track=detail ? (study?.85:.7)*(1-crop/full)*smooth((y-1.6)/.7) : 0
+    const target=lerp(focus,y,track)+span*topInset*.5
     if(high||study){
       // The ¼× study needs a clear line from the near sock over the
       // padded rail at full depth. Keep that vantage for the whole clip.
       // Swing back around the target instead of climbing through the rafters.
-      const pitch=g.worlds?9.01-target:7.98
-      const back=study?4.5:g.worlds?Math.sqrt(6.62**2+7.98**2-pitch**2):6.62
+      const pitch=9.01-target
+      const back=study?4.5:Math.sqrt(6.62**2+7.98**2-pitch**2)
       if(study)distance=Math.hypot(1.34,pitch,back)
       camera.position.set(aim-1.34,target+pitch,back)
       camera.lookAt(aim,target,0)

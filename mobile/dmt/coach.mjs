@@ -8,7 +8,7 @@ import {pads} from '../../web/dmt/pads.js'
 // as live play. The lesson is already on the target physics tick.
 export function lesson(meter,clips,options){
   const game=new Pass(options,meter,clips)
-  const chargeAt=game.worlds?285:50,half=game.worlds?1060:600
+  const chargeAt=255,half=1060
   const pad=pads((key,down)=>down?game.press(key):game.release(key))
   const currentTick=inputClock(()=>{})
   const tap=()=>activate(game,currentTick,game.total*1000/game.timeScale)

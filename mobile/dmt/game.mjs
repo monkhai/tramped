@@ -9,7 +9,7 @@ import {session} from '../../transition/session.js'
 import {inputClock} from '../../web/input-clock.js'
 import {pads,controls} from '../../web/dmt/pads.js'
 import {lesson} from './coach.mjs'
-import {bedPreview,dipReading} from '../../web/dmt/bed-preview.js'
+import {examplePicker,dipReading,stroke} from '../../web/dmt/examples.js'
 import {runSaver} from '../../web/dmt/save-run.js'
 import {passDetails} from '../../web/dmt/routines.js'
 import {passSkills} from '../../web/dmt/skills.js'
@@ -25,11 +25,8 @@ const buttons=[...document.querySelectorAll('[data-key]')]
 const help=$('helpSheet'),canvas=document.querySelector('canvas')
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)
-const bed=bedPreview(meter,clips,frame,frames=>{
-  reset()
-  if(frames)startReplay(frames,true,true)
-},()=>{clock.reset();previous=null;dirty=true})
-let game=new LivePass(bed.settings,meter,clips),camera=0,draw=null,review=null
+const routine=examplePicker()
+let game=new LivePass({},meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
 let dirty=true,previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
@@ -58,7 +55,7 @@ function reset(){
   clock.reset()
   lastFeedback=''
   previous=null
-  game=new LivePass(bed.settings,meter,clips)
+  game=new LivePass({},meter,clips)
   dirty=true
 }
 function primary(at){
@@ -92,9 +89,10 @@ function cancel(){
 function watch(demo){
   if(!draw||!demo&&!game.ended)return
   controller.clear()
-  const events=!demo?game.inputs:!bed.routine||bed.routine==='lesson'?lesson(meter,clips,game.settings):null
-  const frames=replay({...game.settings,routine:bed.routine},meter,events,clips)
-  startReplay(frames,demo)
+  const events=!demo?game.inputs:routine.value==='lesson'?lesson(meter,clips,game.settings):null
+  const frames=replay({...game.settings,routine:routine.value},meter,events,clips)
+  if(demo&&routine.value==='contact')startReplay(frames.slice(stroke(frames).start),true,true)
+  else startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
   review={frames,play:true,demo,i:0,speed:dip ? .25 : 1,dip}
@@ -156,7 +154,7 @@ function display(s){
   text('leftCharge',chargeLabel(s,'ArrowLeft'))
   text('rightCharge',chargeLabel(s,'ArrowRight'))
   const action=primaryAction(s)
-  text('action',action??(s.phase==='hurdle'?'Jump':'Lift'))
+  text('action',action??(s.phase==='hurdle'?'Jump':'Auto'))
   icon('actionIcon',s.ready?'run':s.run||s.phase==='hurdle'?'jump':'lift')
   text('leg',(review?(review.demo?'Demo':'Replay')+'  ·  ':'')+(dip?dip.action:stages(s)))
   text('metric',dip?dip.motion+' · '+dip.time:s.run?s.vx.toFixed(1)+' m/s':s.ended?s.result.ok?'Zone '+s.result.zone:'Miss':
@@ -233,7 +231,7 @@ for(const id of ['dismiss','understood'])bind(id,()=>help.close())
 help.onclose=()=>{dirty=true;clock.reset();previous=null}
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return
-  if(e.ctrlKey||e.altKey||e.metaKey||arenas.open||help.open||bed.open||!draw)return
+  if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey||arenas.open||help.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
   if(!controls.includes(e.code)&&!['Space','KeyC','KeyR','KeyV','Escape'].includes(e.code))return
   e.preventDefault()
@@ -255,7 +253,7 @@ document.addEventListener('visibilitychange',cancel)
 new ResizeObserver(()=>{dirty=true}).observe(canvas)
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||help.open||bed.open||document.hidden)return
+  if(arenas.open||help.open||document.hidden)return
   let s
   if(review){
     if(!review.play&&!dirty)return
@@ -277,8 +275,7 @@ function loop(now){
 reset()
 arena(canvas,game.window,{embedded:true,arenas}).then(renderer=>{
   draw=renderer
-  if(url.has('watch'))watch(true)
-  else bed.start?.()
+  if(url.has('watch')||routine.value==='contact')watch(true)
   requestAnimationFrame(loop)
 }).catch(err=>{
   text('loading','This view needs WebGL 2. Open the review in Safari or Chrome.')

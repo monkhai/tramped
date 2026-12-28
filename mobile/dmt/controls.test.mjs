@@ -17,7 +17,7 @@ test('one thumb can slide shapes while another charges exactly one flip',()=>{
   pad.down(5,'ArrowLeft',11)
   pad.up(5,12)
   pad.down(2,'KeyS',14)
-  pad.down(3,'KeyD',15)
+  pad.down(3,'KeyS',15)
   pad.slide(2,'KeyD',16)
   pad.slide(4,'ArrowLeft',17)
   pad.up(4,18)
@@ -52,7 +52,7 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   assert.equal(available(green,'ArrowUp'),false)
   assert.equal(available(green,'KeyD'),false)
   assert.equal(available(green,'ArrowRight'),true)
-  assert.equal(chargeLabel(frames[689],'ArrowRight'),'100%')
+  assert.equal(chargeLabel(frames[689],'ArrowRight'),'81%')
   assert.equal(chargeLabel(frames[832],'ArrowRight'),'')
   const last=frames.at(-1)
   assert.equal(last.result.message,'Stuck it')
@@ -63,14 +63,14 @@ test('the two-thumb lesson replays real inputs and lands a double front pike hal
   assert.ok(Math.abs(last.steps[0].flip-2)<.05)
 })
 
-test('Worlds confirms the selected pike and partial charge through the push',()=>{
-  const meter=bodyMeter(),options={flatBed:'worlds'}
-  const frames=replay(options,meter,lesson(meter,undefined,options))
+test('the selected pike and partial charge persist through the push',()=>{
+  const meter=bodyMeter()
+  const frames=replay({},meter,lesson(meter))
   const push=frames.filter(f=>f.armed&&f.phase==='bed')
   assert.ok(push.length>10)
   for(const f of push){
     assert.equal(f.shape,'pike')
-    assert.equal(chargeLabel(f,'ArrowRight'),'76%')
+    assert.equal(chargeLabel(f,'ArrowRight'),'82%')
     assert.equal(chargeLabel(f,'ArrowLeft'),'')
   }
   assert.equal(chargeLabel(frames.find(f=>f.flight),'ArrowRight'),'')

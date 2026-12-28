@@ -20,9 +20,9 @@ export function matReach(vx,facing=1,angle=0){
 // horizontal speed or twist. A late opening leaves less time to reach.
 export function brace(g,dt){
   const remaining=g.duration-g.t
-  // In Worlds the longer opening is also the reach for the mat. Waiting
+  // The opening is also the reach for the mat. Waiting
   // for straight legs before starting that reach leaves a last-frame snap.
-  const clear=!g.heldShape&&!g.turns.length&&(g.worlds?g.nextShape:g.activeShape)==='open'
+  const clear=!g.heldShape&&!g.turns.length&&g.nextShape==='open'
   const aim=clear?smooth((.21-remaining)/.185):0
   g.prepared+=clamp(aim-g.prepared,-dt/.085,dt/.09)
   if(!g.prepared)return

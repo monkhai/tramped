@@ -1,9 +1,8 @@
 import {rankedGame} from '../ranked/game.js'
-import {dmtSettings} from '../ranked/rules.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {arena} from './arena.js'
-import {livePass,picture} from './presentation.js'
-import {bedPreview,dipReading} from './bed-preview.js'
+import {LivePass,picture} from './presentation.js'
+import {examplePicker,dipReading,stroke} from './examples.js'
 import {runSaver} from './save-run.js'
 import {gymSound} from './sound.js'
 import {clamp,start} from './course.js'
@@ -24,13 +23,10 @@ const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
 const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
-const controller=pads(send,()=>game.trial)
-const bed=bedPreview(meter,clips,frame,frames=>{
-  reset()
-  if(frames)startReplay(frames,true,true)
-},()=>{clock.reset();previous=null;dirty=true},true)
+const controller=pads(send)
+const routine=examplePicker()
 let actionHeld=false
-let game=livePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=new LivePass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render,pausedInputs
 const mountFrames=[]
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
@@ -48,12 +44,6 @@ const replayKeys=buttons.map(b=>{
   $('replayKeys').append(key)
   return key
 })
-function showTrialControls(){
-  const trial=!!game.trial
-  for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
-  for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
-}
-showTrialControls()
 function describe(s){
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
@@ -64,7 +54,7 @@ function describe(s){
     case 'Feet first':return 'Open your shape before contact and land feet first.'
     case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
     case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
-    case 'Release the shape before landing':return game.trial?'Release all shape keys before touchdown.':'Let go of S, D or F before touchdown.'
+    case 'Release the shape before landing':return 'Release all shape keys before touchdown.'
     default:return s.reason||'Land with both feet on the bed.'
   }
 }
@@ -111,7 +101,7 @@ function display(s){
   visible('transport',!!review)
   showSkills(s.steps)
   const action=primaryAction(s)
-  text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Lift'))
+  text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Auto'))
   $('primary').setAttribute('aria-label',$('action').textContent)
   $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
   const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
@@ -177,8 +167,7 @@ function reset(){
   review=null
   mountFrames.length=0
   pausedInputs=undefined
-  game=livePass(clock===practiceClock?bed.settings:dmtSettings,meter,clips)
-  showTrialControls()
+  game=new LivePass({},meter,clips)
   clock.reset()
   dirty=true
   previous=null
@@ -202,8 +191,9 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
-  const frames=replay({...game.settings,routine:bed.routine},meter,demo?null:game.inputs,clips)
-  startReplay(frames,demo)
+  const frames=replay({...game.settings,routine:routine.value},meter,demo?null:game.inputs,clips)
+  if(demo&&routine.value==='contact')startReplay(frames.slice(stroke(frames).start),true,true)
+  else startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
   review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
@@ -321,7 +311,7 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
-  if(bed.open||e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
   if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
@@ -373,17 +363,15 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||bed.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
   if(review){
     if(!review.play&&!dirty)return
     const end=review.frames.length-1
-    const was=Math.floor(review.i)
     if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===end)review.play=false
-    if(!game.worlds&&was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]
   }else{
     const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
@@ -406,8 +394,7 @@ arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(
   }).then(rankedMode=>{
     ranked=rankedMode
     if(!ranked?.pending){
-      if(new URLSearchParams(location.search).has('watch'))showReplay(true)
-      else bed.start?.()
+      if(new URLSearchParams(location.search).has('watch')||routine.value==='contact')showReplay(true)
     }
   })
   requestAnimationFrame(loop)

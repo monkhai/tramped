@@ -599,14 +599,13 @@ async function exercise(mobile) {
     assert.equal(await page.isVisible('#timer'), false)
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&lab=twist&curve=coast')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
-    await checkStartClear('.coast-control')
+    assert.equal(await page.locator('#bounce-lab,.coast-control').count(),0)
     if (mobile) {
       await page.setViewportSize({width:660,height:760})
       await tap('#pause')
       await tap('[data-minutes="1"]')
       await tap('#new')
       await page.waitForSelector('#timer')
-      await checkStartClear('.coast-control')
       await checkStartClear('#timer')
       await page.setViewportSize(viewport)
     }
@@ -625,7 +624,7 @@ async function exercise(mobile) {
     for (const size of mobile ? [{width:320,height:568}, {width:480,height:320}, viewport] : [viewport]) {
       await page.setViewportSize(size)
       await checkGameControls()
-      await checkStartClear('#bedToggle')
+      assert.equal(await page.locator('#bedToggle,#bedPanel').count(),0)
       await checkStartClear('#routine')
     }
     assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
