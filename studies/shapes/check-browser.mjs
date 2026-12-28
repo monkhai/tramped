@@ -123,6 +123,18 @@ async function takeoffs() {
   await button('Use draft').click()
   await button('Edit backward direction').click()
   assert.equal(await read('Push-off in frames'), 8, 'applying the forward draft must leave the backward draft alone')
+  await frame(46)
+  await button('Copy link').click()
+  const shortDraft = await page.evaluate(() => window.copied)
+  await button('Edit forward direction').click()
+  await button('Reset transition').click()
+  await page.goto(shortDraft)
+  await page.locator('canvas[data-mode="3d"]').waitFor()
+  assert.equal(await read('Current frame'), 46)
+  await button('Use draft').click()
+  assert.equal(await read('Current frame'), 38, 'discarding the longer partner clamps the local playhead')
+  await button('Previous frame').click()
+  assert.equal(await read('Current frame'), 37)
   await page.keyboard.press('d')
   assert.equal(await button('Compare directions').getAttribute('aria-pressed'), 'false')
   await button('Takeoff → Twist').click()
@@ -309,6 +321,14 @@ async function narrow() {
   await role(page, 'tab', 'Pose').tap()
   for (const [width, height] of [[320, 700], [393, 852], [768, 768]]) {
     await page.setViewportSize({width, height})
+    // The DOM reflows before the ResizeObserver projects the rig again.
+    // Measure the handles only after WebGL has adopted the new viewport.
+    await page.waitForFunction(width => {
+      const canvas = document.querySelector('canvas[data-mode="3d"]')
+      const ratio = Math.min(2, devicePixelRatio)
+      return innerWidth === width && canvas.width === Math.floor(canvas.clientWidth * ratio) &&
+        canvas.height === Math.floor(canvas.clientHeight * ratio)
+    }, width)
     const label = await role(page, 'button', 'Edit backward direction').boundingBox()
     const wrist = await role(page, 'button', 'Drag Wrists').boundingBox()
     assert.ok(wrist.y > label.y + label.height, 'hands must clear the direction label at ' + width)

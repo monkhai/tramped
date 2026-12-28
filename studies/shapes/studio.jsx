@@ -121,7 +121,8 @@ function Studio() {
   const cursor = Math.round(elapsed)
   const frame = Math.min(draft.frames, cursor)
   const at = useMemo(() => motion(draft), [draft])
-  const partner = review?.partner ?? library[draft.id + '/' + opposite(draft.direction)].draft
+  const localPartner = library[draft.id + '/' + opposite(draft.direction)].draft
+  const partner = review?.partner ?? localPartner
   const reference = compare === 'directions' ? partner : item.original
   const other = useMemo(() => ({at: motion(reference), draft: reference}), [reference])
   const last = compare ? Math.max(draft.frames, reference.frames) : draft.frames
@@ -211,6 +212,15 @@ function Studio() {
     if (review) return
     const next = stepHistory(item, redo, frame)
     replace(next, next.frame)
+  }
+  function useSharedDraft() {
+    // A longer shared partner disappears when we apply just one direction.
+    // Reconcile the clock even when this draft already matches local storage.
+    const otherFrames = compare === 'directions' ? localPartner.frames : compare ? item.original.frames : 0
+    const end = Math.max(draft.frames, otherFrames)
+    replace(edit(item, draft, null, times.current[current] ?? 0), frame)
+    seek(Math.min(cursor, end))
+    setReview(null)
   }
   function copyPose() {
     pause()
@@ -337,10 +347,7 @@ function Studio() {
         {review && <div className="review" role="status">
           <span>{review.partner ? 'Previewing both · apply ' + title(draft.direction) : 'Previewing a shared draft'}</span>
           <Button size="sm" variant="ghost" onClick={() => choose(draft.id, draft.direction)}>Dismiss</Button>
-          <Button size="sm" onClick={() => {
-            replace(edit(item, draft, null, times.current[current] ?? 0), frame)
-            setReview(null)
-          }}>Use draft</Button>
+          <Button size="sm" onClick={useSharedDraft}>Use draft</Button>
         </div>}
         <Stage {...props} {...{other, choose, library, setFlip, compare, setCompare, mode, view, elapsed}}
           sharedCamera={review?.camera} athlete={initial.athlete}
