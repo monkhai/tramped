@@ -140,6 +140,12 @@ Open the [standalone viewer](web/turntable.html) or [compare the seat drop local
 
 The [nine reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
 
+## Shape Studio
+
+Run `npm ci` and `npm run shapes`, then open [Shape Studio](http://127.0.0.1:5276/shapes.html). Choose one of the 12 transitions between Straight, Pike, Tuck and Twist. Press Space to loop it. Adjust **Timing** as it plays, or pause and drag a joint in **Pose**. **Compare** puts the original and the draft on the same clock.
+
+Forward and backward drafts save separately in this browser. Use **Copy link** to share a frame or **Export** for an editable JSON file. [Studio workflow and file format](studies/shapes/README.md)
+
 ## Develop
 
 Use Node 24 or newer. The project uses Three.js and esbuild. The [asset notes](pose/assets/SOURCES.md) credit the MakeHuman base mesh and describe the fitting process.
