@@ -142,9 +142,9 @@ The [nine reference sheets](design/reference-turns/README.md) are original artwo
 
 ## Shape Studio
 
-Run `npm ci` and `npm run shapes`, then open [Shape Studio](http://127.0.0.1:5276/shapes.html). Choose one of the 12 transitions between Straight, Pike, Tuck and Twist. Press Space to loop it. Adjust **Timing** as it plays, or pause and drag a joint in **Pose**. **Compare** puts the original and the draft on the same clock.
+Run `npm ci` and `npm run shapes`, then open [Shape Studio](http://127.0.0.1:5276/shapes.html). Start on the trampoline and push off into Straight, Pike, Tuck or Twist, or choose one of the 12 midair transitions. Press **Space** to loop, **T** to jump to liftoff, and **D** to watch the forward and backward versions side by side.
 
-Forward and backward drafts save separately in this browser. Use **Copy link** to share a frame or **Export** for an editable JSON file. [Studio workflow and file format](studies/shapes/README.md)
+Choose **Forward** or **Backward** to edit its timing and poses. All 32 drafts save separately in this browser. Use **Copy link** to share the current view or **Export** for an editable JSON file. [Studio workflow and file format](studies/shapes/README.md)
 
 ## Develop
 

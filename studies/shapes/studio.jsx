@@ -10,13 +10,15 @@ import {Tool} from './controls.jsx'
 import {Inspector} from './inspector.jsx'
 import {Stage} from './stage.jsx'
 import {Timeline} from './timeline.jsx'
-import {changeLength, clamp, exportDraft, fps, label, motion, pairs, pin, removeKey, reverse, shapes, slot, title} from './motion.js'
+import {changeLength, clamp, defaultPair, entryFrame, exportDraft, fps, groupName, label, motion,
+  opposite, pairs, pin, removeKey, reverse, shapes, slot, sources, title} from './motion.js'
 import {changed, edit, loadLibrary, parseFile, readLink, saveItem, shareLink, stepHistory} from './drafts.js'
 
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Jump between keys', 'Shift + ← / →'],
   ['First or last frame', 'Home / End'], ['Add or remove key', 'K'], ['Loop', 'L'],
-  ['Reverse transition', 'R'], ['Preview flip', 'F'], ['Compare', 'C'],
+  ['Reverse midair transition', 'R'], ['Preview flip', 'F'], ['Compare with original', 'C'],
+  ['Compare directions', 'D'], ['Jump to liftoff', 'T'],
   ['Copy / paste pose', '⌘ C / ⌘ V'], ['Undo / redo', '⌘ Z / ⇧ ⌘ Z'], ['Shortcuts', '?']
 ]
 
@@ -27,7 +29,8 @@ function Shortcuts({dialog}) {
     </div>
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
-    <p>Each direction has its own draft. Adjust timing as the clip loops. Compare plays both versions together and holds the shorter one at its last pose.</p>
+    <p>Choose Forward or Backward to edit that direction. Directions plays both drafts together. Compare shows your draft beside its original. The shorter clip holds its end pose.</p>
+    <p>Takeoffs start on the compressed trampoline. The green mark is liftoff. Flip rotates the gymnast in flight. Switch it off to study only the shape.</p>
     <p>Drag a diamond to retime a pose. In Pose, drag a joint to pin its angle. Select a highlighted joint name to release it.</p>
     <p>Drafts stay in this browser. Copy a link or export JSON to share a transition.</p>
   </dialog>
@@ -69,8 +72,8 @@ function Library({draft, library, choose, help}) {
   return <nav aria-label="Transitions">
     <div className="nav-heading"><h2>Transitions</h2><span>{pairs.length}</span></div>
     <div className="catalog">
-      {shapes.map(from => <section key={from}>
-        <h3>From {title(from)}</h3>
+      {sources.map(from => <section key={from}>
+        <h3>{groupName(from)}</h3>
         {shapes.filter(to => to !== from).map(to => {
           const id = from + '-' + to
           const item = library[id + '/' + draft.direction]
@@ -93,7 +96,7 @@ function initialState() {
   try { review = readLink(location.hash) }
   catch { error = 'This link is invalid. Your saved drafts are unchanged.' }
   const slotName = location.hash.slice(1)
-  const current = review ? slot(review.draft) : Object.hasOwn(library, slotName) ? slotName : Object.keys(library)[0]
+  const current = review ? slot(review.draft) : Object.hasOwn(library, slotName) ? slotName : defaultPair + '/forward'
   return {library, available, current, review, error, athlete: readAthlete()}
 }
 
@@ -104,7 +107,7 @@ function Studio() {
   const [review, setReview] = useState(initial.review)
   const [available, setAvailable] = useState(initial.available)
   const [notice, setNotice] = useState(initial.error)
-  const [flip, setFlip] = useState(initial.review?.flip ?? false)
+  const [flip, setFlip] = useState(initial.review?.flip ?? true)
   const [compare, changeCompare] = useState(initial.review?.compare ?? false)
   const [pane, setPane] = useState('timing')
   const [mode, setMode] = useState('Bend')
@@ -114,11 +117,14 @@ function Studio() {
   const [copied, setCopied] = useState(null)
   const item = library[current]
   const draft = review?.draft ?? item.draft
-  const [elapsed, setElapsed] = useState(initial.review?.frame ?? Math.round(draft.frames / 2))
-  const frame = Math.min(draft.frames, Math.round(elapsed))
+  const [elapsed, setElapsed] = useState(initial.review?.frame ?? entryFrame(draft))
+  const cursor = Math.round(elapsed)
+  const frame = Math.min(draft.frames, cursor)
   const at = useMemo(() => motion(draft), [draft])
-  const original = useMemo(() => ({at: motion(item.original), frames: item.original.frames}), [item.original])
-  const last = compare ? Math.max(draft.frames, original.frames) : draft.frames
+  const partner = review?.partner ?? library[draft.id + '/' + opposite(draft.direction)].draft
+  const reference = compare === 'directions' ? partner : item.original
+  const other = useMemo(() => ({at: motion(reference), draft: reference}), [reference])
+  const last = compare ? Math.max(draft.frames, reference.frames) : draft.frames
   const view = useRef(null)
   const dialog = useRef(null)
   const gesture = useRef(null)
@@ -141,29 +147,39 @@ function Studio() {
     setElapsed(Math.round)
   }
   function setCompare(value) {
-    if (!value && elapsed > draft.frames) setElapsed(draft.frames)
+    const end = value === 'directions' ? partner.frames : value ? item.original.frames : 0
+    setElapsed(Math.min(elapsed, Math.max(draft.frames, end)))
     changeCompare(value)
   }
   function seek(f) {
     pause()
     fresh.current = false
-    setElapsed(clamp(f, 0, draft.frames))
+    setElapsed(clamp(f, 0, last))
   }
   function choose(id, direction, preview = null) {
+    if (!id) return
+    if (!preview && review?.partner && id === draft.id && direction === review.partner.direction) {
+      setCurrent(slot(review.partner))
+      setReview({...review, draft: review.partner, partner: draft})
+      if (compare !== 'directions') setElapsed(Math.min(elapsed, review.partner.frames))
+      return
+    }
+    const switching = id === draft.id && direction !== draft.direction && !review && !preview
     const keepLooping = playing && loop && !preview && !review
     if (!keepLooping) pause()
     if (!review) times.current[current] = frame
     const key = id + '/' + direction
-    const n = library[key].draft.frames
+    const next = library[key].draft
     setCurrent(key)
     setReview(preview)
-    setElapsed(keepLooping ? 0 : preview?.frame ?? times.current[key] ?? Math.round(n / 2))
+    if (switching) setElapsed(compare === 'directions' ? elapsed : Math.min(elapsed, next.frames))
+    else setElapsed(keepLooping ? 0 : preview?.frame ?? times.current[key] ?? entryFrame(next))
     if (preview) {
       setFlip(preview.flip)
       changeCompare(preview.compare ?? false)
       setSpeed(preview.speed ?? speed)
     }
-    fresh.current = !keepLooping
+    if (!switching) fresh.current = !keepLooping
   }
   useEffect(() => {
     function navigate() {
@@ -258,14 +274,16 @@ function Studio() {
       else if (key === 'arrowleft' || key === 'arrowright') {
         const next = key === 'arrowright'
         const keys = keyFrames(draft)
-        if (!e.shiftKey) seek(frame + (next ? 1 : -1))
-        else seek((next ? keys.find(f => f > frame) : keys.reverse().find(f => f < frame)) ?? frame)
-      } else if (key === 'home' || key === 'end') seek(key === 'home' ? 0 : draft.frames)
+        if (!e.shiftKey) seek(cursor + (next ? 1 : -1))
+        else seek((next ? keys.find(f => f > cursor) : keys.reverse().find(f => f < cursor)) ?? cursor)
+      } else if (key === 'home' || key === 'end') seek(key === 'home' ? 0 : last)
       else if (key === ' ') { if (!e.repeat) play() }
       else if (e.repeat) return
       else if (key === 'f') setFlip(!flip)
       else if (key === 'l') setLoop(!loop)
-      else if (key === 'c') setCompare(!compare)
+      else if (key === 'c') setCompare(compare !== true)
+      else if (key === 'd') setCompare(compare === 'directions' ? false : 'directions')
+      else if (key === 't' && draft.launch) seek(draft.launch.push)
       else if (key === 'r') choose(reverse(draft.id), draft.direction)
       else if (key === 'k') update(draft.keys[frame] ? removeKey(draft, frame) : pin(draft, frame))
       else if (key === '?') help()
@@ -282,12 +300,14 @@ function Studio() {
     try {
       const page = new URL(location.href)
       page.searchParams.set('athlete', initial.athlete)
-      url = shareLink(page, draft, {frame: Math.round(elapsed), flip, compare, speed, camera: view.current?.camera()})
+      url = shareLink(page, draft, {frame: Math.round(elapsed), flip, compare, speed, camera: view.current?.camera(),
+        ...(compare === 'directions' ? {partner} : {})})
     }
     catch (error) { return setNotice(error.message) }
     try {
       await navigator.clipboard.writeText(url)
-      setNotice('Link copied with this draft, frame and camera.')
+      setNotice(compare === 'directions' ? 'Link copied with both directions, frame and camera.' :
+        'Link copied with this draft, frame and camera.')
     } catch { window.prompt('Copy the link to this draft', url) }
   }
   function download() {
@@ -315,21 +335,21 @@ function Studio() {
       <Library {...{draft, library, choose, help}} />
       <main>
         {review && <div className="review" role="status">
-          <span>Previewing a shared draft</span>
+          <span>{review.partner ? 'Previewing both · apply ' + title(draft.direction) : 'Previewing a shared draft'}</span>
           <Button size="sm" variant="ghost" onClick={() => choose(draft.id, draft.direction)}>Dismiss</Button>
           <Button size="sm" onClick={() => {
             replace(edit(item, draft, null, times.current[current] ?? 0), frame)
             setReview(null)
           }}>Use draft</Button>
         </div>}
-        <Stage {...props} {...{original, choose, library, setFlip, compare, setCompare, mode, view, elapsed}}
+        <Stage {...props} {...{other, choose, library, setFlip, compare, setCompare, mode, view, elapsed}}
           sharedCamera={review?.camera} athlete={initial.athlete}
           handles={pane === 'pose' && !playing && !review} />
-        <Timeline {...props} {...{playing, play, loop, setLoop, speed, setSpeed}} />
+        <Timeline {...props} {...{playing, play, loop, setLoop, speed, setSpeed, cursor, last}} />
       </main>
       <Inspector {...props} {...{pane, setPane, mode, setMode, copyPose, pastePose, copied}} duration={duration}
         tune={next => update(next, frame, true)}
-        modified={changed(item)} reset={() => update(item.original, Math.round(item.original.frames / 2))} />
+        modified={changed(item)} reset={() => update(item.original, entryFrame(item.original))} />
       {notice && <div className="toast" role="status">{notice}</div>}
       <Shortcuts dialog={dialog} />
     </div>

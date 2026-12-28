@@ -7,12 +7,11 @@ import {filmstrip} from './view.js'
 import {NumberField, Select, Tool} from './controls.jsx'
 import {KeyButton} from './inspector.jsx'
 
-function Track({draft, frame, at, seek, update, flip, review}) {
+function Track({draft, cursor: frame, last: frames, at, seek, update, flip, review}) {
   const canvas = useRef(null)
   const track = useRef(null)
   const drag = useRef(null)
   const [width, setWidth] = useState(600)
-  const frames = draft.frames
   const count = Math.min(frames + 1, clamp(Math.round(width / 76), 4, 15))
   const inside = width * (1 - 1 / count)
   const step = [1, 2, 3, 4, 5, 10, 15, 20, 30, 60].find(n => n * inside / frames >= 33) ?? 60
@@ -23,8 +22,8 @@ function Track({draft, frame, at, seek, update, flip, review}) {
     return () => resize.disconnect()
   }, [])
   useLayoutEffect(() => {
-    filmstrip(canvas.current, draft, at, flip, count)
-  }, [draft, at, flip, count, width])
+    filmstrip(canvas.current, draft, at, flip, count, frames)
+  }, [draft, at, flip, count, width, frames])
   function frameAt(e) {
     const rect = track.current.getBoundingClientRect()
     return clamp(Math.round((e.clientX - rect.left) / rect.width * frames), 0, frames)
@@ -58,17 +57,18 @@ function Track({draft, frame, at, seek, update, flip, review}) {
         <span key={f} style={{left: left(f)}} className="tick">
           {f === frames || (f % step === 0 && (frames - f) * inside / frames >= 22) ? f : null}
         </span>)}
+      {draft.launch && <span className="lift-mark" style={{left: left(draft.launch.push)}} />}
+      {frames > draft.frames && <span className="clip-hold" style={{left: left(draft.frames)}} />}
       <div className="playhead" style={{left: left(frame)}} />
       {keyFrames(draft).map(f => <span key={f} data-frame={f} className="key"
         data-active={frame === f} style={{left: left(f), width: Math.min(23, inside / frames)}}
-        title={f === 0 || f === frames ? 'End pose' : 'Frame ' + f + ' · Drag to retime'} />)}
+        title={f === 0 || f === draft.frames ? 'End pose' : 'Frame ' + f + ' · Drag to retime'} />)}
     </div>
   </div>
 }
 
 export function Timeline({playing, play, loop, setLoop, speed, setSpeed, pause, ...props}) {
-  const {draft, frame, seek} = props
-  const frames = draft.frames
+  const {draft, cursor: frame, last: frames, seek} = props
   return <section className="timeline" aria-label="Playback">
     <div className="transport">
       <div className="frame-readout">
@@ -106,6 +106,10 @@ export function Timeline({playing, play, loop, setLoop, speed, setSpeed, pause, 
     <div className="timeline-footer">
       <KeyButton {...props} />
       <span>{keyFrames(draft).length} keys</span>
+      {draft.launch && <button className="jump-lift" onClick={() => seek(draft.launch.push)}
+        title="Jump to the frame the feet leave the bed (T)" aria-label="Jump to liftoff">
+        Liftoff · {draft.launch.push}f
+      </button>}
       <span className="time">{Math.round(1000 * frame / fps)} / {Math.round(1000 * frames / fps)} ms</span>
       <span className="fps">{fps} fps</span>
     </div>

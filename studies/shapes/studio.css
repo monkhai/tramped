@@ -103,11 +103,11 @@ nav { border-right: 1px solid var(--line) }
 .nav-heading { height: 57px; flex: none; justify-content: space-between; padding: 0 19px }
 .nav-heading span { background: #24252b; color: #b0b1bb; font-size: 11px; border-radius: 5px; padding: 1px 6px }
 .catalog { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 10px; scrollbar-width: thin; scrollbar-color: var(--border) transparent }
-.catalog section { padding-block: clamp(8px, 1.8vh, 21px) }
+.catalog section { padding-block: clamp(7px, 1.08vh, 14px) }
 .catalog section:first-child { padding-top: 6px }
 .catalog section + section { border-top: 1px solid var(--line) }
 .catalog h3 { color: var(--muted); font-size: 12px; padding: 0 10px 7px; font-weight: 500 }
-.catalog button { width: 100%; height: clamp(30px, 4.25vh, 40px); justify-content: start; gap: 10px; padding: 0 10px; font-size: 13px }
+.catalog button { width: 100%; height: clamp(29px, 3.58vh, 38px); justify-content: start; gap: 10px; padding: 0 10px; font-size: 13px }
 .catalog svg { width: 18px; height: 18px; color: var(--muted) }
 .catalog small { color: #858794; margin-left: auto; font-size: 11.5px; font-weight: 400 }
 .catalog button[aria-current=true] { background: var(--active); color: #e1e3ff }
@@ -126,6 +126,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
 h1 { position: relative; font-size: 17px; line-height: 1.3; letter-spacing: -.025em; font-weight: 580; gap: 9px }
 h1 svg { width: 17px; height: 17px; color: var(--muted) }
 .direction svg { width: 14px; height: 14px; stroke-width: 2 }
+.direction [data-state=on] { color: #e3e5ff; background: #343650; box-shadow: inset 0 0 0 1px #545783 }
 .scene {
   position: relative; flex: 1; min-height: 0; isolation: isolate;
   background: radial-gradient(ellipse at 50% 44%, #262731 0, #1a1b22 53%, #14151a 91%);
@@ -144,8 +145,11 @@ h1 svg { width: 17px; height: 17px; color: var(--muted) }
 .joints button:active { cursor: grabbing }
 .joints button:is(:hover,:active)::before { background: white; border-color: var(--primary); box-shadow: 0 0 0 5px #858bf65e }
 .comparison { position: absolute; display: flex; inset: 0; pointer-events: none }
-.comparison span { width: 50%; text-align: right; padding: 20px 15px; font-size: 12px; font-weight: 500; color: var(--muted) }
-.comparison span + span { border-left: 1px solid #ffffff15; color: var(--bright); text-align: left }
+.comparison span { width: 50%; text-align: right; padding: 58px 16px 0; font-size: 12px; font-weight: 500; color: var(--muted) }
+.comparison span + span { border-left: 1px solid #ffffff20; text-align: left }
+.comparison span[data-active=true] { color: var(--bright) }
+.comparison button { pointer-events: auto; font-size: inherit; gap: 5px; color: inherit; padding: 4px; border-radius: 4px }
+.comparison button svg { width: 13px; height: 13px }
 .stage-tools, .camera-tools { position: absolute; justify-content: space-between; gap: 6px; left: 17px; right: 17px; pointer-events: none }
 .stage-tools { top: 16px }
 .camera-tools { bottom: 16px }
@@ -156,6 +160,7 @@ h1 svg { width: 17px; height: 17px; color: var(--muted) }
 .toolset svg { width: 15px; height: 15px }
 .zoom { font-size: 12px; height: 26px; width: 44px }
 .orbit-help, .fallback { font-size: 11.5px; color: #90919e }
+[data-takeoff=true] .orbit-help { background: #14151bdb; color: var(--second); border-radius: 5px; padding: 5px 8px }
 .orbit-help span { padding-inline: 4px }
 .fallback { position: absolute; left: 14px; bottom: 49px }
 .loading { position: absolute; inset: 35% 0; display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted) }
@@ -180,6 +185,11 @@ h1 svg { width: 17px; height: 17px; color: var(--muted) }
   box-shadow: inset 0 0 0 1px #34353b; pointer-events: none;
 }
 .rail { position: absolute; top: 0; bottom: 12px; left: calc(50% / var(--columns)); right: calc(50% / var(--columns)); border-bottom: 1px solid var(--border) }
+.lift-mark { position: absolute; top: 20px; bottom: 0; border-left: 1px dashed #6dd5be; pointer-events: none }
+.clip-hold { position: absolute; top: 24px; height: var(--tile); right: calc(-50% / (var(--columns) - 1)); background: #12131888; border-left: 1px dashed #a0a1b180; pointer-events: none }
+.lift-mark::before { content: ''; position: absolute; bottom: -4px; left: -4px; width: 7px; height: 7px; border-radius: 50%; background: #6dd5be }
+.jump-lift { font-size: 11.5px; color: #82d7bf; border-radius: 5px; padding: 4px; gap: 5px }
+.jump-lift::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
 .tick, .key, .playhead { position: absolute; transform: translateX(-50%) }
 .tick { top: 0; font-size: 10.5px; color: var(--muted); line-height: 1; pointer-events: none }
 .tick::after { content: ''; position: absolute; left: 50%; top: 15px; width: 1px; height: 5px; background: #565760 }
@@ -224,6 +234,10 @@ aside section:last-child { border: 0 }
 .graph-time { display: block; width: 1px; bottom: 0; background: #a6acff99; position: absolute }
 .graph-time::before { position: absolute; transform: translate(-50%, -50%); background: #e4e6ff; border-color: var(--primary) }
 .windows p, .pose-header p { margin-top: 6px }
+.launch-lengths { display: flex; margin: 12px 0 9px; gap: 18px }
+.launch-lengths label { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--second) }
+.launch-lengths .number { padding-inline: 5px }
+.launch .timing-track { margin-top: 10px }
 .timing-track { margin-top: 17px; font-size: 12.5px; color: var(--second) }
 .timing-track output { font-size: 12px; color: var(--second) }
 .timing-track output span { color: var(--muted); margin: 0 2px }
@@ -266,10 +280,10 @@ dialog p + p { margin-top: 8px }
 @media (max-height: 810px) {
   .workspace { grid-template-rows: 47px minmax(0, 1fr) }
   .nav-heading, .stage-heading, [data-slot=tabs-list] { height: 49px }
-  .catalog section { padding-block: 10px }
+  .catalog section { padding-block: 7px }
   .catalog section:first-child { padding-top: 1px }
   .catalog h3 { padding-bottom: 4px }
-  .catalog button { height: 30px }
+  .catalog button { height: 29px }
   .transport { height: 50px }
   .timeline { padding-bottom: 6px; --tile: 50px }
   .timeline-footer { height: 31px }
@@ -305,6 +319,9 @@ dialog p + p { margin-top: 8px }
   h1:focus-within { outline: 2px solid var(--primary); outline-offset: 5px; border-radius: 3px }
   .orbit-help { font-size: 11px }
 }
+@media (max-width: 1060px), (max-height: 780px) {
+  .scene:has(.comparison) > canvas, .scene:has(.comparison) .joints { top: 38px; height: calc(100% - 38px) }
+}
 @media (max-width: 735px) {
   .workspace { display: flex; flex-direction: column; min-height: 640px }
   header { height: 48px; padding: 0 12px; flex: none }
@@ -325,7 +342,7 @@ dialog p + p { margin-top: 8px }
   .stage-tools .toolset [data-slot=button] { width: 30px }
   .toolset [data-slot=button], .stage-tools [data-slot=toggle-group-item], .zoom { font-size: 11.5px; height: 24px }
   .camera-tools [data-slot=button][data-size=icon] { width: 24px }
-  .comparison span { padding: 44px 12px 0; font-size: 11px }
+  .scene:has(.comparison) > canvas, .scene:has(.comparison) .joints { top: 52px; height: calc(100% - 52px) }
   .timeline { --tile: 45px; padding: 0 12px 6px }
   .transport { height: 49px }
   .playback { gap: 0 }
@@ -350,17 +367,24 @@ dialog p + p { margin-top: 8px }
   .scene { height: 31dvh; min-height: 190px }
   .timeline { --tile: 35px; padding-bottom: 0 }
   .transport { height: 40px }
-  .timeline-footer { display: none }
+  .timeline-footer:not(:has(.jump-lift)) { display: none }
   [data-slot=tabs-list] { height: 39px }
 }
-@media (min-width: 736px) and (max-width: 1000px), (max-width: 735px) {
+@media (max-width: 1060px) {
   .comparison span { padding: 49px 8px 0; font-size: 11px }
+}
+@media (max-width: 735px) {
+  .comparison span { padding-top: 42px }
+  .review span { font-size: 11px }
 }
 @media (max-width: 430px) {
   h1 { font-size: 14px; gap: 4px }
   h1 svg { width: 14px }
   .direction [data-slot=toggle-group-item] { font-size: 11px; padding: 0 6px }
   .pair { gap: 4px }
+  .timeline-footer { gap: 5px }
+  .timeline-footer:has(.jump-lift) .time { display: none }
+  .jump-lift { margin-left: auto }
 }
 @media (max-width: 375px) {
   .stage-heading { padding-inline: 7px }

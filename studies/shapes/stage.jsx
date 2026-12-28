@@ -1,8 +1,8 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {ArrowLeftRight, ArrowRight, ChevronDown, LoaderCircle, Maximize, Minus, Plus, RotateCcw, RotateCw, Rotate3d, SquareSplitHorizontal} from 'lucide-react'
+import {ArrowLeftRight, ArrowRight, ChevronDown, Columns2, LoaderCircle, Maximize, Minus, Plus, RotateCcw, RotateCw, Rotate3d, SquareSplitHorizontal} from 'lucide-react'
 import {Choices, Tool} from './controls.jsx'
 import {changed} from './drafts.js'
-import {clamp, label, pairs, pin, reverse, shapes, title} from './motion.js'
+import {clamp, directions, groupName, label, pairs, pin, reverse, sources, title} from './motion.js'
 import {studioView} from './view.js'
 import {angles} from '../../pose/scene.js'
 import {createDrag} from '../../pose/drag.js'
@@ -50,14 +50,14 @@ function Heading({draft, choose, library}) {
       <h1>{title(from)}<ArrowRight />{title(to)}<ChevronDown className="mobile" />
         <select className="mobile" aria-label="Transition" value={draft.id}
           onChange={e => choose(e.target.value, draft.direction)}>
-          {shapes.map(start => <optgroup key={start} label={'From ' + title(start)}>
+          {sources.map(start => <optgroup key={start} label={groupName(start)}>
             {pairs.filter(id => id.startsWith(start + '-')).map(id =>
               <option key={id} value={id}>{label(id)}{changed(library[id + '/' + draft.direction]) ? ' •' : ''}</option>)}
           </optgroup>)}
         </select>
       </h1>
-      <Tool name="Reverse transition" hint={'Switch to ' + label(reverse(draft.id)) + ' (R)'}
-        onClick={() => choose(reverse(draft.id), draft.direction)}><ArrowLeftRight /></Tool>
+      {reverse(draft.id) && <Tool name="Reverse transition" hint={'Switch to ' + label(reverse(draft.id)) + ' (R)'}
+        onClick={() => choose(reverse(draft.id), draft.direction)}><ArrowLeftRight /></Tool>}
     </div>
     <Choices label="Flip direction" className="direction" value={draft.direction}
       onChange={direction => choose(draft.id, direction)}
@@ -67,7 +67,8 @@ function Heading({draft, choose, library}) {
 
 export function Stage({compare, setCompare, flip, setFlip, choose, library, handles, mode,
   view, athlete, sharedCamera, elapsed, ...props}) {
-  const {draft, at, original} = props
+  const {draft, at, other} = props
+  const split = compare === 'directions'
   const ref = useRef(null)
   const layer = useRef(null)
   const [status, setStatus] = useState('loading')
@@ -101,13 +102,13 @@ export function Stage({compare, setCompare, flip, setFlip, choose, library, hand
   useLayoutEffect(() => {
     if (status === '3d' || status === 'joints') {
       view.current?.update({draft, elapsed, frame: Math.min(elapsed, draft.frames), at,
-        compare, flip, original, handles: layer.current})
+        compare, flip, other, handles: layer.current})
     }
-  }, [status, draft, elapsed, at, compare, flip, original, handles, view])
+  }, [status, draft, elapsed, at, compare, flip, other, handles, view])
 
   return <section className="stage" aria-label="Gymnast preview">
     <Heading {...{draft, choose, library}} />
-    <div className="scene">
+    <div className="scene" data-takeoff={!!draft.launch}>
       <canvas ref={ref} data-mode={status} aria-label="Drag to orbit. Scroll or pinch to zoom."
         onDoubleClick={() => view.current?.zoom(0)} />
       {status === 'loading' && <div className="loading"><LoaderCircle />Loading gymnast…</div>}
@@ -115,7 +116,16 @@ export function Stage({compare, setCompare, flip, setFlip, choose, library, hand
       {status === 'error' && <div className="loading">Couldn’t load the gymnast. Reload to try again.</div>}
       {status === 'joints' && <small className="fallback">Joint view · WebGL unavailable</small>}
       {compare && <div className="comparison">
-        <span>Original · {original.frames}f</span><span>Draft · {draft.frames}f</span>
+        {split ? directions.map(dir => {
+          const active = draft.direction === dir
+          return <span key={dir} data-active={active}>
+            <button aria-label={'Edit ' + dir + ' direction'} aria-pressed={active}
+              onClick={() => { if (!active) choose(draft.id, dir) }}>
+              {dir === 'forward' ? <RotateCw /> : <RotateCcw />}
+              {title(dir)} · {active ? draft.frames : other.draft.frames}f
+            </button>
+          </span>
+        }) : <><span>Original · {other.draft.frames}f</span><span data-active="true">Draft · {draft.frames}f</span></>}
       </div>}
       {handles && (status === '3d' || status === 'joints') && <Handles {...props} {...{layer, view, mode}} />}
       <div className="stage-tools">
@@ -124,8 +134,10 @@ export function Stage({compare, setCompare, flip, setFlip, choose, library, hand
         <div className="toolset">
           <Tool name="Preview flip" hint="Preview a half somersault (F)" size="sm"
             aria-pressed={flip} onClick={() => setFlip(!flip)}><Rotate3d /><span>Flip</span></Tool>
-          <Tool name="Compare" hint="Play the original and draft on the same clock (C)" size="sm"
-            aria-pressed={compare} onClick={() => setCompare(!compare)}><SquareSplitHorizontal /><span>Compare</span></Tool>
+          <Tool name="Compare directions" hint="Forward and backward drafts side by side (D)" size="sm"
+            aria-pressed={split} onClick={() => setCompare(split ? false : 'directions')}><Columns2 /><span>Directions</span></Tool>
+          <Tool name="Compare" hint="Compare this draft with its original (C)" size="sm"
+            aria-pressed={compare === true} onClick={() => setCompare(compare !== true)}><SquareSplitHorizontal /><span>Compare</span></Tool>
         </div>
       </div>
       <div className="camera-tools">

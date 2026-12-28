@@ -66,9 +66,38 @@ function Easing({curve, onChange, time}) {
   </div>
 }
 
+function TimingTrack({name, range, change, children}) {
+  return <div className="timing-track">
+    <div className="row">
+      {children ?? <span>{name}</span>}
+      <output>{range[0]}% <span>–</span> {range[1]}%</output>
+    </div>
+    <Slider labels={[name + ' start', name + ' end']} value={range} minStepsBetweenThumbs={1}
+      preserveThumbOrder onValueChange={change} />
+  </div>
+}
+
+function LaunchTiming({launch, frames, change}) {
+  return <section className="windows launch">
+    <h3>Tramp takeoff</h3>
+    <div className="launch-lengths">
+      <label>Push-off<NumberField label="Push-off in frames" unit="f" min={2}
+        max={frames - launch.hold - 2} value={launch.push} onChange={push => change({...launch, push})} /></label>
+      <label>Hold<NumberField label="Overhead hold in frames" unit="f" min={0}
+        max={frames - launch.push - 2} value={launch.hold} onChange={hold => change({...launch, hold})} /></label>
+    </div>
+    <p>Time the lift and extension during push-off. Hold the overhead reach after liftoff.</p>
+    <TimingTrack name="Arm lift" range={launch.arms} change={arms => change({...launch, arms})} />
+    <TimingTrack name="Knee extension" range={launch.legs} change={legs => change({...launch, legs})} />
+  </section>
+}
+
 function Timing({draft, frame, tune, duration}) {
-  const {frames, windows, turn, curve} = draft
+  const {frames, windows, turn, curve, launch} = draft
   const minimum = minFrames(draft)
+  const start = launch ? launch.push + launch.hold : 0
+  const graph = <Easing time={clamp((frame - start) / (frames - start), 0, 1)} curve={curve}
+    onChange={value => tune({...draft, curve: value})} />
   // Keep the twist angle in view even when a fold also has four body tracks.
   const tracks = Object.keys(windows).filter(name => name !== 'Turn')
   if (windows.Turn) tracks.unshift('Turn')
@@ -83,25 +112,20 @@ function Timing({draft, frame, tune, duration}) {
       </div>
       <Slider labels={['Duration']} min={Math.min(minimum, maxFrames - 1)} max={maxFrames} value={[frames]}
         disabled={minimum === maxFrames} onValueChange={([n]) => duration(n)} />
-      <Easing time={frame / frames} curve={curve} onChange={value => tune({...draft, curve: value})} />
+      {!launch && graph}
     </section>
+    {launch && <LaunchTiming {...{launch, frames}} change={value => tune({...draft, launch: value})} />}
     <section className="windows">
-      <h3>Body timing</h3>
-      <p>Drag the ends to set when each part moves.</p>
-      {tracks.map(track => {
-        const range = windows[track]
-        return <div className="timing-track" key={track}>
-          <div className="row">
-            {track === 'Turn' ? <label className="twist-angle">Twist
-              <NumberField label="Twist angle in degrees" unit="°" min={0} max={720} value={turn}
-                onChange={value => tune({...draft, turn: value})} />
-            </label> : <span>{track}</span>}
-            <output>{range[0]}% <span>–</span> {range[1]}%</output>
-          </div>
-          <Slider labels={[track + ' start', track + ' end']} value={range} minStepsBetweenThumbs={1}
-            preserveThumbOrder onValueChange={value => tune({...draft, windows: {...windows, [track]: value}})} />
-        </div>
-      })}
+      <h3>{launch ? 'Airborne shape' : 'Body timing'}</h3>
+      <p>{launch ? 'Timing runs from frame ' + start + ' to ' + frames + '.' : 'Drag the ends to set when each part moves.'}</p>
+      {tracks.map(track => <TimingTrack key={track} name={track} range={windows[track]}
+        change={value => tune({...draft, windows: {...windows, [track]: value}})}>
+        {track === 'Turn' ? <label className="twist-angle">Twist
+          <NumberField label="Twist angle in degrees" unit="°" min={0} max={720} value={turn}
+            onChange={value => tune({...draft, turn: value})} />
+        </label> : null}
+      </TimingTrack>)}
+      {launch && graph}
     </section>
   </>
 }
