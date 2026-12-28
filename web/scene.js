@@ -78,8 +78,10 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
   }
   let lastPose,lastWrap,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
+    const wide=!shot&&look&&zoom<1
+    const scale=look?(canvas.magnification??1):1
     const sample=look&&!shot?{
-      source:state.fall??state.dynamics??state,view:azimuth,zoom,
+      source:state.fall??state.dynamics??state,view:wide?'wide':azimuth,zoom:scale,
       time:state.fall?.t??state.total-(state.previousFrame?state.stepSize*(1-state.fraction):0),
       speed:state.timeScale,v:state.v
     }:null
@@ -104,8 +106,7 @@ export async function stage(canvas,exporting=false,arenas,athlete=arenas?.athlet
     // The replay camera depends only on the interpolated flight. Send
     // the hall to the GPU before fitting the webbing, cloth and limbs.
     camera.aspect=canvas.width/canvas.height
-    camera.zoom=!look&&arenas?.competing&&zoom<=1?(zoom<1?.66:.85):1
-    const wide=!shot&&look&&zoom<1
+    camera.zoom=!look&&arenas?.competing&&zoom<=1?(zoom<1?.66:.85):scale
     const tracking=!shot&&state.cameraDrop!=null
     if(wide)look.wide(camera,arenas?.competing)
     else if(tracking&&look)look.track(camera,state,azimuth,zoom,arenas?.competing)

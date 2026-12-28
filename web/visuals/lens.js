@@ -13,12 +13,11 @@ function scale(width,height,ratio,reduced=false){
 // shot together. In the gym the camera must stay inside the return wall.
 function wide(camera,competition){
   const z=competition?18:11.59
-  const x=competition?-2.45:0
   const span=Math.max(11.78,(competition?15.8:9.2)/camera.aspect)
-  camera.position.set(x,3.95,z)
+  camera.filmOffset=0
+  camera.position.set(0,3.95,z)
   camera.lookAt(0,3.68,0)
-  camera.zoom=1
-  camera.fov=2*Math.atan(span*.5/Math.hypot(x,z,.27))*T.MathUtils.RAD2DEG
+  camera.fov=2*Math.atan(span*.5/Math.hypot(z,.27))*T.MathUtils.RAD2DEG
   camera.updateProjectionMatrix()
 }
 

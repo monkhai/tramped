@@ -28,6 +28,34 @@ async function check(path){
   }
   const initial=await capture()
   const layout=await canvas.boundingBox()
+  // Zoom changes the lens on an otherwise idle frame. It must leave
+  // the preset, the drawing buffer and the simulation alone.
+  const value=page.getByRole('button',{name:/^Reset zoom/})
+  const plus=page.getByRole('button',{name:'Zoom in',exact:true})
+  const minus=page.getByRole('button',{name:'Zoom out',exact:true})
+  assert.equal(await value.textContent(),'1×')
+  await plus.click()
+  assert.equal(await value.textContent(),'1.1×')
+  assert.match(await camera.getAttribute('aria-label'),/view Side$/)
+  assert.deepEqual(await canvas.boundingBox(),layout)
+  assert.ok(!(await capture()).data.equals(initial.data),'zoom did not redraw the ready frame')
+  await minus.click()
+  assert.equal(await value.textContent(),'1×')
+  await canvas.hover()
+  await page.mouse.wheel(0,-100)
+  await page.waitForFunction(()=>document.querySelector('#stage > canvas').magnification===1.1)
+  await page.keyboard.press('-')
+  assert.equal(await value.textContent(),'1×')
+  for(let i=0;i<12;i++)await page.keyboard.press('=')
+  assert.equal(await value.textContent(),'2×')
+  assert.ok(await plus.isDisabled())
+  await value.click()
+  for(let i=0;i<4;i++)await page.keyboard.press('-')
+  assert.equal(await value.textContent(),'0.7×')
+  assert.ok(await minus.isDisabled())
+  await value.click()
+  assert.equal(await value.textContent(),'1×')
+  assert.equal(await page.evaluate(()=>document.body.dataset.view||document.querySelector('#stage > canvas').dataset.phase),'ready')
   // The same stationary scene fills the window without resetting a run
   // or swallowing the next ordinary keyboard action.
   await canvas.dblclick()
@@ -143,6 +171,9 @@ async function checkReplayStart(){
       $('next').click()
       window.stepPicture(30)
       const stepped=frame()
+      document.querySelector('[aria-label="Zoom in"]').click()
+      window.stepPicture(30)
+      const zoomed=frame()
       $('seek').value=0
       $('seek').dispatchEvent(new Event('input',{bubbles:true}))
       window.stepPicture(30)
@@ -154,13 +185,14 @@ async function checkReplayStart(){
       window.stepPicture(10)
       $('closeReplay').click()
       const view=window.stepPicture(10)
-      return {cold,stepped,restart,view,busy:$('transport').hasAttribute('aria-busy')}
+      return {cold,stepped,zoomed,restart,view,busy:$('transport').hasAttribute('aria-busy')}
     })
     for(const {held,next} of [result.cold,result.restart]){
       assert.ok(held.length>1&&held.every(i=>i===0))
       assert.equal(next,1)
     }
     assert.equal(result.stepped,2)
+    assert.equal(result.zoomed,result.stepped)
     assert.equal(result.view,'ready')
     assert.equal(result.busy,false)
     assert.deepEqual(errors,[])

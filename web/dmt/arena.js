@@ -77,9 +77,10 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       prevRatio=devicePixelRatio
       prevReduced=reduced
     }
+    camera.zoom=look?(canvas.magnification??1):1
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion
-    // The runway camera stays level below 2 m. At recovery it holds
+    // The runway camera stays level during strides. At recovery it holds
     // the original touchdown point as the athlete steps away.
     const focusX=g.landingX??x
     let y=motion.y??g.airY
@@ -144,7 +145,8 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     }
     const overview=bedPreview(g,mode,look?.bounds)
     light(overview?bedAim:person.position)
-    if(!early||Math.max(2,startY)!==Math.max(2,y))view(g,mode,focusX,y)
+    const threshold=camera.zoom>1?1.4:2
+    if(!early||Math.max(threshold,startY)!==Math.max(threshold,y))view(g,mode,focusX,y)
     // Warm the athlete and apparatus together, even when the camera
     // opens at the far end of the runway.
     if(warm){
@@ -164,6 +166,6 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     }
     // A cut from the apparatus to the approach must not count as
     // camera travel across the entire runway.
-    draw(sample&&{...sample,view:overview?-1:mode,v:g.v},g,legs)
+    draw(sample&&{...sample,view:overview?-1:mode,zoom:camera.zoom,v:g.v},g,legs)
   }
 }

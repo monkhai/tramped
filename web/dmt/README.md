@@ -35,6 +35,7 @@ The top-right tally lists skills completed in the current pass and clears when y
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ or Shift + ↑ | In flight, tap for a half twist or hold Shift for a quarter twist with straight arms. Tuck goes to puck. Pike opens to straight. |
 | C | Start in Side and cycle through Follow, High and Front. High shows foot placement during compression. |
+| − or + | Change zoom from 0.7× to 2× during a pass or replay. Scrolling over the picture also works. Click the value to reset to 1×. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |
 | V, P | Watch the example from the start screen or review a finished attempt. |

@@ -11,7 +11,7 @@ import {example,frame,replay} from '../dmt/replay.js'
 import {stride} from '../dmt/stride.js'
 import {runSpeed} from '../dmt/approach.js'
 import {trackHeight} from '../dmt/course.js'
-import {courseView} from '../dmt/camera.js'
+import {courseView,sideMode} from '../dmt/camera.js'
 import {sampleReplay} from './replay.js'
 import {training,championship} from './format.js'
 
@@ -51,15 +51,17 @@ test('Double Mini keeps the run, inverted dismount and two-step recovery in all 
     person.rotation.set(0,f.yaw,f.angle,'ZYX')
     person.position.set(f.stance?.hipX??(f.run?f.x+center.x:f.x),f.stance?.hipY??y,0)
     person.updateMatrixWorld(true)
-    for(const [room,aspect] of [[training,16/9],[championship,16/9],[training,1]])for(const mode of [0,1,2]){
+    for(const [room,aspect] of [[training,16/9],[championship,16/9],[training,1]])for(const [mode,zoom] of [[0,1],[sideMode,1],[sideMode,2],[2,1]]){
       const camera=new PerspectiveCamera(32,aspect,.1,115)
+      camera.zoom=zoom
       courseView(camera,f,mode,f.landingX??f.x,y,room===championship,room)
       camera.updateMatrixWorld()
       const eye=camera.position
       assert.ok(eye.y<room.top-.1&&eye.z<room.near&&Math.abs(eye.x)<room.half)
       const {min,max}=projectedBounds(person,camera)
-      assert.ok(min.x>-.9&&max.x<.9&&min.y>-.9&&max.y<.9,
-        JSON.stringify({phase:f.phase,t:f.t,aspect,mode,min,max}))
+      const limit=zoom===1?.9:.98
+      assert.ok(min.x>-limit&&max.x<limit&&min.y>-limit&&max.y<limit,
+        JSON.stringify({phase:f.phase,t:f.t,aspect,mode,zoom,min,max}))
     }
   }
   const sprint=frames.findIndex(f=>f.run&&f.vx===runSpeed)

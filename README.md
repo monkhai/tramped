@@ -55,6 +55,7 @@ npm run play
 | A, S, D, F | Hold puck (Free Play only), tuck, pike or layout. Release to open |
 | ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Rapid taps spin faster and draw the arms in. Tuck and pike open to straight. In Free Play, hold A to twist in puck and release A to straighten. |
 | C | Cycle cameras. From Side, press four times for the fixed wide shot, then once more for Front. |
+| − or + | Zoom out or in. You can also scroll over the picture. Click the zoom value to reset to 1×. |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo, reduce GPU use or reassign keys |
 

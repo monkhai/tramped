@@ -1,5 +1,5 @@
 import {MathUtils} from 'three'
-import {followHeight} from '../visuals/camera.js'
+import {followHeight,zoomFollow} from '../visuals/camera.js'
 
 // The first input releases a suspended practice drop. A gymnast at
 // this point in the bounce is sighting the bed, with arms out for balance.
@@ -30,18 +30,15 @@ function frontTrack(camera,state){
   camera.updateProjectionMatrix()
 }
 
-// The side camera is bolted to the gallery, just to the right of centre.
-// Its slight offset separates the near wrist, knee and foot from the far
-// ones. The two steeper side cameras can see down into a loaded bed.
-// Only the line of sight changes during a routine.
+// Side looks square across the bed. Keep the eye and target on the
+// same X so the two ends stay level, even during a drift or fall.
+// The preset selects the lens. camera.zoom is the player's adjustment.
 export function track(camera,state,azimuth,zoom,competition){
+  camera.filmOffset=0
   if(azimuth===frontAzimuth)return frontTrack(camera,state)
   const motion=state.fall??state,x=motion.x,y=state.fall?.y??state.airY
   const close=zoom>1,drop=state.cameraDrop??0
   const side=azimuth===0
-  // Keep the sightline between the timber columns. In the stadium,
-  // turn farther towards the athlete to clear the access stairs.
-  const angle=side?(competition?.259:.099):azimuth
   const radius=side?(competition?12.8:11.65):close?9.60:9.75
   const span=close?3.28:side?5.40:5.65
   const width=close?3.22:competition&&side?9.76:6.72
@@ -55,12 +52,19 @@ export function track(camera,state,azimuth,zoom,competition){
   const hold=side?.25*(1-drop):0
   const focus=close?followHeight(y,.03,.99,-.92,1.06):
     followHeight(y,(side?.62:.67)+hold-.5844*drop,.974,.29+2*hold/.974-.52*drop,2.25-.68*drop)
-  const aim=close?x:x-1.4*Math.tanh(.5*x)
+  // At 2× there is room for a full reach, but little spare height.
+  // Ease the framing towards the athlete as that margin disappears.
+  const tight=side?zoomFollow(camera.zoom):0
+  const height=MathUtils.lerp(focus,y,tight)
+  const aim=side?0:close?x:x-1.4*Math.tanh(.5*x)
   // The start is suspended above the bed. Separate the toes from the
   // far cover at that height so the gymnast never appears to stand on it.
   const eye=side?(competition?2.42:2.30):close?3.85:6.15
-  camera.position.set(radius*Math.sin(angle),eye,radius*Math.cos(angle))
-  camera.lookAt(aim,focus,0)
+  camera.position.set(radius*Math.sin(azimuth),eye,radius*Math.cos(azimuth))
+  camera.lookAt(aim,height,0)
+  // Shift the crop along the bed during off-centre jumps. Keeping the
+  // tripod fixed also lets the floor reuse the apparatus reflections.
+  if(tight)camera.filmOffset=tight*x*camera.getFilmWidth()/Math.hypot(radius,eye-height)
   camera.fov=2*Math.atan(.5*field/radius)*MathUtils.RAD2DEG
   camera.updateProjectionMatrix()
 }

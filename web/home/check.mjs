@@ -432,7 +432,7 @@ async function exercise(mobile) {
     }
     const checkGameControls = async () => {
       // The ranked exit lives in the same nav, hidden during free play.
-      assert.ok(await page.locator('nav > button:not(.ranked-end[hidden]), .pads button').evaluateAll(buttons => buttons.every(button => {
+      assert.ok(await page.locator('nav > button:not(.ranked-end[hidden]), .camera-zoom button, .pads button').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
         return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button

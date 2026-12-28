@@ -22,8 +22,10 @@ body[data-ranked] header { position:relative }
 .ranked-live.finished strong { color:#ffc05e }
 nav > .ranked-end { color:#fff9eb; font-size:25px; font-weight:500; line-height:1 }
 body[data-ranked=trampoline] .deck[inert] .pads { opacity:.32 }
-/* Leave the last rendered frame in place, including during a retry. */
-#stage {
+/* The venue poster has a different angle. Keep it behind the loader
+   only, so it never shows through the live camera as the game opens. */
+#stage { background:var(--ink) }
+#stage:has(#loader:not([hidden])) {
   background:var(--ink) var(--venue-still,none) center / cover no-repeat
 }
 #stage:has(#loader:not([hidden])) > canvas { opacity:0 }
@@ -70,7 +72,6 @@ body[data-ranked=trampoline] .deck[inert] .pads { opacity:.32 }
       opacity:1; background:#04122a8c; backdrop-filter:blur(4px)
     }
   }
-  body:not(.reduce) #stage > canvas { transition:opacity .2s ease }
   body:not(.reduce) .ranked-connecting[open] > div,
   body:not(.reduce) #loader { animation:ranked-arrive .2s ease-out backwards }
   body:not(.reduce) .ranked-connecting.warm[open] > div { animation-delay:.14s }

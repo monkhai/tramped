@@ -1,4 +1,5 @@
 import {renderBudget} from '../film/render-budget.js'
+import {cameraZoom} from '../film/zoom.js'
 import {sideMode,frontMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
@@ -35,6 +36,7 @@ let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,
 // setup so the renderer can prepare the incline before a player arrives.
 const preview=replay(game.settings,meter,null,clips)
 let render
+cameraZoom(document.querySelector('canvas'),'dmt',()=>{dirty=true})
 const budget=renderBudget($('reduceGPU'),()=>{dirty=true})
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
 const live=liveSample()

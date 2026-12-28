@@ -2,6 +2,12 @@ import {MathUtils} from 'three'
 
 const {clamp,lerp}=MathUtils
 
+// The visible span is proportional to 1 / zoom. Blend from the usual
+// framing at 1× to centre tracking when the span has halved at 2×.
+export function zoomFollow(zoom){
+  return clamp(2-2/zoom,0,1)
+}
+
 // Integral of smoothstep. Start and stop the vertical pan without a
 // corner in its velocity or acceleration. Above the blend, leave some
 // of the athlete's rise visible even at the top of a very high bounce.

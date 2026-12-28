@@ -1,4 +1,5 @@
 import {renderBudget} from './film/render-budget.js'
+import {cameraZoom} from './film/zoom.js'
 import {frontAzimuth} from './film/camera.js'
 import {rankedGame} from './ranked/game.js'
 import {trampolineSettings} from './ranked/rules.js'
@@ -35,6 +36,7 @@ const arenas=arenaPicker('trampoline',()=>{
   updated=true
 })
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
+cameraZoom(canvas,'trampoline',()=>{updated=true})
 const cameras=[
   ['Side',0,1],['Angled right',.55,1],['Angled left',-.55,1],
   ['Close',.49,1.92],['Wide',0,.9],['Front',frontAzimuth,1],
@@ -248,7 +250,7 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
-  if(e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom'))return
   if(e.code==='Escape'){
     e.preventDefault()
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()

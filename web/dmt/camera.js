@@ -1,6 +1,6 @@
 import {MathUtils,Vector3 as V} from 'three'
 import {mat,smooth} from './course.js'
-import {followHeight} from '../visuals/camera.js'
+import {followHeight,zoomFollow} from '../visuals/camera.js'
 
 const {lerp}=MathUtils
 export const sideMode=1,frontMode=3
@@ -56,12 +56,19 @@ export function courseView(camera,g,mode,x,y,competing,bounds){
     // rolling from heel to toe should not pull the whole room sideways.
     const bedAim=1.48+.19*(x-1.25)
     const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
-    const aim=lerp(x+1.44,next,smooth((x+4.6)/4.9))
+    const tight=side&&bounds?zoomFollow(camera.zoom):0
+    const lead=lerp(x+1.44,next,smooth((x+4.6)/4.9))
+    const aim=lerp(lead,x+.32,tight)
     const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
     const follow=smooth((y-2.0)/2.8)
     // Leave headroom for pointed toes as the dismount opens upside down.
     // Lift the film camera with its aim so the lens and tilt stay fixed.
-    const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+(bounds?1.83:1.38)*follow
+    const rise=side&&bounds?followHeight(y,0,1,2,3.45):(bounds?1.83:1.38)*follow
+    const normal=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+rise
+    // Keep a steady horizon through each stride, then centre the
+    // inverted athlete when the player has narrowed the field of view.
+    const level=lerp(1.02,1.42,attention)-.12*finish
+    const focus=lerp(normal,lerp(level,y,smooth((y-1.4)/.9)),tight)
     const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
     const distance=10.4
     const span=Math.max(wide,7.25/ratio)
