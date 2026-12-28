@@ -15,7 +15,7 @@ const license=(await Promise.all([
   read('../node_modules/three/LICENSE'),read('./cast/ORIGIN.md'),read('./cast/LICENSE.txt')
 ])).join('\n\n')
 const page=(await read('./template.html')).replace('/* BUNDLE */',()=>script)
-  .replace('/* STYLE */',await read('./hud.css')+await read('./arenas/picker.css')+await read('./arenas/wardrobe.css'))
+  .replace('/* STYLE */',await read('./hud.css')+await read('./arenas/picker.css')+await read('./arenas/wardrobe.css')+await read('./bounce-panel.css'))
   .replace('/* LICENSE */',()=>license)
 await writeFile(path('./index.html'),page)
 

@@ -5,6 +5,9 @@ import {Repetitions} from './repetition.js'
 
 export {rulesVersion} from './version.js'
 export const tickMs = releaseTick * 1000 / springDefaults.speed
+// Ranked Double Mini keeps the original manual Lift and current bed.
+// Neither practice bed selection nor trial timing enters the verified pass.
+export const dmtSettings = Object.freeze({auto:false})
 export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
   unload:true,recover:true,progressive:true,auto:false,focus:false})
 

@@ -132,7 +132,7 @@ window.startStills=async function({sport,layer,first}){
     if(double){
       canvas.style.width=width+'px'
       canvas.style.height=height+'px'
-      draw(game,0,{source:game,time:game.total,speed:0})
+      draw(game,0,false,null,{source:game,time:game.total,speed:0})
     }else{
       draw.resize(width,height)
       draw.render(game,.49,1.92)

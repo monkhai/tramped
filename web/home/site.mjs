@@ -20,7 +20,7 @@ export const games = {
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
-  ...Object.keys(games), 'turntable.html']
+  ...Object.keys(games), 'turntable.html', 'rotation.html']
 
 // Standalone games have no enclosing site. Replace only their header brand
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.

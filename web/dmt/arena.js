@@ -10,7 +10,7 @@ import {prepareCourse} from '../film/course-start.js'
 import {entryAnchor} from './entry-contact.js'
 import {dismountContact} from '../film/dismount-contact.js'
 import {launchHeight} from './approach.js'
-import {trackHeight,floor,mat} from './course.js'
+import {smooth,trackHeight,floor,mat} from './course.js'
 import {courseView,bedPreview} from './camera.js'
 
 const lerp=T.MathUtils.lerp
@@ -30,9 +30,6 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
-  function view(g,mode,x,y){
-    courseView(camera,g,mode,x,y,arenas?.competing,look?.bounds)
-  }
   const athlete=performanceAthlete(arenas?.athlete)
   const light=lighting(scene,renderer,false,look?.keyPosition),bedAim=new V(1.4,.5,0)
   const shadowTexture=shadowMap()
@@ -61,7 +58,8 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     else renderer.render(scene,camera)
   }
   let prevW,prevH,prevRatio,prevReduced,lastPose,lastLegs,lastWrap,body
-  return (g,mode=0,sample)=>{
+  const point=new V()
+  return (g,mode=0,detail=false,mountFrames,sample)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
@@ -78,6 +76,11 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       prevReduced=reduced
     }
     camera.zoom=look?(canvas.magnification??1):1
+    // Only the embedded phone layout places the timing bar over the canvas.
+    const inset=!look&&embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0
+    function view(g,mode,x,y){
+      courseView(camera,g,mode,x,y,arenas?.competing,look?.bounds,detail,inset)
+    }
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion
     // The runway camera stays level during strides. At recovery it holds
@@ -111,6 +114,9 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     }
     if(warm&&look&&preview)prepareCourse(preview,rig,body.center,update)
     let anchor=x,patch
+    if(g.phase==='bed'&&g.flatStroke){
+      patch={level:g.footLevel,strength:g.worlds?smooth(-g.hullY/.04):smooth(g.depth/.08)}
+    }
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)
       anchor=at.x
@@ -145,8 +151,8 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     }
     const overview=bedPreview(g,mode,look?.bounds)
     light(overview?bedAim:person.position)
-    const threshold=camera.zoom>1?1.4:2
-    if(!early||Math.max(threshold,startY)!==Math.max(threshold,y))view(g,mode,focusX,y)
+    // The close-up and Worlds projections also move below shoulder height.
+    if(!early||startY!==y)view(g,mode,focusX,y)
     // Warm the athlete and apparatus together, even when the camera
     // opens at the far end of the runway.
     if(warm){
@@ -167,5 +173,18 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     // A cut from the apparatus to the approach must not count as
     // camera travel across the entire runway.
     draw(sample&&{...sample,view:overview?-1:mode,zoom:camera.zoom,v:g.v},g,legs)
+    // A late input can change the replay. Keep the positions that were
+    // actually drawn, including the entry anchor and the moving camera.
+    if(mountFrames&&!g.ended&&(g.phase==='hurdle'||g.leg==='Mount'||g.leg==='Entry'||g.leg==='Spotter')){
+      const row={shownMs:Math.round(g.total*100000)/100,phase:g.phase,leg:g.leg||undefined,
+        camera:mode,anchorMm:[Math.round(anchor*1000),Math.round(y*1000)]}
+      for(const name of ['hip','head','ankle']){
+        point.setFromMatrixPosition(rig.joints[name].matrixWorld)
+        row[name+'Mm']=[Math.round(point.x*1000),Math.round(point.y*1000)]
+        point.project(camera)
+        row[name+'Px']=[Math.round((1+point.x)*width/2),Math.round((1-point.y)*height/2)]
+      }
+      mountFrames.push(row)
+    }
   }
 }

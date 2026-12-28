@@ -29,6 +29,8 @@ export function region(x){
 // TRA Code of Points §3.1 includes the middle stripe in both areas.
 // The red end strips are part of the respective ends, not holes in the bed.
 export const mountArea=x=>x>=0&&x<=fromBed(penaltyEnd)
+// The webbing can catch a descending foot just below its leading edge.
+export const canPlantMount=(x,clearance)=>mountArea(x)&&clearance>=-.065
 export const returnArea=x=>x>=fromBed(penaltyStart)&&x<=end
 export function zone(x){
   const d=x-mat

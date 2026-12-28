@@ -17,10 +17,9 @@ final class PracticeScene: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-// The bundled offline player sends haptic cues and saves its arena progress.
+// Only the player's presses and the result trigger haptics.
 private final class Feedback: NSObject, WKScriptMessageHandler {
     private let selection = UISelectionFeedbackGenerator()
-    private let contact = UIImpactFeedbackGenerator(style: .medium)
     private let result = UINotificationFeedbackGenerator()
 
     func userContentController(_ userContentController: WKUserContentController,
@@ -29,9 +28,6 @@ private final class Feedback: NSObject, WKScriptMessageHandler {
         switch cue {
         case "press":
             selection.selectionChanged()
-            contact.prepare()
-        case "green", "flip":
-            contact.impactOccurred()
         case "land": result.notificationOccurred(.success)
         case "miss": result.notificationOccurred(.warning)
         default: return

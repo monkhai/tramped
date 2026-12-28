@@ -3,7 +3,7 @@ import test from 'node:test'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {session} from '../../transition/session.js'
 import {bodyMeter,poses} from '../flight.js'
-import {Attempt,tickMs,trampolineSettings} from '../ranked/rules.js'
+import {Attempt,tickMs,trampolineSettings,dmtSettings} from '../ranked/rules.js'
 import {controlClock} from '../ranked/clock.js'
 import {PlayableSpring,springFrame} from '../visuals/spring-frame.js'
 import {Pass} from '../dmt/pass.js'
@@ -18,7 +18,7 @@ const near=(a,b,e=1e-9)=>assert.ok(Math.abs(a-b)<e,a+' expected '+b)
 
 function attempt(event,draw){
   const mini=event==='dmt',Mini=draw?RankedPass:Pass
-  const game=mini?new Mini({},meter,clips):new PlayableSpring(trampolineSettings,meter,clips)
+  const game=mini?new Mini(dmtSettings,meter,clips):new PlayableSpring(trampolineSettings,meter,clips)
   const a=new Attempt(event,game),run={attempt:a}
   const packets=[],events=[]
   const clock=controlClock(run,{
@@ -172,7 +172,7 @@ function play(event,draw,keys=[]){
 }
 
 test('ranked Double Mini preserves every packet, input, impact, judged step and result through recovery',()=>{
-  const g=new Pass({},meter,clips)
+  const g=new Pass(dmtSettings,meter,clips)
   for(let i=0;i<2000&&!g.ended;i++){example(g);g.step()}
   assert.ok(g.outcome?.ok)
   const keys=g.inputs.slice(1) // the opening Space starts the clock

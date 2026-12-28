@@ -123,6 +123,9 @@ test('warm-up alone and a break after skill nine cannot post',()=>{
 
 test('Double Mini requires two skills and a stable landing, never the run-up alone',()=>{
   const pass = simulation('dmt')
+  assert.equal(pass.game.settings.auto,false)
+  assert.equal(pass.game.worlds,false)
+  assert.equal(pass.game.stepSize*1000/pass.game.timeScale,tickMs)
   while (!pass.result) {
     example(pass.game)
     pass.advance(pass.tick+1)

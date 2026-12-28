@@ -37,5 +37,5 @@ async function page(id,path,source,styles,script){
 }
 const shared=['../arenas/picker.css','../arenas/wardrobe.css']
 await page('start','Start.html','start.html',['start.css'],'games/tramped.js')
-await page('trampoline','games/index.html','../template.html',['../hud.css',...shared],'tramped.js')
-await page('dmt','games/dmt/index.html','../dmt/template.html',['../hud.css','../dmt/game.css',...shared],'../tramped.js')
+await page('trampoline','games/index.html','../template.html',['../hud.css',...shared,'../bounce-panel.css'],'tramped.js')
+await page('dmt','games/dmt/index.html','../dmt/template.html',['../hud.css','../dmt/game.css',...shared,'../dmt/bed-preview.css'],'../tramped.js')

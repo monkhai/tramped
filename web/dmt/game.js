@@ -2,21 +2,24 @@ import {renderBudget} from '../film/render-budget.js'
 import {cameraZoom} from '../film/zoom.js'
 import {sideMode,frontMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
+import {dmtSettings} from '../ranked/rules.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {gameLighting} from '../visuals/game-light.js'
 import {arena} from './arena.js'
-import {Pass} from './pass.js'
+import {livePass,picture as worldsPicture} from './presentation.js'
+import {bedPreview,dipReading} from './bed-preview.js'
+import {runSaver} from './save-run.js'
 import {gymSound} from './sound.js'
 import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
-import {frame,replay,stepFrame} from './replay.js'
+import {frame,replay,replayIndex,stepFrame} from './replay.js'
 import {sampleReplay} from '../film/replay.js'
 import {pictureOnly} from '../film/picture.js'
 import {liveSample} from '../film/live-sample.js'
 import {RankedPass} from '../film/ranked-pass.js'
-import {activate,onPress,primaryAction} from './action.js'
+import {activate,activeKey,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
 
@@ -29,18 +32,31 @@ const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
 const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
-const controller=pads(send)
+const controller=pads(send,()=>game.trial)
+const bed=bedPreview(meter,clips,frame,frames=>{
+  reset()
+  if(frames)startReplay(frames,true,true)
+},()=>{clock.reset();previous=null;dirty=true},true)
 let actionHeld=false
-let game=new Pass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
-// The example always uses the desktop defaults. Build it once during
-// setup so the renderer can prepare the incline before a player arrives.
-const preview=replay(game.settings,meter,null,clips)
-let render
+const initialBed=bed.settings,initialRoutine=bed.routine
+let game=livePass(initialBed,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let render,pausedInputs
+const mountFrames=[]
+// Warm up the renderer with the example for the selected bed and routine.
+const previewVersion=game.settings.rotationVersion
+const preview=replay({...game.settings,routine:initialRoutine},meter,null,clips)
 cameraZoom(document.querySelector('canvas'),'dmt',()=>{dirty=true})
 const budget=renderBudget($('reduceGPU'),()=>{dirty=true})
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
+// The two hosted routes share a bundle. Pick the same layout as Home
+// so a phone still gets its native share sheet for saved runs.
+const layout=matchMedia('(pointer: coarse)').matches?'touch':'desktop'
+const pressed=runSaver(layout,()=>review?.demo?null:game,()=>arenas.current.id,()=>({
+  athlete:arenas.athlete,mountFrames,inputs:$('guide').open?pausedInputs:game.inputs
+}))
 const live=liveSample()
-const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed),live.beforeStep),()=>game)
+// Worlds already captures the previous tick for its own contact interpolation.
+const practiceClock=inputClock(elapsed=>game.advance(Math.min(.5,elapsed),game.worlds?undefined:live.beforeStep),()=>game)
 let clock=practiceClock,ranked
 const replayKeys=buttons.map(b=>{
   const key=b.querySelector('kbd').cloneNode(true)
@@ -48,6 +64,14 @@ const replayKeys=buttons.map(b=>{
   $('replayKeys').append(key)
   return key
 })
+function showTrialControls(){
+  const trial=!!game.trial
+  visible('puck',trial)
+  for(const key of replayKeys)if(key.dataset.replayKey==='KeyA')key.hidden=!trial
+  for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
+  for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
+}
+showTrialControls()
 function describe(s){
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
@@ -58,7 +82,7 @@ function describe(s){
     case 'Feet first':return 'Open your shape before contact and land feet first.'
     case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
     case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
-    case 'Release the shape before landing':return 'Let go of S, D or F before touchdown.'
+    case 'Release the shape before landing':return game.trial?'Release all shape keys before touchdown.':'Let go of S, D or F before touchdown.'
     default:return s.reason||'Land with both feet on the bed.'
   }
 }
@@ -110,7 +134,7 @@ function display(s){
   $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
   const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
   for(const b of buttons){
-    const key=b.dataset.key,held=key==='Space'&&!review?actionHeld:s.keys.has(key)
+    const key=b.dataset.key,held=activeKey(s,key)||(key==='Space'&&!review&&actionHeld)
     b.classList.toggle('held',held)
     b.setAttribute('aria-pressed',String(held))
     if(key!=='Space')b.setAttribute('aria-disabled',String(!!review||s.ready||s.ended))
@@ -138,16 +162,17 @@ function display(s){
     const part=s.run||s.ready?'Run-up':s.stage==='hurdle'?'Hurdle':s.ended?'Landing':s.leg
     const info=s.run?s.vx.toFixed(1)+' m/s':s.ended?landingInfo(s,done):s.flight?
       Math.round(s.roll)+'°  ·  '+Number(s.twist.toFixed(2))+' twist':s.stage==='hurdle'?'Entry':'Bed contact'
-    text('leg',part)
-    text('metrics',info)
+    const dip=review.dip&&dipReading(s)
+    text('leg',dip?dip.action:part)
+    text('metrics',dip?dip.motion+'  ·  '+dip.time:info)
     const i=Math.floor(review.i)
     $('seek').value=i
     text('play',review.play?'Ⅱ':'▶')
     $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
-    text('source',review.demo?'Example':'Your pass')
+    text('source',review.dip?'Watch dip':review.demo?'Example':'Your pass')
     text('time',(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
-    for(const b of replayKeys)b.classList.toggle('active',s.keys.has(b.dataset.replayKey))
+    for(const b of replayKeys)b.classList.toggle('active',activeKey(s,b.dataset.replayKey))
   }
 }
 function cancelInputs(){
@@ -163,12 +188,15 @@ function cancelInputs(){
   }
   dirty=true
 }
-function reset(Game=Pass){
+function reset(){
   controller.clear()
   keyboard.clear()
   actionHeld=false
   clearReplay()
-  game=new Game({},meter,clips)
+  mountFrames.length=0
+  pausedInputs=undefined
+  game=clock===practiceClock?livePass(bed.settings,meter,clips):new RankedPass(dmtSettings,meter,clips)
+  showTrialControls()
   clock.reset()
   dirty=true
   previous=null
@@ -192,9 +220,16 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
-  const frames=demo?preview:replay(game.settings,meter,game.inputs,clips)
-  review={frames,play:true,i:0,speed:1,demo}
+  const routine=bed.routine
+  const reuse=demo&&game.settings.flatBed===initialBed.flatBed&&
+    game.settings.rotationVersion===previewVersion&&routine===initialRoutine
+  const frames=reuse?preview:replay({...game.settings,routine},meter,demo?null:game.inputs,clips)
+  startReplay(frames,demo)
+}
+function startReplay(frames,demo,dip=false){
+  review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
   startReplayClock()
+  visible('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
@@ -230,6 +265,9 @@ function toggle(){
 }
 function guide(){
   if($('guide').open)return $('guide').close()
+  // Keep the immutable history from just before Pause cancels held controls.
+  pausedInputs=game.inputs
+  visible('savePaused',!review?.demo&&pausedInputs.length>0)
   cancelInputs()
   $('guide').showModal()
   clock.reset()
@@ -243,7 +281,7 @@ function bind(id,fn){
 function primary(time){
   if(!ready||review||arenas.open||$('guide').open)return
   if(game.ended){if(ranked?.active)return;reset()}
-  if(activate(game,clock,time)){
+  if(pressed('Space',activate(game,clock,time))){
     if(game.phase==='hurdle')arenas.earn()
     dirty=true
   }
@@ -252,9 +290,11 @@ function send(key,down,at,twist){
   if(!ready||review||game.ended)return false
   if(down){
     if(game.phase==='ready'||game.keys.has(key)||arenas.open||$('guide').open)return false
-    if(key==='ArrowUp')clock.twist(game,at,twist)
-    else{clock.at(at,true);clock.press(game,key)}
-    if(!game.keys.has(key))return false
+    if(ranked?.active){
+      if(key==='ArrowUp')clock.twist(game,at,twist)
+      else{clock.at(at,true);clock.press(game,key)}
+      if(!game.keys.has(key))return false
+    }else if(!pressed(key,clock.press(game,key,at,null,twist)))return false
   }else if(arenas.open||$('guide').open)game.release(key)
   else clock.release(game,key,at)
   dirty=true
@@ -315,7 +355,7 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
-  if(arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(bed.open||e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
   if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
@@ -328,7 +368,7 @@ addEventListener('keydown',e=>{
   if(e.repeat)return
   if(key==='KeyR')return reset()
   if(key==='KeyC')return switchCamera()
-  if(key==='KeyA')return switchSound()
+  if(key==='KeyA'&&!game.trial)return switchSound()
   if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
     if(key==='Space')toggle()
@@ -351,7 +391,7 @@ addEventListener('keyup',e=>{
   else if(keyboard.delete(e.code))send(e.code,false,e.timeStamp)
 })
 addEventListener('blur',()=>{
-  if(ranked?.active||ranked?.open)return
+  if($('guide').open||ranked?.active||ranked?.open)return
   if(game.phase==='run'&&!review)reset()
   else cancelInputs()
   if(review)review.play=false
@@ -375,7 +415,7 @@ function loop(now){
     density=devicePixelRatio
     dirty=true
   }
-  if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(arenas.open||bed.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
   if(review?.opening){
     previous=now
     if(--review.opening===0)$('transport').removeAttribute('aria-busy')
@@ -387,7 +427,7 @@ function loop(now){
   if(review){
     if(!review.play&&!dirty)return
     const end=review.frames.length-1
-    if(review.play)review.i=Math.min(end,review.i+dt*game.timeScale*review.speed/stepFrame)
+    if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===end)review.play=false
     s=review.frames[Math.floor(review.i)]
   }else{
@@ -399,11 +439,12 @@ function loop(now){
   if(!budget.due(now,dirty||(review?!review.play:settled())))return
   // Interpolate only the picture. Frame stepping, score, controls and
   // sound keep the exact tick recorded by the original pass.
-  const picture=review?(review.play?sampleReplay(review.frames,review.i):s):
+  const picture=s.worlds?worldsPicture(game,s,review):
+    review?(review.play?sampleReplay(review.frames,review.i):s):
     clock===practiceClock?live.sample(s,game):
       game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
   if(!picture)return
-  render(picture,views[camera][1],{
+  render(picture,views[camera][1],review?.dip,review?null:mountFrames,{
     source:review?.frames??game,
     time:review?(picture===s?Math.floor(review.i):review.i)*stepFrame:picture.total,
     speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale
@@ -418,11 +459,14 @@ gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
   render=draw
   ready=true
   ranked=rankedGame('dmt',{
-    start(next){ reset(RankedPass);clock=next;return game },
-    leave(){ clock=practiceClock;reset() }
+    start(next){clock=next;reset();return game},
+    leave(){clock=practiceClock;reset()}
   })
   pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
-  if(new URLSearchParams(location.search).has('watch')&&!ranked?.pending)showReplay(true)
+  if(!ranked?.pending){
+    if(new URLSearchParams(location.search).has('watch'))showReplay(true)
+    else bed.start?.()
+  }
   if(review)loop(performance.now())
   else requestAnimationFrame(loop)
 }).catch(error=>{

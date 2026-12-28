@@ -6,7 +6,7 @@ import {SpringFlight} from '../web/spring-flight.js'
 import {Pass} from '../web/dmt/pass.js'
 import {session} from '../transition/session.js'
 import {savedClips} from '../transition/saved-clips.mjs'
-import {Attempt, trampolineSettings, tickMs, rankedControls} from '../web/ranked/rules.js'
+import {Attempt, dmtSettings, trampolineSettings, tickMs, rankedControls} from '../web/ranked/rules.js'
 export {build} from './build.js'
 
 const wasm = readFileSync(new URL('../engine/tramped.wasm',import.meta.url))
@@ -16,7 +16,7 @@ const meter = bodyMeter()
 
 export function simulation(event) {
   if (event !== 'trampoline' && event !== 'dmt') throw Error('Unknown event')
-  const game = event === 'dmt' ? new Pass({},meter,clips) : new SpringFlight(trampolineSettings,meter,clips)
+  const game = event === 'dmt' ? new Pass(dmtSettings,meter,clips) : new SpringFlight(trampolineSettings,meter,clips)
   game.recording = false
   return new Attempt(event, game)
 }
