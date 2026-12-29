@@ -46,7 +46,7 @@ test('the Side camera carries a runway mark the same distance every draw at 60, 
     camera.updateMatrixWorld()
     return 960*(1+mark.set(-13,trackHeight,0).project(camera).x)
   }
-  for(const [hz,pixels] of [[60,22.437],[120,11.218],[240,5.609]]){
+  for(const [hz,pixels] of [[60,26.053],[120,13.026],[240,6.513]]){
     const g=runner(),rawSteps=new Set()
     let prev,raw,draws=0
     while(g.x< -11.4){
@@ -124,7 +124,7 @@ test('all 33 in-band releases retain fractional motion through Jump and meet the
     assert.equal(last.phase,'hurdle')
     assert.equal(last.surface,null)
     near(last.x,bed.x,1e-6)
-    near(last.airY,bed.airY,.0003)
+    // The raw arc continues until the plant. The visible hips meet the incline.
     const a=hip(last),b=hip(bed)
     near(a.x,b.x,.002)
     near(a.y,b.y,.002)

@@ -21,7 +21,7 @@ function joints(a,b,u){
   return pose
 }
 
-const channels=['x','airY','vx','v','t','depth','hullY','ring','matDent']
+const channels=['x','airY','vx','v','t','depth','hullY','footLevel','extension','ring','matDent']
 const fallChannels=['x','y','depth']
 const rotations=['angle','yaw']
 function motion(a,b,u,fields){

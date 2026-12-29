@@ -76,9 +76,9 @@ function hardware(root,m){
 // Live ticks, fractional pictures and seeks have different layouts. Take
 // just the inputs to the two hot loops (soles and sheet) in a common form.
 // The height buffer stays read-only and is never copied per vertex.
-export function bedProfile({surface,fall=null,ring=0,plant=0,depth=0,worlds=false,flatStroke=false}){
+export function bedProfile({surface,fall=null,ring=0,plant=0,depth=0,flatStroke=false}){
   const grid=surface&&{columns:surface.columns,rows:surface.rows,heights:surface.heights}
-  return {surface:grid,fall,ring,plant,depth,worlds,flatStroke}
+  return {surface:grid,fall,ring,plant,depth,flatStroke}
 }
 
 // The side springs extend as the webbing sinks. Move each hook with its
@@ -95,7 +95,6 @@ export function offsetAt(g,s,x,z,patch){
   const taper=g.flatStroke&&g.surface ? .28 : .55
   const raw=offset*(1-taper*edge**4)
   if(!patch)return raw
-  if(patch.limit)return patch.limit(raw,x,z)
   // The two socks press one strip of the bed. Blend smoothly back
   // to the independent material points before reaching the side springs.
   const cover=(1-smooth((Math.abs(x-g.plant)-.18)/.32))*(1-smooth((Math.abs(z)-.20)/.25))

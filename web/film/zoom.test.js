@@ -134,16 +134,16 @@ test('the near panel sits below the sightline to a fully depressed bed in Tokyo'
 })
 
 test('Side stays parallel to the Double Mini runway at every zoom level',()=>{
-  for(const room of [training,championship])for(const worlds of [false,true]){
+  for(const room of [training,championship]){
     const camera=new PerspectiveCamera(32,16/9,.1,115)
     for(let step=7;step<=20;step++){
       camera.zoom=step/10
       for(const [x,y] of [[-19.65,1],[-9,1],[.3,1.4],[2,2.7],[5,5.6],[6,1.3]]){
-        courseView(camera,{worlds,phase:x===-19.65?'ready':'run'},sideMode,x,y,room===championship,room)
+        courseView(camera,{phase:x===-19.65?'ready':'run'},sideMode,x,y,room===championship,room)
         const project=square(camera)
         for(const h of [-1,1]){
           const p=project(x,y+h,0)
-          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({worlds,step,x,y,h,p}))
+          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({step,x,y,h,p}))
         }
       }
     }

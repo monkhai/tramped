@@ -1,17 +1,16 @@
 // Compare the actual offline WebGL canvases, both rendered by the same
 // software GPU. No recorded video, reference PNG files or local server.
 import {execFileSync} from 'node:child_process'
-import {appendFileSync,copyFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import png from 'pngjs'
-import {withRelease,root} from './release.mjs'
+import {withRelease,root,tunedRelease} from './release.mjs'
 
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const frames={
   trampoline:[.12,.42,1,1.6,2,2.36,2.60,3.11,4,4.7],
-  dmt:[713,715,725,808,964,1192,1378,1585],
+  dmt:[713,715,725,808,940,950,964,975,1192,1378,1585],
   tumbling:[150,350,536,795,880,1125,1429,1554,1694]
 }
 
@@ -184,29 +183,13 @@ function trackCamera(){
 }
 
 await withRelease(async directory=>{
-  // The archive always wears its default singlet. Give just that material
-  // today's print and crest, keeping the original cut, shading and rig.
-  for(const file of ['team-kit.js','fiber.png'])
-    copyFileSync(join(root,'web/visuals',file),join(directory,'web/visuals',file))
-  appendFileSync(join(directory,'web/visuals/skin.js'),`
-    import {teamFabric,singletPrint} from './team-kit.js'
-    skinSurface.parameters+=teamFabric
-    skinSurface.waist=singletPrint('true')
-  `)
-  // Keep the archived Double Mini controller, solver, course, pose and camera.
-  // Only give its temporary build the same equipment artwork as the current
-  // renderer. The geometry and suspension have independent dimension tests.
-  for(const name of ['apparatus','dimensions','frame','materials']){
-    const path='web/dmt/'+name+'.js'
-    copyFileSync(join(root,path),join(directory,path))
-  }
-  // Trampoline ships prebuilt. Compile the other two offline pages using
-  // their original scripts and the same Three.js version as the new game.
+  // The last opt-in build has the same rig, materials and venue.
   for(const game of ['dmt','tumbling'])
     execFileSync(process.execPath,['web/'+game+'/build.mjs'],{cwd:directory,stdio:'inherit'})
-  const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
   try{
-    const a=await contactSamples(browser,directory),b=await contactSamples(browser,root)
+    const a=await withRelease(path=>contactSamples(browser,path),['web/index.html'])
+    const b=await contactSamples(browser,root)
     assert.equal(a[0],a[1],'Expected the archive to repeat a frame at a half step')
     assert.ok(a[2]-a[0]>.35,'The old contact discontinuity was not reproduced')
     assert.ok(b[0]<b[1]&&b[1]<b[2]&&b[2]<b[3],'Contact reversed or froze between draws')
@@ -217,8 +200,7 @@ await withRelease(async directory=>{
     console.log('Seat drop · continuous return to feet across step 1698')
     await contactSamples(browser,root,'camera')
     console.log('Side camera · one lens, matching world and screen motion through jump 7')
-    // The new run, hurdle and first block use the same replay in both
-    // renderers. Compare with the archive again as the bed unloads.
+    // Compare the approach, hurdle and first block at each solver tick sampled.
     const run=[120,284,354,520,567,596,620,650,674,678,680,692,704,709]
     const wasmRun=await capture(browser,root,'dmt',run)
     const fallbackRun=await capture(browser,root,'dmt',run,true)
@@ -227,13 +209,13 @@ await withRelease(async directory=>{
     console.log('dmt approach · '+run.length+' identical frames vs JS fallback')
     // Both contacts, their releases, the two peaks and the final landing.
     const worlds=[678,693,710,874,1040,1058,1071,1079,1248,1431]
-    const powered=await capture(browser,root,'dmt',worlds,false,{query:'?bed=worlds'})
-    const fallback=await capture(browser,root,'dmt',worlds,true,{query:'?bed=worlds'})
+    const powered=await capture(browser,root,'dmt',worlds)
+    const fallback=await capture(browser,root,'dmt',worlds,true)
     worlds.forEach((tick,i)=>assert.ok(powered[i].data.equals(fallback[i].data),
       'Worlds rebound differs between Wasm and JS at '+tick))
     console.log('dmt Worlds · '+worlds.length+' identical frames vs JS fallback')
     for(const [game,samples] of Object.entries(frames)){
-      const spring=game==='trampoline'
+      const spring=game!=='tumbling'
       const a=await capture(browser,spring?root:directory,game,samples,spring)
       const b=await capture(browser,root,game,samples)
       for(let i=0;i<samples.length;i++){
@@ -242,7 +224,15 @@ await withRelease(async directory=>{
         assert.ok(a[i].data.equals(b[i].data),game+' image changed at '+samples[i])
       }
       console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
-      if(spring||game==='dmt'){
+      if(game==='dmt'){
+        // The old example releases layout at tick 978. After this point
+        // the new opening and its landing are compared across engines above.
+        const beforeOpening=samples.filter(t=>t<978)
+        const trial=await capture(browser,directory,game,beforeOpening,false,{query:'?bed=worlds&lab=twist&routine=quad'})
+        beforeOpening.forEach((t,i)=>assert.ok(trial[i].data.equals(b[i].data),'Double Mini differs from the approved flight at '+t))
+        console.log('dmt · '+beforeOpening.length+' identical frames vs the archived flight through the mount twist')
+      }
+      if(spring){
         // Sample the new mesh at the same instants, including a landing.
         const ticks=samples.filter((_,i)=>i%3===0)
         const wasm=await capture(browser,root,game,ticks,false,{athlete:'female'})
@@ -255,7 +245,5 @@ await withRelease(async directory=>{
       }
     }
   }finally{await browser.close()}
-},['web/index.html','web/build.mjs','web/template.html','web/hud.css',
-  'web/visuals/viewer.html','web/visuals/viewer.css','design/reference-turns/*.png',
-  'web/*/build.mjs','web/*/template.html','web/*/game.css',
-  'web/visuals/*.png','web/visuals/*.bin','transition/saved-clips.mjs','design/transitions/*.json'])
+},['engine','web/*.css','web/*/build.mjs','web/*/template.html',
+  'web/visuals/*.png','web/visuals/*.bin','transition/saved-clips.mjs','design/transitions/*.json'],tunedRelease)

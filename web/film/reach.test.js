@@ -309,7 +309,7 @@ test('late twist preparation releases the gaze and short rebounds finish across 
   g.press('Space')
   let prev,twisting=0,short=0
   for(let i=0;i<1000&&g.count<3;i++){
-    if(g.count===1&&g.phase==='air'&&g.t>1.01)g.press('ArrowUp')
+    if(g.count===1&&g.phase==='air'&&g.t>1.20)g.press('ArrowUp')
     if(g.count===2)g.release('ArrowUp')
     g.step()
     const s=sample(g),{frame:f,pose,draw}=s

@@ -1,8 +1,4 @@
 import {acceleration,runSpeed,hurdlePose} from '../dmt/approach.js'
-import {incline} from '../dmt/course.js'
-
-const slope=Math.tan(incline)
-
 // Pass.advance keeps the unspent fraction in simulation seconds. Use it
 // only for the picture and its shutter timestamp. The original frame still
 // drives controls, the timing stripe, sound and judging.
@@ -21,13 +17,8 @@ export function sampleApproach(s,game){
   // Carry the same fractional clock through Jump. The hurdle integrates
   // gravity before height, and the knee drive needs both age and velocity.
   const x=s.x+s.vx*dt,v=s.v-game.gravity*dt
-  let dy=(s.v-game.gravity*h)*h
-  // A jump in the timing band meets the incline. In the final interval,
-  // consume the measured gap as the webbing rises under the gathering feet.
-  // Leave the actual plant, its timing and the whole bed stroke to Pass.
-  const {window,releaseX}=s
-  if(s.v<0&&game.clearance>0&&window&&releaseX>=window.early&&releaseX<=window.late){
-    dy=Math.max(dy,s.vx*h*slope-game.clearance)
-  }
+  // mountEntry already gathers the feet from the incoming arc to the
+  // incline. Ending the arc at the post-collision height lifts the hips twice.
+  const dy=(s.v-game.gravity*h)*h
   return {...s,t,total,x,v,airY:s.airY+dy*u,pose:hurdlePose(t)}
 }

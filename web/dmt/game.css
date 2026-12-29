@@ -52,7 +52,6 @@ body[data-view=load] .deck{visibility:hidden}
 :root{--gold:var(--sun)}
 body:not([data-view=ready]) #routine{display:none}
 #routine{max-width:170px}
-#bedToggle{margin-left:0}
 #saveRun,#saveReplay{white-space:nowrap}
 #saveReplay svg,#saveRun svg{width:16px;height:16px}
 #result .row button{padding-inline:10px}
@@ -69,16 +68,7 @@ body:not([data-view=ready]) #routine{display:none}
   .games-link.mini{min-width:30px;justify-content:center}
 }
 @media(max-width:560px){
-  header #bedToggle{position:absolute;top:calc(100% + 10px);left:10px;margin:0}
-  body[data-view=replay] header #bedToggle{display:none}
   #saveRun svg{display:none}
   #result .row button{font-size:13px;padding-inline:8px}
   #transport button{padding-inline:6px}
-}
-
-/* The trial has one more shape key. Let short screens stack the
-   existing arrow labels just as portrait does. */
-@media(max-width:820px) and (orientation:landscape){
-}
-@media(max-width:380px){
 }

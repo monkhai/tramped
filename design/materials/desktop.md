@@ -65,7 +65,7 @@ The [display check](../../scripts/check-display.mjs) opens the two standalone ga
 
 Each benchmark route reports elapsed time from navigation through the first completed draw, then warms up before 600 callbacks at 1/120 s intervals. The script waits for a GPU fence every 12 frames and checks that a draw took place on every callback. Set `BATCH=1` to wait for completion on every frame. GPU durations require a valid, non-disjoint timer query. `TIMERS=0` omits the query overhead. A 120 Hz display has an 8.33 ms frame interval. Completed frames per second in a headless browser measure rendering throughput. Separately check dropped frames on a physical 120 Hz display with the browser's frame trace.
 
-`PEAK=1` measures the later bounces in Trampoline or the approach through the second bed strike in Double Mini. `LANDING=1` includes the dismount and landing mat compression. The hosted Worlds example uses 1.2–6.2 seconds for the approach and 3.2–8.2 seconds for landing. With `&bed=current` or `&bed=deep`, the slower examples use 3.2–8.2 and 5.2–10.2 seconds respectively.
+`PEAK=1` measures the later bounces in Trampoline or the approach through the second bed strike in Double Mini. `LANDING=1` includes the dismount and landing mat compression. The 0.85× Double Mini example uses 1.5–6.5 seconds for the approach and 3.8–8.8 seconds for landing.
 
 `DEADLINES=1` schedules 600 frames against a monotonic clock with a deadline every 8.33 ms. It disables GPU timers and fences every frame. `workMs` times the call to draw through observed GPU completion. `completionMs` also includes delays from the scheduler and any backlog. `missed` counts frames completed after the next deadline. This deliberately serial test checks the renderer independently of the display.
 

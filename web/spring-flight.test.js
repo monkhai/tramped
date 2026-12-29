@@ -187,7 +187,7 @@ test('a full charge on either side and an 85 ms response to the cue land a tripl
 })
 
 test('the full twist example follows the active athlete and the same simulation clock',()=>{
-  for(const [settings,ticks] of [[springDefaults,149],[{...springDefaults,...maxStats,unload:true},85]]){
+  for(const [settings,ticks] of [[springDefaults,143],[{...springDefaults,...maxStats,unload:true},73]]){
     const demo=twistDemo(settings),g=flight(demo.settings)
     let start,finish
     for(let i=0;i<Math.round(demo.seconds/g.stepSize);i++){
@@ -245,7 +245,7 @@ test('height run keeps the setup and links a full, double and full twist on the 
     near(jumps[i].peak,target,.025)
 })
 
-test('twists tapped at rest, during the practice drop or on the bed do not enter the first flight',()=>{
+test('only a tap on the bed queues a twist for the first takeoff',()=>{
   const g=flight(heightRun.settings)
   const tap=()=>{g.press('ArrowUp');g.release('ArrowUp')}
   tap()
@@ -254,12 +254,13 @@ test('twists tapped at rest, during the practice drop or on the bed do not enter
   tap()
   until(g,()=>g.phase==='bed')
   tap()
+  assert.equal(g.twistQueued,1)
   assert.equal(g.twistGoal,0)
   assert.equal(g.turns.length,0)
   until(g,()=>g.lastLanding)
   assert.ok(g.lastLanding.ok)
-  assert.equal(g.lastLanding.twist,0)
-  assert.equal(g.facing,'right')
+  assert.equal(g.lastLanding.twist,.5)
+  assert.equal(g.facing,'left')
 })
 
 test('a quarter twist keeps its heading at contact and links with mixed taps on the next jump',()=>{
@@ -284,7 +285,7 @@ test('a quarter twist keeps its heading at contact and links with mixed taps on 
 })
 
 test('started twists at contact respect the 15° window',()=>{
-  for(const [tick,taps,ok] of [[131,1,true],[132,1,true],[133,1,false],[129,2,true],[130,2,false]]){
+  for(const [tick,taps,ok] of [[160,1,true],[161,1,true],[162,1,false],[134,2,true],[135,2,false]]){
     const g=flight(heightRun.settings)
     g.press('Space')
     until(g,()=>g.count===1&&Math.round(g.t/g.stepSize)===tick)
@@ -302,9 +303,9 @@ test('touchdown discards every twist that has yet to start',()=>{
     [heightRun.settings,200,[.5,.5],0],
     [heightRun.settings,200,[.25,.5],0],
     [heightRun.settings,200,[.5,.25],0],
-    [heightRun.settings,153,[.5,.5],177],
-    [heightRun.settings,151,[.5,.25],173],
-    [heightRun.settings,165,[.25,.5],85]
+    [heightRun.settings,160,[.5,.5],173],
+    [heightRun.settings,160,[.5,.25],173],
+    [heightRun.settings,173,[.25,.5],84]
   ]){
     const g=flight(settings)
     g.press('Space')

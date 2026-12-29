@@ -7,12 +7,13 @@ import {bodyMeter,poses} from '../flight.js'
 import {measure} from '../anatomy.js'
 import {displayRig} from '../visuals/rig.js'
 import {Pass} from '../dmt/pass.js'
-import {example,frame,replay} from '../dmt/replay.js'
+import {example,frame} from '../dmt/replay.js'
 import {stride} from '../dmt/stride.js'
 import {runSpeed} from '../dmt/approach.js'
 import {trackHeight} from '../dmt/course.js'
 import {courseView,sideMode} from '../dmt/camera.js'
 import {sampleReplay} from './replay.js'
+import {halfOut} from './half-out.test-fixture.js'
 import {training,championship} from './format.js'
 
 // Project the fitted mesh, including the knit beyond each toe pivot.
@@ -76,20 +77,18 @@ test('Double Mini keeps the run, inverted dismount and two-step recovery in all 
   }
   // An early or late half-out produces two steps in opposite directions.
   // The camera stays on the original impact through the salute.
-  const turn=game.inputs.findLast(e=>e.key==='ArrowUp'&&e.down)
-  for(const delay of [-5,4]){
-    const inputs=game.inputs.map(e=>e.at<turn.at?e:{...e,at:e.at+delay})
-    const recovery=replay({},meter,inputs,clips)
+  for(const [ms,direction] of [[1355,-1],[1400,1]]){
+    const recovery=halfOut(ms,meter,clips)
     assert.equal(recovery.at(-1).result.count,2)
-    assert.ok(recovery.at(-1).result.travel*delay>0)
+    assert.ok(recovery.at(-1).result.travel*direction>0)
     for(const count of [0,1,2])check(recovery.find(f=>f.stance&&f.footfalls===count))
     check(recovery.at(-1))
   }
 })
 
-test('Callers without room bounds retain the original Double Mini camera heights',()=>{
+test('Callers without room bounds retain the Worlds camera heights',()=>{
   const camera=new PerspectiveCamera(32,16/9,.1,65)
-  for(const [mode,height] of [4.8,3.97,9.76].entries()){
+  for(const [mode,height] of [5.006,4.176,9.01].entries()){
     courseView(camera,{phase:'air'},mode,2,4.9,false)
     assert.ok(Math.abs(camera.position.y-height)<1e-9)
   }

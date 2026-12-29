@@ -9,13 +9,14 @@ const read=name=>readFile(path(name),'utf8')
 const saved=await savedClips()
 const bundle=await build({entryPoints:[path('./practice.js')],bundle:true,platform:'browser',
   target:['es2021','safari16'],...engineBundle,plugins:[embedArtwork],loader:{...engineBundle.loader,'.webp':'dataurl'},minify:true,write:false,
-  define:{__FILM_CAST__:'true',__CLIPS__:JSON.stringify(saved)},format:'iife',legalComments:'inline'})
+  define:{__FILM_CAST__:'true',__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+    __CLIPS__:JSON.stringify(saved)},format:'iife',legalComments:'inline'})
 const script=bundle.outputFiles[0].text.replaceAll('</script','<\\/script')
 const license=(await Promise.all([
   read('../node_modules/three/LICENSE'),read('./cast/ORIGIN.md'),read('./cast/LICENSE.txt')
 ])).join('\n\n')
 const page=(await read('./template.html')).replace('/* BUNDLE */',()=>script)
-  .replace('/* STYLE */',await read('./hud.css')+await read('./arenas/picker.css')+await read('./arenas/wardrobe.css')+await read('./bounce-panel.css'))
+  .replace('/* STYLE */',await read('./hud.css')+await read('./arenas/picker.css')+await read('./arenas/wardrobe.css'))
   .replace('/* LICENSE */',()=>license)
 await writeFile(path('./index.html'),page)
 

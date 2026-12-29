@@ -10,7 +10,7 @@ import {prepareCourse} from '../film/course-start.js'
 import {entryAnchor} from './entry-contact.js'
 import {dismountContact} from '../film/dismount-contact.js'
 import {launchHeight} from './approach.js'
-import {smooth,trackHeight,floor,mat} from './course.js'
+import {trackHeight,floor,mat} from './course.js'
 import {courseView,bedPreview} from './camera.js'
 
 const lerp=T.MathUtils.lerp
@@ -111,10 +111,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       lastLegs=legs
     }
     if(warm&&look&&preview)prepareCourse(preview,rig,body.center,update)
-    let anchor=x,patch
-    if(g.phase==='bed'&&g.flatStroke){
-      patch={level:g.footLevel,strength:g.worlds?smooth(-g.hullY/.04):smooth(g.depth/.08)}
-    }
+    let anchor=x,patch=dismountContact(g)
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)
       anchor=at.x
@@ -133,7 +130,6 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       }
       anchor+=legs.weight*body.center.x
     }
-    if(look&&!patch)patch=dismountContact(g,rig,body.center)
     if(!g.stance)rig.root.position.copy(body.center).negate()
     person.rotation.set(0,yaw,angle,'ZYX')
     person.position.set(g.stance?.hipX??anchor,g.stance?.hipY??y,0)

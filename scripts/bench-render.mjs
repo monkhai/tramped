@@ -7,16 +7,15 @@ import {pathToFileURL} from 'node:url'
 
 // Both modes use the same passage and five seconds of playback. Double
 // Mini needs overlapping windows for the approach and landing compression.
-export function playback(peak,landing,bed){
+export function playback(peak,landing){
   const count=600,warmup=36,stepMs=50
   // Clicking the Trampoline demo resets its clock. The first synthetic
   // callback establishes time zero, even when that step is a 50 ms seek.
   // Double Mini has already drawn replay frame zero before measure().
   const passage=(steps,reset=0)=>({skipMs:steps*stepMs,startMs:steps*stepMs+warmup*1000/120-reset})
-  // The hosted Worlds example finishes at 8.285 s. Current and Deeper
-  // play more slowly and reach the mat about two seconds later.
-  const approach=bed==='current'||bed==='deep'?58:18
-  const dmt=passage(landing?approach+40:peak?approach:0)
+  // At 0.85× the second strike is at 6.12 s and the landing at 8.40 s.
+  // Keep each window inside the moving part of the example.
+  const dmt=passage(landing?70:peak?24:0)
   return {count,warmup,stepMs,peak,landing,durationMs:count*1000/120,
     trampoline:passage(peak?248:0,peak?stepMs:1000/120),dmt}
 }
@@ -285,7 +284,7 @@ async function main(){
       page.on('pageerror',e=>errors.push(e.message))
       if(!realTime)await page.addInitScript(clock)
       await page.goto('http://127.0.0.1:'+server.address().port+route)
-      const plan=playback(process.env.PEAK==='1',process.env.LANDING==='1',new URL(page.url()).searchParams.get('bed'))
+      const plan=playback(process.env.PEAK==='1',process.env.LANDING==='1')
       if(!realTime)await page.waitForFunction(()=>window.drawFrame(),null,{polling:50})
       const result=realTime?await cadence(browser,page,plan):
         await page.evaluate(measure,{...plan,batch,timed:!deadlines&&process.env.TIMERS!=='0',deadlines,pipeline})

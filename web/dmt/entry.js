@@ -2,7 +2,7 @@
 // backwards in a replay or drawing the same tick twice needs no pose history.
 import {standing,poses} from '../flight.js'
 import {releaseTick} from '../release-flight.js'
-import {clamp,smooth,trackHeight,incline,mountHeight,corner,floor,canPlantMount} from './course.js'
+import {clamp,smooth,trackHeight,incline,corner,floor,canPlantMount} from './course.js'
 import {blend,hurdleSpeed,launchHeight,plantPose,hurdlePose} from './approach.js'
 import {soleCenter} from './landing.js'
 
@@ -18,12 +18,6 @@ const gather={...standing,lean:-3,lumbar:3,middle:2,chest:2,neck:-4,
 function entryTime(g,foot,atTime,heel){
   if(!g.t||g.v>=hurdleSpeed)return {u:0,correction:0}
   const gravity=(hurdleSpeed-g.v)/g.t
-  if(!g.worlds){
-    const start=launchHeight-mountHeight-foot.height-(g.releaseX+foot.dx)*slope
-    const v=hurdleSpeed-.5*gravity*releaseTick-g.vx*slope
-    const until=(v+Math.sqrt(Math.max(0,v*v+2*gravity*start)))/gravity
-    return {u:clamp(g.t/Math.max(releaseTick,until)),correction:0}
-  }
   // Find the first descending tick that reaches the surface. The feet
   // can still be gathering and the incline levels off at the hinge.
   function sample(i){
@@ -111,20 +105,20 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
     // The bed accepts a wider range than the green timing guide. Use
     // the same full gather and support on both sides of a valid contact.
     const arc=g.phase==='hurdle'?entryTime(g,foot,atTime,heel):null
-    const planted=g.worlds&&(g.phase==='bed'||arc.plant)
+    const planted=g.phase==='bed'||arc.plant
     const weight=planted?1:smooth((x-w.early+.24)/.24)*smooth((w.late+.22-x)/.22)
     const base=weight<1&&g.phase==='hurdle'&&g.t<.295?ordinaryHurdle(g):null
     if(!weight)return base
     if(g.phase==='bed'){
       const leg=g.nextLeg||g.leg
-      if((leg!=='Mount'&&leg!=='Entry')||(!g.worlds&&g.t>=.18))return null
+      if(leg!=='Mount'&&leg!=='Entry')return null
       const load=1-(1-clamp(g.t/.09))**1.45
       const a=weight*(1-smooth((g.hullY??0)/.06))*(g.supportWeight??1)
       if(!a)return null
       const flex=mix(38,22,load),knee=mix(17,29,load)
       // A heel that clears the hinge meets the level sheet first.
       // Let the sole settle flat under load before rolling onto the toes.
-      const flat=g.worlds?smooth((g.plant-corner)*slope/heel)*smooth(g.t/.056):0
+      const flat=smooth((g.plant-corner)*slope/heel)*smooth(g.t/.056)
       const bent={...gather,hip:flex,knee,ankle:flex-knee-(1-flat)*incline/rad,
         lean:mix(-3,0,load),lumbar:3-2*load,neck:-4+3*load,
         elbow:mix(gather.elbow,4,load),spread:mix(gather.spread,-11,load),
@@ -133,12 +127,11 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       // loading. Waiting for the whole bed to rise snaps the ankle on a
       // fast block. The hips and knees extend with the spring itself.
       const extend=g.extension??smooth((g.t-.069)/.081)
-      const roll=g.worlds?mix(extend,1,.2*smooth((g.t-.056)/.05)):extend
+      const roll=mix(extend,1,.2*smooth((g.t-.056)/.05))
       // A queued twist can already be entering the arms between the
       // last supported frame and lift-off. Preserve its extra channels.
-      const p=g.worlds?{...g.pose,...blend(bent,g.pose,extend)}:
-        blend(g.pose,blend(bent,poses.takeoff,extend),weight)
-      if(g.worlds)p.ankle=mix(g.pose.ankle,mix(bent.ankle,poses.takeoff.ankle,roll),a)
+      const p={...g.pose,...blend(bent,g.pose,extend)}
+      p.ankle=mix(g.pose.ankle,mix(bent.ankle,poses.takeoff.ankle,roll),a)
       const ankle=mix(hit.ankle,last,roll)
       return {pose:p,near:p,far:p,weight:1,grip:0,placement:{
         x:g.plant+ankle-reachX(p,g.angle),a,contact:true}}
@@ -171,6 +164,6 @@ export function mountEntry(meter,sole,curve,run,ordinaryHurdle){
       hipHeight:takeoff.hipHeight,placement:{
         x:g.x+weight*(travel+dx)*smooth(u),
         y:g.airY+mix((base?.hipHeight??takeoff.hipHeight)+trackHeight-launchHeight,
-          g.worlds?hipHeight+correction:hipHeight-.92*u*(1-u),weight),a}}
+          hipHeight+correction,weight),a}}
   }
 }

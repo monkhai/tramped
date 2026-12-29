@@ -11,6 +11,8 @@ import {along,bed,matHeight} from '../dmt/course.js'
 import {displacement} from '../dmt/rebound.js'
 import {soleCenter} from '../dmt/landing.js'
 import {sampleReplay} from './replay.js'
+import {halfOut} from './half-out.test-fixture.js'
+import {rollingSole} from '../dmt/flat-bed.js'
 
 const rad=Math.PI/180
 const near=(a,b,e=1e-9)=>assert.ok(Math.abs(a-b)<e,a+' expected '+b+' ± '+e)
@@ -131,10 +133,22 @@ test('bed, body and final ring fade sample together without reusing a writable g
     assert.notEqual(grid,b.surface.heights)
     for(let j=0;j<grid.length;j++)near(grid[j],(before[j]+b.surface.heights[j])/2)
     if(a.depth&&b.depth){
-      const sole=meter.sole(s.pose,s.yaw,s.angle)
+      const sole=f=>f.flatStroke?rollingSole({...f,inertia:meter,profile:game.profile}):meter.sole(f.pose,f.yaw,f.angle)
+      const foot=sole(s)
       near(s.plant,a.plant)
-      near(s.x+sole.dx,s.plant,.001)
-      near(s.airY-sole.height,bed(s.plant)+displacement(s.surface,along(s.plant),0),.002)
+      // The Worlds flat bed anchors a rolling sole. On the incline the
+      // first upward push follows the hull as it leaves the spring nodes.
+      if(a.flatStroke){
+        near(s.x+foot.dx,a.x+sole(a).dx,.001)
+        near(s.footLevel,(a.footLevel+b.footLevel)/2)
+        near(s.airY-foot.height,bed(s.plant)+s.footLevel,.002)
+      }else{
+        near(s.x+foot.dx,s.plant,.001)
+        // The stage records the support used during integration, before
+        // the resulting velocity can trigger a change on the next tick.
+        const y=f=>f.stage==='rebound'?f.hullY:displacement(f.surface,along(f.plant),0)
+        near(s.airY-foot.height,bed(s.plant)+(y(a)+y(b))/2,.002)
+      }
       loaded++
     }
     const expected=grid.slice()
@@ -147,12 +161,7 @@ test('bed, body and final ring fade sample together without reusing a writable g
 })
 
 test('a stick and two-step recoveries keep each loaded sock on the mat in both directions',()=>{
-  // Delay the final half-out four ticks, or omit it and open facing back.
-  const last=game.inputs.findLast(e=>e.key==='ArrowUp'&&e.down).at
-  const attempt=(delay,turn)=>replay({},meter,game.inputs
-    .filter(e=>turn||e.at<last||e.key!=='ArrowUp')
-    .map(e=>e.at<last?e:{...e,at:e.at+delay}),clips)
-  for(const frames of [demo,attempt(4,true),attempt(24,false)]){
+  for(const frames of [demo,halfOut(1355,meter,clips),halfOut(1400,meter,clips)]){
     const hit=frames.findIndex(f=>f.phase==='landed')
     assert.ok(hit>0)
     const count=frames===demo?0:2

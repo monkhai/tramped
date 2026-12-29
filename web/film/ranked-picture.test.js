@@ -3,7 +3,7 @@ import test from 'node:test'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {session} from '../../transition/session.js'
 import {bodyMeter,poses} from '../flight.js'
-import {Attempt,tickMs,trampolineSettings,dmtSettings} from '../ranked/rules.js'
+import {Attempt,trampolineSettings} from '../ranked/rules.js'
 import {controlClock} from '../ranked/clock.js'
 import {PlayableSpring,springFrame} from '../visuals/spring-frame.js'
 import {Pass} from '../dmt/pass.js'
@@ -18,7 +18,7 @@ const near=(a,b,e=1e-9)=>assert.ok(Math.abs(a-b)<e,a+' expected '+b)
 
 function attempt(event,draw){
   const mini=event==='dmt',Mini=draw?RankedPass:Pass
-  const game=mini?new Mini(dmtSettings,meter,clips):new PlayableSpring(trampolineSettings,meter,clips)
+  const game=mini?new Mini({},meter,clips):new PlayableSpring(trampolineSettings,meter,clips)
   const a=new Attempt(event,game),run={attempt:a}
   const packets=[],events=[]
   const clock=controlClock(run,{
@@ -27,11 +27,11 @@ function attempt(event,draw){
     abort:assert.fail
   })
   const picture=draw&&(mini?(u,dirty)=>game.picture(frame(game,false),u,dirty):rankedSpring(game))
-  return {game,a,run,clock,packets,events,picture}
+  return {game,a,run,clock,packets,events,picture,tickMs:a.tickMs}
 }
 
 test('the picture clock is observational, including stale animation callbacks and epoch stamps',()=>{
-  const {game,a,clock,run,packets,picture}=attempt('dmt',true)
+  const {game,a,clock,run,packets,picture,tickMs}=attempt('dmt',true)
   assert.equal(clock.pictureFraction(origin),null)
   clock.press(game,'Space',origin)
   const t=origin+3.25*tickMs
@@ -58,7 +58,7 @@ test('the picture clock is observational, including stale animation callbacks an
 })
 
 test('one cached trampoline view advances between ticks and redraws the frozen instant',()=>{
-  const {game,clock,picture}=attempt('trampoline',true)
+  const {game,clock,picture,tickMs}=attempt('trampoline',true)
   clock.press(game,'Space',origin)
   const t=origin+10.25*tickMs
   clock.at(t)
@@ -80,7 +80,7 @@ test('one cached trampoline view advances between ticks and redraws the frozen i
 
 test('display fractions on opposite sides of the linked twist threshold never enter the tap clock',()=>{
   function taps(draw){
-    const {game,clock,a,packets,picture}=attempt('trampoline',draw)
+    const {game,clock,a,packets,picture,tickMs}=attempt('trampoline',draw)
     clock.press(game,'Space',origin)
     for(let i=1;i<25&&!game.count;i++)clock.at(origin+i*15*tickMs)
     assert.equal(game.count,1)
@@ -102,7 +102,7 @@ test('display fractions on opposite sides of the linked twist threshold never en
 // Drive the real ranked control clock with timestamped inputs. Interleave
 // the 120 ms socket pulse with 120 Hz draws, including after the verdict.
 function play(event,draw,keys=[]){
-  const {game:g,a,run,clock,packets,events,picture}=attempt(event,draw)
+  const {game:g,a,run,clock,packets,events,picture,tickMs}=attempt(event,draw)
   const mini=event==='dmt',states=[],sounds=[],controls=[]
   let index=0,twisted=0,pulse=origin+120,previous,last,quiet=0
   function edge(key,down,at){
@@ -172,7 +172,7 @@ function play(event,draw,keys=[]){
 }
 
 test('ranked Double Mini preserves every packet, input, impact, judged step and result through recovery',()=>{
-  const g=new Pass(dmtSettings,meter,clips)
+  const g=new Pass({},meter,clips)
   for(let i=0;i<2000&&!g.ended;i++){example(g);g.step()}
   assert.ok(g.outcome?.ok)
   const keys=g.inputs.slice(1) // the opening Space starts the clock

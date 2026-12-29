@@ -49,7 +49,8 @@ const output = await build({
   ...hosted, ...engineBundle,
   entryPoints:{trampoline:fileURLToPath(source('../practice.js')),dmt:fileURLToPath(source('../dmt/game.js'))},
   splitting:true,chunkNames:'shared-[hash]',loader:{...engineBundle.loader,...hosted.loader},
-  define:{...hosted.define,__CLIPS__:JSON.stringify(await savedClips())}
+  define:{...hosted.define,__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+    __CLIPS__:JSON.stringify(await savedClips())}
 })
 const study = await build({...hosted,entryPoints:{viewer:fileURLToPath(source('../visuals/viewer.js'))}})
 const files = Object.keys({...output.metafile.outputs,...study.metafile.outputs}).map(path=>basename(path))

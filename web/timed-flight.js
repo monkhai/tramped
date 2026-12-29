@@ -1,8 +1,8 @@
 import {ReleaseFlight, blendTime, boost, rank} from './release-flight.js'
 import {earlyRelease,poses} from './flight.js'
 
-// Pose timing is a separate Free Play controller. It shares the Release
-// trampoline, saved poses and landing rules. See ../studies/decomp/docs/rotation-audit.md.
+// Shared pose timing for Trampoline and Double Mini.
+// See ../studies/decomp/docs/rotation-audit.md.
 // Measured in 12_04, 19_02 and 26_02. A free airborne impulse delivers
 // 99.86% of the requested angular change, followed by slow per-second drag.
 // Apply this once at the joint, never on the 0.8 or 0.2 speed reductions.
@@ -74,7 +74,7 @@ export class TimedFlight extends ReleaseFlight {
   // A twist that starts late can be unfinished on landing. Extend an active
   // turn with the same arm position all the way to its final tick.
   get twistDeadline(){return Infinity}
-  get extendThroughBraking(){return true}
+  canLinkTwist(){return true}
   get twistArmRecovery(){return Math.max(super.twistArmRecovery,blendTime*this.armFold)}
   twistPreparation(shape,goal=poses[shape]){
     // A fresh tap can reverse a fold, including a recovery from the last
@@ -87,7 +87,6 @@ export class TimedFlight extends ReleaseFlight {
     const remaining=this.activeShape==='twist'?0:blendTime-this.blendElapsed
     return Math.max(remaining,travel)
   }
-  canLinkTwist(turn){return this.extendThroughBraking||super.canLinkTwist(turn)}
   poseTwistArms(){
     // Draw the arms in during preparation, keep them wrapped through the
     // last degree, then unwind over one pose transition. A new tap reverses

@@ -117,10 +117,10 @@ test(athlete+' — the shaded rig preserves the running stride and exact planted
   const file=rig.female?'female-shading.bin':'shading.bin'
   const shading=await readFile(new URL('../visuals/'+file,import.meta.url))
   shadeAthlete(rig,shading,new Texture(),new Texture())
-  // Move the example dismount's half-out four ticks later.
+  // Open the example quad tuck four ticks later.
   const g=new Pass({},meter)
   for(let i=0;i<2400&&!g.ended;i++){example(g);g.step()}
-  const last=g.inputs.findLast(e=>e.key==='ArrowUp'&&e.down)
+  const last=g.inputs.findLast(e=>e.key==='KeyS'&&!e.down)
   const events=g.inputs.map(e=>e.at>=last.at?{...e,at:e.at+4}:e)
   const frames=replay({},meter,events)
   const run=frames.find(f=>f.run&&f.vx>7)

@@ -20,7 +20,8 @@ await build({
   entryPoints:[fileURLToPath(here('launch.js'))],
   outfile:fileURLToPath(out('games/tramped.js')),bundle:true,format:'iife',minify:true,
   platform:'browser',target:['es2021','safari16'],legalComments:'inline',
-  define:{__FILM_CAST__:'true',__CLIPS__:JSON.stringify(await savedClips())},
+  define:{__FILM_CAST__:'true',__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+    __CLIPS__:JSON.stringify(await savedClips())},
   ...engineBundle,plugins:[embedArtwork],loader:{...engineBundle.loader,'.webp':'dataurl'}
 })
 async function page(id,path,source,styles,script){
@@ -37,5 +38,5 @@ async function page(id,path,source,styles,script){
 }
 const shared=['../arenas/picker.css','../arenas/wardrobe.css']
 await page('start','Start.html','start.html',['start.css'],'games/tramped.js')
-await page('trampoline','games/index.html','../template.html',['../hud.css',...shared,'../bounce-panel.css'],'tramped.js')
-await page('dmt','games/dmt/index.html','../dmt/template.html',['../hud.css','../dmt/game.css',...shared,'../dmt/bed-preview.css'],'../tramped.js')
+await page('trampoline','games/index.html','../template.html',['../hud.css',...shared],'tramped.js')
+await page('dmt','games/dmt/index.html','../dmt/template.html',['../hud.css','../dmt/game.css',...shared,'../dmt/examples.css'],'../tramped.js')

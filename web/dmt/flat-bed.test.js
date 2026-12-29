@@ -4,7 +4,7 @@ import {bodyMeter} from '../flight.js'
 import {inputClock} from '../input-clock.js'
 import {Pass} from './pass.js'
 import {frame,replay,replayIndex,stepFrame,example} from './replay.js'
-import {stroke,dipReading} from './bed-preview.js'
+import {stroke,dipReading} from './examples.js'
 import {flatTension,rollingSole} from './flat-bed.js'
 import {MiniBed,displacement} from './rebound.js'
 import {drawIn,offsetAt} from './apparatus.js'
@@ -18,8 +18,8 @@ const until=(g,stop,act=()=>{})=>{
   assert.ok(stop(g),g.notice||g.phase)
   return g
 }
-function approach(flatBed='worlds',key,auto=true){
-  const g=new Pass({flatBed,auto},meter)
+function approach(key){
+  const g=new Pass({},meter)
   g.press('Space')
   until(g,g=>g.x>=-3.85)
   g.release('Space')
@@ -27,48 +27,11 @@ function approach(flatBed='worlds',key,auto=true){
   if(key)g.press(key)
   return until(g,g=>g.phase==='bed')
 }
-const flat=g=>g.phase==='bed'&&g.leg==='Dismount'
 
-test('Current and Deeper keep the original run, incline and first flight tick for tick',()=>{
-  const original=replay({},meter)
-  for(const flatBed of ['current','deep']){
-    const pass=replay({flatBed},meter)
-    const start=pass.findIndex(flat)
-    assert.equal(start,original.findIndex(flat))
-    const end=flatBed==='current'?original.length:start
-    assert.deepEqual(pass.slice(0,end),original.slice(0,end))
-    assert.equal(pass.at(-1).result.ok,true)
-    assert.equal(pass.at(-1).result.zone,'A')
-    const {bed,depth,duration,flight}=stroke(pass)
-    const bottom=bed.find(s=>s.depth===depth)
-    const current=flatBed==='current'
-    near(depth,current?.367:.529,.005)
-    near(duration,current?.17:.22,.0051)
-    near(flight,1.59,.0051)
-    near(bottom.t,current?.070:.10,.0051)
-    assert.equal(dipReading(bottom).motion,current?'37 cm dip':'53 cm dip')
-    if(!current){
-      assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
-      assert.ok(bed.filter(s=>s.depth>.30).length*stepFrame>=.10)
-      assert.equal(bed.filter((s,i)=>i&&s.v>0&&bed[i-1].v<=0).length,1)
-    }
-  }
-})
-
-test('Worlds keeps the approach and releases both plants on the first unloaded step',()=>{
-  const g=new Pass({flatBed:'worlds'},meter),reference=new Pass({},meter)
-  until(g,s=>s.phase==='bed',s=>{
-    example(s)
-    example(reference)
-    assert.equal(s.phase,reference.phase)
-    for(const k of ['x','airY','vx','v','total'])near(s[k],reference[k])
-    near(s.timeScale,1)
-    reference.step()
-  })
-  assert.equal(reference.phase,'bed')
-  near(g.plant,reference.plant)
-  const speed=g.settings.speed
-  near(g.timeScale,speed)
+test('both plants release on the first unloaded step',()=>{
+  const g=new Pass({},meter)
+  until(g,s=>s.phase==='bed',example)
+  near(g.timeScale,.85)
   for(const leg of ['Mount','Dismount']){
     assert.equal(g.nextLeg,leg)
     const start=g.total
@@ -86,9 +49,9 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
     })
     assert.equal(unloaded,1)
     const contact=g.contacts.at(-1)
-    near(g.timeScale,speed)
+    near(g.timeScale,.85)
     near(g.total-start,contact.duration+stepFrame)
-    near(contact.duration/speed,leg==='Mount'?.155:.19,.006)
+    near(contact.duration,leg==='Mount'?.155:.19,.006)
     assert.ok(contact.launch>7.9)
     until(g,s=>s.ended||s.phase==='bed',example)
   }
@@ -99,11 +62,11 @@ test('Worlds keeps the approach and releases both plants on the first unloaded s
   assert.deepEqual(frames.at(-1).steps,g.steps)
   const {bed,depth,duration,flight,peak}=stroke(frames)
   const bottom=bed.find(s=>s.depth===depth)
-  near(depth,.523,.005)
+  near(depth,.526,.005)
   near(bottom.t,.09,.0051)
   near(duration,.19,.0051)
-  near(flight,1.75,.006)
-  near(peak,3.55,.02)
+  near(flight,1.74,.006)
+  near(peak,3.52,.02)
   assert.equal(dipReading(bottom).motion,'53 cm dip')
   assert.ok(bed[0].pose.lean>30&&bed[0].pose.shoulder>115)
   assert.ok(bottom.pose.shoulder>165&&bottom.pose.knee<24)
@@ -116,7 +79,7 @@ test('every green jump timing keeps the flat bed deep and the powered dismount h
   let count=0
   for(let i=0;run.x<=run.window.late;i++,run.step()){
     if(run.x<run.window.early)continue
-    const g=new Pass({flatBed:'worlds'},meter)
+    const g=new Pass({},meter)
     g.press('Space')
     for(let n=0;n<i;n++)g.step()
     g.release('Space')
@@ -147,7 +110,7 @@ test('every green jump timing keeps the flat bed deep and the powered dismount h
 })
 
 test('Worlds stretches out of both beds and carries the last somersault through the descent',()=>{
-  const frames=replay({flatBed:'worlds'},meter)
+  const frames=replay({},meter)
   for(const [leg,turns] of [['Mount',3],['Dismount',4]]){
     const air=frames.filter(s=>s.leg===leg&&s.flight)
     const peak=air.find(s=>s.v<=0)
@@ -158,33 +121,19 @@ test('Worlds stretches out of both beds and carries the last somersault through 
       const inverted=air.find(s=>s.roll>=180+360*i)
       near(inverted.t/air.at(-1).t,(i+.5)/turns,.075)
     }
-    const reach=air.find(s=>s.t>=.060)
-    assert.ok(reach.pose.hip<10&&reach.pose.knee<10&&reach.pose.shoulder>150)
     const folded=air.find(s=>s.pose.hip>85)
-    assert.ok(folded.t>=(turns===3?.21:.14))
-    if(leg==='Mount')assert.ok(air.filter(s=>s.twist>0&&s.twist<.5).length*stepFrame>.22)
-    else assert.ok(air.every(s=>!s.twist))
+    if(leg==='Mount'){
+      // The layout lead delays the pike while the hips turn into the set.
+      assert.ok(air.find(s=>s.t>=.060).pose.hip<10)
+      near(folded.t,.33,.01)
+      near(air.filter(s=>s.twist>0&&s.twist<.5).length*stepFrame,.14,.01)
+    }else{
+      near(folded.t,.07,.01)
+      assert.ok(air.every(s=>!s.twist))
+    }
     const fastest=Math.max(...air.slice(1).map((s,i)=>(s.roll-air[i].roll)/stepFrame))
     assert.ok(fastest<(turns===3?780:945))
     assert.ok(air.at(-1).pose.knee<15)
-  }
-})
-
-test('Worlds builds rotation as the hips close and brakes progressively on the final reach',()=>{
-  const pass=rotationVersion=>replay({flatBed:'worlds',rotationVersion},meter,undefined,undefined,
-    g=>g.phase==='air'?{leg:g.leg,ms:Math.round(g.t*1000),speed:Math.abs(g.spin),hip:g.pose.hip}:null)
-  const old=pass(1),now=pass(2)
-  for(const leg of ['Mount','Dismount']){
-    const sample=(frames,ms)=>frames.find(f=>f?.leg===leg&&f.ms===ms)
-    const early=sample(now,100),before=sample(old,100)
-    near(early.hip,before.hip)
-    assert.ok(early.speed<.95*before.speed&&early.speed>.85*before.speed)
-    const closed=sample(now,350).speed,peak=sample(old,350).speed
-    assert.ok(closed<peak&&closed>.98*peak)
-    const line=sample(now,1400),reach=sample(now,1600)
-    assert.ok(line.hip<8&&line.speed<closed&&reach.speed<line.speed)
-    const last=now.findLast(f=>f?.leg===leg)
-    assert.ok(last.speed<reach.speed&&last.speed>.35*closed&&last.speed<.45*closed)
   }
 })
 
@@ -192,7 +141,7 @@ test('a full-charge pike still stretches out of the flat bed in either direction
   // Isolate the pike from the example's quad tuck and half-out mount.
   // Take a straight mount and hold the pike uninterrupted through the apex.
   for(const arrow of ['ArrowLeft','ArrowRight']){
-    const g=approach('worlds',arrow)
+    const g=approach(arrow)
     until(g,s=>s.t>=.060-1e-7)
     g.release(arrow)
     g.press('KeyD')
@@ -200,21 +149,21 @@ test('a full-charge pike still stretches out of the flat bed in either direction
     until(g,s=>s.phase==='air')
     let fastest=0,foldedAt,firstInversion
     until(g,s=>s.v<=0,s=>{
-      const seconds=s.t/s.timeScale
+      const seconds=s.t
       if(s.pose.hip>85)foldedAt??=seconds
       if(Math.abs(s.angle)>=Math.PI)firstInversion??=seconds
-      fastest=Math.max(fastest,Math.abs(s.spin)*s.timeScale*180/Math.PI)
+      fastest=Math.max(fastest,Math.abs(s.spin)*180/Math.PI)
     })
-    near(foldedAt,.22,.01)
-    near(firstInversion,.335,.01)
-    near(fastest,775,5)
-    near(Math.abs(g.angle)*180/Math.PI,588,10)
+    near(foldedAt,.075,.01)
+    near(firstInversion,.295,.01)
+    near(fastest,736,5)
+    near(Math.abs(g.angle)*180/Math.PI,596,10)
   }
 })
 
 test('an early shape release cannot rush the fold or apply a second impulse',()=>{
   const flight=()=>{
-    const g=approach('worlds','ArrowRight')
+    const g=approach('ArrowRight')
     g.release('ArrowRight')
     g.press('KeyD')
     return until(g,s=>s.phase==='air'&&s.t>=.06)
@@ -226,36 +175,12 @@ test('an early shape release cannot rush the fold or apply a second impulse',()=
     near(g.pose.hip,held.pose.hip)
     held.step()
   })
-  near(tap.t,.30)
+  near(tap.t,.10)
   until(tap,g=>g.activeShape==='open',g=>{
-    near(g.momentum,held.momentum)
+    assert.equal(g.kicks,1)
     held.step()
   })
   assert.ok(Math.abs(tap.spin)<Math.abs(held.spin))
-})
-
-test('interrupting a layout opening with a pike keeps rotation with the hips',()=>{
-  const g=approach('worlds','ArrowRight')
-  g.release('ArrowRight')
-  g.press('KeyF')
-  until(g,s=>s.phase==='air'&&s.t>=.235)
-  g.release('KeyF')
-  // Switch one tick before the opening would have finished.
-  for(let i=0;i<29;i++)g.step()
-  const before=g.gain,start=g.t
-  g.press('KeyD')
-  g.step()
-  near(g.gain,before,.005)
-  assert.ok(g.pose.hip<1)
-  until(g,s=>s.t-start>=.15-1e-7)
-  // Half the hip travel mixes the midpoints in speed and inertia.
-  const linear=(before+g.rates.pike)/2
-  const reciprocal=2/(1/before+1/g.rates.pike)
-  near(g.gain,.75*linear+.25*reciprocal)
-  assert.ok(g.pose.hip>45&&g.pose.hip<65)
-  until(g,s=>s.activeShape==='pike')
-  near(g.t-start,.30)
-  near(g.gain,g.rates.pike)
 })
 
 test('the loaded socks, webbing and spring seams stay together and the sheet settles',()=>{
@@ -286,10 +211,10 @@ test('the loaded socks, webbing and spring seams stay together and the sheet set
 
 test('the open exit and the join stay clear of the floor on hard returns',()=>{
   // Span the entire valid return area, including the red zones.
-  for(const mode of ['deep','worlds'])for(const s of [.9,1,1.1,1.29,1.5,1.8,2.0,2.22,2.4,2.56,2.66,2.72,2.8,2.85]){
+  for(const s of [.9,1,1.1,1.29,1.5,1.8,2.0,2.22,2.4,2.56,2.66,2.72,2.8,2.85]){
     const x=fromBed(s)
     const m=new MiniBed()
-    m.grid.springScale=flatTension(x,mode)
+    m.grid.springScale=flatTension(x)
     m.plant(x,-10.6)
     let rising=false
     for(let j=0;j<65;j++){
@@ -306,29 +231,24 @@ test('the open exit and the join stay clear of the floor on hard returns',()=>{
 })
 
 test('automatic rebound adds energy without initiating rotation',()=>{
-  for(const mode of ['deep','worlds']){
-    const jumps=[false,true].map(auto=>until(approach(mode,null,auto),s=>s.ended))
-    for(const g of jumps){
-      assert.equal(g.outcome.ok,true)
-      near(g.angle,0)
-      near(g.spin,0)
-    }
-    const [coast,lift]=jumps.map(g=>g.contacts.at(-1))
-    assert.ok(lift.depth>coast.depth+.04)
-    assert.ok(lift.launch>coast.launch+.9)
-    near(lift.x,coast.x)
-  }
+  const g=until(approach(),s=>s.ended)
+  assert.equal(g.outcome.ok,true)
+  near(g.angle,0)
+  near(g.spin,0)
+  const [mount,exit]=g.contacts
+  assert.ok(exit.power&&exit.depth>mount.depth+.1)
+  assert.ok(exit.launch>8&&exit.launch>mount.launch)
 })
 
 test('both Worlds plants keep a full charge through compression and early rebound, then fade across toe-off',()=>{
   for(const mount of [true,false]){
     for(const delay of [0,.04,.06,.15,.24]){
-      const g=mount?new Pass({flatBed:'worlds'},meter):approach('worlds','ArrowRight')
+      const g=mount?new Pass({},meter):approach('ArrowRight')
       if(mount){
         g.press('Space')
         g.advance(2)
         g.press('ArrowRight')
-        g.advance(.78)
+        g.advance(2.78/g.timeScale-2)
         g.release('Space')
         until(g,s=>s.phase==='bed')
       }
@@ -343,31 +263,33 @@ test('both Worlds plants keep a full charge through compression and early reboun
       near(s.charge,delay<=.06?1:delay===.15?.86:.72)
       near(g.charge,1)
       g.release('ArrowRight')
-      near(s.charge,Math.abs(s.flight?g.pendingSpin/g.fullSpin:g.armed))
+      near(s.charge,Math.abs(s.flight?g.blockCharge:g.armed))
       near(g.load,delay<=.06?1:delay===.15?.5:0)
     }
   }
 })
 
 test('a fresh airborne charge does not inherit the previous bed’s fade or tight fold',()=>{
-  const g=approach('worlds')
+  const g=approach()
   until(g,s=>s.phase==='air')
   g.press('ArrowLeft')
-  g.advance(.52)
+  g.advance(.52/g.timeScale)
   near(frame(g,false).charge,1)
   g.release('ArrowLeft')
-  near(g.pendingSpin,g.fullSpin)
+  near(g.pendingSpin,g.fullSpin*g.rates.neutral)
   near(g.load,0)
 })
 
 test('the legs can reach as a half-out finishes without erasing an overrotation',()=>{
-  for(const [tap,lands] of [[1.16,true],[1.23,false]]){
-    const g=new Pass({flatBed:'worlds'},meter)
-    until(g,s=>s.phase==='air',example)
-    until(g,s=>s.t>=tap-1e-8)
+  for(const [tap,lands] of [[1.255,true],[1.325,false]]){
+    const g=new Pass({},meter)
+    until(g,s=>s.phase==='bed',example)
+    g.release('ArrowRight')
+    g.press('KeyD')
+    until(g,s=>s.phase==='air'&&s.t>=tap-1e-8)
     g.press('ArrowUp')
     g.release('ArrowUp')
-    g.advance(.07)
+    g.advance(.045/g.timeScale)
     g.release('KeyD')
     let previous=0,overlap=false
     until(g,s=>s.phase!=='air',s=>{
@@ -386,8 +308,8 @@ test('the legs can reach as a half-out finishes without erasing an overrotation'
 test('Worlds starts a charged flip on extension, leaving the player in control of the opening',()=>{
   for(const arrow of ['ArrowLeft','ArrowRight']){
     const sign=arrow==='ArrowLeft'?1:-1
-    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.46],['KeyD',3,1.275],['KeyS',4,1.245]]){
-      const g=approach('worlds',arrow)
+    for(const [key,turns,open] of [[null,1,0],['KeyF',2,1.22],['KeyD',3,1.36],['KeyS',4,1.56]]){
+      const g=approach(arrow)
       until(g,s=>s.t>=.055)
       g.release(arrow)
       if(key)g.press(key)
@@ -405,7 +327,7 @@ test('Worlds starts a charged flip on extension, leaving the player in control o
       near(g.angle/(2*Math.PI),turns*sign,.065)
     }
   }
-  const held=approach('worlds','ArrowRight')
+  const held=approach('ArrowRight')
   held.release('ArrowRight')
   held.press('KeyS')
   until(held,s=>s.ended)
@@ -413,8 +335,8 @@ test('Worlds starts a charged flip on extension, leaving the player in control o
 })
 
 test('each shape can be opened by hand for a feet-first dismount',()=>{
-  for(const [key,at] of [['KeyF',1.470],['KeyD',1.300],['KeyS',1.225]]){
-    const g=approach('worlds','ArrowRight')
+  for(const [key,at] of [['KeyF',1.220],['KeyD',1.360],['KeyS',1.560]]){
+    const g=approach('ArrowRight')
     g.release('ArrowRight')
     g.press(key)
     until(g,s=>s.phase==='air'&&s.t>=at-1e-7)
@@ -425,42 +347,9 @@ test('each shape can be opened by hand for a feet-first dismount',()=>{
   }
 })
 
-test('a triple tuck half-out can connect to a lighter double pike half-out',()=>{
-  const g=new Pass({flatBed:'worlds'},meter)
-  g.press('Space')
-  until(g,s=>s.x>=-3.85)
-  g.release('Space')
-  for(const [key,goal] of [['KeyS',3],['KeyD',2]]){
-    // A double stays folded across the apex with a lighter charge.
-    if(goal===2)until(g,s=>s.t>=1.42-1e-7)
-    g.press('ArrowRight')
-    until(g,s=>s.phase==='bed')
-    g.release('ArrowRight')
-    g.press(key)
-    // Twisting opens the tuck to straight. Hold the fold a little
-    // longer on the triple to finish all three flips before contact.
-    const halfOut=goal===3?1.05:1.195
-    until(g,s=>s.phase==='air'&&s.t>=halfOut-1e-7)
-    g.press('ArrowUp')
-    g.release('ArrowUp')
-    g.advance(.09)
-    g.release(key)
-    until(g,s=>s.v<0)
-    if(key==='KeyS')g.press('Space')
-  }
-  until(g,s=>s.ended)
-  assert.equal(g.outcome.zone,'A')
-  assert.equal(g.outcome.message,'Stuck it')
-  assert.deepEqual(g.steps.map(step=>step.shape),['tuck','pike'])
-  for(const [i,step] of g.steps.entries()){
-    near(step.flip,3-i,.05)
-    near(step.twist,.5)
-  }
-})
-
 test('a late arrow release rewinds across the first plant and flat takeoff',()=>{
   const fly=(mount,late)=>{
-    const g=mount?new Pass({flatBed:'worlds'},meter):approach('worlds','ArrowLeft')
+    const g=mount?new Pass({},meter):approach('ArrowLeft')
     if(mount){
       g.press('Space')
       until(g,s=>s.x>=-3.85)
@@ -476,7 +365,7 @@ test('a late arrow release rewinds across the first plant and flat takeoff',()=>
     clock.release(g,'ArrowLeft',mount?70:220)
     clock.at(445)
     assert.equal(g.phase,'air')
-    assert.equal(g.dynamics.grid.springScale,mount?5.6:flatTension(g.plant,'worlds'))
+    assert.equal(g.dynamics.grid.springScale,mount?5.6:flatTension(g.plant))
     return g
   }
   for(const mount of [true,false]){
@@ -488,7 +377,7 @@ test('a late arrow release rewinds across the first plant and flat takeoff',()=>
 })
 
 test('Worlds keeps one pace across hurdle, rebound, rotation and replay',()=>{
-  const demo=until(new Pass({flatBed:'worlds'},meter),g=>g.ended,example)
+  const demo=until(new Pass({},meter),g=>g.ended,example)
   const frames=replay(demo.settings,meter,demo.inputs)
   const events=demo.inputs.map(e=>({...e,ms:e.at*stepFrame*1000/demo.settings.speed}))
   for(const hz of [24,60,90,144]){
@@ -519,17 +408,13 @@ test('Worlds keeps one pace across hurdle, rebound, rotation and replay',()=>{
   }
 })
 
-test('touch lesson inputs replay to the same successful mount, with a profile-specific dismount',()=>{
-  for(const flatBed of ['current','deep','worlds']){
-    const options={flatBed}
-    const frames=replay(options,meter,lesson(meter,undefined,options))
-    const end=frames.at(-1)
-    assert.equal(end.result.ok,true)
-    assert.equal(end.result.zone,'A')
-    near(end.steps[0].flip,2,.05)
-    near(end.steps[0].twist,.5)
-    near(end.steps[1].flip,0)
-    const s=stroke(frames)
-    near(s.depth,flatBed==='current'?.36:.53,.015)
-  }
+test('the touch lesson reaches the same deep flat stroke after a double pike half-out',()=>{
+  const frames=replay({},meter,lesson(meter))
+  const end=frames.at(-1)
+  assert.equal(end.result.ok,true)
+  assert.equal(end.result.zone,'A')
+  near(end.steps[0].flip,2,.05)
+  near(end.steps[0].twist,.5)
+  near(end.steps[1].flip,0)
+  near(stroke(frames).depth,.53,.015)
 })

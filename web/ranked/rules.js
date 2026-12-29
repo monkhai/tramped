@@ -1,15 +1,9 @@
 import {releaseTick} from '../release-flight.js'
-import {springDefaults,maxStats} from '../spring-flight.js'
 import {scoreElement} from '../score.js'
 import {Repetitions} from './repetition.js'
 
 export {rulesVersion} from './version.js'
-export const tickMs = releaseTick * 1000 / springDefaults.speed
-// Ranked Double Mini keeps the original manual Lift and current bed.
-// Neither practice bed selection nor trial timing enters the verified pass.
-export const dmtSettings = Object.freeze({auto:false})
-export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
-  unload:true,recover:true,progressive:true,auto:false,focus:false})
+export {trampolineSettings} from '../spring-flight.js'
 
 export const rankedControls = Object.freeze(['Space','ArrowLeft','ArrowRight','ArrowUp','KeyS','KeyD','KeyF'])
 
@@ -45,8 +39,9 @@ export class Attempt {
     this.event = event
     this.game = game
     this.tick = 0
+    this.tickMs = game.stepSize * 1000 / game.timeScale
     this.target = event === 'dmt' ? 2 : 10
-    this.limit = Math.floor((event === 'dmt' ? 20000 : 80000) / tickMs)
+    this.limit = Math.floor((event === 'dmt' ? 20000 : 80000) / this.tickMs)
     this.landings = []
     this.judging = new Repetitions()
     this.result = null

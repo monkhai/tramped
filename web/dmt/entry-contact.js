@@ -10,7 +10,7 @@ const mix=(a,b,t)=>a+(b-a)*t
 function heightAtPlant(g,rig,x,patch,cos,sin){
   // The front hem extends past the first marker. A pointed toe can
   // finish there even when none of the sock remains over the stripe.
-  const edge=g.worlds?fromBed(-hem):0
+  const edge=fromBed(-hem)
   let height=-Infinity
   for(const side of rig.sides)side.ankle.traverse(mesh=>{
     if(mesh.material?.name!=='Rib knit socks')return

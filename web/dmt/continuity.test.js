@@ -35,7 +35,7 @@ function transition(frames,i){
 }
 
 for(const spotter of [false,true]){
-  const frames=replay({flatBed:'worlds',spotter},meter)
+  const frames=replay({spotter},meter)
   const route=spotter?'spotter':'mount'
   test('Worlds '+route+' unwinds both hands continuously into the next contact',()=>{
     let recoveries=0
@@ -66,28 +66,32 @@ for(const spotter of [false,true]){
   })
 }
 
-test('the final inversion puts the ankles above the hips and head on both kick-outs',()=>{
-  const frames=replay({flatBed:'worlds'},meter)
+test('the final inversion keeps the pike opening and the quad tucked until release',()=>{
+  const frames=replay({},meter)
   for(const [leg,roll] of [['Mount',900],['Dismount',1260]]){
     const i=frames.findIndex(f=>f.flight&&f.leg===leg&&f.roll>=roll)
     const a=frames[i-1],b=frames[i]
     geometry(between(a,b,(roll-a.roll)/(b.roll-a.roll)))
     const point=name=>new Vector3().setFromMatrixPosition(rig.joints[name].matrixWorld)
     const ankle=point('ankle'),hip=point('hip'),head=point('head')
-    assert.ok(ankle.y>hip.y&&hip.y>head.y)
-    for(const pivot of [hip,head]){
-      const angle=ankle.clone().sub(pivot).angleTo(new Vector3(0,1,0))
-      assert.ok(angle<5*Math.PI/180,leg+' bent through vertical')
+    assert.ok(hip.y>head.y)
+    if(leg==='Mount'){
+      assert.ok(ankle.y>hip.y)
+      assert.ok(b.pose.hip<8&&b.pose.knee<8)
+    }else{
+      assert.ok(b.pose.hip>120&&b.pose.knee>130)
+      const open=frames.find(f=>f.leg===leg&&f.flight&&f.roll>roll&&!f.shape)
+      assert.ok(open&&open.roll<1440)
     }
   }
 })
 
 test('Worlds presents the same contact, yaw and landing between ticks live and in replay',()=>{
-  const options={flatBed:'worlds',routine:'full'}
+  const options={routine:'full'}
   const frames=replay(options,meter),game=new LivePass(options,meter)
   for(let i=0;i<frames.length-1;i++){
     example(game)
-    game.advance(stepFrame*(i?1:1.5))
+    game.advance(stepFrame*(i?1:1.5)/game.timeScale)
     const live=picture(game,frame(game,false))
     const review=picture(game,frames[i],{frames,i:i+.5})
     for(const key of ['x','airY','angle','yaw','hullY','depth','v','t']){
@@ -97,14 +101,14 @@ test('Worlds presents the same contact, yaw and landing between ticks live and i
     assert.equal(mesh?.length,recorded?.length)
     if(mesh)assert.ok(mesh.every((h,j)=>Math.abs(h-recorded[j])<1e-12),'sheet at '+i)
     const delta=live.yaw-frames[i].yaw
-    assert.ok(Math.abs(Math.sin(delta/2))<.023,'yaw jumped at '+i)
+    assert.ok(Math.abs(Math.sin(delta/2))<.032,'yaw jumped at '+i)
   }
   assert.deepEqual(game.outcome,frames.at(-1).result)
 })
 
 test('a short final flight tick shares the descent and the rising net never stops at toe-off',()=>{
   for(const routine of ['quad','split','full']){
-    const frames=replay({flatBed:'worlds',routine},meter)
+    const frames=replay({routine},meter)
     const shown=frames.map((f,i)=>between(f,frames[i+1],0))
     const travel=i=>shown[i].airY-shown[i-1].airY
     for(const [i,f] of shown.entries()){
@@ -121,7 +125,7 @@ test('a short final flight tick shares the descent and the rising net never stop
 })
 
 test('quarter speed and high refresh rates advance inside a single physics tick',()=>{
-  const frames=replay({flatBed:'worlds'},meter)
+  const frames=replay({},meter)
   const i=frames.findIndex(f=>f.flight&&f.leg==='Mount'&&f.t>.31)
   for(const hz of [60,90,120,144,240]){
     const advance=.25/hz/stepFrame

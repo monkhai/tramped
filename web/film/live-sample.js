@@ -1,4 +1,5 @@
 import {frame} from '../dmt/replay.js'
+import {between} from '../dmt/presentation.js'
 import {sampleApproach} from './approach.js'
 import {sampleReplay} from './replay.js'
 
@@ -8,7 +9,7 @@ import {sampleReplay} from './replay.js'
 function endpoint(a,b,h){
   if(a.phase!==b.phase)return {...a,t:a.t+h,x:b.x,airY:b.airY,vx:b.vx,v:b.v,
     pose:b.pose,angle:b.angle,yaw:b.yaw,
-    surface:a.phase==='bed'?b.surface:a.surface,depth:b.depth}
+    depth:b.depth}
   if(a.footfalls!==b.footfalls){
     // Finish the swing without dragging the new footprint across the mat.
     return {...b,footfalls:a.footfalls,matX:a.matX,matDent:0}
@@ -35,12 +36,11 @@ export function liveSample(){
     let a=previous
     const u=dt/h
     if(a.run||a.phase==='hurdle'){
-      // Keep the pre-block velocity for the incoming stride. The real
-      // endpoint includes any vertical correction at the incline.
-      const picture=sampleApproach(a,{stepSize:h,buffer:dt,gravity:game.gravity})
-      if(a.phase==='hurdle')picture.airY=a.airY+(s.airY-a.airY)*u
-      return picture
+      // Keep the incoming velocity until the first supported tick.
+      return sampleApproach(a,{stepSize:h,buffer:dt,gravity:game.gravity})
     }
+    // Use the same support weight, rolling sole and toe-off as Free Play.
+    if(a.phase==='bed')return between(a,s,u)
     if(a.phase==='landed'&&!a.stance&&s.stance){
       // The first settled step changes from mass to hip anchoring. The
       // landing plan already measured the hips in the actual impact pose.

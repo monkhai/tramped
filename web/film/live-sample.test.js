@@ -52,7 +52,12 @@ function play(events,periods,observe){
       if(left){
         const u=g.buffer/h
         near(p.total,g.total-h+g.buffer)
-        for(const k of ['x','airY'])near(p[k],left[k]+(s[k]-left[k])*u)
+        near(p.x,left.x+(s.x-left.x)*u)
+        // The last hurdle interval still follows the incoming velocity.
+        // The corrected height at contact belongs to the next tick.
+        const strike=left.phase==='hurdle'&&s.phase==='bed'
+        const dy=strike?(left.v-g.gravity*h)*h:s.airY-left.airY
+        near(p.airY,left.airY+dy*u)
         for(const k of ['angle','yaw']){
           const d=s[k]-left[k],expected=left[k]+u*Math.atan2(Math.sin(d),Math.cos(d))
           near(Math.atan2(Math.sin(p[k]-expected),Math.cos(p[k]-expected)),0)
@@ -96,7 +101,7 @@ test('120 Hz live tracking follows the airborne mount without tick judder or gam
   assert.ok(landing&&drawn.length>40)
   // Largest change in apparent pan speed, in pixels per draw.
   const peak=v=>Math.max(...v.slice(2).map((p,i)=>Math.abs(p-2*v[i+1]+v[i])))
-  assert.ok(peak(raw)>3)
+  assert.ok(peak(raw)>20*peak(drawn))
   assert.ok(peak(drawn)<.2)
 })
 
@@ -127,11 +132,12 @@ test('every legal hurdle reaches the first supported hips without a held interva
     advance(.5*h)
     const mid=draw()
     near(mid.x,(a.x+hit.x)/2)
-    near(mid.airY,(a.airY+hit.airY)/2)
+    const incoming=a.airY+(a.v-g.gravity*h)*h
+    near(mid.airY,(a.airY+incoming)/2)
     advance(.499999*h)
     const end=draw()
     near(end.x,hit.x,1e-7)
-    near(end.airY,hit.airY,1e-7)
+    near(end.airY,incoming,1e-7)
     advance(.000001*h)
     const plant=draw()
     assert.equal(plant.phase,'bed')

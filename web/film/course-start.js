@@ -18,7 +18,7 @@ export function prepareCourse(frames,rig,center,update){
     }
   }
   const flat=frames.find(g=>g.phase==='bed'&&g.leg==='Dismount'&&g.depth>0)
-  if(flat)update(flat,dismountContact(flat,rig,center))
+  if(flat)update(flat,dismountContact(flat))
   const landing=frames.find(g=>g.matDent>0)
   if(landing)update(landing)
 }
