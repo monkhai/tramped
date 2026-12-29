@@ -12,7 +12,9 @@ For a simulator build, run `node pack.mjs` and `npx expo prebuild -p ios` inside
 
 ## Graphics
 
-`graphics-source.mjs` pins the production skeleton, core deformers and contact lighting at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches.
+`graphics-source.mjs` reads the production skeleton, core deformers and contact lighting from `94bf3ac`. The wardrobe previews and Metal clothing materials use `51d72d8` so the picker matches the garment in play. Both commits must exist in the local Git object store. The packer reads them without switching branches.
+
+Run `npm test` in `mobile/` to check packaging, controls, simulation and motion. On a Mac with the Metal toolchain installed, this also compiles the packed shader for iOS.
 
 The entry point for both the baked reference and the Metal runtime is the current [web scene](../web/scene.js). Both gymnast fits, heads and light studies come from the web build, along with the trampoline, floor shadows and camera. The packer stores separate model tables and shares identical compressed streams across them. Only the equipped mesh is decoded.
 
@@ -24,7 +26,7 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 ## Controls
 
-Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. Rapid taps spin faster and draw the arms in. After a miss, tap Restart.
+Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. Taps on the bed queue turns for takeoff. Close taps draw the arms in. Faster flips leave less time to twist. After a miss, tap Restart.
 
 ## Leaderboard
 

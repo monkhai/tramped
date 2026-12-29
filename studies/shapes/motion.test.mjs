@@ -5,7 +5,8 @@ import {savedClips} from '../../transition/saved-clips.mjs'
 import {bodyMeter, poses} from '../../web/flight.js'
 import {createPracticeFlight} from '../../web/practice-mode.js'
 import {springFrame} from '../../web/visuals/spring-frame.js'
-import {displayRig} from '../../web/visuals/rig.js'
+import {castRig} from '../../web/visuals/rig.js'
+import {reach} from '../../web/film/reach.js'
 import {createTrampoline} from '../trampoline/model.js'
 import {figure} from './figure.js'
 import {directions, pairs, recordings, shapes} from './motion.js'
@@ -26,7 +27,7 @@ function play(id, direction) {
   const arrow = direction === 'forward' ? 'ArrowRight' : 'ArrowLeft'
   const game = createPracticeFlight(meter, clips)
   const at = new Map()
-  const change = first === 'twist' ? 54 : 20
+  const change = first === 'twist' ? 51 : 20
   if (from !== 'takeoff') {
     at.set(change, () => {
       if (key[from]) game.release(key[from])
@@ -52,7 +53,13 @@ function play(id, direction) {
     }
     if (game.count) at.get(tick - launch)?.()
     game.advance(.005 / game.settings.speed)
-    const {turns, curve, ...frame} = springFrame(game)
+    const live = springFrame(game)
+    const {turns, curve, ...frame} = live
+    const visible = reach(live.pose, {...live, time: game.total - game.stepSize, count: game.count,
+      stroke: game.stroke, incomingSpin: game.incomingSpin})
+    frame.displayPose = visible === live.pose ? undefined : visible
+    frame.touchPose = game.stroke?.touch
+    frame.finishing = !!game.outBounce?.pose
     frames.push(frame)
     if (game.count && launch === undefined) launch = tick + 1
     if (frame.airY < frames[bottom].airY && !game.count) bottom = tick
@@ -77,15 +84,19 @@ for (const direction of directions) for (const id of pairs) {
     assert.equal(take.lift, actual.lift)
     assert.equal(take.step, actual.step)
     assert.equal(take.speed, actual.speed)
-    const duration = id.endsWith('-twist') ? 54 : id.startsWith('twist-') ? 52 : take.lift ? 20 : 21
+    // The game's twist clock depends on the shape the player leaves.
+    const twistEntry = {takeoff: 51, straight: 61, pike: 47, tuck: 47}
+    const [from, to] = id.split('-')
+    const duration = to === 'twist' ? twistEntry[from] : from === 'twist' ? 51 : take.lift ? 20 : 21
     assert.equal(take.frames.length, (take.lift ?? 0) + duration + 1)
     for (const [i, frame] of take.frames.entries()) {
       assert.deepEqual(frame, actual.frames[i], 'display tick ' + i)
     }
     const end = take.frames.at(-1)
-    const [, to] = id.split('-')
-    if (to === 'twist') assert.equal(end.pose.twistPull, 1)
-    else assert.deepEqual(end.pose, poses[to])
+    if (to === 'twist') {
+      assert.ok(end.pose.twistPull > .999)
+      assert.ok(take.frames.at(-2).yaw < Math.PI && end.yaw >= Math.PI)
+    } else assert.deepEqual(end.pose, poses[to])
   })
 }
 
@@ -129,13 +140,13 @@ test('the game defines the loaded bed, liftoff and wrap at the shared cut points
 })
 
 test('switching direction and scrubbing are independent of the preceding rig pose', () => {
-  const rig = displayRig()
+  const rig = castRig()
   const bed = createTrampoline()
   const actor = figure(rig, bed)
   const take = read('takeoff-tuck', 'forward')
   const before = structuredClone(take)
   function place(frame) {
-    const position = actor.place(frame)
+    const {position} = actor.place(frame)
     assert.equal(position.x, frame.x)
     assert.equal(actor.pivot.rotation.y, -frame.yaw)
     assert.equal(actor.pivot.rotation.z, frame.visualAngle)

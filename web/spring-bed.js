@@ -149,6 +149,19 @@ export class SpringBed {
     const floor=matTop+mid(i)+(col-i)*(mid(i+1)-mid(i))
     return {x,low:c[1]-reach,clearance:c[1]-reach-floor}
   }
+  flatSpan(side,angle,facing){
+    // Project both the incoming hull and the extended push onto the bed.
+    // A back drop lengthens under load, after the centre has already sunk.
+    const {c,q,r}=this.ellipse
+    const width=Math.hypot(r[0]*(1-2*q[3]**2),r[1]*2*q[0]*q[3])
+    const [rx,ry,,dx,dy]=forms[side+'Push']
+    const s=Math.sin(angle),cos=Math.cos(angle)
+    const center=this.athlete.pos[0]+facing*dx*cos-dy*s
+    const extended=Math.hypot(rx*cos,ry*s)
+    const left=Math.min(c[0]-width,center-extended)
+    const right=Math.max(c[0]+width,center+extended)
+    return {x:(left+right)/2,radius:(right-left)/2}
+  }
   advance(dt,angle,rate,locked,feetRebound=false){
     const b=this.athlete
     this.separating=this.options.unload&&!locked&&b.vel[1]>0

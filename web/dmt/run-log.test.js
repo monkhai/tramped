@@ -3,12 +3,11 @@ import assert from 'node:assert/strict'
 import {bodyMeter,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
-import {Pass,TrialPass} from './pass.js'
+import {Pass} from './pass.js'
 import {example,replay,stepFrame,visitPass} from './replay.js'
 import {runLog} from './run-log.js'
 
 const meter=bodyMeter(),clips=session(poses,await savedClips()).clips
-const worlds={flatBed:'worlds'}
 function play(settings,drive=example){
   const g=new Pass(settings,meter,clips)
   for(let i=0;i<2400&&!g.ended;i++){
@@ -46,8 +45,8 @@ function saved(g,options){
   return rows
 }
 
-test('the saved quad records the two charges, both reversals and each kick-out at 12 o’clock',()=>{
-  const g=play({...worlds,routine:'quad',unrelated:'private'})
+test('the saved quad records the two charges, both reversals and the shape at each inversion',()=>{
+  const g=play({routine:'quad',unrelated:'private'})
   const options={layout:'touch',arena:'pamplona-2025'}
   const rows=saved(g,options)
   assert.equal(rows[0].arena,options.arena)
@@ -55,7 +54,7 @@ test('the saved quad records the two charges, both reversals and each kick-out a
   assert.equal(rows[0].settings.unrelated,undefined)
   assert.equal(rows[0].settings.routine,undefined)
   assert.equal(rows[0].settings.auto,true)
-  assert.equal(rows[0].settings.rotationVersion,2)
+  assert.equal(rows[0].settings.rotationVersion,11)
   assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),['Run','Jump'])
   assert.deepEqual(rows.filter(r=>r.chargePct!==undefined).map(r=>[r.control,r.chargePct,r.effectiveChargePct,r.canRelease]),
     [['Front',100,100,true],['Back',100,100,true]])
@@ -72,7 +71,8 @@ test('the saved quad records the two charges, both reversals and each kick-out a
     assert.ok(rebound.dipCm>25)
     const top=rows.find(r=>r.type==='inversion'&&r.leg===leg&&r.turn===turn)
     assert.ok(Math.abs(top.rollDeg-(360*turn-180))<5)
-    assert.ok(Math.abs(top.hipDeg)<8&&Math.abs(top.kneeDeg)<8)
+    if(leg==='Mount')assert.ok(Math.abs(top.hipDeg)<8&&Math.abs(top.kneeDeg)<8)
+    else assert.ok(top.hipDeg>120&&top.kneeDeg>130)
   }
   assert.deepEqual(rows.at(-1).skills.map(s=>s.name),['3× Front pike ½ out','4× Back tuck'])
   g.advance(.8)
@@ -80,7 +80,7 @@ test('the saved quad records the two charges, both reversals and each kick-out a
 })
 
 test('a paused mount stops at the live tick with both layout and pike still held',()=>{
-  const g=new TrialPass({},meter,clips)
+  const g=new Pass({},meter,clips)
   for(let i=0;i<1200&&!g.keys.has('KeyD');i++){
     if(g.phase==='bed'&&Math.round(g.t*1000)===60){
       g.release('ArrowRight')
@@ -119,7 +119,7 @@ test('a paused mount stops at the live tick with both layout and pike still held
 })
 
 test('a pause during the run does not invent a jump or a runway miss',()=>{
-  const g=new Pass(worlds,meter,clips)
+  const g=new Pass({},meter,clips)
   g.press('Space')
   const rows=runLog(g).trim().split('\n').map(JSON.parse)
   assert.deepEqual(rows.map(r=>r.type),['run','input','paused'])
@@ -128,7 +128,7 @@ test('a pause during the run does not invent a jump or a runway miss',()=>{
 })
 
 test('a missed hurdle exports the rejected button and focus cancellation without replaying the rejection',()=>{
-  const g=new Pass(worlds,meter,clips)
+  const g=new Pass({},meter,clips)
   assert.throws(()=>runLog(g),/Start a run/)
   g.press('Space')
   g.advance(.3)
@@ -143,34 +143,33 @@ test('a missed hurdle exports the rejected button and focus cancellation without
   assert.equal(rows.at(-1).message,'Hurdle too early')
 })
 
-test('a missed mount retains the completed twist even if touchdown cleared the counter',()=>{
-  const shifted=play(worlds).inputs.map(e=>{
-    if(e.key==='ArrowUp')return {...e,at:e.down?973:983}
-    if(e.key==='KeyD'&&!e.down)return {...e,at:978}
-    if(e.key==='ArrowRight'&&e.down&&e.at>900)return {...e,at:986}
+test('a missed mount retains the completed twist and the landing verdict',()=>{
+  const shifted=play({}).inputs.map(e=>{
+    if(e.key==='ArrowUp')return {...e,at:e.down?965:975}
+    if(e.key==='KeyD'&&!e.down)return {...e,at:970}
+    if(e.key==='ArrowRight'&&e.down&&e.at>900)return {...e,at:978}
     return e
   })
-  const g=play(worlds,(g,i)=>{
+  const g=play({},(g,i)=>{
     for(const e of shifted)if(e.at===i)e.down?g.press(e.key):g.release(e.key)
   })
   const rows=saved(g)
   const tap=rows.find(r=>r.key==='ArrowUp'&&r.down)
   assert.equal(tap.heldShape,'pike')
   assert.ok(tap.rollDeg>850)
-  assert.equal(rows.at(-1).message,'Feet first')
-  assert.equal(g.twist,0)
+  assert.equal(rows.at(-1).message,'Rotation unfinished')
   assert.equal(rows.at(-1).twistDeg,180)
 })
 
 test('a saved late release distinguishes the held charge from the impulse used on the rise',()=>{
   let strength
-  const g=play(worlds,(g,i)=>{
+  const g=play({},(g,i)=>{
     if(i===0)g.press('Space')
     if(i===400)g.press('ArrowRight')
     if(i===556)g.release('Space')
     if(g.hand&&g.phase==='air'&&g.total-g.turnaround>=.15){
       g.release('ArrowRight')
-      strength=Math.abs(g.pendingSpin/g.fullSpin)
+      strength=g.blockCharge
     }
   })
   const rows=saved(g),release=rows.find(r=>r.chargePct!==undefined)
@@ -180,47 +179,20 @@ test('a saved late release distinguishes the held charge from the impulse used o
   assert.equal(release.effectiveChargePct,Math.round(strength*10000)/100)
 })
 
-test('Worlds files without a rotation version keep the original rate curve with auto rebound',()=>{
-  // The original quad example. Freeze its inputs independently of the
-  // current examples, as they can be retimed when a rate changes.
-  const keys=[
-    [0,'Space'],[556,'Space',false],[564,'ArrowRight'],[690,'ArrowRight',false],
-    [690,'KeyD'],[932,'ArrowUp'],[941,'KeyD',false],[943,'ArrowUp',false],
-    [948,'ArrowRight'],[1052,'ArrowRight',false],[1052,'KeyS'],[1324,'KeyS',false]
-  ]
-  const events=keys.map(([at,key,down=true])=>({at,key,down}))
-  const rows=events.map(e=>({type:'input',...e}))
-  const old=()=>replay({...worlds,auto:true},meter,rows,clips)
-  const tops=frames=>['Mount','Dismount'].map(leg=>
-    Math.round(frames.find(s=>s.leg===leg&&s.flight&&s.v<=0).roll))
-  const archived=old()
-  assert.deepEqual(tops(archived),[574,739])
-  assert.equal(archived.at(-1).result.message,'Stuck it')
-  const current=replay(worlds,meter,events,clips)
-  assert.notDeepEqual(tops(current),tops(archived))
-  assert.deepEqual(old().at(-1).steps,archived.at(-1).steps)
+test('recordings made with other physics require the original build',()=>{
+  const [header,...rows]=saved(play({}))
+  const inputs=rows.filter(r=>r.type==='input')
+  for(const rotationVersion of [undefined,1,2,4,9,10]){
+    const settings={...header.settings,rotationVersion}
+    assert.throws(()=>replay(settings,meter,inputs,clips),/original build/)
+  }
 })
 
-test('a run saved before automatic rebound keeps its original unpowered dismount',()=>{
-  const g=play({...worlds,auto:false,rotationVersion:1})
-  const rows=saved(g)
-  const {auto,rotationVersion,...legacy}=rows[0].settings
-  assert.equal(auto,false)
-  assert.equal(rotationVersion,1)
-  const end=replay(legacy,meter,rows.filter(r=>r.type==='input'),clips).at(-1)
-  assert.deepEqual(end.result,g.outcome)
-  assert.deepEqual(end.steps,g.steps)
-  assert.equal(rows.filter(r=>r.type==='takeoff').at(-1).powered,false)
-  assert.equal(rows.at(-1).leg,'Dismount')
-  assert.equal(rows.at(-1).message,'Rotation unfinished')
-  assert.equal(rows.at(-1).twistDeg,0)
-})
-
-test('input rows alone reproduce other bed settings, a spotter entry and both halves of a split twist',()=>{
-  for(const options of [{flatBed:'current'},{flatBed:'deep'},{...worlds,spotter:true},{...worlds,routine:'split'}]){
+test('input rows alone reproduce a spotter entry and both halves of a split twist',()=>{
+  for(const options of [{spotter:true},{routine:'split'}]){
     const rows=saved(play(options))
-    assert.equal(rows[0].settings.flatBed,options.flatBed)
-    assert.equal(rows[0].settings.rotationVersion,options.flatBed==='worlds'?2:undefined)
+    assert.equal(rows[0].settings.flatBed,'worlds')
+    assert.equal(rows[0].settings.rotationVersion,11)
     assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),['Run','Jump'])
     assert.equal(rows.filter(r=>r.type==='takeoff').length,options.spotter?3:2)
     if(options.routine==='split')assert.equal(rows.at(-1).skills[1].name,'3× Back pike ½ in ½ out')
@@ -228,7 +200,7 @@ test('input rows alone reproduce other bed settings, a spotter entry and both ha
 })
 
 test('Worlds records and replays quarter taps queued on the bed alongside a half twist',()=>{
-  const g=play({...worlds,routine:'split'},game=>{
+  const g=play({routine:'split'},game=>{
     const t=Math.round(game.t*1000)
     if(game.phase==='bed'&&game.nextLeg==='Dismount'){
       if(t===115||t===140)game.press('ArrowUp',.25)

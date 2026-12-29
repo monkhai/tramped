@@ -14,7 +14,7 @@ export function evidence() {
   const ratio=TIMING_RATES.pike[0]/TIMING_RATES.straight[0]
   const athlete=(r,i)=>`<a href="${footageLink(film[i])}" target="_blank" rel="noopener">${r.observed.name} ↗</a>`
   return `<h3>How much faster is the fold?</h3>
-    <p>On the same takeoff, the game’s Timing mode gives ${ratio.toFixed(2)}× for held pike versus straight.
+    <p>On the same takeoff, Trampoline gives ${ratio.toFixed(2)}× for held pike versus straight.
     Our deepest model pike predicts ${full.toFixed(2)}×. Two side views suggest about 2× between folded and extended phases.</p>
     ${table(['Footage','Folded 360°','Extended 180°','Ratio'],trials.map((r,i)=>[
       athlete(r,i),...pair(r.observed.foldedMs,r.observed.extendedMs,' ms'),r.observed.ratio.toFixed(2)+'×']))}
@@ -31,7 +31,7 @@ export function evidence() {
     <p class="fine">The model assumes a steady pose for each interval and equal centre-of-mass heights on takeoff and return. It overestimates Yan’s airtime. The fitted inputs describe one possible motion. No one measured either athlete’s push start or fold depth.</p>
     <p>Using Yan’s measured folded time as well, the same shape ratio gives ${Math.round(yan.fittedMs)} ms for the extended half turn. The deepest pike would give ${Math.round(yan.fullMs)} ms.</p>
     <button id="fit">Compare ${depth}% and 100% folds</button>
-    <h3>Current game · Timing</h3>
+    <h3>Trampoline · Flip speed</h3>
     ${table(['Flip speed','Before','Twisting','After'],Object.entries(TIMING_RATES).map(([name,r])=>[
       title(name),...r.map(x=>Math.round(x)+'°/s')]))}
     <p class="fine">Three fifth-bounce replays with full charge and two half-twist taps. We sampled 450, 800 and 1,400 ms after toe-off. These figures describe game mechanics. The model uses separate movements.</p>

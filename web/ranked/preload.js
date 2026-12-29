@@ -1,20 +1,22 @@
 import {leaderboardAvailable,rankedSocket} from './api.js'
-import {readArena,readAthlete} from '../home/options.js'
+import {readAthlete} from '../home/options.js'
 
 // The same venue still used on Home can stand in for the first frame
 // while the 3D renderer loads. No second full-screen loading page.
 const params = new URLSearchParams(location.search)
 const event = location.pathname.startsWith('/dmt') ? 'dmt' : 'trampoline'
-const requested = params.get('arena') ?? readArena()
-const arena = __VENUES__.includes(requested) ? requested : 'gym'
+// Direct links without a venue always start in the gym, even if the
+// home poster has a different saved selection.
+const requested = params.get('arena')
+const arena = Object.hasOwn(__VENUES__,requested) ? requested : 'gym'
 const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
 document.documentElement.style.setProperty('--venue-still',`url(/arenas/${arena}-${event}-${view}.webp)`)
 
-// Fetch the three assets this gymnast will need alongside the renderer.
-for (const href of [__ART__.weave,...__ART__[readAthlete()]]) {
+// Start only the selected hall and gymnast alongside the renderer.
+for (const href of [...__ART__.shared,...__ART__.rooms[__VENUES__[arena]],...__ART__[readAthlete()]]) {
   const link = document.createElement('link')
   link.rel = 'preload'
-  link.as = href.endsWith('.png') ? 'image' : 'fetch'
+  link.as = href.endsWith('.bin') ? 'fetch' : 'image'
   link.crossOrigin = 'anonymous'
   link.href = href
   document.head.append(link)

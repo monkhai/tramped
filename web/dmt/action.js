@@ -5,15 +5,12 @@ export function primaryAction(s){
   if(s.ended)return null
   if(s.phase==='ready')return 'Run'
   if(s.phase==='run')return 'Jump'
-  if(s.phase==='air'&&s.leg==='Mount'&&!s.keys.has('Space'))return 'Lift'
-  if(s.phase==='bed'&&(s.nextLeg??s.leg)==='Dismount'&&s.v<0&&!s.powered&&!s.keys.has('Space'))return 'Lift'
   return null
 }
 
-// Space is a tap. The simulation holds it during the run and after Lift.
-// Only light it while the upcoming flat bed still has a Lift to use.
+// Run and Jump are taps even though Space stays held during the approach.
 export function activeKey(s,key){
-  return !s.ended&&s.keys.has(key)&&(key!=='Space'||s.flight&&s.leg==='Mount')
+  return !s.ended&&key!=='Space'&&s.keys.has(key)
 }
 
 // Show the charge on the direction the player actually held. A queued
@@ -24,12 +21,8 @@ export function chargeLabel(s,key){
   return !s.ended&&direction*charge>0?Math.round(Math.abs(charge)*100)+'%':''
 }
 
-const lift=g=>primaryAction(g)==='Lift'
 export function activate(game,clock,time){
   const action=primaryAction(game)
-  // A tap can arrive on either side of takeoff between display frames.
-  if(game.worlds&&(action==='Lift'||game.phase==='bed'&&game.nextLeg==='Mount'))
-    return clock.press(game,'Space',time,lift)
   if(!action)return false
   if(action==='Jump')clock.release(game,'Space',time)
   else{

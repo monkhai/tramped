@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tramped · Competition kit</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="turn" viewBox="0 0 24 24"><path d="M5 8C3 9 2 10 2 12c0 3 4 5 10 5s10-2 10-5-4-5-10-5M9 4l-3 3 3 3"/></symbol>
+  <symbol id="zoom" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6" /></symbol>
+</svg>
+<main>
+  <section class="preview" aria-label="Athlete preview">
+    <div class="logo"><!-- LOGO --></div>
+    <canvas id="model" tabindex="0" aria-label="Turn the gymnast by dragging or using the left and right arrow keys"></canvas>
+    <span id="loading" role="status">Open Start.html in a browser with its games folder beside it.</span>
+    <div class="tools">
+      <button id="rotate" title="Turn 90° or drag to rotate" aria-label="Turn 90 degrees"><svg aria-hidden="true"><use href="#turn"/></svg>Turn 90°</button>
+      <button id="detail" title="Toggle full body and detail" aria-pressed="true"><svg aria-hidden="true"><use href="#zoom"/></svg>Detail</button>
+    </div>
+  </section>
+  <section class="selection" aria-label="Outfit and arena">
+    <div class="options">
+      <header>
+        <div class="switch" role="group" aria-label="Gymnast">
+          <button id="women" aria-pressed="true">Women</button>
+          <button id="men" aria-pressed="false">Men</button>
+        </div>
+        <span id="counter"></span>
+      </header>
+      <div class="caption" aria-live="polite" aria-atomic="true">
+        <p id="series"></p>
+        <h1><span id="title"></span> <span id="year"></span></h1>
+        <p id="credit"></p>
+      </div>
+      <div class="kits" role="group" aria-label="Competition outfits and training kit"></div>
+      <nav aria-label="Play in this arena">
+        <a id="trampoline">Trampoline<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a id="dmt">Double Mini<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </nav>
+    </div>
+  </section>
+</main>
+<script>/* BUNDLE */</script>
+<!-- /* LICENSE */ -->
+</body>
+</html>

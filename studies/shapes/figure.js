@@ -19,9 +19,15 @@ export function figure(rig, trampoline) {
     rig.root.position.set(0, 0, 0)
     pivot.updateMatrixWorld(true)
     const state = {...frame, ...fitSurface(frame)}
-    const pose = state.frontWeight ? frontView(state, heightAt, rig.female) : seatView(state, heightAt)
+    const source = state.frontWeight ? frontView(state, heightAt, rig.female) : seatView(state, heightAt)
+    const pose = frame.displayPose ?? source
+    let center
+    if (pose !== source) {
+      rig.applyPose(source, true)
+      center = measure(rig, 'center').center
+    }
     const fitted = rig.applyPose(pose, false)
-    rig.root.position.copy(measure(rig, 'center').center).negate()
+    rig.root.position.copy(center ?? measure(rig, 'center').center).negate()
     pivot.rotation.set(0, -state.yaw, state.visualAngle ?? state.angle, 'ZYX')
     pivot.updateMatrixWorld(true)
     const {minY} = sockSupport(rig)
@@ -29,7 +35,7 @@ export function figure(rig, trampoline) {
     const {height, plant} = springPlacement(state, rig.joints, heightAt, fitted.sit, contact)
     pivot.position.set(state.x, height, 0)
     pivot.updateMatrixWorld(true)
-    if (plant) rig.plantHands(heightAt, plant)
-    return pivot.position
+    if (plant) rig.plantHands?.(heightAt, plant)
+    return {position: pivot.position, state, fitted}
   }}
 }

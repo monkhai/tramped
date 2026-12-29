@@ -1,9 +1,11 @@
 import {Group, OrthographicCamera, Scene, Vector3, WebGLRenderer} from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {measure} from '../../web/anatomy.js'
-import {displayRig} from '../../web/visuals/rig.js'
+import {castRig} from '../../web/visuals/rig.js'
 import {performanceAthlete, lighting} from '../../web/visuals/athlete.js'
-import {contactLight} from '../../web/visuals/contact-light.js'
+import {gameLighting} from '../../web/visuals/game-light.js'
+import {fitLeotard} from '../../web/arenas/fabric.js'
+import {gym} from '../../web/arenas/catalog.js'
 import {createTrampoline} from '../trampoline/model.js'
 import {figure} from './figure.js'
 
@@ -69,7 +71,7 @@ export function filmstrip(canvas, take, count, athlete) {
   const h = canvas.height = canvas.clientHeight * 2
   if (!w || !h) return
   const ctx = canvas.getContext('2d')
-  const rig = thumbnails ??= displayRig(athlete)
+  const rig = thumbnails ??= castRig(athlete)
   const pivot = new Group()
   pivot.add(rig.root)
   const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 20)
@@ -82,7 +84,9 @@ export function filmstrip(canvas, take, count, athlete) {
     rig.root.position.set(0, 0, 0)
     pivot.updateMatrixWorld(true)
     rig.applyPose(frame.pose, true)
-    rig.root.position.copy(measure(rig, 'center').center).negate()
+    const center = measure(rig, 'center').center
+    if (frame.displayPose) rig.applyPose(frame.displayPose, true)
+    rig.root.position.copy(center).negate()
     pivot.rotation.set(0, -frame.yaw, frame.visualAngle ?? frame.angle, 'ZYX')
     pivot.updateMatrixWorld(true)
     diagram(ctx, camera, rig, w * i / count, w / count, h)
@@ -96,8 +100,11 @@ const airborneView = {azimuth: .32, polar: Math.PI / 2 - .13, zoom: 1}
 
 export async function studioView(canvas, athlete) {
   const context = canvas.getContext('webgl2', {alpha: true, antialias: true})
-  const rig = context ? await performanceAthlete(athlete) : displayRig(athlete)
+  const [rig, look] = context ? await Promise.all([
+    performanceAthlete(athlete), gameLighting(athlete, {cutout: true})
+  ]) : [castRig(athlete)]
   const trampoline = createTrampoline()
+  look?.trampoline(trampoline)
   const actor = figure(rig, trampoline)
   const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 20)
   const lens = camera.clone()
@@ -114,8 +121,10 @@ export async function studioView(canvas, athlete) {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     renderer.autoClear = false
     scene.add(actor.pivot, trampoline.root)
-    aim = lighting(scene, renderer)
-    shadows = contactLight(trampoline, rig)
+    aim = lighting(scene, renderer, false, look.keyPosition)
+    fitLeotard(rig)(gym)
+    look.light(scene, rig, trampoline)
+    shadows = look.contact(trampoline, rig)
   } else {
     ctx = canvas.getContext('2d')
   }
@@ -125,7 +134,8 @@ export async function studioView(canvas, athlete) {
     if (!state || !w || !h) return
     const {take, cursor} = state
     project(camera, w / h, take.lift !== null)
-    const position = actor.place(take.frames[cursor])
+    const drawFrame = actor.place(take.frames[cursor])
+    const {position} = drawFrame
     // Follow the centre of mass without moving the apparatus or the athlete.
     lens.copy(camera)
     lens.position.add(position)
@@ -137,8 +147,7 @@ export async function studioView(canvas, athlete) {
       }
       renderer.clear()
       aim(position)
-      shadows()
-      renderer.render(scene, lens)
+      look.draw(renderer, scene, lens, {...drawFrame, shadows})
     } else {
       canvas.width = w * 2
       canvas.height = h * 2

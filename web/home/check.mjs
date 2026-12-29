@@ -1,7 +1,7 @@
 // Run against a fresh dist/ or set PREVIEW_URL to check a deployed build.
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 import {gameServer} from '../serve.mjs'
 
 const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core')
@@ -368,7 +368,7 @@ async function exercise(mobile) {
       await swipe('touchMove', 90)
       await swipe('touchEnd')
       await leotard('Nanjing 2026')
-      await tap('#wardrobe [aria-label="Sofia 2022, Dylan Schmidt"]')
+      await tap('#wardrobe [aria-label="Sofia 2022, Hikaru Mori · JPN"]')
     } else {
       for (let i=0; i<4; i++) await page.keyboard.press('ArrowRight')
     }
@@ -474,7 +474,7 @@ async function exercise(mobile) {
     }
     const checkGameControls = async () => {
       assert.ok(await page.locator('.ranked-end').isHidden())
-      assert.ok(await page.locator('nav > button:not([hidden]), .pads button:not([hidden])').evaluateAll(buttons => buttons.every(button => {
+      assert.ok(await page.locator('nav > button:not([hidden]), .camera-zoom button, .pads button:not([hidden])').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
         return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
@@ -492,8 +492,10 @@ async function exercise(mobile) {
     }
     await tap('#pause')
     assert.equal(await page.isVisible('#pausedSkillTally'), false)
+    assert.equal(await page.isVisible('#savePaused'), false)
     assert.deepEqual(await page.locator('#menu .tabs button').allTextContents(), ['Free play', 'Keys'])
-    assert.equal(await page.locator('#menu input').count(), 0)
+    assert.deepEqual(await page.locator('#menu input').evaluateAll(items => items.map(item => item.id)), ['reduceGPU'])
+    assert.equal(await page.isChecked('#reduceGPU'), false)
     assert.doesNotMatch(await page.locator('#menu').innerText(), /Watch a run|Inspect the 3D athlete/)
     await tap('[data-page=keys]')
     await tap('[data-edit=KeyC]')
@@ -553,6 +555,14 @@ async function exercise(mobile) {
     const liveTally = await page.locator('#skillTally li').allTextContents()
     assert.ok(await page.isVisible('#pausedSkillTally'))
     assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally)
+    const [download]=await Promise.all([page.waitForEvent('download'),tap('#savePaused')])
+    assert.match(download.suggestedFilename(),/^trampoline-.*\.jsonl$/)
+    const rows=(await readFile(await download.path(),'utf8')).trim().split('\n').map(JSON.parse)
+    assert.equal(rows[0].format,'tramped.trampoline')
+    assert.equal(rows.at(-1).type,'paused')
+    assert.ok(rows.some(r=>r.type==='input'&&r.key==='ArrowUp'&&r.twist===.25))
+    assert.ok(rows.some(r=>r.type==='contact'&&r.landing?.twist===.5))
+    assert.ok(await page.isVisible('#menu'),'Saving keeps the run paused')
     assert.equal(await page.isVisible('#help'), false)
     await tap('#play summary')
     assert.equal(await page.isVisible('#help'), true)
@@ -592,6 +602,8 @@ async function exercise(mobile) {
     await page.waitForSelector('#skillTally', {state:'hidden'})
     await tap('#pause')
     assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
+    await tap('#reduceGPU')
+    assert.ok(await page.isChecked('#reduceGPU'))
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
@@ -599,14 +611,13 @@ async function exercise(mobile) {
     assert.equal(await page.isVisible('#timer'), false)
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&lab=twist&curve=coast')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
-    await checkStartClear('.coast-control')
+    assert.equal(await page.locator('#bounce-lab,.coast-control').count(),0)
     if (mobile) {
       await page.setViewportSize({width:660,height:760})
       await tap('#pause')
       await tap('[data-minutes="1"]')
       await tap('#new')
       await page.waitForSelector('#timer')
-      await checkStartClear('.coast-control')
       await checkStartClear('#timer')
       await page.setViewportSize(viewport)
     }
@@ -619,13 +630,21 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
+    await tap('#help')
+    assert.ok(await page.isChecked('#reduceGPU'), 'Double Mini inherits the rendering preference')
+    await tap('#reduceGPU')
+    await tap('#resume')
     assert.equal(await page.locator('.pads > button:visible').count(), 7)
     assert.equal(await page.locator('#advice, #flip, #chargeValue').count(), 0)
     assert.equal(await color('#primary'), await color(pad('KeyS')))
-    for (const size of mobile ? [{width:320,height:568}, {width:480,height:320}, viewport] : [viewport]) {
+    // Check both sides of the header breakpoints with the bed and routine
+    // selectors, arena switcher and zoom controls visible together.
+    const miniSizes = mobile ? [[320,568],[480,320],[561,320],[640,360],[671,390],[720,390],[721,390]] :
+      [921,960,991,1011,1131,1210,1261].map(width=>[width,viewport.height])
+    for (const size of [...miniSizes.map(([width,height])=>({width,height})), viewport]) {
       await page.setViewportSize(size)
       await checkGameControls()
-      await checkStartClear('#bedToggle')
+      assert.equal(await page.locator('#bedToggle,#bedPanel').count(),0)
       await checkStartClear('#routine')
     }
     assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
@@ -651,6 +670,10 @@ async function exercise(mobile) {
     assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp')
     assert.ok(await page.isChecked('#reduce'))
     if (!mobile) {
+      // Check requests, including cache hits, within this navigation.
+      const studyFiles = () => page.evaluate(() => performance.getEntriesByType('resource')
+        .map(r => new URL(r.name).pathname.match(/^\/game\/([a-z-]+)-[A-Z0-9]{8}\.(?:bin|webp|png)$/)?.[1])
+        .filter(Boolean).sort())
       await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
       await page.waitForSelector('#loading', {state:'hidden'})
       assert.equal(await page.getAttribute('#compare', 'aria-pressed'), 'false')
@@ -663,6 +686,13 @@ async function exercise(mobile) {
       const returnToGame = new URL(await page.getAttribute('.brand', 'href'))
       assert.equal(returnToGame.pathname, '/trampoline.html')
       assert.equal(returnToGame.searchParams.get('athlete'), 'female')
+      assert.deepEqual(await studyFiles(), ['female','knee','lighting','textile','womens-arm'])
+      await page.selectOption('#gymnast', 'male')
+      await page.waitForFunction(() => document.getElementById('model').getAttribute('aria-label').startsWith('Male gymnast. Pike'))
+      assert.equal((await studyFiles()).includes('pike'), false)
+      await page.locator('#compare').click()
+      await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('/game/pike-')))
+      assert.deepEqual([...new Set(await studyFiles())], ['elbow','female','knee','lighting','male','pike','textile','womens-arm'])
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
       assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp',

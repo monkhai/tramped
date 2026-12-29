@@ -12,7 +12,7 @@ import {padThickness} from './dimensions.js'
 import {Pass} from './pass.js'
 import {example,replay} from './replay.js'
 import {stride} from './stride.js'
-import {view} from './camera.js'
+import {sideMode,view} from './camera.js'
 
 const near=(a,b,d=.00001)=>assert.ok(Math.abs(a-b)<=d,a+' expected '+b+' ± '+d)
 const point=node=>new Vector3().setFromMatrixPosition(node.matrixWorld)
@@ -52,9 +52,10 @@ test('Watch dip keeps a clear sightline over the near pad to the loaded foot',()
   const bottom=frames.filter(f=>f.phase==='bed'&&f.leg==='Dismount')
     .reduce((p,f)=>p.depth>f.depth?p:f)
   const sock=new Vector3(bottom.plant,flatHeight-bottom.depth,.125)
-  for(const [aspect,inset] of [[1180/720,0],[844/390,74/390],[393/472,0]]){
+  for(const [aspect,inset] of [[1180/720,0],[844/390,74/390],[393/472,0]])for(const mode of [0,sideMode]){
     camera.aspect=aspect
-    view(camera,bottom,0,bottom.x,bottom.airY,true,inset)
+    view(camera,bottom,mode,bottom.x,bottom.airY,true,inset)
+    if(mode===sideMode)near(camera.getWorldDirection(new Vector3()).x,0)
     camera.updateMatrixWorld()
     const eye=camera.position
     const rail=sock.clone().lerp(eye,(bedWidth/2-sock.z)/(eye.z-sock.z))
@@ -116,10 +117,10 @@ test(athlete+' — the shaded rig preserves the running stride and exact planted
   const file=rig.female?'female-shading.bin':'shading.bin'
   const shading=await readFile(new URL('../visuals/'+file,import.meta.url))
   shadeAthlete(rig,shading,new Texture(),new Texture())
-  // Move the example dismount's half-out four ticks later.
+  // Open the example quad tuck four ticks later.
   const g=new Pass({},meter)
   for(let i=0;i<2400&&!g.ended;i++){example(g);g.step()}
-  const last=g.inputs.findLast(e=>e.key==='ArrowUp'&&e.down)
+  const last=g.inputs.findLast(e=>e.key==='KeyS'&&!e.down)
   const events=g.inputs.map(e=>e.at>=last.at?{...e,at:e.at+4}:e)
   const frames=replay({},meter,events)
   const run=frames.find(f=>f.run&&f.vx>7)

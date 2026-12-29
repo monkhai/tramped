@@ -2,6 +2,7 @@ import {session} from '../../transition/session.js'
 import {bodyMeter, poses} from '../../web/flight.js'
 import {createPracticeFlight} from '../../web/practice-mode.js'
 import {springFrame} from '../../web/visuals/spring-frame.js'
+import {reach} from '../../web/film/reach.js'
 
 export const shapes = ['straight', 'pike', 'tuck', 'twist']
 export const sources = ['takeoff', ...shapes]
@@ -32,12 +33,16 @@ export function record(game, id, direction) {
       throw Error('Could not capture ' + id + ' ' + direction)
     }
     if (game.phase === 'bed' || game.count) {
-      // springFrame samples the same adjacent ticks as web/scene.js.
-      // Omit the live controller's mutable curve and queue from the recording.
-      const {turns, curve, pose, ...frame} = springFrame(game)
-      // A held pose can be shared across live ticks, directions and even
-      // different clips. Give each address its own exact joint values.
-      frames.push({...frame, pose: {...pose}})
+      // Free Play fits the visible arm swing at display time, while measuring
+      // the centre of mass from the original pose. Resolve the fit before
+      // discarding the live controller's mutable curve, stroke and turn queue.
+      const state = springFrame(game)
+      const {stroke, incomingSpin, count} = game
+      const time = game.total - (game.previousFrame ? game.stepSize * (1 - game.fraction) : 0)
+      const shown = reach(state.pose, {...state, time, stroke, incomingSpin, count})
+      const {turns, curve, pose, ...frame} = state
+      frames.push({...frame, pose: {...pose}, displayPose: shown === pose ? undefined : shown,
+        touchPose: stroke?.touch && {...stroke.touch}, finishing: !!game.outBounce?.pose})
     }
   }
   function until(done) {

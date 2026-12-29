@@ -21,7 +21,7 @@ In the [middle of a fold](http://127.0.0.1:5280/rotation.html#v=1&id=shape&plot=
 
 **Data & method** separates three sources.
 
-* **Game** measurements come from three actual [Timing replays](timing.mjs). Full charge on bounce five, zero offset from bed reversal, build 75%, window 160 ms, carry 4% and twist setting 4. Two half-twist taps start a continuous wrap. The table samples the controller’s somersault rate 450, 800 and 1,400 ms after toe-off. The game’s held pike and straight inputs give a ratio of about 1.17 before the twist.
+* **Game** measurements come from three [Trampoline replays](timing.mjs). The player releases a full charge at bed reversal on bounce five and taps two half twists. The table samples somersault speed 450, 800 and 1,400 ms after toe-off.
 * **Film** intervals are approximate projected motion in the [World Gymnastics men’s final](https://www.youtube.com/watch?v=TKDsaQGCKu8). Find the preceding straight jump and the first folded revolution. Mark comparable folded orientations a revolution apart, then opposite horizontal orientations during extension. Times below use local, zero-based frames at 50 Hz from the indicated cut. Repeated frames and motion blur limit precision. Allow about two frames per mark and up to four frames (80 ms) per interval.
 * **Model** speeds are predictions for prescribed joint movements. A held pose in the game, a changing silhouette on camera and a simulated body axis are different observables. Their ratios help identify what to test. They do not establish a universal speed multiplier.
 

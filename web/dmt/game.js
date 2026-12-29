@@ -1,16 +1,21 @@
+import {renderBudget} from '../film/render-budget.js'
+import {cameraZoom} from '../film/zoom.js'
+import {sideMode,frontMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
-import {dmtSettings} from '../ranked/rules.js'
 import {arenaPicker} from '../arenas/picker.js'
+import {gameLighting} from '../visuals/game-light.js'
 import {arena} from './arena.js'
-import {livePass,picture} from './presentation.js'
-import {bedPreview,dipReading} from './bed-preview.js'
+import {LivePass,picture} from './presentation.js'
+import {examplePicker,dipReading,stroke} from './examples.js'
 import {runSaver} from './save-run.js'
 import {gymSound} from './sound.js'
 import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
-import {frame,replay,replayIndex} from './replay.js'
+import {frame,replay,replayIndex,stepFrame} from './replay.js'
+import {pictureOnly} from '../film/picture.js'
+import {RankedPass} from '../film/ranked-pass.js'
 import {activate,activeKey,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
@@ -24,15 +29,17 @@ const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
 const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
-const controller=pads(send,()=>game.trial)
-const bed=bedPreview(meter,clips,frame,frames=>{
-  reset()
-  if(frames)startReplay(frames,true,true)
-},()=>{clock.reset();previous=null;dirty=true},true)
+const controller=pads(send)
+const routine=examplePicker()
 let actionHeld=false
-let game=livePass(bed.settings,meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=new LivePass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render,pausedInputs
 const mountFrames=[]
+// Warm the course with the selected example and reuse it on first playback.
+const initialRoutine=routine.value
+const preview=replay({...game.settings,routine:initialRoutine},meter,null,clips)
+cameraZoom(document.querySelector('canvas'),'dmt',()=>{dirty=true})
+const budget=renderBudget($('reduceGPU'),()=>{dirty=true})
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
 // The two hosted routes share a bundle. Pick the same layout as Home
 // so a phone still gets its native share sheet for saved runs.
@@ -48,12 +55,6 @@ const replayKeys=buttons.map(b=>{
   $('replayKeys').append(key)
   return key
 })
-function showTrialControls(){
-  const trial=!!game.trial
-  for(const part of document.querySelectorAll('#guide [data-trial]'))part.hidden=!trial
-  for(const part of document.querySelectorAll('#guide [data-original]'))part.hidden=trial
-}
-showTrialControls()
 function describe(s){
   switch(s.reason){
     case 'Runway ended':case 'Hurdle too late':return 'Tap Jump earlier, inside the green stripe.'
@@ -64,7 +65,7 @@ function describe(s){
     case 'Feet first':return 'Open your shape before contact and land feet first.'
     case 'Beyond the mat':case 'Short of the mat':return 'Your angle on the flat bed changes your travel.'
     case 'Missed the flat bed':return 'Open earlier and check the angle of your feet.'
-    case 'Release the shape before landing':return game.trial?'Release all shape keys before touchdown.':'Let go of S, D or F before touchdown.'
+    case 'Release the shape before landing':return 'Release all shape keys before touchdown.'
     default:return s.reason||'Land with both feet on the bed.'
   }
 }
@@ -111,7 +112,7 @@ function display(s){
   visible('transport',!!review)
   showSkills(s.steps)
   const action=primaryAction(s)
-  text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Lift'))
+  text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Auto'))
   $('primary').setAttribute('aria-label',$('action').textContent)
   $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
   const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
@@ -174,11 +175,10 @@ function reset(){
   controller.clear()
   keyboard.clear()
   actionHeld=false
-  review=null
+  clearReplay()
   mountFrames.length=0
   pausedInputs=undefined
-  game=livePass(clock===practiceClock?bed.settings:dmtSettings,meter,clips)
-  showTrialControls()
+  game=clock===practiceClock?new LivePass({},meter,clips):new RankedPass({},meter,clips)
   clock.reset()
   dirty=true
   previous=null
@@ -191,10 +191,10 @@ function switchSound(){
     $('sound').title='Audio unavailable'
   }
 }
-const views=['Follow','Side','High']
+const views=[['Side',sideMode],['Follow',0],['High',2],['Front',frontMode]]
 function switchCamera(){
   camera=(camera+1)%views.length
-  const view=views[camera]
+  const [view]=views[camera]
   text('replayCamera',view)
   $('camera').setAttribute('aria-label','Change camera, current view '+view)
   dirty=true
@@ -202,19 +202,33 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
-  const frames=replay({...game.settings,routine:bed.routine},meter,demo?null:game.inputs,clips)
-  startReplay(frames,demo)
+  const frames=demo&&routine.value===initialRoutine?preview:
+    replay({...game.settings,routine:routine.value},meter,demo?null:game.inputs,clips)
+  if(demo&&routine.value==='contact')startReplay(frames.slice(stroke(frames).start),true,true)
+  else startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
   review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
+  startReplayClock()
   visible('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
   dirty=true
 }
-function endReplay(){
+// The cold WebGL draw and the first layout of the transport can take
+// longer than many video frames. Present frame zero, then allow the canvas
+// and controls to settle before using the next rAF interval as elapsed time.
+function startReplayClock(){
+  review.opening=4
+  $('transport').setAttribute('aria-busy','true')
+}
+function clearReplay(){
   review=null
+  $('transport').removeAttribute('aria-busy')
+}
+function endReplay(){
+  clearReplay()
   dirty=true
   clock.reset()
 }
@@ -227,6 +241,7 @@ function seek(i){
 function toggle(){
   if(review.i>=review.frames.length-1)review.i=0
   review.play=!review.play
+  if(review.play&&review.i===0)startReplayClock()
   dirty=true
 }
 function guide(){
@@ -321,7 +336,7 @@ bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
 $('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
 addEventListener('keydown',e=>{
-  if(bed.open||e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
   if(!ready||e.ctrlKey||e.metaKey||e.altKey||!simKeys.has(key)&&!shortcuts.has(key))return
   if($('guide').open){
@@ -371,33 +386,55 @@ document.addEventListener('visibilitychange',()=>{
   dirty=true
 })
 addEventListener('resize',()=>{dirty=true})
+let density=devicePixelRatio
+function settled(){
+  return game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
+}
 function loop(now){
   requestAnimationFrame(loop)
-  if(arenas.open||bed.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(density!==devicePixelRatio){
+    density=devicePixelRatio
+    dirty=true
+  }
+  if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(review?.opening){
+    previous=now
+    if(--review.opening===0)$('transport').removeAttribute('aria-busy')
+    if(!dirty)return
+  }
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
   if(review){
     if(!review.play&&!dirty)return
     const end=review.frames.length-1
-    const was=Math.floor(review.i)
     if(review.play)review.i=replayIndex(review,dt,game.timeScale)
     if(review.i===end)review.play=false
-    if(!game.worlds&&was===Math.floor(review.i)&&!dirty&&review.play)return
     s=review.frames[Math.floor(review.i)]
   }else{
-    const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
-    if(!dirty&&(game.phase==='ready'||settled))return
+    if(!dirty&&(game.phase==='ready'||settled()))return
     if(!ranked?.waiting)clock.at(now)
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(picture(game,s,review),camera,review?.dip,review?null:mountFrames)
+  if(!budget.due(now,dirty||(review?!review.play:settled())))return
+  // Interpolate only the picture. Frame stepping, score, controls and
+  // sound keep the exact tick recorded by the original pass.
+  const sample=review||clock===practiceClock?picture(game,s,review):
+    game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
+  if(!sample)return
+  render(sample,views[camera][1],review?.dip,review?null:mountFrames,{
+    source:review?.frames??game,
+    time:review?(sample===s?Math.floor(review.i):review.i)*stepFrame:sample.total,
+    speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale
+  })
   display(s)
   dirty=false
   ranked?.painted()
 }
-arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
+gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
+  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look,preview,budget})
+).then(draw=>{
   render=draw
   ready=true
   rankedGame('dmt',{
@@ -405,13 +442,14 @@ arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(
     leave(){clock=practiceClock;reset()}
   }).then(rankedMode=>{
     ranked=rankedMode
+    pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
     if(!ranked?.pending){
-      if(new URLSearchParams(location.search).has('watch'))showReplay(true)
-      else bed.start?.()
+      if(new URLSearchParams(location.search).has('watch')||routine.value==='contact')showReplay(true)
     }
   })
   requestAnimationFrame(loop)
 }).catch(error=>{
-  text('loader','Could not load the gym. WebGL 2 required.')
+  text('loader',/WebGL context/i.test(error?.message)?
+    'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.')
   console.error(error)
 })

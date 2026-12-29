@@ -19,7 +19,7 @@
   <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
   <nav aria-label="Game">
     <button id="watch" aria-label="Watch example pass" title="Watch example pass"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
-    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Follow"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="camera" title="Change camera (C)" aria-label="Change camera, current view Side"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
     <button id="again" aria-label="Restart pass" title="Restart (R)"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
     <button id="help" aria-label="Pause and controls" title="Pause and controls (H)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
@@ -50,7 +50,7 @@
     <button id="previous" aria-label="Previous frame">‹</button>
     <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Replay frame">
     <button id="next" aria-label="Next frame">›</button>
-    <button id="replayCamera" title="Change camera (C)">Follow</button>
+    <button id="replayCamera" title="Change camera (C)">Side</button>
     <button id="speed">1×</button>
     <button id="saveReplay" title="Download your run as JSONL" aria-label="Save run" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
     <button id="closeReplay">Exit</button>
@@ -74,16 +74,17 @@
   <div class="panel">
   <button id="savePaused" hidden>Download JSONL</button>
   <p class="legend">Jump onto the slope, rebound from the flat bed and aim for the red landing zone.</p>
+  <label class="reduce-gpu"><input type="checkbox" id="reduceGPU">Reduce GPU use <span>720p · 60 fps</span></label>
   <dl>
     <dt><kbd>Space</kbd></dt><dd>Tap Run to start. Tap the same button, now Jump, in the green stripe. The beds rebound automatically. You can use Space for both taps.</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Charge a flip during the approach or descent. Release on the bed or on the way up. For a front flip, hold → through the hurdle and release on contact.</dd>
     <dt><kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>Hold tuck, pike or straight. Release to open and slow the flip. Land on your feet with the shape key up.</dd>
-    <dt><kbd>↑</kbd></dt><dd data-original>Tap for a half twist, or hold Shift and tap for a quarter twist with straight arms. Tuck and pike straighten for the twist. For a half-out, tap ↑ while folded and release the shape during the twist.</dd>
-    <dd data-trial hidden>Tap for a half twist. Shift + ↑ adds a quarter with straight arms. Tuck and pike both straighten for the twist. Hold F underneath to stay in layout, then release F to slow down.</dd>
-    <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Follow, Side and High views. High shows the contact under your feet.</dd>
-    <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd data-trial hidden>Replay, show controls or toggle sound. Use ← and → to step through a replay.</dd>
-    <dd data-original>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
+    <dt><kbd>↑</kbd></dt><dd>Tap for a half twist. Shift + ↑ adds a quarter with straight arms. Tuck and pike both straighten for the twist. Hold F underneath to stay in layout, then release F to slow down.</dd>
+    <dt><kbd>R</kbd> <kbd>C</kbd></dt><dd>Reset or cycle Side, Follow, High and Front views. High shows the contact under your feet.</dd>
+    <dt><kbd>P</kbd> <kbd>H</kbd> <kbd>A</kbd></dt><dd>Replay, show controls or toggle sound. Use ← and → to step through a replay. At touchdown, replay shows horizontal and downward speed, then how far the feet moved.</dd>
   </dl>
+  <p>Zoom with <kbd>−</kbd> and <kbd>+</kbd> or scroll over the picture. Click the zoom value to return to 1×.</p>
+  <p>Double-click the picture or press <kbd>`</kbd> to hide the controls. Press <kbd>Esc</kbd> to bring them back.</p>
   <p><button id="sound" aria-pressed="false">Sound</button></p>
 </div></div></dialog>
 <!-- /* LICENSE */ -->

@@ -24,10 +24,22 @@ const studio=`
     float wrapped=.72+.28*occlusion;
     vec3 scattered=(.128+.514*lamp)*vec3(1.,1.,1.018)+.224*bounce*vec3(.94,.977,1.)
       +.30*edge*edge*vec3(1.,.93,.796);
+    #ifdef TRAMPED_HALL
+    vec3 reflectedRoom=hallLight(inverseTransformDirection(R,viewMatrix),1.);
+    vec3 worldNormal=inverseTransformDirection(N,viewMatrix);
+    // The floor fills the underside less at the apex. Reconstruct the
+    // height in world metres so a camera cut cannot move the lighting.
+    float height=cameraPosition.y-dot(vViewPosition,viewMatrix[1].xyz);
+    float lift=smoothstep(1.,7.,height);
+    vec3 indirect=hallLight(worldNormal,2.)*(1.+.18*lift*worldNormal.y);
+    scattered=.78*scattered+.49*indirect;
+    vec3 reflection=reflectedRoom*(.34+.38*pow(1.-facing,3.));
+    #else
     float overhead=pow(max(0.,dot(R,windowDir)),3.4+22.*shiny);
     float rim=pow(max(0.,dot(R,backDir)),5.+17.*shiny);
     float strip=pow(max(0.,dot(R,bounceDir)),5.+16.*shiny);
     vec3 reflection=vec3(1.,.966,.935)*(overhead*.346+rim*.72+strip*.24);
+    #endif
     reflection*=shiny*occlusion*STUDIO_GLOSS;
     vec3 bounceLight=diffuseColor.rgb*scattered*wrapped;
     vec3 live=reflectedLight.directDiffuse*.66+reflectedLight.indirectDiffuse*.46;
@@ -48,6 +60,14 @@ const studio=`
 // orbiting camera without flattening the pores or tinting the jersey.
 const skinLight=`
   float skinWeight=SKIN_MASK;
+  #ifdef TRAMPED_HALL
+  // Red diffuses farther around a convex surface than green or blue.
+  // Fade curvature when a pixel spans several millimetres of skin.
+  float roundness=saturate(curve*.024)*(1.-smoothstep(.002,.008,sqrt(scale)));
+  vec3 width=vec3(.38,.23,.18)+roundness*vec3(.17,.08,.055);
+  vec3 wrappedKey=max(vec3(0.),(A+width)/((1.+width)*(1.+width)));
+  vec3 fillLight=.135*wrappedKey+.18*indirect;
+  #else
   float a=dot(N,normalize(vec3(-.66,.31,.73)));
   float b=dot(N,normalize(vec3(.74,.18,.61)));
   float warm=pow(max(.0,.45+.55*a),2.);
@@ -55,6 +75,7 @@ const skinLight=`
   float upLight=pow(max(.0,dot(N,normalize(vec3(.07,-.71,.7)))),2.);
   vec3 fillLight=.27*warm*vec3(1.,.935,.855)+.124*wall*vec3(1.,.964,.902)
     +.077*upLight*vec3(1.,.712,.52);
+  #endif
   vec3 scatteredSkin=reflectedLight.directDiffuse*.295+reflectedLight.indirectDiffuse*.277+
     diffuseColor.rgb*(scattered*.825+fillLight*.87)*wrapped;
   // The long vertical highlights have different horizontal and vertical
@@ -80,13 +101,17 @@ const skinLight=`
 `
 
 // Fitted to the shadow, midpoint and highlight distributions of the
-// ten painted studies. These curves run in linear light. Zero stays black
+// nine painted studies. These curves run in linear light. Zero stays black
 // and highlights ease toward white. Only the athlete receives this grade.
 const warmth=`
   vec3 warmSkin(vec3 c){
+    #ifdef TRAMPED_HALL
+    return c*vec3(.99,1.,1.09)+.065*c*max(vec3(0.),1.-c);
+    #else
     vec3 light=vec3(.374,.174,mix(-.018,.108,smoothstep(.061,.165,c.b)));
     float shadows=1.-smoothstep(.10,.73,c.g);
     return c+c*max(vec3(0.),1.-c)*(light+vec3(.251,.247,.238)*shadows);
+    #endif
   }
 `
 function finishLight(mesh){

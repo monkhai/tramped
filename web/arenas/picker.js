@@ -19,6 +19,7 @@ const sports=[
 
 export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}={}){
   const home=document.querySelector('.games-link')
+  const kitHome=document.querySelector('a[data-kit-home]')
   const book=badgeBook(storage)
   const controls=document.createElement('div')
   controls.className='arena-controls'
@@ -63,6 +64,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   // Hosted links carry both choices. Old shared runs stay independent of
   // the venue and leotard saved on the recipient's home screen.
   let selected=arenaById(params.get('arena')??storage?.getItem(arenaKey)),replace,timer
+  let prepareRoom,pending
   let leotard=home?arenaById(params.get('leotard')):readLeotard(params,storage),applyPrint
   const showLeotard=wardrobe(dialog.querySelector('#choose-leotard'),entry=>{
     leotard=entry
@@ -140,7 +142,18 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     choose.querySelector('small').textContent=selected===gym?'Arenas':selected.series===worlds?'Worlds':'Europeans'
   }
   function reflect(){
-    const link=url=>leotardUrl(athleteUrl(arenaUrl(url,selected),athlete),leotard)
+    function link(url){
+      if(!kitHome)return leotardUrl(athleteUrl(arenaUrl(url,selected),athlete),leotard)
+      // The portable wardrobe opens on a women's competition kit. Carry
+      // even the men's and training defaults between files, since each
+      // local page can have different saved settings.
+      const next=new URL(url)
+      next.searchParams.set('athlete',athlete)
+      next.searchParams.set('leotard',leotard.id)
+      next.searchParams.set('arena',selected.id)
+      return next
+    }
+    if(kitHome)kitHome.href=link(kitHome.href)
     const url=link(location.href)
     if(!storage&&url.href!==location.href){
       try{history.replaceState(history.state,'',url)}catch{/* Local files can restrict history. */}
@@ -168,7 +181,39 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     }
   }
   function select(entry){
-    if(entry===selected)return
+    // Next/previous can be pressed again during a download. Keep playing
+    // in the current hall until the final request is ready. A stale
+    // response must never change physics, badge credit or the URL.
+    if(entry===pending)return
+    pending=undefined
+    choose.removeAttribute('aria-busy')
+    if(entry===selected){
+      status.textContent=name(selected)
+      label()
+      return
+    }
+    const ready=prepareRoom?.(entry)
+    if(!ready){installRoom(entry);return}
+    pending=entry
+    clearTimeout(timer)
+    choose.setAttribute('aria-busy','true')
+    choose.querySelector('small').textContent='Loading…'
+    status.textContent='Loading '+name(entry)
+    ready.then(()=>{
+      if(entry!==pending)return
+      pending=undefined
+      choose.removeAttribute('aria-busy')
+      installRoom(entry)
+    },()=>{
+      if(entry!==pending)return
+      pending=undefined
+      choose.removeAttribute('aria-busy')
+      choose.querySelector('small').textContent='Arena unavailable'
+      status.textContent='Could not load '+name(entry)+'. Still in '+name(selected)+'.'
+      timer=setTimeout(label,3500)
+    })
+  }
+  function installRoom(entry){
     replace(entry)
     selected=entry
     if(home)saveArena(entry.id)
@@ -178,7 +223,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   }
   function cycle(step,e){
     if(e.detail)e.currentTarget.blur()
-    select(arenas[(arenas.indexOf(selected)+step+arenas.length)%arenas.length])
+    select(arenas[(arenas.indexOf(pending??selected)+step+arenas.length)%arenas.length])
   }
   prev.onclick=e=>cycle(-1,e)
   next.onclick=e=>cycle(1,e)
@@ -232,11 +277,13 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
       status.textContent=name(selected)+' badge earned!'
       timer=setTimeout(label,2500)
     },
-    mount(training,install){
+    mount(training,install,look){
+      prepareRoom=look?.prepareRoom
       replace=entry=>{
-        const competition=entry!==gym
-        const group=competition?championship(entry,sport):training()
-        install(group,competition?entry:null)
+        const floor=entry===gym?null:look?.eventFloor?.(entry)??entry
+        const group=look?look.room(floor,sport):floor?championship(floor,sport):training()
+        install(group,floor)
+        look?.venue(group,floor,sport)
         if(room.children.length)disposeRoom(room.children[0])
         room.add(group)
       }

@@ -6,6 +6,7 @@ import {gameServer} from '../../web/serve.mjs'
 import {fileURLToPath} from 'node:url'
 import {build} from 'esbuild'
 import {engineBundle} from '../../engine/bundle.mjs'
+import {embedArtwork} from '../../scripts/venue/embed.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {label, pairs, recordings} from './motion.js'
 import {readPosition} from './links.js'
@@ -54,7 +55,8 @@ async function compareGame() {
   const result = await build({
     entryPoints: [fileURLToPath(new URL('check-scene.js', import.meta.url))],
     bundle: true, write: false, format: 'iife', globalName: 'testScene', ...engineBundle,
-    define: {__CLIPS__: JSON.stringify(await savedClips())}
+    plugins: [embedArtwork], loader: {...engineBundle.loader, '.webp': 'dataurl'},
+    define: {__FILM_CAST__: 'true', __CLIPS__: JSON.stringify(await savedClips())}
   })
   for (const athlete of ['male', 'female']) {
     const page = await open()

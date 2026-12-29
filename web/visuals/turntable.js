@@ -1,37 +1,85 @@
 import * as T from 'three'
 import {performanceAthlete,lighting} from './athlete.js'
-import {angles,names,setStill} from './stills.js'
+import {angles,names,setStill,stillPose} from './stills.js'
+import {releaseGraphics} from '../arenas/field.js'
+import {fitLeotard} from '../arenas/fabric.js'
+import {visibleBounds} from '../cast/framing.js'
+import {gym} from '../arenas/catalog.js'
+import {interiors} from '../film/format.js'
+import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 export {names}
 
 const deg=Math.PI/180
-export async function turntable(canvas,exporting=false,athlete){
+// The interactive study uses the gameplay surfaces. Earlier registration
+// tools retain their original mesh and UV layout.
+export async function turntable(canvas,exporting=false,athlete,appearance){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:exporting})
-  const scene=new T.Scene(),rig=await performanceAthlete(athlete)
+  const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,20)
   scene.background=new T.Color(0xfcf3ea)
-  const aim=lighting(scene,renderer,exporting)
-  renderer.shadowMap.autoUpdate=false
   const pivot=new T.Group()
   scene.add(pivot)
-  pivot.add(rig.root)
+  const models=new Map()
+  const key=appearance?new T.Vector3():undefined
+  const aim=lighting(scene,renderer,exporting,key)
+  renderer.shadowMap.autoUpdate=false
   const bounds=new T.Box3(),center=new T.Vector3(),size=new T.Vector3(),look=new T.Vector3()
-  let current,diameter
+  let current,diameter,rig,fit,frame,kit
+
+  // Keep a single renderer, even when comparing both gymnasts. The
+  // inactive rig must be outside the pivot used to frame the model.
+  async function select(who){
+    if(!models.has(who)){
+      const [model,body]=await Promise.all([performanceAthlete(who),appearance?.(who)])
+      const item={rig:model,body}
+      if(body){
+        // Fixed event light, independent of the selected print.
+        body.roomOrigin.set(interiors.indexOf('bowl'),TRAMPOLINE.height)
+        body.competition.value=1
+        body.balance(scene)
+        key.copy(body.keyPosition)
+        item.kit=fitLeotard(model)
+        item.fit=body.fit(model,()=>frame)
+        item.kit(gym)
+      }
+      models.set(who,item)
+    }
+    if(rig)pivot.remove(rig.root)
+    const next=models.get(who)
+    rig=next.rig
+    fit=next.fit
+    kit=next.kit
+    pivot.add(rig.root)
+    current=undefined
+  }
+  if(appearance){
+    canvas.addEventListener('webglcontextlost',()=>{
+      for(const item of models.values()){
+        item.body.dispose()
+        if(item.rig!==rig)releaseGraphics(item.rig.root)
+      }
+      releaseGraphics(scene)
+    })
+    canvas.addEventListener('webglcontextrestored',()=>{renderer.shadowMap.needsUpdate=true})
+  }
+  await select(athlete)
   function pose(name){
     if(name===current)return
     setStill(pivot,rig,name)
-    bounds.setFromObject(pivot,true)
+    if(fit)frame={state:{pose:stillPose(name),stance:name==='standing'}}
+    const rim=[]
+    fit?.apply()
+    try{
+      visibleBounds(pivot,bounds,rim)
+    }finally{
+      fit?.restore()
+    }
     bounds.getCenter(center)
     bounds.getSize(size)
     diameter=0
-    const v=new T.Vector3()
-    pivot.traverse(m=>{
-      if(!m.isMesh)return
-      const p=m.geometry.attributes.position
-      for(let i=0;i<p.count;i++){
-        v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).sub(center)
-        diameter=Math.max(diameter,v.x*v.x+v.z*v.z)
-      }
-    })
+    for(let i=0;i<rim.length;i+=2){
+      diameter=Math.max(diameter,(rim[i]-center.x)**2+(rim[i+1]-center.z)**2)
+    }
     diameter=2*Math.sqrt(diameter)
     aim(center)
     renderer.shadowMap.needsUpdate=true
@@ -49,10 +97,21 @@ export async function turntable(canvas,exporting=false,athlete){
       .multiplyScalar(4).add(look)
     camera.lookAt(look)
     camera.updateProjectionMatrix()
-    renderer.render(scene,camera)
+    try{
+      fit?.apply()
+      renderer.render(scene,camera)
+    }finally{
+      fit?.restore()
+    }
     return canvas
   }
-  return {draw,relativeHeight:aspect=>size.y/(Math.max(size.y,diameter/aspect)*1.108)}
+  function dress(entry){
+    kit?.(entry)
+    // The collar, shoulder opening and cuff can move with the selection.
+    // Update their shadows while preserving the held framing and pose.
+    if(rig?.female)renderer.shadowMap.needsUpdate=true
+  }
+  return {draw,select,dress,relativeHeight:aspect=>size.y/(Math.max(size.y,diameter/aspect)*1.108)}
 }
 
 export function sheet(view,name){

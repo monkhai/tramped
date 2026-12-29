@@ -1,8 +1,12 @@
 # Athlete materials
 
+The [current desktop pipeline](desktop.md) uses [two dressed MHR bodies](../../web/cast/ORIGIN.md). See the [Cycles guide](../../scripts/athlete/cycles/README.md) to reproduce the studio stills or update their baked shadows.
+
+## Earlier fitting studies
+
 [Compare with the paintings](../renders/comparisons) · [See the athlete in the gym](../renders/before-after.mp4)
 
-These original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supply surface detail for the [playable gymnast](../../web/visuals/athlete.js).
+These original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supplied surface detail for the original fitted model.
 
 | Artwork | Views | Detail |
 | --- | --- | --- |
@@ -12,9 +16,9 @@ These original studies were made with OpenAI image generation over orthographic 
 | [Leotard](leotard.png) | Front, side, back | Stretch knit, sleeve creases and hair |
 | [Legs](legs.png) | Front, diagonal, outside, back, inside | Knees, calf relief and skin texture |
 
-The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The face stays blank.
+The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The current viewer keeps those same pose names and uses the new desktop models.
 
-## Two gymnasts
+## Original two-gymnast fit
 
 The [female fit](../../web/visuals/female.js) adjusts the bind mesh before skinning and before the fingers sample the shins. The long-sleeved leotard uses steel blue, vertical crystal trails and crossed waist panels. The [leg profile](../../web/visuals/legs.js) shapes the thighs, knees, calves and ankles and keeps the leg openings and white sock cuffs attached through each jump. The [bun](../../web/visuals/bun.js) follows the head and neck. Both gymnasts use the same measuring rig, poses and scoring.
 

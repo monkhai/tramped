@@ -3,6 +3,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {fileURLToPath} from 'node:url'
 import {engineBundle} from '../../engine/bundle.mjs'
+import {embedArtwork} from '../../scripts/venue/embed.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
 
 const file = name => fileURLToPath(new URL(name, import.meta.url))
@@ -10,12 +11,12 @@ const read = (name, encoding = 'utf8') => readFile(file(name), encoding)
 const {outputFiles} = await build({
   entryPoints: [file('studio.jsx')], bundle: true, write: false, minify: true,
   platform: 'browser', target: ['es2021', 'safari16'], format: 'iife', jsx: 'automatic',
-  define: {__CLIPS__: JSON.stringify(await savedClips()), 'process.env.NODE_ENV': '"production"'},
-  ...engineBundle, loader: {...engineBundle.loader, '.svg': 'dataurl'}
+  define: {__FILM_CAST__: 'true', __CLIPS__: JSON.stringify(await savedClips()), 'process.env.NODE_ENV': '"production"'},
+  ...engineBundle, plugins: [embedArtwork], loader: {...engineBundle.loader, '.svg': 'dataurl', '.webp': 'dataurl'}
 })
 const licenses = ['three', 'react', '@radix-ui/react-toggle-group', '@floating-ui/dom', 'lucide-react']
 const notices = await Promise.all(licenses.map(name => read('../../node_modules/' + name + '/LICENSE')))
-notices.push(await read('ui/LICENSE.md'))
+notices.push(await read('ui/LICENSE.md'), await read('../../web/cast/ORIGIN.md'), await read('../../web/cast/LICENSE.txt'))
 const script = outputFiles[0].text.replaceAll('</script', '<\\/script')
 const html = `<!doctype html>
 <html lang="en" class="dark">

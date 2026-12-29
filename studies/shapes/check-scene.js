@@ -2,10 +2,12 @@
 // transforms of both gymnasts with the same ticks scrubbed out of order.
 import {Group} from 'three'
 import {bodyMeter, poses} from '../../web/flight.js'
-import {createPracticeFlight} from '../../web/practice-mode.js'
+import {RecordedFlight} from '../../web/run-log.js'
 import {stage} from '../../web/scene.js'
-import {PlayableSpring} from '../../web/visuals/spring-frame.js'
 import {performanceAthlete} from '../../web/visuals/athlete.js'
+import {gameLighting} from '../../web/visuals/game-light.js'
+import {fitLeotard} from '../../web/arenas/fabric.js'
+import {gym} from '../../web/arenas/catalog.js'
 import {session} from '../../transition/session.js'
 import {createTrampoline} from '../trampoline/model.js'
 import {figure} from './figure.js'
@@ -22,7 +24,11 @@ export async function compareScene(athlete) {
   let live
   const canvas = document.createElement('canvas')
   // Use the game's own rendering path, omitting just the arena backdrop.
-  const world = await stage(canvas, false, {mount: () => new Group(), dress: rig => { live = rig }}, athlete)
+  const look = await gameLighting(athlete, {cutout: true})
+  const world = await stage(canvas, false, {mount: () => new Group(), dress(rig) {
+    live = rig
+    fitLeotard(rig)(gym)
+  }}, athlete, look)
   const rig = await performanceAthlete(athlete)
   const bed = createTrampoline()
   const actor = figure(rig, bed)
@@ -33,7 +39,7 @@ export async function compareScene(athlete) {
     ['twist-pike', 'forward'], ['pike-straight', 'backward']]) {
     const samples = []
     let tick = 0
-    class Observed extends PlayableSpring {
+    class Observed extends RecordedFlight {
       step() {
         super.step()
         tick++
@@ -43,14 +49,14 @@ export async function compareScene(athlete) {
         }
       }
     }
-    const game = createPracticeFlight(meter, clips, Observed)
+    const game = new Observed(meter, clips)
     const take = record(game, id, direction)
     const {depth} = world.render(game)
     samples.push({tick, depth, points: matrices(live)})
     for (const sample of samples.reverse()) {
       const index = take.frames.length - 1 - (tick - sample.tick)
       if (index < 0) break
-      const position = actor.place(take.frames[index])
+      const {position} = actor.place(take.frames[index])
       const points = matrices(rig)
       if (points.some((n, i) => !Number.isFinite(n) || Math.abs(n - sample.points[i]) > 1e-10) ||
           Math.abs(sample.depth + bed.heightAt(position.x, 0)) > 1e-10) {

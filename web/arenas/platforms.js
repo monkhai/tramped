@@ -15,11 +15,13 @@ export const platformColliders=[platformPad,platformWedge].map(({x,y,length,thic
 
 // Estimate the top face for the handoff from flight. The articulated solver
 // resolves contact at the rounded edges and under the overhang.
-export function platformTop(x){
+export function platformTop(x,radius=0){
   let top=-Infinity
   for(const pad of platformColliders){
-    const dx=Math.abs(x)-pad.x
-    if(Math.abs(dx)<=pad.reach){
+    const center=Math.abs(x)-pad.x
+    if(Math.abs(center)<=pad.reach+radius){
+      // Use the highest part of the inclined cushion beneath the body.
+      const dx=Math.min(pad.reach,center+radius)
       top=Math.max(top,pad.y+(pad.halfThickness+padCorner+dx*pad.sin)/pad.cos)
     }
   }

@@ -120,16 +120,20 @@ export function weave(){
 
 // The steel legs have a narrow reflection of the windows above the
 // horizon. Use the world ray so it stays put as the camera orbits.
-function galvanized(){
+export function galvanized(){
   const mat=satin(0xbfc5cc,{roughness:.34,metalness:.67})
   mat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 ray=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+      #ifdef TRAMPED_HALL
+      outgoingLight+=hallSteel(ray,normal,geometryViewDir,material);
+      #else
       vec3 room=mix(vec3(.49,.46,.42),vec3(.027,.038,.058),smoothstep(-.92,.04,ray.y));
       room+=.37*exp(-48.*pow(abs(ray.y+.48),2.));
       float pane=smoothstep(.065,.25,ray.y)*(1.-smoothstep(.43,.72,ray.y));
       room+=vec3(.59,.62,.66)*pane*(.64+.36*abs(ray.z));
       outgoingLight+=room+.16*smoothstep(.55,1.,ray.y);
+      #endif
       #include <opaque_fragment>
     `)
   }
@@ -140,6 +144,7 @@ function galvanized(){
 // Sample in metres so the long flat cover and the incline match at the joint.
 function padVinyl(bumpMap,color=0x034ba7){
   const mat=satin(color,{bumpMap,bumpScale:.003,roughness:.74})
+  mat.userData.cover=true
   mat.onBeforeCompile=shader=>{
     const varying='varying vec3 panel;\n'
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
@@ -151,11 +156,23 @@ function padVinyl(bumpMap,color=0x034ba7){
         float edge=min(z-${bedWidth/2},${frameWidth/2}-z);
         float wave=sin(123.*panel.x+sin(36.*z)+.63*sin(87.*panel.x+39.*z));
         float seam=1.-smoothstep(.0008,.0017+fwidth(edge),abs(edge-.013));
+        #ifdef TRAMPED_HALL
+        seam*=min(1.,.0025/max(.0001,fwidth(edge)));
+        #endif
         float lip=exp(-max(0.,edge)*46.);
         float dye=sin(53.*panel.x+7.*z)*.014+sin(17.*z)*.016;
         if(panel.y>.3){
           diffuseColor.rgb*=1.+dye+.062*wave*lip-.22*seam;
         }
+      `)
+      .replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        #ifdef TRAMPED_HALL
+        float pull=sin(42.*panel.x+19.*z+1.3*sin(23.*panel.x));
+        float highlight=.0031*pull*exp(-max(.0,edge)*15.)+.0016*wave*lip-.0009*seam;
+        highlight+=.0012*cos(panel.x*11.+z*8.);
+        normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,highlight),faceDirection);
+        #endif
       `)
       .replace('#include <opaque_fragment>',`
         float polish=exp(-pow(abs(edge-.019)*62.,2.));

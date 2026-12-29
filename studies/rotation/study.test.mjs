@@ -31,7 +31,7 @@ test('the fitted movement cannot see the test athlete’s measured outcomes',()=
   assert.ok(predicted.equalHeightMs-observed.flightMs>80)
 })
 
-test('the real Timing replay measures each shape before, during and after the wrap',async()=>{
+test('the Trampoline replay measures each shape before, during and after the wrap',async()=>{
   const {straight,pike,tuck}=await gameRates()
   assert.ok(straight[0]<pike[0]&&pike[0]<tuck[0])
   assert.ok(straight[1]>straight[0]&&straight[2]<straight[1])

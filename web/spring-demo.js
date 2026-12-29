@@ -53,7 +53,7 @@ export const heightRun={
   }
 }
 
-// Keep the earlier High bounce timings available for side-by-side play.
+// The playable height run uses the progressive bed.
 export const strongHeightRun={
   ...heightRun,seconds:18.24,settings:{...heightRun.settings,progressive:true}
 }
