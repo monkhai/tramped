@@ -1,8 +1,9 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {LoaderCircle, RotateCcw, RotateCw} from 'lucide-react'
+import {LoaderCircle} from 'lucide-react'
+import {label, title} from './motion.js'
 import {studioView} from './view.js'
 
-export function Stage({view, athlete, takes, cursor, camera, onTap, children}) {
+export function Stage({view, athlete, take, cursor, camera, onTap, children}) {
   const ref = useRef(null)
   const touch = useRef(null)
   const [status, setStatus] = useState('loading')
@@ -30,18 +31,15 @@ export function Stage({view, athlete, takes, cursor, camera, onTap, children}) {
     }
   }, [athlete, view])
   useLayoutEffect(() => {
-    view.current?.restore(camera)
-  }, [status, camera, view])
-  useLayoutEffect(() => {
-    if (status === '3d' || status === 'joints') view.current.update({takes, cursor})
-  }, [status, takes, cursor, view])
+    if (status === '3d' || status === 'joints') view.current.update({take, cursor, camera})
+  }, [status, take, cursor, camera, view])
 
   function tap(e) {
     const down = touch.current
     touch.current = null
     if (down && Math.hypot(down.x - e.clientX, down.y - e.clientY) < 5) onTap?.()
   }
-  return <section className="scene" aria-label="Free Play motion">
+  return <section className="scene" aria-label={title(take.direction) + ' · ' + label(take.id)}>
     <canvas ref={ref} data-mode={status} aria-label="Drag to orbit. Pinch or scroll to zoom. Double-click to reset."
       onPointerDown={e => { touch.current = e.isPrimary && e.pointerType === 'touch' ? {x: e.clientX, y: e.clientY} : null }}
       onPointerUp={tap}
@@ -50,9 +48,6 @@ export function Stage({view, athlete, takes, cursor, camera, onTap, children}) {
     {status === 'lost' && <div className="loading">Waiting for graphics to recover…</div>}
     {status === 'error' && <div className="loading">Couldn’t load the gymnast. Reload to try again.</div>}
     {status === 'joints' && <small className="fallback">Joint view · WebGL unavailable</small>}
-    {takes.length === 2 && <div className="comparison">
-      <span><RotateCw />Forward</span><span><RotateCcw />Backward</span>
-    </div>}
     {children}
   </section>
 }

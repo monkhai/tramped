@@ -1,18 +1,21 @@
 import {defaultPair, directions, pairs} from './motion.js'
 
 export const speeds = [.1, .25, .5, 1]
-export const modes = [...directions, 'both']
 
 // Links address a recorded tick. They never carry poses or timing overrides.
 export function readPosition(hash) {
   const [id, mode, frame, rate, camera, ...rest] = hash.slice(1).split('/')
-  const fallback = {id: defaultPair, mode: 'forward', rate: 1}
+  // Old comparisons used the forward timeline. Keep its frame addressable
+  // without seeding the backward workspace with the same review settings.
+  const direction = mode === 'both' ? 'forward' : mode
+  const fallback = {id: defaultPair, direction: 'forward', rate: 1}
   if (!id && !hash) return fallback
-  if (!pairs.includes(id) || !modes.includes(mode) || rest.length ||
+  if (!pairs.includes(id) || !directions.includes(direction) || rest.length ||
       (frame !== undefined && !/^\d{1,5}$/.test(frame)) || (rate && !speeds.includes(+rate))) {
     return {...fallback, invalid: true}
   }
-  const position = {id, mode, rate: rate ? +rate : 1, frame: frame === undefined ? undefined : +frame}
+  const position = {id, direction, rate: rate ? +rate : 1, frame: frame === undefined ? undefined : +frame}
+  if (mode === 'both') position.legacy = true
   if (camera) {
     const parts = camera.split(',').map(Number)
     const [azimuth, polar, zoom] = parts
@@ -24,10 +27,11 @@ export function readPosition(hash) {
   return position
 }
 
-export function frameLink(href, {id, mode, frame, rate, camera, athlete}) {
+export function frameLink(href, {id, direction, frame, rate, camera, athlete}) {
+  if (!directions.includes(direction)) throw RangeError('Choose a direction')
   const url = new URL(href)
   url.searchParams.set('athlete', athlete)
-  const parts = [id, mode, frame, rate]
+  const parts = [id, direction, frame, rate]
   if (camera) parts.push([camera.azimuth, camera.polar, camera.zoom].join(','))
   url.hash = parts.join('/')
   return url.href

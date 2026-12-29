@@ -142,7 +142,7 @@ The [nine reference sheets](design/reference-turns/README.md) are original artwo
 
 ## Shape Studio
 
-Run `npm ci` and `npm run shapes`, then open [Takeoff → Tuck](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward). Shape Studio replays four trampoline takeoffs and twelve midair transitions directly from Free Play. Choose Forward, Backward or Both. Press **Space** to play and **← / →** to step one game tick at a time.
+Run `npm ci` and `npm run shapes`, then open [Forward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward) or [Backward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/backward). Each workspace has its own four trampoline takeoffs and twelve midair transitions from Free Play. Press **D** to switch workspaces, **Space** to play and **← / →** to step one game tick at a time.
 
 Use **Copy frame link** to discuss a particular position. Press **H** to hide the controls. [How the recordings and frame numbers work](studies/shapes/README.md)
 

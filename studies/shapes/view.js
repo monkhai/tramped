@@ -123,59 +123,36 @@ export async function studioView(canvas, athlete) {
   function draw() {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!state || !w || !h) return
-    const {takes, cursor} = state
-    const stacked = takes.length === 2 && h > w
-    canvas.parentElement.dataset.stacked = stacked
-    const width = stacked ? w : w / takes.length
-    const height = stacked ? h / 2 : h
-    project(camera, width / height, takes[0].lift !== null)
+    const {take, cursor} = state
+    project(camera, w / h, take.lift !== null)
+    const position = actor.place(take.frames[cursor])
+    // Follow the centre of mass without moving the apparatus or the athlete.
+    lens.copy(camera)
+    lens.position.add(position)
+    lens.updateMatrixWorld()
     if (renderer) {
       const ratio = renderer.getPixelRatio()
       if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
         renderer.setSize(w, h, false)
       }
       renderer.clear()
-      renderer.setScissorTest(true)
+      aim(position)
+      shadows()
+      renderer.render(scene, lens)
     } else {
       canvas.width = w * 2
       canvas.height = h * 2
       ctx.scale(2, 2)
+      diagram(ctx, lens, rig, 0, w, h)
     }
-    for (const [i, take] of takes.entries()) {
-      const frame = take.frames[cursor]
-      const position = actor.place(frame)
-      const x = stacked ? 0 : i * width
-      const y = stacked ? i * height : 0
-      // Track the centre of mass with just the camera. Both the apparatus
-      // and the athlete keep their original Free Play world coordinates.
-      lens.copy(camera)
-      lens.position.add(position)
-      lens.updateMatrixWorld()
-      if (renderer) {
-        aim(position)
-        shadows()
-        renderer.setScissor(x, h - y - height, width, height)
-        renderer.setViewport(x, h - y - height, width, height)
-        renderer.render(scene, lens)
-      } else {
-        ctx.save()
-        ctx.translate(0, y)
-        diagram(ctx, lens, rig, x, width, height)
-        ctx.restore()
-      }
-    }
-    renderer?.setScissorTest(false)
   }
 
-  let automatic = true
-  function restore(settings, takeoff = state?.takes[0].lift !== null) {
-    const {azimuth, polar, zoom} = settings ?? (takeoff ? takeoffView : airborneView)
-    automatic = !settings
+  function restore(settings) {
+    const {azimuth, polar, zoom} = settings ?? (state?.take.lift !== null ? takeoffView : airborneView)
     camera.position.setFromSphericalCoords(5, polar, azimuth)
     camera.zoom = zoom
     if (!controls.update()) draw()
   }
-  controls.addEventListener('start', () => { automatic = false })
   controls.addEventListener('change', draw)
   const resize = new ResizeObserver(draw)
   resize.observe(canvas)
@@ -183,10 +160,9 @@ export async function studioView(canvas, athlete) {
     mode: renderer ? '3d' : 'joints', restore,
     camera: () => ({azimuth: controls.getAzimuthalAngle(), polar: controls.getPolarAngle(), zoom: camera.zoom}),
     update(next) {
-      const takeoff = next.takes[0].lift !== null
-      const changeView = automatic && takeoff !== (state?.takes[0].lift !== null)
+      const changeView = state?.take !== next.take || state?.camera !== next.camera
       state = next
-      if (changeView) restore(undefined, takeoff)
+      if (changeView) restore(next.camera)
       else draw()
     },
     dispose() { resize.disconnect(); controls.dispose(); trampoline.dispose(); renderer?.dispose() }

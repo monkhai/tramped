@@ -1,14 +1,16 @@
 # Shape Studio
 
-Run `npm ci` and `npm run shapes` from the repository root. Open [Takeoff → Tuck](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward) or [compare the same tick in both directions](http://127.0.0.1:5276/shapes.html#takeoff-tuck/both/51).
+Run `npm ci` and `npm run shapes` from the repository root. Open Takeoff → Tuck in [Forward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward) or [Backward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/backward).
 
 ## Review a position
 
-Choose a transition on the left. On a phone, tap the transition title. **Both** keeps the two directions on the same simulation tick, side by side on a wide screen or stacked in portrait. Drag the gymnast to orbit the camera. Pinch or scroll to zoom. Double-click the scene to reset the view.
+Choose a direction and a transition on the left. On a phone, choose the direction above the scene and tap the title to change transitions. Drag the gymnast to orbit the camera. Pinch or scroll to zoom. Double-click the scene to reset the view.
+
+**Forward** and **Backward** each have 16 takes. Switching pauses playback and brings back the last transition you viewed in that direction. Each take keeps its own frame, speed, loop setting and camera until the page reloads. For example, leave Forward on Takeoff → Tuck at liftoff, then watch Backward on Twist → Pike. Press **D** to return to liftoff. A shared link opens the specified position directly. Old comparison links open their Forward frame.
 
 - **Space** plays or pauses. The initial view is paused during the transition. First play runs from the beginning. Playback defaults to Free Play speed. Slower playback shows the same recorded frames.
 - **← / →** step one game tick (5 ms of simulated time). Drag anywhere on the filmstrip to scrub. **Home / End** select the first or last frame. **T** jumps to the game's liftoff tick.
-- **D** toggles the direction comparison. **L** toggles looping. The bracket keys change transitions. **C** cycles the camera. **H** hides or restores the controls. On a phone, tap the scene to play or pause while the controls are hidden. **?** lists shortcuts.
+- **D** switches directions. **L** toggles looping. The bracket keys change transitions within the current direction. **C** cycles the camera. **H** hides or restores the controls. On a phone, tap the scene to play or pause while the controls are hidden. **?** lists shortcuts.
 - **Copy frame link** identifies the transition, direction, frame, gymnast, speed and camera. A short address such as `#pike-tuck/backward/12` works too. When discussing a change, the transition name, direction and frame number are enough. Local links need the same server. A link points to the motion in the build that opens it.
 
 ## How Free Play supplies the frames
