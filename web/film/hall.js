@@ -6,6 +6,7 @@ import {terraceProjection,terraceRows} from './terrace.js'
 import {openTunnels} from './tunnel.js'
 import {storage} from './storage.js'
 import {seating,upholstery} from './seats.js'
+import {equipmentView,spareTrampolines} from './spare-trampoline.js'
 import {decks} from './decks.js'
 import {ribbon} from './ribbon.js'
 import {court} from './floor.js'
@@ -181,7 +182,12 @@ export function venue(images,background,entry,sport,transmission,reflection){
   if(equipment)root.add(equipment)
   else{
     ribbon(root,entry,sport,images.gallery.staff,images.skyline,plan)
-    if(sport==='trampoline')decks(root,entry)
+    const apparatus=new T.Group()
+    apparatus.name='Competition trampolines'
+    decks(apparatus,entry,plan)
+    spareTrampolines(apparatus,entry,plan)
+    root.add(apparatus)
+    root.userData.frameView=equipmentView(apparatus)
   }
   return root
 }

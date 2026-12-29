@@ -1,4 +1,5 @@
 import {MathUtils,Matrix4,Vector3,Vector4} from 'three'
+import {eventLights} from './banks.js'
 import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 
 // The web is only 128 × 64 quads. Filter the broad cast shadow there,
@@ -36,7 +37,7 @@ export const penumbra=/* glsl */`
 
 `
 
-const vertex=penumbra+/* glsl */`
+const foam=/* glsl */`
   // Intersect a ray from the actual moving surface with the top and
   // underside of the two different thicknesses of foam. Oblique light
   // can reach the web through the open frame from underneath a pad.
@@ -56,6 +57,18 @@ const vertex=penumbra+/* glsl */`
     return max(hit.x,hit.y);
   }
 
+  vec4 bedLighting(vec3 point,vec3 n,vec3 key,vec3 fill,vec2 windowSize,vec2 fillSize,float event,vec2 cover){
+    vec2 border=vec2(rimShadow(point,key,windowSize),rimShadow(point,fill,fillSize));
+    cover+=.78*border*(1.-cover);
+    vec2 direct=max(vec2(0.),vec2(dot(n,key),dot(n,fill)));
+    direct*=mix(vec2(.58,.49),vec2(.55,.46),event);
+    vec3 keyColour=mix(vec3(.97,.99,1.05),vec3(.98,1.,1.03),event);
+    vec3 fillColour=mix(vec3(1.08,.99,.88),vec3(.88,.95,1.07),event);
+    return vec4(keyColour*direct.x*cover.x+fillColour*direct.y*cover.y,1.-direct.x-direct.y);
+  }
+`
+
+const vertex=penumbra+foam+/* glsl */`
   void bedVisibility(vec3 point,vec3 n){
     float event=bedCompetition;
     mat3 key=bedLightFrame(bedKey);
@@ -84,13 +97,7 @@ const vertex=penumbra+/* glsl */`
     // Adjacent links can hide the same light. Keep the strongest core
     // once and let the other links fill in the diffuse penumbra.
     vec2 cover=1.-(1.-peak)*exp(-.43*(sum-peak));
-    vec2 border=vec2(rimShadow(point,key[2],windowSize),rimShadow(point,fill[2],fillSize));
-    cover+=.78*border*(1.-cover);
-    vec2 direct=max(vec2(0.),vec2(dot(n,key[2]),dot(n,fill[2])));
-    direct*=mix(vec2(.58,.49),vec2(.55,.46),event);
-    vec3 keyColour=mix(vec3(.97,.99,1.05),vec3(.98,1.,1.03),event);
-    vec3 fillColour=mix(vec3(1.08,.99,.88),vec3(.88,.95,1.07),event);
-    bedCast=vec4(keyColour*direct.x*cover.x+fillColour*direct.y*cover.y,1.-direct.x-direct.y);
+    bedCast=bedLighting(point,n,key[2],fill[2],windowSize,fillSize,event,cover);
     bedReceiver=vec4(point,detail);
     bedFacing=vec4(n,contact);
   }
@@ -135,6 +142,28 @@ const fragment=/* glsl */`
   }
   #include <opaque_fragment>
 `
+
+// A flat bed needs only the pad silhouette. Use the competition lamps
+// in bed space and skip the full limb traversal and moving shadow map.
+// Evaluate near the hem, where a ray can actually reach the foam.
+export function restingShadow(bed){
+  bed.receiveShadow=false
+  const mat=bed.material,compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+  mat.customProgramCacheKey=()=>key+'-resting'
+  mat.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    shader.fragmentShader=foam+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 p=(vMapUv-.5)*bedSize*vec2(1.,-1.);
+      if(any(greaterThan(abs(p),bedSize*.5-.20))){
+        vec3 key=normalize(vec3(${eventLights.key.offset}));
+        vec3 fill=normalize(vec3(${eventLights.rim.offset}));
+        vec4 occlusion=bedLighting(vec3(p.x,0.,p.y),vec3(0.,1.,0.),key,fill,vec2(.216,.151),vec2(.275,.194),1.,vec2(0.));
+        outgoingLight*=1.-clamp(occlusion.rgb,0.,.93);
+      }
+      #include <opaque_fragment>
+    `)
+  }
+}
 
 export function bedShadow({bed,heightAt},rig,competition,transmission){
   // The small shadow camera follows the athlete and crops the bed in

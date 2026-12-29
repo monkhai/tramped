@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
+import {springLayout} from '../../studies/trampoline/springs.js'
 import {coverShadow} from './cover-shadow.js'
 
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
@@ -28,7 +29,7 @@ const rubber=finish(0x22252a,.85,.01)
 const handle=finish(0x1552a4,.48,.02)
 const wire=finish(0xb8b8b4,.36,.88)
 
-function fabrication(){
+function fabrication(compact=false){
   const positions=[],normals=[],colors=[],surface=[],indices=[]
   function vertex(p,n,m,light=1){
     positions.push(p.x,p.y,p.z)
@@ -48,6 +49,7 @@ function fabrication(){
     else for(let i=0;i<position.count;i++)indices.push(start+i)
   }
   function rod(a,b,r,m=zinc,sides=r>.010?12:8,open=false){
+    if(compact)sides=r>.020?8:r>.010?5:4
     let g=new T.CylinderGeometry(r,r,a.distanceTo(b),sides,1,open)
     if(sides===6){
       g=g.toNonIndexed()
@@ -59,7 +61,7 @@ function fabrication(){
     rod(move(p,d,-length/2),move(p,d,length/2),r,m,sides)
   }
   function box(p,w,h,d,m,r=0){
-    add(r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d),m,p)
+    add(r&&!compact?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d),m,p)
   }
   function pipe(points,r,m,steps,closed=false,sides=5){
     const path=new T.CatmullRomCurve3(points,closed)
@@ -70,11 +72,11 @@ function fabrication(){
   // and the narrow glints around both shoulders. The guide is normal to
   // the plane of the bend. The perimeter rails lie on their broad face.
   function oval(path,guide,w,h,m,flat=false){
-    const section=[]
-    for(const side of signs)for(let i=0;i<=6;i++){
+    const section=[],steps=compact?2:6
+    for(const side of signs)for(let i=0;i<=steps;i++){
       // A shallow crown on the nominal flats picks up the sweep of the
       // lamp banks without making the section look like a round pipe.
-      const a=(Math.PI-.12)*(i/6-.5)
+      const a=(Math.PI-.12)*(i/steps-.5)
       const x=side*Math.cos(a),y=side*Math.sin(a)
       section.push([side*(w-h)+h*x,h*y,x,y])
     }
@@ -99,8 +101,8 @@ function fabrication(){
   function web(origin,u,w,outline,m,depth=.007,hole){
     const contour=path=>path.map(([x,y])=>new T.Vector2(x,y))
     const shape=new T.Shape(contour(outline))
-    if(hole)shape.holes.push(new T.Path(contour(hole)))
-    const g=new T.ExtrudeGeometry(shape,{depth,bevelThickness:.0012,bevelSize:.0012,bevelSegments:1})
+    if(hole&&!compact)shape.holes.push(new T.Path(contour(hole)))
+    const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:!compact,bevelThickness:.0012,bevelSize:.0012,bevelSegments:1})
     const n=cross(u,w)
     g.applyMatrix4(new T.Matrix4().makeBasis(u,w,n).setPosition(move(origin,n,-depth/2)))
     add(g,m)
@@ -114,12 +116,13 @@ function fabrication(){
     g.setAttribute('stockFinish',new T.Uint8BufferAttribute(surface.map(c=>Math.round(c*255)),3,true))
     return g
   }
-  return {add,rod,sleeve,box,pipe,oval,web,geometry}
+  return {add,rod,sleeve,box,pipe,oval,web,geometry,compact}
 }
 
 // Socket, flange and recess are distinct even at a low camera angle.
 function cap(b,face,out,r){
   b.sleeve(move(face,out,.001),out,.004,r,bearing)
+  if(b.compact)return
   b.sleeve(move(face,out,.004),out,.004,r*.80,machined)
   b.sleeve(move(face,out,.006),out,.0006,r*.40,rubber,6)
 }
@@ -157,6 +160,11 @@ function stay(b,end,side,leg,face){
   const d=axis(a,lug),n=cross(Z,d),w=cross(d,n)
   const p=t=>move(a,d,t)
   const span=a.distanceTo(lug)-.011
+  if(b.compact){
+    b.rod(a,lug,.0035,cable,4,true)
+    b.sleeve(p(.128),d,.138,.009,machined)
+    return
+  }
   function eye(t,length,width,r,across,m){
     const path=[]
     for(let i=0;i<12;i++){
@@ -206,8 +214,9 @@ function hoop(b,top,knee,centre,turn,w,h){
   const angle=d.angleTo(c)
   const start=move(knee,a,turn*Math.tan(angle/2))
   const path=[[top,d,.42],[move(top,d,.042),d,.60],[move(top,d,.084),d,1]]
-  for(let i=0;i<=10;i++){
-    const theta=i*angle/10,x=Math.sin(theta),y=Math.cos(theta)
+  const steps=b.compact?4:10
+  for(let i=0;i<=steps;i++){
+    const theta=i*angle/steps,x=Math.sin(theta),y=Math.cos(theta)
     const p=move(move(start,d,turn*x),inward,turn*(1-y))
     path.push([p,move(move(v(),d,y),inward,x)])
   }
@@ -242,7 +251,7 @@ function leg(b,end,side){
     plate,.008,[[-.198,.073],[-.135,.107],[-.136,.121],[-.192,.114],[-.213,.080]])
   const pin=move(move(centre,up,.116),face,.022)
   b.sleeve(move(pin,face,-.019),face,.051,.026,bearing)
-  b.add(new T.SphereGeometry(.026,12,8),machined,pin)
+  if(!b.compact)b.add(new T.SphereGeometry(.026,12,8),machined,pin)
   cap(b,move(pin,face,-.044),face.clone().negate(),.017)
   endBrace(b,end,side,pin)
 
@@ -268,6 +277,7 @@ function endBrace(b,end,side,pin){
   // Sliding release grip with its rolled lips and exposed latch.
   b.sleeve(p(.029),d,.032,.022,bearing)
   b.sleeve(p(.085),d,.094,.022,handle,16)
+  if(b.compact)return
   for(const t of [.043,.125])b.sleeve(p(t),d,.011,.0245,handle,16)
   b.sleeve(p(.146),d,.027,.021,machined)
   b.sleeve(p(.162),d,.007,.017,bearing)
@@ -299,13 +309,11 @@ function endBrace(b,end,side,pin){
   }
 }
 
-function undercarriage(){
-  const b=fabrication()
+function undercarriage(b){
   for(const side of signs){
     foldingRail(b,side)
     for(const end of signs)leg(b,end,side)
   }
-  return b.geometry()
 }
 
 // The venue floor already carries the broad shadow. Resolve only the last
@@ -341,21 +349,40 @@ function floorContact(){
   return mesh
 }
 
-function perimeter(coils){
-  const b=fabrication(),r=cornerRadius
+function rim(b){
+  const r=cornerRadius,steps=b.compact?5:14
   // Seat the near edge just inside the folded skirt. A continuous rubber
   // strip closes the daylight gap between the rail and the pad underside.
   const z=railZ-.003
   for(const end of signs)for(const side of signs){
     const path=[[v(0,-.009,side*z),v(end,0,0)]]
-    for(let i=0;i<=14;i++){
-      const a=i*Math.PI/28,x=Math.sin(a),y=Math.cos(a)
+    for(let i=0;i<=steps;i++){
+      const a=i*Math.PI/(2*steps),x=Math.sin(a),y=Math.cos(a)
       path.push([v(end*(railX-r+r*x),-.009,side*(z-r+r*y)),v(end*y,0,-side*x)])
     }
     path.push([v(end*railX,-.009,0),v(0,0,-side)])
     b.oval(path,Y,.0325,.0175,zinc,true)
     b.oval(path.map(([p,d])=>[move(p,Y,.022),d]),Y,.021,.005,rubber,true)
   }
+}
+
+// The idle springs are tucked under the cover. Model their silhouette
+// between the actual anchors and leave the individual windings to the
+// working trampoline, where the bed stretches away from the frame.
+export function restingFrame(){
+  const b=fabrication(true)
+  undercarriage(b)
+  rim(b)
+  const {anchors,corners}=springLayout()
+  anchors.forEach(([x,z,u,w],i)=>{
+    b.rod(v(x,0,z),v(u,-.024,w),i<corners?.0145:.0195,wire,4,true)
+  })
+  return {geometry:b.geometry(),material:hardwareMaterial()}
+}
+
+function perimeter(coils){
+  const b=fabrication()
+  rim(b)
   // Read the fixed end of every instance directly, including the eight
   // off-axis corner springs. Only the hooks rotate when the bed deflects.
   const matrix=new T.Matrix4()
@@ -494,7 +521,9 @@ export function dressHardware({supports,suspension}){
   const coils=suspension.children.find(m=>m.isInstancedMesh)
   const rail=suspension.children.find(m=>m.isMesh&&!m.isInstancedMesh)
   const metal=hardwareMaterial()
-  const legs=new T.Mesh(undercarriage(),metal)
+  const b=fabrication()
+  undercarriage(b)
+  const legs=new T.Mesh(b.geometry(),metal)
   legs.name='Folding legs, hinges and tension stays'
   legs.castShadow=legs.receiveShadow=true
   const frame=perimeter(coils),spring=extensionSpring()

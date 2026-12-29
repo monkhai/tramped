@@ -1,4 +1,4 @@
-import {trampoline} from './spare-trampoline.js'
+import {frameShadows} from './spare-trampoline.js'
 import {doubleMini} from './spare-mini.js'
 import {surrounds,tumbling,landingWings} from './spare-lanes.js'
 import {skkPodium} from './skk.js'
@@ -137,9 +137,9 @@ function officialsArea(g,entry,plan){
 }
 
 export function fieldOfPlay(g,entry,plan){
-  surrounds(g,plan,entry)
+  surrounds(plan,entry,{shadow:g.shadow})
   if(entry.stand==='ariake')tokyoTrim(g,plan)
-  for(const {x,z} of plan.beds)trampoline(g,x,z,entry)
+  for(const {x,z} of plan.beds)frameShadows(g,x,z)
   if(plan.strip!==null)tumbling(g,plan,entry)
   if(plan.mini||plan.secondary!==null)landingWings(g,entry,plan)
   if(plan.secondary!==null)doubleMini(g,plan.secondary,entry)

@@ -1,6 +1,4 @@
-import {platformPad} from '../arenas/platforms.js'
 import {backdrop,valance,rgb,gate,banner} from './scenery.js'
-import {rowSpacing} from './competition.js'
 import {championship} from './format.js'
 
 // The end stage takes the space normally occupied by perimeter signs.
@@ -44,44 +42,17 @@ function sign(c,i,w,h){
 
 const flags={CHN:17,BLR:37,JPN:16,RUS:15,FRA:1,CAN:25,GBR:28}
 
-// The short manufacturer's patch is printed directly on the blue vinyl.
-// The second mark belongs to the floor blocks, just above the carpet.
-const patch=[gate[0],gate[1],92,30],edgeMark=[gate[0],gate[1]+42,92,33]
+const edgeMark=[gate[0],gate[1]+42,92,33]
 export function tokyoTrim(g,plan){
-  // The low rails on the white lane have the same small repeat as
-  // the floor mats. Its end changes when looking from Double Mini.
+  // Only the white tumbling lane carries this repeat. Its end changes
+  // when looking from Double Mini. The safety mats have their own print.
   for(let i=0;i<11;i++){
     const x=plan.trackEnd-plan.finish*(1.1+2.27*i)
     g.front(x,.049,plan.strip+1.028,.52,.113,white,edgeMark)
   }
-  for(const x of plan.columns){
-    for(const s of [-1,1]){
-      for(const z of [plan.z,plan.z-rowSpacing]){
-        g.front(x+s*platformPad.x,platformPad.y-.091,z+platformPad.width/2+.006,
-          .91,.176,white,patch)
-      }
-      for(const dz of [3.55,-rowSpacing+3.55]){
-        for(const u of [2.18,5.11]){
-          g.front(x+s*u,.032,plan.z+dz+.003,.62,.124,white,edgeMark)
-        }
-      }
-    }
-  }
 }
 
 export function tokyoArt(tile,drawFlag){
-  tile(patch,(c,w,h)=>{
-    c.fillStyle='#125bb0'
-    c.fillRect(0,0,w,h)
-    c.fillStyle='#03285b'
-    c.fillRect(0,0,4,h);c.fillRect(w-4,0,4,h)
-    c.textAlign='center'
-    c.font='italic bold 21px Arial, sans-serif'
-    c.lineWidth=1.7;c.strokeStyle='#e6f0ff'
-    c.strokeText('EUROTRAMP',46,23,73)
-    c.fillStyle='#3472b1'
-    c.fillText('EUROTRAMP',46,23,73)
-  })
   tile(edgeMark,(c,w,h)=>{
     c.fillStyle='#153982';c.fillRect(0,0,w,h)
     c.strokeStyle='#f3724f';c.lineWidth=6

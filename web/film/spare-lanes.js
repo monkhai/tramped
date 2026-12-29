@@ -3,7 +3,6 @@ import {halfDeck,rowSpacing} from './competition.js'
 import {grip,rgb,shade,vinyl} from './scenery.js'
 
 const ends=[-1,1],white=rgb('#ebf1f7')
-const foam=.206
 const tracks={blue:'#65bee9',red:'#d74537',ice:'#e5edf2',cyan:'#45c5ee',claret:'#b02937'}
 
 // Follow the pad's tapered skirt so the trim lies just above its surface.
@@ -21,17 +20,8 @@ function handle(g,x,z,h,d,color,side){
 // The two pairs sit on one surface. The central infill runs from
 // front to back, with the small outer wings only at the ends of the
 // bank. Leave the recess between those wings free for the chalk bowl.
-export function surrounds(g,plan,entry){
-  const {pad,shadow,top}=g
-  const face=rgb(entry.mat,.73),edge=rgb(entry.matEdge??entry.pad,.75)
+export function surrounds(plan,entry,{block=()=>{},shadow=()=>{}}){
   const start=plan.z,end=start-rowSpacing
-  function section(x,z,w,d){
-    const h=foam
-    pad(x,0,z,w-.006,h,d-.006,face,edge)
-    // A broken highlight just inside the crown suggests the welded seam.
-    const s=Math.sin(x*2.3+z*.8)
-    top(x+s*w*.14,h+.0015,z+d/2-.068,w*.43,.017,shade(face,1.11))
-  }
   const l=-halfDeck,r=halfDeck
   const left=Math.min(...plan.columns)+l,right=Math.max(...plan.columns)+r
   for(const x of plan.columns){
@@ -39,7 +29,7 @@ export function surrounds(g,plan,entry){
       const w=r-4.48
       for(const z of [start,end]){
         if(!x&&!z)continue
-        for(const dz of [-.775,.775])section(x+sign*(r-w/2),z+dz,w,1.55)
+        for(const dz of [-.775,.775])block(x+sign*(r-w/2),z+dz,w,1.55,[sign,0])
         shadow(x+sign*(r-w/2),0,z,w,3.1,.44,.15)
       }
     }
@@ -50,8 +40,7 @@ export function surrounds(g,plan,entry){
       const w=(r-l)/8
       for(let j=0;j<8;j++){
         const cx=x+l+(j+.5)*w
-        section(cx,z,w,2)
-        if(dz===2.55)for(const s of ends)handle(g,cx+s*.39,z,foam,1.994,edge,1)
+        block(cx,z,w,2,dz===2.55?[0,1]:dz<-rowSpacing?[0,-1]:undefined)
       }
       shadow(x,0,z,r-l,2,.36,.18)
     }
@@ -61,17 +50,16 @@ export function surrounds(g,plan,entry){
     const gap=Math.abs(entry.pair)-2*r
     const pieces=Math.ceil(gap/2.02)
     for(let i=0;i<pieces;i++)for(let j=0;j<4;j++){
-      section(plan.centre+gap*((i+.5)/pieces-.5),end-3.55+depth*(j+.5)/4,gap/pieces,depth/4)
+      block(plan.centre+gap*((i+.5)/pieces-.5),end-3.55+depth*(j+.5)/4,gap/pieces,depth/4)
     }
   }
   if(entry.wings){
     for(const sign of ends){
       const out=sign>0?right:left
-      for(let j=0;j<4;j++)section(out+sign*.33,end-3.55+depth*(j+.5)/4,.66,depth/4)
+      for(let j=0;j<4;j++)block(out+sign*.33,end-3.55+depth*(j+.5)/4,.66,depth/4)
       for(const z of [start+.37,end-.37]){
         const x=out+sign*1.66
-        section(x,z,2,3)
-        for(const s of ends)handle(g,x,z,foam,2.994,shade(edge,.62),s)
+        block(x,z,2,3,[sign,0])
         shadow(out+sign*1.66,0,z,2,3,.3,.18)
       }
     }

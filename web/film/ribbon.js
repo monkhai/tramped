@@ -344,14 +344,14 @@ function print(entry,sport,ground,pale,staff,skyline){
 }
 
 // Opaque fabric and hardware in one indexed mesh. A second mesh has
-// per-vertex alpha for the carpet shadows and see-through webbing.
+// per-vertex alpha for the carpet shadows.
 function batch(map,transparent=false){
   const position=[],color=[],uv=[],index=[],offset=[],gloss=[]
   function point(p,tint,st=chip,lateral=0,normal=null,shine=0){
     position.push(...p)
     color.push(...tint)
-    uv.push(...st)
     if(!transparent){
+      uv.push(...st)
       offset.push(Math.round(32767*lateral))
       if(normal)gloss.push(Math.round(normal.x*127),Math.round(normal.y*127),Math.round(normal.z*127),Math.round(shine*127))
       else gloss.push(0,0,0,0)
@@ -365,8 +365,8 @@ function batch(map,transparent=false){
     const g=new BufferGeometry()
     g.setAttribute('position',new Float32BufferAttribute(position,3))
     g.setAttribute('color',new Float32BufferAttribute(color,transparent?4:3))
-    g.setAttribute('uv',new Float32BufferAttribute(uv,2))
     if(!transparent){
+      g.setAttribute('uv',new Float32BufferAttribute(uv,2))
       g.setAttribute('courtOffset',new Int16BufferAttribute(offset,1,true))
       g.setAttribute('courtGloss',new Int8BufferAttribute(gloss,4,true))
     }
@@ -505,10 +505,8 @@ export function ribbon(group,entry,sport,staff,skyline,plan=layout(entry,sport))
     spill:dye.clone().lerp(new Color(entry.colors[1]),.23).multiplyScalar(.53),
     screen:new Color('#8db5e0'),level:pale?.35:.51
   }
-  // The thin bed and the contact shadows share the transparent pass.
-  // Unprinted vertices still sample the white chip in the same atlas.
   const map=print(entry,sport,ground,pale,staff,skyline)
-  const solid=batch(map),contact=batch(map,true)
+  const solid=batch(map),contact=batch(null,true)
   const court=scenery(solid,contact)
   fieldOfPlay(court,entry,plan)
   const frameBatch=perimeter(solid,plan),feet=perimeter(contact,plan)

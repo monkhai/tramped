@@ -6,9 +6,7 @@ import {Group,Vector3} from 'three'
 import {championships,arenaById} from '../arenas/catalog.js'
 import {mat,matLength,matWidth,runway} from '../dmt/course.js'
 import {eventFloor,layout} from './competition.js'
-import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
-import {platformPad} from '../arenas/platforms.js'
-import {atlasW,atlasH,backdrop,chip,web,mural,officials,reversePanel} from './scenery.js'
+import {atlasW,atlasH,backdrop,chip,mural,officials,reversePanel} from './scenery.js'
 import {spectators} from './audience.js'
 import {roomType} from './format.js'
 import {ribbon} from './ribbon.js'
@@ -74,41 +72,13 @@ test('both views of the eight seated judges have clear margins',async()=>{
   }
 })
 
-// Upholstery, carpet shadows and nylon stay in the two existing draws.
-// Every visible quarter must be wound upwards, including the reflected pair.
-function checkBeds(court,shadows,plan,id){
-  assert.equal(shadows.material.map,court.material.map)
-  const {attributes:{position:p,uv,color},index}=shadows.geometry
-  const {bedLength,bedWidth,height}=TRAMPOLINE
-  const area=plan.beds.map(()=>0)
-  const [left,top,width,depth]=web
-  for(let k=0;k<index.count;k+=3){
-    const a=index.getX(k),b=index.getX(k+1),c=index.getX(k+2)
-    if(uv.getX(a)===chip[0]&&uv.getY(a)===chip[1])continue
-    const x=(p.getX(a)+p.getX(b)+p.getX(c))/3,z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3
-    const i=plan.beds.findIndex(bed=>Math.abs(x-bed.x)<bedLength/2&&Math.abs(z-bed.z)<bedWidth/2)
-    assert.notEqual(i,-1,id+' unexpected floating fabric')
-    for(const j of [a,b,c]){
-      const dx=Math.abs(p.getX(j)-plan.beds[i].x),dz=Math.abs(p.getZ(j)-plan.beds[i].z)
-      assert.ok(Math.abs(p.getY(j)-height)<1e-5&&dx<=bedLength/2+1e-5&&dz<=bedWidth/2+1e-5,id)
-      assert.ok(color.getW(j)>0&&color.getW(j)<1,id+' transmission')
-      assert.ok(Math.abs(uv.getX(j)*atlasW-left-6-dx*2*(width-12)/bedLength)<.001,id+' weave across')
-      assert.ok(Math.abs((1-uv.getY(j))*atlasH-top-6-dz*2*(depth-12)/bedWidth)<.001,id+' weave along')
-    }
-    const twice=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-(p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a))
-    assert.ok(twice>0,id+' underside facing camera')
-    area[i]+=twice/2
-  }
-  for(const a of area)assert.ok(Math.abs(a-bedLength*bedWidth)<.00005,id+' spare bed coverage')
-}
-
 function checkFloor(group,sport,id){
   // Nothing below the roof may penetrate the moving fabric or either
   // flight path. A shadow may extend beneath the platforms at floor level.
   const [court,shadows]=group.children
   const {position:p,uv,courtOffset}=court.geometry.attributes
   const plan=layout(eventFloor(arenaById(id)),sport)
-  let figures=0,patches=0
+  let figures=0
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=Math.abs(p.getZ(i)),u=uv.getX(i),v=uv.getY(i)
     assert.ok(Number.isFinite(x+y+z)&&u>=0&&u<=1&&v>=0&&v<=1,id)
@@ -130,25 +100,19 @@ function checkFloor(group,sport,id){
     }
     if(y>=10.8)continue
     if(sport==='trampoline'){
-      if(Math.abs(x)<=4.47&&z<=1.525){
-        // The only face on the playable deck is the thin print at the
-        // front edge of each Tokyo end cushion. Enforce all four edges.
-        const dx=Math.abs(Math.abs(x)-platformPad.x)
-        assert.ok(id==='tokyo-2019'&&Math.abs(dx-.455)<1e-5&&
-          Math.abs(z-platformPad.width/2-.006)<1e-5&&
-          (Math.abs(y-platformPad.y+.091)<1e-5||Math.abs(y-platformPad.y-.085)<1e-5),id+' on the bed')
-        patches++
-      }
+      // Even the side mark must be part of the cover, never a floating
+      // sign on top of the active apparatus.
+      assert.ok(Math.abs(x)>4.47||z>1.525,id+' print on the playable deck')
     }else if(x>=-runway&&x<mat+matLength+2){
       const width=x<-.32?.5:x<mat?1:matWidth/2
       assert.ok(z>width,id+' on the course')
     }
   }
-  assert.equal(patches,sport==='trampoline'&&id==='tokyo-2019'?8:0,id)
   assert.equal(figures,plan.desks.reduce((sum,d)=>sum+d.count*4,0),id+' only the jury, no standing figures')
   assert.ok(shadows.material.transparent&&!shadows.material.depthWrite)
   assert.ok(court.material.alphaTest>0&&!court.material.transparent)
-  checkBeds(court,shadows,plan,id)
+  assert.equal(shadows.material.map,null)
+  assert.equal(shadows.geometry.attributes.uv,undefined)
   const tris=(court.geometry.index.count+shadows.geometry.index.count)/3
   assert.ok(tris<26500,id+' court budget '+tris)
   const a=new Vector3(),ab=new Vector3(),ac=new Vector3()
@@ -163,7 +127,7 @@ function checkFloor(group,sport,id){
   }
 }
 
-test('both sports share one court atlas and two draws, with a distinct print at every meet',async t=>{
+test('the perimeter and carpet use two draws and one atlas, with a distinct print at every meet',async t=>{
   globalThis.document={createElement:()=>createCanvas(1,1)}
   t.after(()=>{delete globalThis.document})
   const [staff,skyline]=await Promise.all(['officials','petersburg'].map(async name=>
@@ -178,15 +142,6 @@ test('both sports share one court atlas and two draws, with a distinct print at 
     const ctx=group.children[0].material.map.image.getContext('2d')
     assert.deepEqual([...ctx.getImageData(chip[0]*atlasW,(1-chip[1])*atlasH,1,1).data],[255,255,255,255])
     if(sport==='trampoline'){
-      const pixel=(x,z)=>ctx.getImageData(web[0]+6+x,web[1]+6+z,1,1).data
-      // Centre cross, half-box divider, full-length lines and unprinted
-      // nylon beyond the short divider, all measured in weave pitches.
-      for(const [x,z] of [[0,12],[12,0],[27,14],[54,42],[87,27]]){
-        const [r,g]=pixel(x*3,z*3)
-        assert.ok(r>g*2,raw.id+' missing red bed ink')
-      }
-      const [r,g,,tape]=pixel(81,120)
-      assert.ok(Math.abs(r-g)<12&&pixel(82,121)[3]<tape,raw.id+' open mesh')
       const sample=createCanvas(64,32).getContext('2d')
       const panels=raw.id==='st-petersburg-2018'?Object.values(mural):[backdrop]
       for(const area of panels){

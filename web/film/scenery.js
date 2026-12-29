@@ -12,9 +12,8 @@ export const mural={centre:[12,396,752,480],left:[776,396,368,234],right:[776,64
 export const resultsPanel=[1168,590,384,200]
 export const reversePanel=[1168,586,576,116]
 export const officials=[1168,400,864,174]
-// One mirrored quarter, 108 by 54 pitches, with two pitches of bleed.
-export const web=[1172,828,336,174],badge=[1520,833,132,39]
-export const grip=[1520,891,132,40],pivotCap=[1520,951,56,56]
+export const badge=[1520,833,132,39]
+export const grip=[1520,891,132,40]
 export const banner=n=>[1678+61*(n%6),828+32*Math.floor(n/6),54,27]
 
 const tint=new Color(),up=new Vector3(0,1,0)
@@ -37,21 +36,6 @@ export function scenery(solid,contact){
       if(!i)first=n
     }
     solid.quad(first,first+1,first+2,first+3)
-  }
-  // Keep the fabric at its true height so rails and floor markings
-  // remain visible through it as the shot moves along the apparatus.
-  function gauze(x,y,z,w,d,colour){
-    const [u,v,width,height]=web
-    for(const sx of [-1,1])for(const sz of [-1,1]){
-      let first
-      for(const [i,j] of [[0,0],[1,0],[1,1],[0,1]]){
-        const uv=[(u+6+i*(width-12))/atlasW,1-(v+6+j*(height-12))/atlasH]
-        const n=contact.point([x+sx*i*w/2,y,z+sz*j*d/2],colour,uv)
-        first??=n
-      }
-      if(sx===sz)contact.quad(first,first+3,first+2,first+1)
-      else contact.quad(first,first+1,first+2,first+3)
-    }
   }
   function front(x,y,z,w,h,dye,rect,light){
     const l=x-w/2,r=x+w/2
@@ -160,5 +144,5 @@ export function scenery(solid,contact){
     for(let i=1;i<=5;i+=2)contact.quad(inner,inner+i,inner+i+1,inner+i+2)
   }
   const tube=(a,b,r,dye,sides=6)=>rod(a,b,r,dye,sides,true)
-  return {face,front,top,box,rod,tube,pad,shadow,gauze}
+  return {face,front,top,box,rod,tube,pad,shadow}
 }
