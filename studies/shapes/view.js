@@ -119,7 +119,6 @@ export async function studioView(canvas, athlete) {
   if (context) {
     renderer = new WebGLRenderer({canvas, context, alpha: true, antialias: true})
     renderer.setPixelRatio(Math.min(2, devicePixelRatio))
-    renderer.autoClear = false
     scene.add(actor.pivot, trampoline.root)
     aim = lighting(scene, renderer, false, look.keyPosition)
     fitLeotard(rig)(gym)
@@ -145,8 +144,9 @@ export async function studioView(canvas, athlete) {
       if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
         renderer.setSize(w, h, false)
       }
-      renderer.clear()
       aim(position)
+      // The cutout uses one render pass. Let it set the transparent clear
+      // colour before clearing, including on the first paused frame.
       look.draw(renderer, scene, lens, {...drawFrame, shadows})
     } else {
       canvas.width = w * 2

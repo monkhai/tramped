@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {mkdir} from 'node:fs/promises'
+import {PNG} from 'pngjs'
 import {gameServer} from '../../web/serve.mjs'
 import {fileURLToPath} from 'node:url'
 import {build} from 'esbuild'
@@ -74,6 +75,14 @@ const direction = (page, mode) => role(page, 'radio', mode)
 const current = (page, mode) => direction(page, mode).getAttribute('aria-checked')
 const waitView = page => page.locator('canvas[data-mode="3d"]').waitFor()
 
+async function checkBackdrop(page) {
+  // Look through an empty corner of the WebGL layer before any user input.
+  const {x, y} = await page.locator('.scene canvas').boundingBox()
+  const corner = await page.screenshot({clip: {x: x + 10, y: y + 10, width: 4, height: 4}})
+  const {data} = PNG.sync.read(corner)
+  assert.ok(data[2] > 0, 'the stage backdrop must be visible on the first frame')
+}
+
 async function desktop() {
   const page = await open()
   const button = name => role(page, 'button', name)
@@ -88,6 +97,7 @@ async function desktop() {
   await page.addInitScript(() => localStorage.setItem('tramped.shapes.v1.takeoff-tuck/forward', '{"frames":5}'))
   await page.goto(url)
   await waitView(page)
+  await checkBackdrop(page)
   assert.equal(await current(page, 'Forward'), 'true')
   assert.equal(await page.getByRole('radio').count(), 2)
   assert.equal(await speed.inputValue(), '1')
@@ -257,6 +267,7 @@ async function mobile() {
   const page = await open(true)
   await page.goto(url + '?athlete=female#takeoff-pike/backward')
   await waitView(page)
+  await checkBackdrop(page)
   const pairs = role(page, 'combobox', 'Transition')
   assert.equal(await current(page, 'Backward'), 'true')
   await pairs.selectOption('takeoff-tuck')
