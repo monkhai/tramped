@@ -10,7 +10,7 @@ import {fittedPose} from './positions.js'
 const features={hip:42,knee:52,shoulder:50,spread:32,elbow:55,lumbar:25,hold:.57,sit:.42,ankle:22}
 const keys=Object.keys(features)
 const studies=profile.order.map(name=>{
-  const p=fittedPose(stillPose(name),Number(name==='puck'))
+  const p=fittedPose(stillPose(name))
   return keys.map(k=>p[k]??0)
 })
 
@@ -31,7 +31,7 @@ export function weights(p,out=new Float32Array(studies.length)){
 
 // Contact is much later than the initial fold. Fade the hand shadow
 // in as the palm closes. Below half a byte of influence leave the
-// original pose blend alone, including all ten fully held studies.
+// original pose blend alone, including all nine fully held studies.
 export function openLight(weight,closure){
   return weight*MathUtils.smoothstep(weight,0.0005,0.002)*
     (1-MathUtils.smoothstep(closure,.53,1))
@@ -76,12 +76,12 @@ export function poseLight(female){
     selectDetails(mixes,studies)
     shapeA.value.fromArray(mixes)
     shapeB.value.fromArray(mixes,4)
-    shapeC.value.set(mixes[8],mixes[9],openLight(mixes[tuck],p.grab),openLight(mixes[pike],p.cradle))
+    shapeC.value.set(mixes[8],0,openLight(mixes[tuck],p.grab),openLight(mixes[pike],p.cradle))
   }
   function bind(rig,publish){
     const pose=rig.applyPose
-    rig.applyPose=(source,transformsOnly,wrap,stride)=>{
-      const p=pose(source,transformsOnly,wrap,stride)
+    rig.applyPose=(source,transformsOnly,stride)=>{
+      const p=pose(source,transformsOnly,stride)
       if(!transformsOnly){
         update(p)
         publish?.(shapes,detail)

@@ -29,6 +29,13 @@ function remember(frame,game,time,now){
   return f
 }
 
+function applyButton(game,{key,down,allowed,amount}){
+  if(!down){game.release(key);return true}
+  if(allowed&&!allowed(game,key))return false
+  game.press(key,amount)
+  return game.keys.has(key)
+}
+
 export function inputClock(advance, liveGame = () => null) {
   let previous = null
   let flight = null
@@ -40,10 +47,10 @@ export function inputClock(advance, liveGame = () => null) {
   const historyMs = 100
   function replayInput(game,event){
     const {time,key}=event
-    if(!(time<previous&&previous-time<=historyMs)||liveGame()!==game)return false
+    if(!(time<previous&&previous-time<=historyMs)||liveGame()!==game)return
     const index=recent.findLastIndex(frame=>frame.time<=time&&frame.game===game&&
-      (key==='ArrowUp'||frame.state.hand))
-    if(index<0)return false
+      (game.isDoubleMini||key==='ArrowUp'||frame.state.hand))
+    if(index<0)return
     // Deliver every recorded edge in timestamp order from the same checkpoint.
     const match=recent[index]
     const events=recent.slice(index).flatMap(frame=>frame.events)
@@ -54,9 +61,9 @@ export function inputClock(advance, liveGame = () => null) {
     let cursor=match.time
     for(const input of events){
       replay.advance((input.time-cursor)/1000)
-      if(input.down){
+      if(input.jump!==undefined){
         if(replay.count===input.jump&&replay.canStartTwist)replay.press(input.key,input.amount)
-      }else replay.release(input.key)
+      }else if(!applyButton(replay,input)&&input===event)return false
       cursor=input.time
     }
     replay.advance((previous-cursor)/1000)
@@ -65,7 +72,7 @@ export function inputClock(advance, liveGame = () => null) {
     const {lastLanding}=game
     const sameLanding=match.state.phase==='air'&&events.every(e=>e.key==='ArrowLeft'||e.key==='ArrowRight')&&
       lastLanding&&Object.keys(lastLanding).every(k=>lastLanding[k]===replay.lastLanding?.[k])
-    if(replay.lastLanding!==lastLanding&&!sameLanding||event.down&&replay.count!==event.jump)return false
+    if(replay.lastLanding!==lastLanding&&!sameLanding||event.jump!==undefined&&replay.count!==event.jump)return
     Object.assign(game,replay,{lastLanding})
     truncate(index+1)
     match.events=events
@@ -84,8 +91,9 @@ export function inputClock(advance, liveGame = () => null) {
       // Keep a checkpoint before a frame that can race a flip release or
       // an airborne twist. A frame can straddle the start of the window.
       while (recent.length && recent[0].end < now-historyMs) recycle(recent.shift())
-      const twistFlight=game?.canStartTwist||game?.phase==='bed'&&typeof game.requestTwist==='function'
-      if (!input && (game?.hand||twistFlight) && !game.fall && elapsed > 0 && elapsed <= 1) {
+      const twistFlight=game?.canStartTwist||game?.canQueueTwist
+      const miniPass=game?.isDoubleMini&&game.phase!=='ready'&&!game.ended
+      if (!input && (game?.hand||twistFlight||miniPass) && !game.fall && elapsed > 0 && elapsed <= 1) {
         recent.push(remember(available.pop(),game,previous,now))
       }
       previous = now
@@ -95,7 +103,6 @@ export function inputClock(advance, liveGame = () => null) {
       else if(flight?.game!==current||flight.jump!==current.count)flight={game:current,jump:current.count,time:now}
       return result
     },
-    press(game,key){ game.press(key) },
     twist(game,timestamp,amount){
       const time=localTime(timestamp)
       if(time<previous){
@@ -106,12 +113,29 @@ export function inputClock(advance, liveGame = () => null) {
         if(flight?.game!==game||flight.jump!==game.count||time<flight.time)return
       }
       this.at(timestamp,true)
-      if(liveGame()===game&&game.canStartTwist)game.press('ArrowUp',amount)
+      if(liveGame()===game&&(game.canStartTwist||game.canQueueTwist))game.press('ArrowUp',amount)
     },
-    release(game, key, timestamp) {
-      if(replayInput(game,{time:localTime(timestamp),key}))return
+    release(game,key,timestamp){this.button(game,key,timestamp,false)},
+    press(game,key,timestamp,allowed,amount){
+      if(key==='ArrowUp'&&!game.isDoubleMini){
+        if(allowed&&!allowed(game,key))return false
+        this.twist(game,timestamp,amount)
+        return game.keys.has(key)
+      }
+      return this.button(game,key,timestamp,true,allowed,amount)
+    },
+    button(game,key,timestamp,down,allowed,amount){
+      const event={time:localTime(timestamp),key,down,allowed,amount}
+      if(!down||game.isDoubleMini){
+        const replayed=replayInput(game,event)
+        if(replayed!==undefined)return replayed
+      }
+      if(allowed){
+        this.at(timestamp)
+        if(!allowed(game,key))return false
+      }
       this.at(timestamp,true)
-      game.release(key)
+      return applyButton(game,{key,down,amount})
     }
   }
 }

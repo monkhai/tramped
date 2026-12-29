@@ -94,13 +94,29 @@ function benchmark(){
     if(athlete==='female')for(const m of games)m.rig=m.visuals.displayRig(athlete)
     run(athlete+' mesh, '+samples.length+' poses',m=>()=>{
       let value=0
-      for(const {pose,wrap,legs,name} of samples){
-        m.rig.applyPose(pose,false,wrap,legs)
+      for(const {pose,legs,name} of samples){
+        m.rig.applyPose(pose,false,legs)
         if(name==='seat')m.rig.plantHands((x,z)=>-.18+.05*Math.sin(x*2+z),.84)
         value+=m.anatomy.measure(m.rig,'center').center.y
       }
       return value
     })
+  }
+  // The desktop kit is skinned on the GPU. Measure the CPU work it still
+  // needs on every frame, including the rotated sole contact calculation.
+  if(original.visuals.castRig)for(const athlete of ['male','female']){
+    for(const m of games)m.cast=m.visuals.castRig(athlete)
+    run(athlete+' desktop pose and contact, '+samples.length*10+' poses',m=>()=>{
+      let value=0
+      for(const [i,{pose,legs}] of samples.entries()){
+        m.cast.applyPose(pose,false,legs)
+        m.cast.root.rotation.z=i*.31
+        m.cast.root.updateMatrixWorld(true)
+        const {footX,minY}=m.anatomy.sockSupport(m.cast)
+        value+=m.anatomy.measure(m.cast,'center').center.y+footX+minY
+      }
+      return value
+    },10)
   }
   if(original.frame){
     const grids=samples.map((_,i)=>({columns:10,rows:6,

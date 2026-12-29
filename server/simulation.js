@@ -6,7 +6,7 @@ import {SpringFlight} from '../web/spring-flight.js'
 import {Pass} from '../web/dmt/pass.js'
 import {session} from '../transition/session.js'
 import {savedClips} from '../transition/saved-clips.mjs'
-import {Attempt, trampolineSettings, tickMs, rankedControls} from '../web/ranked/rules.js'
+import {Attempt, trampolineSettings, rankedControls} from '../web/ranked/rules.js'
 export {build} from './build.js'
 
 const wasm = readFileSync(new URL('../engine/tramped.wasm',import.meta.url))
@@ -48,7 +48,7 @@ export class LiveRun {
       this.start = now
     }
     const elapsed = now - this.start
-    const skew = tick * tickMs - elapsed
+    const skew = tick * a.tickMs - elapsed
     if (skew > 150 || skew < -900 || (this.last !== null && now - this.last > 1250)) invalid()
     if (elapsed - this.window >= 1000) { this.window = elapsed; this.burst = 0 }
     if (++this.burst > 72 || (beat && tick === a.tick)) invalid()

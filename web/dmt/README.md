@@ -1,5 +1,7 @@
 # Double Mini practice
 
+Double Mini uses one [bed and flight model](flat-bed.md) on the web, offline and in ranked play. The 0.85× clock applies to the approach, both flights and normal replay. Choose **Flat bed · ¼×** beside Watch pass to study the rebound.
+
 Build from the repository root with Node 22.18 or later.
 
 ```sh
@@ -12,33 +14,68 @@ npm run play
 
 ## First pass
 
-1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again in the green band, about 3.8 seconds into the run. Lifting your finger has no effect on the hurdle. Two separate presses of **Space** also work.
+1. Tap **Run**. The button stays in place and becomes **Jump**. Tap it again as the gymnast crosses the green stripe on the runway. That takes about 3.3 seconds. Two separate presses of **Space** also work.
 2. Hold **→** through the hurdle. Let go when your feet hit the incline. With no shape key held, a full charge near the middle of the green band gives you a single front layout.
-3. Tap **Lift** or press **Space** once before your feet return to the flat section. Let the rebound carry you onto the landing mat. Try landing in the red target, Zone A.
+3. The bed powers each rebound automatically. For a straight dismount, leave the controls alone and aim for the red target, Zone A.
 
-The play button shows a tucked triple half-out from the incline and a piked double half-out off the flat bed. The example uses ordinary inputs. Both browser layouts share the Trampoline control row. The [iPhone review build](../../mobile/dmt/README.md) uses the same simulation with two-thumb controls and a shorter first lesson.
+**Watch pass** uses ordinary inputs. The example selector leaves your own pass unchanged. Both browser layouts share the Trampoline control row. The [iPhone review build](../../mobile/dmt/README.md) also has a double pike lesson.
 
 ## Half-outs from the incline
 
-The runway bar shows the hurdle window. The flip button fills as you charge that direction. You can start charging during the run and hold the button through the hurdle until your feet touch the incline.
+[Watch a triple tuck Rudy out into a quad tuck](http://127.0.0.1:5280/dmt/?routine=rudy&watch=1)
 
-1. In **Mount**, release a fully charged **→** on the incline. For a piked double, hold **D**. For a tucked triple, hold **S**. You can hold the shape before releasing the arrow.
-2. Tap **↑** for a half twist in the final somersault. Release the shape while the half twist is in progress to stay open. Use the example replay to study the timing.
-3. Tap **Lift** or press **Space** before the flat bed. Charge another arrow on the way down if you want to flip off the end.
+- **Triple pike half-out.** Hold **D** directly or follow **Watch pass**. Hold **F** through takeoff, add **D** early, then tap **↑** after two flips. Release **D** during the tap and then let go of **F**.
+- **Triple tuck Rudy out.** Hold **F**, add **S** early, tap **↑** three times, release **S** during the twist and then release **F**.
+- **Dismount.** The flat bed supports a deeper tuck. Hold **S** through three flips and release during the fourth to open for the quad.
+- **Both flights.** **D** and **S** extend into a straight twist. A fresh straight twist has 100 ms of preparation even if the hips are opening. Use **A** to toggle sound.
+
+During a half-out, hold **→** again. The gymnast now faces the other way, so **→** gives a back flip. Release the direction when the feet load the flat bed.
+
+| Dismount | Shape | Twist taps |
+| --- | --- | --- |
+| Quad tuck | Hold **S** and release after three somersaults | None |
+| Triple pike half-in half-out | Hold **D** until the second tap | Tap **↑** on the flat bed and again during the last somersault |
+| Full-in triple pike | Hold **D** through the twist and pike, then release to open | Tap **↑** twice around takeoff |
+
+
+Live play shows your inputs, charge and rotation. The direction key shows how much charge you have built, then keeps the committed value through push-off. You can use the whole charge during compression and the first part of the rebound. The available amount tapers as you leave the bed. Opening earlier costs rotation. Waiting too long can carry the gymnast past upright.
 
 The top-right tally lists skills completed in the current pass and clears when you restart.
 
 | Key | Action |
 | --- | --- |
-| Space | Press once to run, again to jump and once more for lift. Press after a result to start a new run. |
-| ← or → | Charge the flip for about half a simulation second. Release on the bed or during the rise. An early release during the hurdle gives no rotation. |
+| Space | Press once to run and again to jump. The bed handles each rebound. Press after a result to start a new run. |
+| ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a mount. Release as the bed loads. The game can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
-| ↑ or Shift + ↑ | In flight, tap for a half twist or hold Shift for a quarter twist with straight arms. Tuck goes to puck. Pike opens to straight. |
-| C | Cycle Follow, Side and High. High shows foot placement during compression. |
+| ↑ or Shift + ↑ | Tap in flight for a half twist or hold Shift for a quarter twist with straight arms. Taps on the bed queue turns for takeoff. Tuck and pike open to straight. |
+| C | Start in Side and cycle through Follow, High and Front. High shows foot placement during compression. |
+| − or + | Change zoom from 0.7× to 2× during a pass or replay. Scrolling over the picture also works. Click the value to reset to 1×. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |
 | V, P | Watch the example from the start screen or review a finished attempt. |
 | Replay | Space pauses and plays. ← and → move one 5 ms simulation tick. Drag the slider, change view, or play at 1×, ½× or ¼×. Esc exits. The time display uses real seconds at normal playback speed. |
+
+## Share an attempt
+
+In the browser, press **H** or tap **Pause** as soon as you see a shift. Choose **Download JSONL** to save through that moment, including the controls held just before pausing. After a landing or miss, choose **Save JSONL** beside **Replay**. The download icon in your own replay saves the original attempt. Save before you reset or retry, then attach the file to your message. The game never uploads it.
+
+The browser also records `mountFrame` rows during the hurdle and mount. Each row pairs the displayed time (`shownMs`) with the nearest simulation tick (`at`). Compare the body anchor and joint positions in millimetres (x forward, y up) with their positions in canvas pixels (x right, y down). The camera values 0, 1, 2 and 3 mean Follow, Side, High and Front. These positions come from the live view so you can check whether the body or the camera moved.
+
+The first line has the settings, arena, control layout and, when available, the build revision. The current game replays files with `settings.rotationVersion` 11. Use the original build to replay any earlier file. Keep the header and the `type` field on each input. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
+
+For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. New saves record automatic rebound in `settings.auto`. Each `takeoff` row reports whether the bed was powered. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. A completed file ends with `result`. A partial file ends with `paused` and the held keys.
+
+To reconstruct the recorded portion, use `visitPass` and `frame` from `replay.js` with the same build, body meter and transition clips.
+
+```js
+const rows=text.trimEnd().split('\n').map(JSON.parse)
+const inputs=rows.filter(row=>row.type==='input')
+const frames=[]
+visitPass(rows[0].settings,meter,inputs,clips,(game,at)=>{
+  frames.push(frame(game))
+  return at<rows.at(-1).at
+})
+```
 
 ## Reading a landing
 
@@ -48,9 +85,9 @@ In the Mount example, open the dismount a little earlier to see a backward catch
 
 ## Physics and limits
 
-Double Mini shares Free Play’s 200 Hz input clock, max stats, arrow impulse, pose timing, twist timing, drag and gravity. It has its own somersault model. A charged arrow sets angular momentum once per flight. Relative inertia comes from the rig in each held shape, sampled without yaw. The flip speed blends between those rates as you change shape. Adding a half twist extends the turn without stacking somersault impulses. Opening slows the flip.
+Double Mini shares Trampoline’s 200 Hz simulation, [twist timing and opening brake](../twist-flight.js). The [takeoff](air.js) scales the charged shape impulse and base twist rate to **91% on mount and spotter** and **95% on dismount**. A fresh straight twist briefly accelerates the flip. Releasing **F** while twisting lets the flip continue through the last twist. Once the body opens, it keeps 20% of its current flip speed. A twist during an extension starts from the flip speed reached at the tap. The [flight tests](flight.test.js) use ordinary inputs to check which skills fit.
 
-The incline redirects part of the run into vertical bed load. The arms sweep up through compression and the toes follow the sheet past its resting height. The same spring solver runs on a shorter, narrower mesh with open ends, diagonal corner ties and three substeps per tick. A passive bounce returns less energy than a powered one. The location of the feet, lean, spin and incoming velocity influence the next flight. The controller never steers toward a target angle or a landing zone.
+The incline redirects part of the run into vertical bed load. The arms sweep up through compression and the toes follow the sheet past its resting height. The same spring solver runs on a shorter, narrower mesh with open ends, diagonal corner ties and three substeps per tick. The location of the feet, lean, spin and incoming velocity influence the next flight. The controller never steers toward a target angle or a landing zone.
 
 On the mat, the open gymnast reaches the feet slightly into the direction of travel. At touchdown the game measures the centre of mass, rotational inertia and foot position on the posed rig. Translational and rotational energy set knee compression and mat depth. Angular momentum about the support point determines how the athlete tips, with braking limited by friction and how far pressure can move under the sole.
 

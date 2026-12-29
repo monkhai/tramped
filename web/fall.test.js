@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Flight,poses} from './flight.js'
 import {ReleaseFlight} from './release-flight.js'
-import {SpringFlight} from './spring-flight.js'
+import {SpringFlight,trampolineSettings} from './spring-flight.js'
+import {drops,flatAngle} from './drops.js'
 import {matTop} from './spring-bed.js'
 import {fallInput,fallTrials} from './fall-demo.js'
 import {Fall} from './fall.js'
@@ -114,7 +115,7 @@ test('both controllers keep clean bounces live and allow an immediate retry mid-
 
 test('inverted, folded and off-center crashes stay finite and settle on the bed, pad or floor',()=>{
   for(const [pose,angle,x,rotation] of [[poses.straight,180,0,0],[poses.pike,270,1.76,-1],
-      [poses.tuck,90,1.76,6],[poses.straight,40,2.3,2],[poses.puck,-135,-.7,-5],[poses.straight,0,4,0]]){
+      [poses.tuck,90,1.76,6],[poses.straight,40,2.3,2],[poses.pike,-135,-.7,-5],[poses.straight,0,4,0]]){
     const f=new Fall({pose,angle:angle*Math.PI/180,rotation,x,yaw:0,gravity:9.8,vx:.2,v:-7})
     for(let i=0;i<240&&!f.settled;i++){
       f.advance(1/24)
@@ -172,4 +173,56 @@ test('an off-center spring landing enters the fall solver above the wing',()=>{
   assert.equal(game.phase,'miss')
   assert.equal(game.lastLanding.reason,'Off center')
   assert.ok(game.hullY>=wingTop)
+})
+
+// Approach the same part of the bed with either the head or the feet
+// leading. Begin high enough for the collision hull to complete its blend.
+function flatDrop(side,x,yaw,platforms,tilt=0){
+  const g=new SpringFlight(trampolineSettings,()=>1)
+  g.setSafetyPlatforms(platforms)
+  g.press('Space')
+  const angle=flatAngle(side,yaw)+tilt*Math.PI/180
+  Object.assign(g,{count:2,x,angle,yaw,pose:drops[side].touch,basePose:drops[side].touch,
+    action:'drop',v:-9,airY:1.5})
+  const b=g.dynamics.athlete
+  b.pos[0]=x
+  b.pos[1]=matTop+g.airY
+  b.vel[1]=g.v
+  for(let i=0;i<160&&!g.fall&&g.count===2;i++)g.step()
+  return g
+}
+
+test('a flat drop spanning the edge reaches the end pad or wing before the sheet compresses',()=>{
+  for(const side of ['front','back'])for(const direction of [-1,1]){
+    for(const platforms of [false,true])for(const yaw of [0,Math.PI]){
+      const g=flatDrop(side,direction*1.8,yaw,platforms,yaw?12:0)
+      assert.equal(g.phase,'miss')
+      assert.equal(g.lastLanding.reason,'Off center')
+      assert.equal(g.pendingLanding,null)
+      assert.ok(Math.abs(g.dynamics.gap.x)<TRAMPOLINE.bedLength/2)
+      assert.ok(g.hullY>(platforms?.12:.05))
+      assert.ok(g.fall.y>.4)
+      for(let i=0;i<120;i++){
+        g.step()
+        for(const point of g.fall.body.centers){
+          if(!point||Math.abs(point.x)<TRAMPOLINE.bedLength/2||Math.abs(point.x)>TRAMPOLINE.length/2)continue
+          assert.ok(point.y>0,'a limb passed through the end pad')
+        }
+      }
+    }
+  }
+})
+
+test('allow room for the back push while retaining in-bounds front and back rebounds',()=>{
+  for(const sign of [-1,1]){
+    const edge=flatDrop('back',sign*1.2,sign<0?Math.PI:0,false)
+    assert.equal(edge.lastLanding.reason,'Off center')
+    assert.ok(edge.hullY>0,'the handoff must precede compression')
+    for(const side of ['front','back']){
+      const inside=flatDrop(side,sign,0,true)
+      assert.equal(inside.count,3)
+      assert.equal(inside.lastLanding.to,side)
+      assert.equal(inside.fall,null)
+    }
+  }
 })

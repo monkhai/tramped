@@ -1,21 +1,14 @@
 import {releaseTick} from '../release-flight.js'
-import {springDefaults,maxStats} from '../spring-flight.js'
 import {scoreElement} from '../score.js'
 import {Repetitions} from './repetition.js'
 
 export {rulesVersion} from './version.js'
-export const tickMs = releaseTick * 1000 / springDefaults.speed
-export const trampolineSettings = Object.freeze({...springDefaults,...maxStats,
-  unload:true,recover:true,progressive:true,auto:false,focus:false})
+export {trampolineSettings} from '../spring-flight.js'
 
-// The A key is an optional Free Play pose. Double Mini still produces
-// puck when a player twists out of tuck, using the normal S and ↑ controls.
 export const rankedControls = Object.freeze(['Space','ArrowLeft','ArrowRight','ArrowUp','KeyS','KeyD','KeyF'])
 
-// Tramped points in hundredths. Only a completed turn counts. A twisting
-// transition through puck is never a separate trampoline position or bonus.
+// Tramped points in hundredths. Only a completed turn counts.
 function element(landing,dmt,judging,samples=[]) {
-  if (!dmt && landing.shape==='puck') return null
   const {shape,quarters,halves,repeat} = judging.judge(landing,samples)
   // Keep the observation and the original credit separate. Copy the
   // samples before the next takeoff resets the flight.
@@ -46,8 +39,9 @@ export class Attempt {
     this.event = event
     this.game = game
     this.tick = 0
+    this.tickMs = game.stepSize * 1000 / game.timeScale
     this.target = event === 'dmt' ? 2 : 10
-    this.limit = Math.floor((event === 'dmt' ? 20000 : 80000) / tickMs)
+    this.limit = Math.floor((event === 'dmt' ? 20000 : 80000) / this.tickMs)
     this.landings = []
     this.judging = new Repetitions()
     this.result = null

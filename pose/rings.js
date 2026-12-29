@@ -1,4 +1,4 @@
-// Shared by the measuring rig, the renderer and the off-thread cloth cut.
+// Shared by the measuring rig and the fitted study.
 import {smoothstep as smooth,lerp} from 'three/src/math/MathUtils.js'
 
 export const bump = (n,center,width)=>Math.exp(-(((n-center)/width)**2))

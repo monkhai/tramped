@@ -33,7 +33,6 @@ const forms={
   backPush:[.43,.95,.5,.08,-.05],frontPush:[.43,.8,.5,-.08,.05],
   seat:[.73,.53,.65,.17,.02],pike:[.73,.53,.65,.17,.02],
   straight:[.4,1.2,.65,.1,-.17],twist:[.4,1.2,.65,.05,-.21],
-  puck:[.60,.69,.65,.14,-.15],
   tuck:[.60,.69,.65,.14,-.15]
 }
 export const tuckPlane=matTop+forms.tuck[1]-forms.tuck[4]
@@ -91,12 +90,13 @@ export class SpringBed {
   // spring graph lazily if a delayed keyup actually needs to be replayed.
   checkpoint(storage){
     if(this.solver)return this.solver.checkpoint(storage)
-    const nodes=this.grid.snapshot(),b=this.athlete
+    const nodes=this.grid.snapshot(),scale=this.grid.springScale,b=this.athlete
     const values={pos:b.pos.slice(),vel:b.vel.slice(),q:b.q.slice(),omega:b.omega.slice(),inertia:b.inertia.slice()}
     const form=this.form.slice(),options=this.options
     return ()=>{
       const next=new this.constructor(options,null)
       next.grid.restore(nodes)
+      next.grid.springScale=scale
       Object.assign(next.athlete,values,{pos:values.pos.slice(),vel:values.vel.slice(),omega:values.omega.slice()})
       next.form=form.slice()
       next.readSurface()
@@ -148,6 +148,19 @@ export class SpringBed {
     const mid=k=>(heights[midRow-columns+k]+heights[midRow+k])*.5
     const floor=matTop+mid(i)+(col-i)*(mid(i+1)-mid(i))
     return {x,low:c[1]-reach,clearance:c[1]-reach-floor}
+  }
+  flatSpan(side,angle,facing){
+    // Project both the incoming hull and the extended push onto the bed.
+    // A back drop lengthens under load, after the centre has already sunk.
+    const {c,q,r}=this.ellipse
+    const width=Math.hypot(r[0]*(1-2*q[3]**2),r[1]*2*q[0]*q[3])
+    const [rx,ry,,dx,dy]=forms[side+'Push']
+    const s=Math.sin(angle),cos=Math.cos(angle)
+    const center=this.athlete.pos[0]+facing*dx*cos-dy*s
+    const extended=Math.hypot(rx*cos,ry*s)
+    const left=Math.min(c[0]-width,center-extended)
+    const right=Math.max(c[0]+width,center+extended)
+    return {x:(left+right)/2,radius:(right-left)/2}
   }
   advance(dt,angle,rate,locked,feetRebound=false){
     const b=this.athlete

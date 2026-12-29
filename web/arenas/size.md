@@ -2,13 +2,32 @@
 
 There are 21 venue choices and 21 leotard choices including the originals. Each gymnast can use all 441 combinations in either sport. This matters twice, when downloading the game and when decoding art in memory.
 
-## Current delivery
+## Desktop builds with the fitted athletes
 
-The site shares hashed JavaScript and artwork across Trampoline, Double Mini and the viewer. A first visit needs one gymnast’s lighting table and detail map alongside the shared weave. Repeat visits reuse unchanged files. Compare the cold and repeat transfers with `npm run check:load` after `npm run build:site`.
+The [desktop renderer](../../design/materials/desktop.md) uses the same two models, lighting archive and fabric in the study and both games. The hosted pages share content-hashed files. They load the chosen model and the current room. The competition halls share one 98 KB crowd image that the training gym skips. The viewer requests a reference painting when Compare opens.
 
-The iPhone [release target](../../mobile/README.md) bundles a single indexed archive. It omits the initial vertex streams that the first pose replaces and groups similar bytes before lossless compression. Both gymnasts reference the same arm and hand coefficients wherever they agree. Selecting a gymnast reconstructs the original row order in the active model’s buffer. The native check compares the decoded values with hashes of the original arrays before packing.
+The following sizes are from a local desktop build, rounded to 0.1 MB (1,000,000 bytes). For a first visit, count the uncompressed HTML plus the decoded response body sizes for requests under `/game/` at Ready. This measures packaged WebP and binary files before the renderer expands them in memory. It excludes Home, its poster images, HTTP headers and any transport compression. The offline pages include both athletes and every outfit. Each game also includes all four interiors.
 
-## Previous builds
+| Page | Cold hosted assets | Offline file |
+| --- | ---: | ---: |
+| Trampoline, Pamplona 2025, woman | 6.0 MB | 15.3 MB |
+| Trampoline, Birmingham 2023, woman | 6.0 MB | 15.3 MB |
+| Trampoline, training gym, man | 6.3 MB | 15.3 MB |
+| Double Mini, Tokyo 2019, woman | 6.2 MB | 15.3 MB |
+| Pose viewer, woman | 3.9 MB | 17.6 MB |
+| Pose viewer, man, Compare off | 4.1 MB | 17.6 MB |
+
+Run `TRAMPED_PREVIEW=0 npm run web`, `npm run dmt` and `npm run build:site` before measuring. The [site tests](../home.test.js) check that both games and the viewer share body URLs. The [browser checks](../home/check.mjs) verify the initial study loads only the selected athlete's files. Run `npm run check:load -- --fallbacks` for network transfers and repeat visits, which also include HTTP overhead.
+
+## Both games in one folder
+
+`npm run offline` bundles the desktop wardrobe and both games into a single shared script in `web/offline/Tramped/games`. Each HTML file loads only its own entry point. The script is 15.7 MB uncompressed. The entire folder is about 11.1 MB as a ZIP. Keep its directory structure when extracting it so the games and the wardrobe can link to one another.
+
+## iOS game data
+
+The native player uses its own [pinned mobile artwork](../../mobile/graphics-source.mjs). On the same Mac, the archive and index totalled 30.0 MB, down from 40.3 MB for the binary, game script and venue catalogue at `d533c76`. The comparison excludes the app executable, preview images and system libraries. The mobile tests restore each mesh stream and compare it byte for byte with the original input.
+
+## Original collection
 
 Local builds of `9c403d3`, `ba59c50` and the version with two gymnasts. One MiB is 1,048,576 bytes. The iOS rows cover the generated game assets, excluding the app executable, system libraries, Expo, and the Home posters.
 
@@ -56,7 +75,7 @@ The unsigned Release app on an iPhone 17e simulator running iOS 27 had a largest
 
 ### Reproduce
 
-1. Run `npm run build:site` and `npm --prefix mobile test` with dependencies installed. Measure `mobile/game.generated.bin`, `mobile/game.generated.json` and the sum of the files under `mobile/modules/arena/ios/ArenaPreviews/`. Run `npm run check:load` to measure complete browser transfers, including the selected gymnast’s shared assets.
+1. Run `npm run build:site` and `npm --prefix mobile test` with dependencies installed. Compare `mobile/game.generated.{bin,json}` and the sum of the files under `mobile/modules/arena/ios/ArenaPreviews/`. For example, `node -p "require('node:zlib').gzipSync(require('node:fs').readFileSync('dist/trampoline.html')).length"` prints the compressed HTML size.
 2. With [Chromium available](../../README.md#develop), run `npm run check:site` and `node scripts/check-arenas.mjs` for navigation, preview loading, controls and rendering. Regenerate changed art with `node mobile/arena-preview.mjs` before building the site.
 3. Run `node scripts/profile-arenas.mjs` for two tours of the Settings previews and two full tours of all 21 venues and leotards per game. It samples the same training scene after garbage collection, checks that live WebGL counts return to the same values, and prints JavaScript heap and backing storage separately. Double Mini uses a paused replay so the athlete stays visible. Set `CHROMIUM_PATH` for a local Chromium executable and optionally `ARENA_RSS=1` on macOS or Linux to sample resident memory of the isolated browser's processes.
 

@@ -12,10 +12,14 @@ createdb tramped_local
 export LEADERBOARD_DATABASE_URL=postgresql://localhost/tramped_local
 LEADERBOARD_ADMIN_URL="$LEADERBOARD_DATABASE_URL" npm run leaderboard:migrate
 npm run build:site
-PORT=5292 npm run preview
+TRAMPED_LOCAL_BOARD=1 PORT=5292 npm run preview
 ```
 
-Open [localhost](http://localhost:5292/) and choose the trophy or start a routine from the gym. If the database is absent, the hosted games still have free play. The standalone HTML games do not open a leaderboard connection.
+Open [localhost](http://localhost:5292/) and choose the trophy or start a routine from the gym. Omit `TRAMPED_LOCAL_BOARD` to preview the default with the leaderboard hidden. If the database is absent, the hosted games still have free play. The standalone HTML games do not open a leaderboard connection.
+
+## Leaderboard visibility
+
+The Tramped Vercel project uses a boolean flag named `leaderboard`. Keep it Off in Development, Preview, and Production until the feature is ready. The server uses the project's Vercel identity to evaluate it and defaults to Off if there is no value. Web and iOS read `GET /api/features`. Web checks on page load, and iOS checks on launch and when it comes to the foreground. The flag applies to both web boards and the iOS board. The server checks it independently on leaderboard requests and ranked admission.
 
 ## Verify the change
 
@@ -44,6 +48,8 @@ These are Tramped game points. A score excludes execution judging. Store points 
 
 [The shared rules](../web/ranked/rules.js) define the center bands along the modeled axis and the difficulty calculation. Both endpoints use the same board version and the same engine commit for the life of a run. Create new board IDs and bump `rulesVersion` when changing competitive physics or scoring.
 
+Physics v2 uses rules version 4. Run `npm run leaderboard:migrate` before deploying the new verifier. [Migration 008](migrations/008_physics_v2.sql) copies posting permissions and review thresholds from the version 3 boards. Earlier scores stay on their original boards. Each event uses the same physics as Free Play. A 5 ms simulation tick costs `5 / 0.732026` ms of wall time on Trampoline and `5 / 0.85` ms on Double Mini.
+
 The [repetition judge](../web/ranked/repetition.js) follows the [2025–28 FIG Code of Points](https://www.gymnastics.sport/publicdir/rules/files/en_1.1%20-%20TRA%20Code%20of%20Points%202025-2028.pdf#page=14) for the elements Tramped simulates. A repeat occupies a slot and adds zero difficulty. Its contact and flight still count. The game has no separate compulsory no-repeat requirement. Double Mini is one independent pass, so the comparison covers its two skills. The next routine or pass starts fresh.
 
 | What changes | When it earns separate credit |
@@ -52,7 +58,7 @@ The [repetition judge](../web/ranked/repetition.js) follows the [2025–28 FIG C
 | Twist timing | A rotation of 630° or more can distinguish early and late twists. The engine samples total twist at somersault boundaries. A split needs a clear pause. An ambiguous split cannot earn another credit. |
 | Pose during a salto | Use the least difficult sustained shape in the §21.4 judging window, with §13’s 135° joint boundaries. The game uses a 40 ms hold to filter transitions for both shapes and twist pauses. |
 
-Trampoline uses the same difficulty function as Free Play. Its dedicated puck key is available only in Free Play. Double Mini retains its twisting tuck position. A fresh ranked attempt resets to the same starting conditions for every player.
+Trampoline uses the same difficulty function as Free Play. Tuck and pike open to straight for twists in both events. A fresh ranked attempt resets to the same starting conditions for every player.
 
 ## Admission and publishing
 
@@ -108,7 +114,7 @@ Run `npm run leaderboard:migrate` with the admin URL and API role for each datab
 
 **Migration 006 clears pre-launch leaderboard data once.** It removes all existing scores, runs, sessions, version 1 boards and the retired account table. It keeps version 2 posting switches, review thresholds and App Attest installations. It installs nickname reservations and the active standings view. Apply it alongside the matching API. Later migration runs leave new posts intact.
 
-Both Web boards start enabled. Native posting starts disabled. To test native posting, enable only `ios-trampoline-2` in an isolated test database and exercise a signed build on an App Attest-capable phone. Verify the production App Attest environment, team and bundle, rejection of reused challenges, and the scorecard → nickname → post → rank path before enabling the production board. Simulators can browse and exercise failure handling. Reinstalling the app creates a new installation key. The native Double Mini game remains locked.
+Both Web boards start enabled. Native posting starts disabled. To test native posting, enable only `ios-trampoline-4` in an isolated test database and exercise a signed build on an App Attest-capable phone. Verify the production App Attest environment, team and bundle, rejection of reused challenges, and the scorecard → nickname → post → rank path before enabling the production board. Simulators can browse and exercise failure handling. Reinstalling the app creates a new installation key. The native Double Mini game remains locked.
 
 The review queue holds identical controls across different entrants, exceptional totals (42.00 Trampoline, 14.00 Double Mini), and a new record on a board with at least five players. Longer control sequences are also compared with up to 32 recent matching recordings from other players. Near-identical timing is a reason to review a run. The same skills or same score alone are fine.
 

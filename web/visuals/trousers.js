@@ -104,9 +104,7 @@ const threads=`
 `
 
 export function fitLeg(thigh,knee,ankle,side,state){
-  const panel=state.panels?.[side]
-  const drape=state.female?null:cutPattern(side,panel)
-  const prepared=panel?.fields
+  const drape=state.female?null:cutPattern(side)
   const fit=(g,rows,stride,material,px,pz,hinges)=>{
     material.userData.threads=state.female?legSurface():threads
     material.userData.leotard=state.female
@@ -117,7 +115,7 @@ export function fitLeg(thigh,knee,ankle,side,state){
     const {uv,color,position}=g.attributes
     const n=uv.count
     const {tucked,piked,cut:points,heights:folds,skin,occlusion,seat,bend,pressure,
-      hipEnd,kneeStart,kneeEnd,fixedX,fixedZ,sin,cos}=prepared??panelFields(rows,stride,side,n,px,pz,drape)
+      hipEnd,kneeStart,kneeEnd,fixedX,fixedZ,sin,cos}=panelFields(rows,stride,side,n,px,pz,drape)
     const cut=new BufferAttribute(points,3),heights=new BufferAttribute(folds,4)
     const hipMix=new Vector4(),kneeMix=new Vector4(),rowMix=new Vector4()
     Object.assign(material.userData,{hipMix,kneeMix})
@@ -258,7 +256,6 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     return finish
   }
-  fit.light=prepared?.light
   fit.bare=state.female
   return fit
 }

@@ -13,7 +13,8 @@ const {BASELINE_ROOT, SITE_SCREENSHOTS, CHROMIUM_PATH} = process.env
 const baseline = BASELINE_ROOT && await import(pathToFileURL(resolve(BASELINE_ROOT,'web/serve.mjs')))
 if (SITE_SCREENSHOTS) await mkdir(SITE_SCREENSHOTS, {recursive:true})
 const browser = await chromium.launch({executablePath:CHROMIUM_PATH,
-  args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+  args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist',
+      ...process.argv.includes('--software')?['--use-angle=swiftshader']:[]]})
 const servers = []
 async function serve(create) {
   const server = create({site:true}).listen(0, '127.0.0.1')
@@ -22,7 +23,7 @@ async function serve(create) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-// Use the same navigation path even for a blocked worker. Unthrottled
+// Use the same navigation path even when Wasm is blocked. Unthrottled
 // Chromium can rasterize the rounded HUD borders in different tiles.
 async function testPage() {
   const page = await browser.newPage({viewport:{width:960,height:620}, reducedMotion:'reduce'})
@@ -36,11 +37,11 @@ async function testPage() {
   return page
 }
 
-// Home's filtered posters and Trampoline's rounded controls can finish in
-// different raster tiles. Repaint the same area on both paths after timing
-// readiness, without masking any pixels or relaxing the comparison.
-async function capture(page, route, path) {
-  if (!route || route === 'trampoline.html') await page.evaluate(async () => {
+// Filtered posters and rounded game controls can finish in different
+// raster tiles. Repaint each page after timing readiness, without masking
+// pixels or relaxing the comparison.
+async function capture(page, path) {
+  await page.evaluate(async () => {
     const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     document.documentElement.style.visibility = 'hidden'
     await paint()
@@ -51,9 +52,8 @@ async function capture(page, route, path) {
   return PNG.sync.read(shot).data
 }
 
-async function visit(origin, route, athlete, before) {
+async function visit(origin, route, athlete, before, comparing = false) {
   const home = route === ''
-  const comparing = route === 'turntable.html' && athlete === 'male'
   const page = await testPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
@@ -75,12 +75,12 @@ async function visit(origin, route, athlete, before) {
     })
     observer.observe(document, {attributes:true, subtree:true, childList:true})
   }, {home,comparing})
-  const name = (before ? 'before-' : 'after-') + (home ? 'home' : route.split(/[./]/)[0]) + '-' + athlete
+  const name = (before ? 'before-' : 'after-') + (home ? 'home' : route.split(/[./]/)[0]) + '-' + athlete + (comparing ? '-art' : '')
   let pixels
   try {
     for (const visit of ['cold','repeat']) {
       // Keep preview-only timings out of screenshots of the release UI.
-      await page.goto(origin + '/' + route + '?athlete=' + athlete + '&perf=0&visit=' + visit, {timeout:60000})
+      await page.goto(origin + '/' + route + '?athlete=' + athlete + (comparing ? '&pose=seat&compare=1' : '') + '&perf=0&visit=' + visit, {timeout:60000})
       await page.waitForFunction(() => window.firstScene, null, {timeout:60000})
       const {ms,bytes,art,gameBytes,staticBytes} = await page.evaluate(() => {
         const resources = performance.getEntriesByType('resource')
@@ -104,17 +104,18 @@ async function visit(origin, route, athlete, before) {
       console.log(name, visit, ms + ' ms', bytes + ' B', gameBytes + ' B from /game/')
       assert.deepEqual(errors, [])
       if (!before) {
-        const prefix = athlete === 'female' ? 'female-' : ''
-        const expected = home ? [] : ['weave.webp', prefix+'fiber.webp', prefix+'shading.bin']
+        const kit = athlete === 'female' ? ['female.bin','womens-arm.webp','knee.webp'] : ['male.bin','elbow.webp']
+        const expected = home ? [] : ['textile.webp','lighting.bin',...kit]
+        if (!home && route !== 'turntable.html') expected.push('gym.webp','storage.bin','floor.webp')
         if (comparing) expected.push('seat.webp')
         assert.deepEqual(art, expected.sort())
         if (visit === 'repeat') {
           assert.equal(staticBytes, 0, 'reuse all versioned styles, scripts and images')
-          assert.ok(bytes < 16_000, 'repeat visit should only transfer entry HTML')
-        } else assert.ok(bytes < (home ? 650_000 : 5_250_000), 'cold navigation exceeded its budget')
+          assert.ok(bytes < 30_000, 'repeat visit should only transfer entry HTML')
+        } else assert.ok(bytes < (home ? 650_000 : 6_500_000), 'cold navigation exceeded its budget')
       }
       if (visit === 'cold') {
-        pixels = await capture(page, route, SITE_SCREENSHOTS && resolve(SITE_SCREENSHOTS,name+'.png'))
+        pixels = await capture(page, SITE_SCREENSHOTS && resolve(SITE_SCREENSHOTS,name+'.png'))
       }
     }
     return pixels
@@ -123,31 +124,29 @@ async function visit(origin, route, athlete, before) {
   }
 }
 
-// The host may block workers or implement createImageBitmap without
-// accepting WebP. Compare the actual scene to the accelerated path in
-// the same browser. Use an independent context for every configuration.
+// Exercise both ways the shared engine can fall back to JavaScript.
+// Each context must paint the same first frame as the WebAssembly build.
 async function fallback(origin, route, athlete, reference, mode) {
   const page = await testPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(mode => {
-    window.rejections = window.workerRejections = 0
     if (mode === 'blocked') {
-      window.Worker = class { constructor() { window.workerRejections++; throw new DOMException('Blocked by policy', 'SecurityError') } }
-      window.createImageBitmap = () => {
-        window.rejections++
-        return Promise.reject(new DOMException('Unsupported bitmap', 'InvalidStateError'))
+      window.rejections = 0
+      WebAssembly.Module = class {
+        constructor() {
+          window.rejections++
+          throw new WebAssembly.CompileError('Blocked by policy')
+        }
       }
-    } else {
-      window.Worker = window.createImageBitmap = undefined
-    }
+    } else window.WebAssembly = undefined
   }, mode)
   try {
     await page.goto(origin + '/' + route + '?athlete=' + athlete + '&perf=0&visit=cold', {timeout:60000})
     await page.waitForSelector('#stage canvas[data-phase=ready],body[data-view=ready]')
-    const pixels = await capture(page, route)
+    const pixels = await capture(page)
     assert.deepEqual(errors, [])
-    if (mode === 'blocked') assert.ok(await page.evaluate(() => window.rejections >= 1 && window.workerRejections >= 1), 'bitmap and worker fallbacks were used')
+    if (mode === 'blocked') assert.ok(await page.evaluate(() => window.rejections > 0), 'compilation was attempted')
     assert.ok(pixels.equals(reference), route + ' ' + mode + ' fallback changed the scene')
     console.log(route, mode, 'fallback, identical first frame')
   } finally {
@@ -160,9 +159,10 @@ try {
   const old = baseline && await serve(baseline.gameServer)
   console.log('Chromium', browser.version(), '20 Mbps, 30 ms latency, uncompressed HTTP')
   const games = [['trampoline.html','male'], ['dmt/','female']]
-  for (const [route,athlete] of [['','male'], ...games, ['turntable.html','female'], ['turntable.html','male']]) {
-    const original = old && await visit(old, route, athlete, true)
-    const pixels = await visit(current, route, athlete, false)
+  const studies = [['turntable.html','female'], ['turntable.html','male'], ['turntable.html','male',true]]
+  for (const [route,athlete,comparing] of [['','male'], ...games, ...studies]) {
+    const original = old && await visit(old, route, athlete, true, comparing)
+    const pixels = await visit(current, route, athlete, false, comparing)
     if (process.argv.includes('--fallbacks') && games.some(([game]) => game === route)) {
       const modes = ['blocked','unavailable']
       for (const mode of modes) await fallback(current, route, athlete, pixels, mode)

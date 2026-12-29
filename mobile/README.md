@@ -16,7 +16,9 @@ Builds on `main` and production deployments omit the panel. For a clean build on
 
 ## Graphics
 
-`graphics-source.mjs` pins the production skeleton, core deformers and contact lighting at main revision `94bf3ac`. The commit must exist in the local Git object store. The packer reads it without switching branches.
+`graphics-source.mjs` reads the production skeleton, core deformers and contact lighting from `94bf3ac`. The wardrobe previews and Metal clothing materials use `51d72d8` so the picker matches the garment in play. Both commits must exist in the local Git object store. The packer reads them without switching branches.
+
+Run `npm test` in `mobile/` to check packaging, controls, simulation and motion. On a Mac with the Metal toolchain installed, this also compiles the packed shader for iOS.
 
 The web build and iOS share [the camera, contact logic and scene](../web/play-stage.js). [bake-scene.js](bake-scene.js) assembles the original assets and [play-scene.js](play-scene.js) restores the result on device. Both use the same [pose lighting](../web/visuals/pose-light.js) and [pose fitting](../web/visuals/positions.js). Only the archived sources under `.expo/art-94bf3ac…` need text substitutions in the packer. The packer shares identical streams across the two model tables. Only the equipped mesh is decoded.
 
@@ -32,7 +34,7 @@ Metal can keep up to three commands in flight. Only dynamic streams get multiple
 
 ## Controls
 
-Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. Rapid taps spin faster and draw the arms in. After a miss, tap Restart.
+Use the left thumb for shapes and the right thumb for flips and twists. Hold a direction and release to start a flip. Slide up from the left half of Straight to Pike or the right half to Tuck. Slide down to open. Each twist press requests a half turn. Taps on the bed queue turns for takeoff. Close taps draw the arms in. Faster flips leave less time to twist. After a miss, tap Restart.
 
 ## Leaderboard
 
@@ -40,7 +42,7 @@ Tap the trophy on Home to open the iOS standings. A ranked Trampoline routine st
 
 App Attest silently checks the installation for ranked play. Browsing requires no device check or account. Web and iOS have separate rankings and share one pool of nicknames. Each name stays with the installation or browser that claimed it for 12 months after the last ranked start or post. Reinstalling the app loses access to the old name.
 
-The [service guide](../server/README.md) covers the board switch and signed-device checks. Simulators and devices with posting paused can run a ten-skill practice routine locally. Practice scores have no run ID and cannot be published. For the local UI test, run the site preview on port 5292 and set `TRAMPED_LOCAL_BOARD=1` for the test runner. The simulator build recognizes the `--local-leaderboard` launch argument. It still requires App Attest for posting.
+The [service guide](../server/README.md) covers the visibility flag, board switch and signed-device checks. When the leaderboard is visible, simulators and devices with posting paused can run a ten-skill practice routine locally. Practice scores have no run ID and cannot be published. For the local leaderboard UI tests, run the site preview on port 5292 and set `TRAMPED_LOCAL_BOARD=1` for both the server and the test runner. The simulator build recognizes the `--local-leaderboard` launch argument. It still requires App Attest for posting.
 
 ## Championship arenas
 

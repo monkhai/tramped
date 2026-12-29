@@ -41,6 +41,7 @@ export const teamFabric=`
     float lane=surface*86.+.5;
     float blur=clamp(.52*fwidth(lane),.001,.5);
     float seed=dyeNoise(vec2(floor(lane),.51));
+    seed=mix(seed,.5,smoothstep(.5,1.,fwidth(lane)));
     float offset=.027*cos(51.*z)+.057*seed;
     float lengthwise=abs(h-.232)+offset;
     float depth=smoothstep(.12,.133,lengthwise)*(1.-smoothstep(.242,.267,lengthwise));

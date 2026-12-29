@@ -1,7 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Frustum,Matrix4,MeshBasicMaterial,Raycaster,Scene,Vector3} from 'three'
-import {doubleMini} from './apparatus.js'
+import {bodyMeter} from '../flight.js'
+import {measure} from '../anatomy.js'
+import {castRig} from '../visuals/rig.js'
+import {Pass} from './pass.js'
+import {replay} from './replay.js'
+import {prepareCourse} from '../film/course-start.js'
+import {apparatus,doubleMini} from './apparatus.js'
+import {createCanvas} from '@napi-rs/canvas'
+import {materials} from './materials.js'
+import {dressDouble} from '../film/double.js'
 import {along,bedLength,bedWidth,corner,end} from './course.js'
 
 const near=(a,b,tolerance=.00001)=>assert.ok(Math.abs(a-b)<tolerance,a+' expected '+b)
@@ -29,6 +38,29 @@ test('the rigid frame keeps shared vertices when batched by material',()=>{
     corners+=g.index.count
   }
   assert.ok(corners>0&&vertices<corners/3)
+})
+
+test('the desktop fasteners join the indexed rails without losing either metal batch',t=>{
+  const previous=globalThis.document
+  globalThis.document={createElement:()=>createCanvas(1,1)}
+  t.after(()=>{
+    if(previous===undefined)delete globalThis.document
+    else globalThis.document=previous
+  })
+  const scene=new Scene(),kit=materials()
+  const update=apparatus(scene,kit,{early:-4,late:-3},null,true)
+  const frame=scene.getObjectByName('Double Mini Ultimate')
+  const metals=[kit.aluminium,kit.steel].map(m=>frame.children.find(o=>!o.isInstancedMesh&&o.material===m))
+  const count=metals.map(o=>o.geometry.index.count)
+  const finish=dressDouble(scene)
+  update({phase:'ready'})
+  finish()
+  for(const [i,mesh] of metals.entries()){
+    const g=mesh.geometry
+    assert.ok(g.index.count>count[i])
+    assert.equal(g.attributes.position.count,g.attributes.normal.count)
+    assert.ok(g.attributes.position.count<g.index.count)
+  }
 })
 
 test('Ultimate frame, inclined covers and open ends fit the 350 × 190 cm footprint',()=>{
@@ -90,6 +122,65 @@ test('the runway view skips the moving sheet and hardware, with fresh bounds on 
   }
 })
 
+test('preparing the example leaves the live bed, supports and recording intact',()=>{
+  const meter=bodyMeter(),game=new Pass({},meter),frames=replay(game.settings,meter)
+  const loaded=frames.filter(g=>g.phase==='bed')
+  const original=loaded.map(g=>g.surface.heights.slice())
+  const {root,bed,update}=model()
+  const snapshot=()=>[
+    ...['position','normal','color'].map(k=>bed.attributes[k].array.slice()),
+    ...['Galvanized springs','Spring hooks','Elastic end cables'].map(name=>
+      root.getObjectByName(name).instanceMatrix.array.slice())
+  ]
+  const baseline=snapshot()
+  for(const who of ['male','female']){
+    const rig=castRig(who)
+    rig.applyPose(game.pose)
+    const {center}=measure(rig,'center')
+    const positions=rig.sides.map(s=>s.ankle.matrixWorld.clone())
+    const used=[]
+    prepareCourse(frames,rig,center,(g,patch)=>{
+      used.push({g,patch})
+      update(g,patch)
+      if(g.depth>.1)assert.notDeepEqual(bed.attributes.position.array,baseline[0])
+    })
+    assert.equal(used[0].g,loaded[0])
+    assert.equal(used[0].patch.strength,1)
+    assert.ok(used.some(({g,patch})=>g.hullY<-.05&&patch?.level<0))
+    assert.ok(used.some(({patch})=>patch?.strength>0&&patch.strength<1))
+    const flat=used.find(({g})=>g.leg==='Dismount'&&g.flatStroke&&g.depth>0)
+    assert.ok(flat?.patch?.strength>0&&flat.patch.strength<=1)
+    near(flat.patch.level,flat.g.footLevel,.001)
+    assert.ok(used.at(-1).g.matDent>0)
+    update({phase:'ready'})
+    assert.deepEqual(snapshot(),baseline)
+    assert.deepEqual(rig.sides.map(s=>s.ankle.matrixWorld),positions)
+    assert.deepEqual(loaded.map(g=>g.surface.heights),original)
+    assert.equal(game.phase,'ready')
+    assert.equal(game.total,0)
+    assert.equal(game.inputs.length,0)
+    prepareCourse(frames.slice(0,3),rig,center,()=>assert.fail('no incline contact'))
+  }
+})
+
+test('the moving webbing keeps the same shading normals on impact and release',()=>{
+  const {update,bed}=model()
+  const heights=Float64Array.from({length:40},(_,i)=>
+    -.28*Math.exp(-.4*(i%10-3.5)**2-.6*(Math.floor(i/10)-1)**2))
+  const surface={columns:10,rows:4,heights}
+  const {normal}=bed.attributes
+  for(const state of [{phase:'bed',surface,plant:1.1},{phase:'ready'}]){
+    const before=normal.version
+    update(state)
+    assert.ok(normal.version>before)
+    const reference=bed.clone()
+    reference.computeVertexNormals()
+    const expected=reference.attributes.normal.array
+    for(let i=0;i<expected.length;i++)near(normal.array[i],expected[i],1e-6)
+    reference.dispose()
+  }
+})
+
 test('98 springs, four reinforced corners and three end cable passes follow the bed and recover',()=>{
   const {root,update,bed}=model()
   const springs=root.getObjectByName('Galvanized springs')
@@ -111,14 +202,16 @@ test('98 springs, four reinforced corners and three end cable passes follow the 
   const segments=rows+2
   assert.equal(cords.count,6*segments)
   const pin=endpoint(hooks,24,1),eye=endpoint(cords,0,-1)
-  const surface={columns:10,rows:4,heights:new Float64Array(40).fill(-.2)}
-  for(const depth of [.2,0]){
-    update(depth?{phase:'bed',surface,plant:.5}:{phase:'ready'})
+  const surface={columns:10,rows:4,heights:new Float64Array(40)}
+  for(const [depth,flatStroke] of [[.2,false],[.52,true],[0,false]]){
+    surface.heights.fill(-depth)
+    update(depth?{phase:'bed',surface,plant:flatStroke?2:.5,flatStroke}:{phase:'ready'})
     near(endpoint(hooks,24,1).distanceTo(pin),0)
     near(endpoint(cords,0,-1).distanceTo(eye),0)
     const hook=endpoint(hooks,24,-1)
     near(along(hook.x),bedLength/2)
-    near(hook.z,-bedWidth/2*(1-.10*depth*.45))
+    const draw=flatStroke?.65*.72:.10*.45
+    near(hook.z,-bedWidth/2*(1-draw*depth))
     near(hook.distanceTo(new Vector3().fromBufferAttribute(bed.attributes.position,cols/2)),0)
     for(const column of [0,cols]){
       const index=(column?4:1)*segments+rows/2

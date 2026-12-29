@@ -207,16 +207,24 @@ export function championship(entry,sport,{grain=true}={}){
 }
 
 export function disposeRoom(room){
+  room.removeFromParent()
+  releaseGraphics(room)
+}
+
+// Three keeps the CPU geometry and source images on dispose. They can
+// be uploaded again if the same scene survives a WebGL context loss.
+export function releaseGraphics(root){
   const resources=new Set()
-  room.traverse(obj=>{
+  root.traverse(obj=>{
+    if(obj.isLight&&obj.shadow)resources.add(obj.shadow)
     if(!obj.isMesh)return
     if(obj.isInstancedMesh)resources.add(obj)
     resources.add(obj.geometry)
     for(const mat of [obj.material].flat()){
       resources.add(mat)
       for(const prop of Object.values(mat))if(prop?.isTexture)resources.add(prop)
+      for(const map of mat.userData?.shaderTextures??[])if(map?.isTexture)resources.add(map)
     }
   })
-  room.removeFromParent()
   for(const res of resources)res.dispose()
 }

@@ -26,4 +26,4 @@ async function handle(db,req,res) {
   return receipt
 }
 
-export const handler = db => jsonHandler(db,handle)
+export const handler = (db,enabled) => jsonHandler(db,handle,enabled)

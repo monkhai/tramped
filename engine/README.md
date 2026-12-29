@@ -82,16 +82,16 @@ After changing a layout, run `npm run engine`, then `node --test engine/rig.test
 | --- | --- |
 | `npm test` | Existing games and studios, exact JS and Wasm comparisons for beds, contacts, poses, transitions and surface geometry |
 | `npm run test:wasm` | Game and apparatus tests with the browser engine selected at startup |
-| `npm run check:release` | Both browser paths against [the pre-extraction release](https://github.com/monkhai/tramped/commit/d342b22206fda02f4eb14158e6411698fec8fc89), including delayed releases from 25 to 480 Hz |
-| `BASELINE_ROOT=/path/to/checkout npm run check:release` | Compare both paths with a separate recent checkout using its own Free Play controller. This includes exact gameplay states, named skills, turns and bed values, plus the interpolated display pose within two machine epsilons of relative error. Run `npm ci` in both checkouts first. |
-| `npm run check:frames` | The sixth landing before and after, the return from a seat drop, screen motion through jump seven, 10 spring and 14 Double Mini approach and entry frames against the JS fallback, 10 archived Release frames with the current trampoline and gym, 8 archived Double Mini frames with the current apparatus, and 9 archived Tumbling frames |
+| `npm run check:release` | Both browser paths against [the pre-extraction release](https://github.com/monkhai/tramped/commit/d342b22206fda02f4eb14158e6411698fec8fc89), including delayed releases from 25 to 480 Hz, and both games against the [approved flight models](https://github.com/monkhai/tramped/commit/d0f25a5d8a63b786e2b378d4efd15c2ae519100a) |
+| `BASELINE_ROOT=/path/to/checkout npm run check:release` | Compare both engines with a recent checkout using that checkout’s own controllers. Check game states, skills, bed values, turns and interpolated display poses exactly. Run `npm ci` in both checkouts first. |
+| `npm run check:frames` | Check the sixth landing, seat return and side camera. Compare Double Mini’s first 978 replay states with the approved flight, all three sports’ pixels with the [upgraded graphics](https://github.com/monkhai/tramped/commit/d533c76a420a247c3868179091ffe1f142e57f54), and both gymnasts with the JS fallback in the two spring games. |
 | `npm run check:contact` | Movement of the fitted 3D gymnast through eight landing sequences and flight sampling at 13 display cadences |
-| `npm run check:contact -- --sweep` | Also sample contact every 1 ms, test both sides of each tick, and compare 64 pike timings and 600 flip holds with the archived controller or the checkout at `BASELINE_ROOT` |
+| `npm run check:contact -- --sweep` | Also sample contact every 1 ms, test both sides of each tick, and compare 64 pike timings and 600 flip holds with the archived controller |
 | `npm run proof:contact` | Machine-checked bounds on landing and side camera motion. See [setup, results and assumptions](../proofs/README.md) |
 | `npm --prefix mobile test` | iOS packing, controls, spring values and JavaScriptCore rendering on macOS |
 | `npm run bench:engine` | Node simulation timings with only the spring implementation changed |
 | `npm run bench:browser` | Median CPU time of seven Chromium trials after two warm-ups, alternating release and current runs |
-| `BASELINE_ROOT=/path/to/checkout npm run bench:browser` | Run each checkout with its own Wasm module, including both gymnasts and the moving bed and springs. Set `CHROMIUM_PATH` to choose an installed browser. |
+| `BASELINE_ROOT=/path/to/checkout npm run bench:browser` | Run each checkout with its own Wasm module. Measure the desktop pose and foot contacts, the fitted study meshes and the moving bed and springs. |
 
 The release comparisons use local Git history and `tar`. They create a temporary copy without changing branches. The frame check and browser benchmark use the optional Playwright installation below. Build the current HTML pages before checking frames. The benchmark excludes startup and GPU drawing. It reports CPU work, so use device measurements to assess presentation rate and haptics.
 
@@ -99,6 +99,7 @@ The release comparisons use local Git history and `tar`. They create a temporary
 npm install --no-save playwright-core
 npx playwright-core install chromium
 npm run build
+npm run tumbling
 npm run check:frames
 npm run bench:browser
 ```

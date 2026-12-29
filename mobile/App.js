@@ -5,7 +5,6 @@ import index from './game.generated.json'
 
 const Arena=requireNativeView('Arena')
 const game={index:JSON.stringify(index),asset:Image.resolveAssetSource(require('./game.generated.bin')).uri}
-if(__DEV__)console.log('Tramped Metal • slide controls loaded')
 export default function App(){
   const [error,fail]=useState('')
   const onStatus=useCallback(({nativeEvent:e})=>{

@@ -1,38 +1,8 @@
 import {smoothstep as s,lerp} from 'three/src/math/MathUtils.js'
-import {legProfile,legShape,refine} from '../../pose/rings.js'
 import {fitLegs} from './legs.js'
-import {sewPanel,sampling} from './drape.js'
 
 const bell=(v,w)=>Math.exp(-v*v/(w*w))
 const turn=Math.PI*2
-
-// Cut the cloth before creating any Three objects. Use the same Float32
-// ring positions and angles as the synchronous loft and fitting passes.
-export function preparePanel(side,pelvis){
-  const profile=legProfile(pelvis)
-  const rows=refine(profile.rows,profile.spacing)
-  const stride=profile.steps+1,n=rows.length*stride
-  const px=new Float32Array(n),pz=new Float32Array(n)
-  if(pelvis)return {fields:panelFields(rows,stride,side,n+profile.extension,px,pz,null)}
-
-  const panel=sewPanel(side)
-  const {sculpt,sectionZ}=legShape(side,true)
-  // Keep the double precision intensity until it multiplies the yarn tint.
-  const light=new Float64Array(n)
-  for(let j=0;j<stride;j++){
-    const a=turn*j/profile.steps,f=Math.cos(a),v=Math.sin(a)
-    for(let i=0;i<rows.length;i++){
-      const [d,depth,width,x=0]=rows[i]
-      const k=i*stride+j
-      const [offset,intensity]=sculpt(d,f,v)
-      light[k]=intensity
-      px[k]=x+(depth+offset)*f
-      pz[k]=sectionZ(d,width+offset,v)
-    }
-  }
-  panel.fields={light,...panelFields(rows,stride,side,n,px,pz,sampling(side,panel))}
-  return panel
-}
 
 export function panelFields(rows,stride,side,n,px,pz,drape){
   const tucked=new Float32Array(n),piked=new Float32Array(n)

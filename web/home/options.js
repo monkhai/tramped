@@ -1,4 +1,4 @@
-// The poster and the game-to-game links share the browser's primary input.
+// The poster and the game-to-game links share player preferences.
 export const key = 'tramped.home.v1'
 export const arenaKey = 'tramped.arena.v1'
 export const athleteKey = 'tramped.athlete.v1'
@@ -6,10 +6,6 @@ export const athleteKey = 'tramped.athlete.v1'
 export function readOptions() {
   try { return JSON.parse(localStorage.getItem(key)) ?? {} }
   catch { return {} }
-}
-
-export function doubleMiniPath() {
-  return matchMedia('(pointer: coarse)').matches ? '/dmt/touch.html' : '/dmt/'
 }
 
 export function readArena() {
@@ -47,10 +43,11 @@ export function previewUrl(id, sport, view) {
 
 export function viewerOptions(params, athlete, poses) {
   const pose = params.get('pose')
-  return {
-    name:Object.hasOwn(poses, pose) ? pose : 'seat',
-    compare:params.has('compare') ? params.get('compare') !== '0' : athlete !== 'female'
-  }
+  const linked = Object.hasOwn(poses, pose)
+  // Only the men's kit has source paintings. Remember the preference
+  // across an athlete swap without fetching a hidden comparison.
+  const compareArt = params.has('compare') ? params.get('compare') !== '0' : linked && athlete !== 'female'
+  return {name:linked ? pose : 'standing', compareArt, compare:compareArt && athlete !== 'female'}
 }
 
 export function athleteUrl(url, athlete) {

@@ -193,7 +193,7 @@ for(const [index,name] of order.entries()){
   }
   console.log(name,count,'registered texels')
 }
-if(order.length!==10)throw Error('The last two swatches are reserved for arm relief')
+if(order.length!==9)throw Error('The last two swatches are reserved for arm relief')
 for(const [k,cell] of relief(size).entries())for(let r=0;r<size;r++)
   cell.copy(out,((2*size+r)*4+2+k)*size,r*size,(r+1)*size)
 const png=PNG.sync.write({width:4*size,height:3*size,data:out},{colorType:0,inputColorType:0})

@@ -2,25 +2,23 @@ import {readFileSync,realpathSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
-import {withRelease,root,release} from './release.mjs'
+import {withRelease,root,release,tunedRelease} from './release.mjs'
 import {verifyWasm} from './source.mjs'
 import {useEngine} from './runtime.js'
 import {createKernel} from './wasm.js'
 import {compareBeds} from './bed-check.js'
 import {PlayableSpring,springFrame} from '../web/visuals/spring-frame.js'
 
-const baseline=process.env.BASELINE_ROOT
-const fromWeb=(path,file)=>import(pathToFileURL(join(path,'web',file+'.js')))
 async function load(path){
   const names=['flight','spring-flight','spring-demo','dmt/pass','dmt/replay',
-    'tumbling/replay','input-clock','release-flight','dmt/rebound']
-  const modules=await Promise.all(names.map(f=>fromWeb(path,f)))
-  const [flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound]=modules
-  return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing,rebound}
+    'tumbling/replay','input-clock','release-flight']
+  const modules=await Promise.all(names.map(f=>import(pathToFileURL(join(path,'web',f+'.js')))))
+  const [flight,spring,demo,dmt,dReplay,tReplay,clock,timing]=modules
+  return {flight,spring,demo,dmt,dReplay,tReplay,clock,timing}
 }
 const fields=['phase','stage','count','t','total','angle','spin','yaw','twist','x','v','vx',
   'airY','h','depth','peak','support','shape','twisting',
-  'pose','touching','outcome','hand','puckWeight','charge','armed','keys','buffer','facing']
+  'pose','touching','outcome','hand','charge','armed','keys','buffer','facing']
 
 // Skill names were added after this archive. Compare the landing data they describe.
 function archivedLanding(landing){
@@ -29,51 +27,32 @@ function archivedLanding(landing){
   return fields
 }
 
-// Modern checkouts also have a between-tick display pose. Reusing a held
-// angle avoids rounding in (1-t)*a + t*a. Only that display calculation can
-// differ by roundoff. The simulation pose and all other fields stay exact.
-function compareDisplay(before,after){
-  const {pose:a,...left}=before,{pose:b,...right}=after
-  assert.deepEqual(left,right)
-  assert.deepEqual(Object.keys(a).sort(),Object.keys(b).sort())
-  let peak=0
-  for(const k of Object.keys(a)){
-    if(Object.is(a[k],b[k]))continue
-    if(typeof a[k]!=='number'||typeof b[k]!=='number')assert.deepEqual(a[k],b[k])
-    else{
-      const delta=Math.abs(a[k]-b[k])
-      assert.ok(delta<=2*Number.EPSILON*Math.abs(a[k]),k+' display change of '+delta)
-      peak=Math.max(peak,delta)
-    }
-  }
-  return peak
+function comparePicture(x,y,view){
+  const frame=springFrame(y)
+  if(!view)return
+  const original=view.springFrame(x)
+  // During a fall the renderer receives the controller itself.
+  if(frame===y)assert.equal(original,x)
+  else assert.deepEqual(frame,original)
 }
 
 function simulate(a,b,backend,view){
-  useEngine(backend)
   const Reference=view?.PlayableSpring??a.spring.SpringFlight
-  let count=0,peak=0
+  useEngine(backend)
+  let count=0
   function compare(x,y){
     // Exercise the path used by Free Play, including its read-only
     // between-tick sampling, before comparing every gameplay field.
-    if(y instanceof PlayableSpring){
-      const display=springFrame(y)
-      if(view)peak=Math.max(peak,compareDisplay(view.springFrame(x),display))
-    }
+    comparePicture(x,y,view)
     for(const name of fields)if(!Object.is(x[name],y[name]))
       assert.deepEqual(y[name],x[name],'different '+name+' at step '+count)
     for(const name of ['pendingLanding','lastLanding'])if(!Object.is(x[name],y[name]))
       assert.deepEqual(view?y[name]:archivedLanding(y[name]),x[name],'different '+name+' at step '+count)
-    // The archive stores linked half turns as a count. Each one is a
-    // separate yaw target with the same folded-arm profile today.
-    const turns=view?x.turns:x.turns.map(({halves,...turn})=>({...turn,straightArms:false,
-      goal:a.flight.poses[turn.shape],targets:Array.from({length:halves},(_,i)=>turn.from+(i+1)/2)}))
-    assert.deepEqual(y.turns,turns,'different turns at step '+count)
+    assert.deepEqual(y.turns,x.turns,'different turns at step '+count)
     compareBeds(x.dynamics,y.dynamics,count++)
   }
-  for(const key of ['springDemo','tripleTuck','heightRun','strongHeightRun','strongTripleTuck','seatDrop','twistDemo']){
-    const demo=key==='twistDemo'?a.demo.twistDemo({...a.spring.springDefaults,...a.spring.maxStats,
-      unload:true,progressive:true,recover:true}):a.demo[key]
+  for(const key of ['springDemo','tripleTuck','strongTripleTuck','seatDrop']){
+    const demo=a.demo[key]
     const x=new Reference(demo.settings),y=new PlayableSpring(demo.settings)
     assert.equal(!!y.dynamics.solver,!!backend)
     const ticks=Math.ceil(demo.seconds/a.timing.releaseTick)
@@ -83,33 +62,6 @@ function simulate(a,b,backend,view){
       compare(x,y)
     }
     assert.ok(x.lastLanding?.ok,key)
-  }
-  for(const spotter of [true,false]){
-    const x=new a.dmt.Pass({spotter}),y=new b.dmt.Pass({spotter})
-    assert.equal(!!y.dynamics.solver,!!backend)
-    for(let i=0;i<3500&&!x.ended;i++){
-      a.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
-      compare(x,y)
-      // The display now needs the vertical contact coordinate already
-      // present on the archived body. Compare it with the original too.
-      const hullY=x.phase==='bed'?x.bodyHeight-a.rebound.contactPlane:0
-      const frame=b.dReplay.frame(y)
-      if(view)assert.deepEqual(frame,a.dReplay.frame(x))
-      else assert.deepEqual({...frame,steps:frame.steps.map(archivedLanding)},{...a.dReplay.frame(x),hullY})
-    }
-    assert.ok(x.outcome?.ok)
-  }
-  for(const mode of ['hold','tap']){
-    const x=a.tReplay.example(mode,a.flight.bodyMeter()),y=b.tReplay.example(mode,b.flight.bodyMeter())
-    assert.ok(x.frames.at(-1).outcome?.ok)
-    assert.equal(x.frames.length,y.frames.length)
-    for(let j=0;j<x.frames.length;j++){
-      const frame=x.frames[j]
-      const history=view?frame.history:frame.history.map(step=>step.name==='2× Tuck'?{...step,name:'Double back tuck'}:step)
-      assert.deepEqual(y.frames[j],{...frame,history},mode+' frame '+j)
-    }
-    assert.deepEqual(x.inputs,y.inputs)
-    count+=x.frames.length
   }
   // The releases arrive out of order. At 480 Hz the 100 ms replay window
   // includes more than the 32 preallocated iPhone checkpoint slots.
@@ -137,18 +89,97 @@ function simulate(a,b,backend,view){
       compare(x.s,y.s)
     }
   }
-  if(view)console.log('Largest interpolated pose difference',peak)
-  console.log((backend?'WebAssembly':'JavaScript')+' matched '+(baseline||release.slice(0,7))+' across '+count+
+  console.log((backend?'WebAssembly':'JavaScript')+' matched '+(view?baseline:release.slice(0,7))+' across '+count+
     ' game states, including delayed releases at nine display rates.')
 }
-async function check(path){
-  const reference=await load(path),current=await load(root)
-  const view=baseline&&await fromWeb(path,'visuals/spring-frame')
-  simulate(reference,current,createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url))),view)
-  simulate(reference,current,null,view)
+function compareTuned(a,b,CoastTrial,ReferencePass,backend,view){
+  useEngine(backend)
+  let count=0
+  function check(x,y){
+    for(const field of [...fields,'turns','armFold','pendingLanding','lastLanding'])
+      assert.deepEqual(y[field],x[field],field+' at step '+count)
+    compareBeds(x.dynamics,y.dynamics,count++)
+  }
+  for(const key of ['heightRun','strongHeightRun','twistDemo']){
+    const demo=key==='twistDemo'?a.demo.twistDemo(a.demo.strongHeightRun.settings):a.demo[key]
+    const x=new CoastTrial(demo.settings),y=new PlayableSpring(demo.settings)
+    assert.equal(!!y.dynamics.solver,!!backend)
+    for(let i=0;i<Math.ceil(demo.seconds/a.timing.releaseTick);i++){
+      demo.input(x);demo.input(y);x.step();y.step()
+      comparePicture(x,y,view)
+      check(x,y)
+    }
+    assert.ok(x.lastLanding?.ok,key)
+  }
+  for(const routine of ['quad','rudy','split','full','spotter']){
+    const options={routine,spotter:routine==='spotter'}
+    const x=new ReferencePass(options),y=new b.dmt.Pass(options)
+    assert.equal(!!y.dynamics.solver,!!backend)
+    assert.equal(y.timeScale,x.timeScale)
+    for(let i=0;i<3500&&!x.ended;i++){
+      // Play the updated example controls against both controllers.
+      b.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
+      check(x,y)
+      const recorded=a.dReplay.frame(x)
+      if(!view)delete recorded.worlds
+      assert.deepEqual(b.dReplay.frame(y),recorded,routine+' frame '+i)
+    }
+    assert.deepEqual(y.inputs,x.inputs)
+    assert.ok(x.outcome?.ok,routine)
+  }
+  console.log((backend?'WebAssembly':'JavaScript')+' matched High Bounce, twists and Double Mini across '+count+' game states.')
 }
+
+// Tumbling's frame format changed between the two releases. Its inputs
+// and every replay field must still match the last build before this change.
+function compareTumbling(a,b){
+  for(const mode of ['hold','tap']){
+    const x=a.tReplay.example(mode,a.flight.bodyMeter()),y=b.tReplay.example(mode,b.flight.bodyMeter())
+    assert.ok(x.frames.at(-1).outcome?.ok)
+    assert.deepEqual(y.inputs,x.inputs)
+    assert.equal(x.frames.length,y.frames.length)
+    for(let i=0;i<x.frames.length;i++)assert.deepEqual(y.frames[i],x.frames[i],mode+' frame '+i)
+  }
+}
+const current=await load(root)
+const backend=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+// A recent checkout exercises both the new controller and the interpolated
+// picture, without the historical conversions needed by the two archives.
+const baseline=process.env.BASELINE_ROOT
 if(baseline){
   verifyWasm()
-  assert.notEqual(realpathSync(baseline),realpathSync(root),'Use a separate baseline checkout')
-  await check(baseline)
-}else await withRelease(check)
+  const path=realpathSync(baseline)
+  assert.notEqual(path,realpathSync(root),'Choose an independent checkout')
+  const reference=await load(path)
+  const view=await import(pathToFileURL(join(path,'web/visuals/spring-frame.js')))
+  for(const api of [backend,null]){
+    simulate(reference,current,api,view)
+    compareTuned(reference,current,view.PlayableSpring,reference.dmt.Pass,api,view)
+    compareTumbling(reference,current)
+  }
+}else{
+  await withRelease(async path=>{
+    const reference=await load(path)
+    for(const api of [backend,null])simulate(reference,current,api)
+  })
+  await withRelease(async path=>{
+    const reference=await load(path)
+    const {CoastTrial}=await import(pathToFileURL(join(path,'web/twist-trial.js')))
+    const {TimedFlight}=await import(pathToFileURL(join(path,'web/timed-flight.js')))
+    // Use the archived trial's apparatus and twist clock with the original
+    // main controller's opening. The trial's separate coast brake is gone.
+    class ReferencePass extends reference.dmt.TrialPass {
+      openWrap(){
+        if(this.wrapExit==='open')return
+        this.spin/=this.wrapGain
+        this.brake=null
+        TimedFlight.prototype.changeSpin.call(this,'twist','open')
+        this.wrapExit='open'
+      }
+    }
+    for(const api of [backend,null]){
+      compareTuned(reference,current,CoastTrial,ReferencePass,api)
+      compareTumbling(reference,current)
+    }
+  },['engine/*.js'],tunedRelease)
+}

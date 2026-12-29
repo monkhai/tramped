@@ -169,7 +169,7 @@ test('Both Tramped swatches are steel blue with fewer bright accents on the sing
   assert.ok(singlet>0&&singlet<accents(true)/2)
 })
 
-for(const athlete of ['male','female'])test(athlete+' — every winning print reuses one texture and can return to training',t=>{
+for(const athlete of ['male','female'])test(athlete+' — every competition print reuses one texture and can return to training',t=>{
   const rig=displayRig(athlete)
   const {geometry,material}=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const positions=geometry.attributes.position.array.slice()

@@ -1,13 +1,17 @@
 import {ReleaseFlight, blendTime, boost, rank} from './release-flight.js'
 import {earlyRelease,poses} from './flight.js'
 
-// Pose timing is a separate Free Play controller. It shares the Release
-// trampoline, saved poses and landing rules. See ../studies/decomp/docs/rotation-audit.md.
+// Shared pose timing for Trampoline and Double Mini.
+// See ../studies/decomp/docs/rotation-audit.md.
 // Measured in 12_04, 19_02 and 26_02. A free airborne impulse delivers
 // 99.86% of the requested angular change, followed by slow per-second drag.
 // Apply this once at the joint, never on the 0.8 or 0.2 speed reductions.
 const impulseResponse=.9986
 const dragPerSecond=.0003
+
+export function impulseRate({spin,pendingSpin}){
+  return spin+pendingSpin*impulseResponse
+}
 
 function advanceBlend(state,desired,turn,dt,fullPikeMotion){
   const {activeShape:from,nextShape:to}=state
@@ -70,6 +74,7 @@ export class TimedFlight extends ReleaseFlight {
   // A twist that starts late can be unfinished on landing. Extend an active
   // turn with the same arm position all the way to its final tick.
   get twistDeadline(){return Infinity}
+  canLinkTwist(){return true}
   get twistArmRecovery(){return Math.max(super.twistArmRecovery,blendTime*this.armFold)}
   twistPreparation(shape,goal=poses[shape]){
     // A fresh tap can reverse a fold, including a recovery from the last
@@ -82,11 +87,9 @@ export class TimedFlight extends ReleaseFlight {
     const remaining=this.activeShape==='twist'?0:blendTime-this.blendElapsed
     return Math.max(remaining,travel)
   }
-  canLinkTwist(){return true}
   poseTwistArms(){
     // Draw the arms in during preparation, keep them wrapped through the
     // last degree, then unwind over one pose transition. A new tap reverses
-    // the same continuous motion. A puck has its own authored arm pose.
     const turn=this.turns[0]
     const closing=turn?.shape==='straight'&&!turn.straightArms
     const delta=this.stepSize/(closing?.12:blendTime)
@@ -114,25 +117,26 @@ export class TimedFlight extends ReleaseFlight {
     // The pose and collision shape always get the full pike movement.
     advanceBlend(this,desired,turn,dt,true)
   }
-  changeSpin(from,to){
+  shapeBoost(to){return this.fullSpin*boost[to]}
+  changeSpin(from,to,state=this){
     if(to==='open'){
-      this.spin*=.2
+      state.spin*=.2
     }else if(this.flipped){
       if(rank[to]<rank[from]){
-        this.spin*=.8
+        state.spin*=.8
       }else{
         // The arrow can be released on the exact tick a pose finishes.
         // Its impulse has a direction even while the body is stationary.
-        const direction=Math.sign(this.pendingSpin||this.spin)
+        const direction=Math.sign(state.pendingSpin||state.spin)
         if(!direction)return
-        const remaining=3-this.kicks
-        this.pendingSpin+=direction*this.fullSpin*boost[to]*(remaining/3)**2
-        if(remaining)this.kicks++
+        const remaining=3-state.kicks
+        state.pendingSpin+=direction*this.shapeBoost(to,state)*(remaining/3)**2
+        if(remaining)state.kicks=Math.min(3,state.kicks+1)
       }
     }
   }
   rotationStep(dt){
-    this.spin=(this.spin+this.pendingSpin*impulseResponse)*Math.exp(-dragPerSecond*dt)
+    this.spin=impulseRate(this)*Math.exp(-dragPerSecond*dt)
     this.pendingSpin=0
     return this.spin
   }

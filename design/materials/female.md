@@ -1,12 +1,14 @@
 # Leotard and leg studies
 
-The game uses the same articulated gymnast on the web and in the iPhone renderer. Two original paintings, [leotard.png](leotard.png) and [legs.png](legs.png), supply small variations in surface colour and relief. The face stays blank. The game's shaders add the steel-blue panels, stripes and crystal trails. The embroidered crest comes from the [Tramped mark](../../web/home/assets/mark.svg).
+This page records the earlier steel-blue leotard. Two original paintings, [leotard.png](leotard.png) and [legs.png](legs.png), supply small variations in surface colour and relief. The original shaders add the panels, stripes and crystal trails. The embroidered crest comes from the [Tramped mark](../../web/home/assets/mark.svg).
 
-## Hip fit
+The [desktop games and viewer](desktop.md) now use the [fitted adult bodies](../../web/cast/ORIGIN.md) with blank faces. The [20 women’s event designs](../../web/arenas/README.md#womens-competition-leotards) have individual necklines, armholes or sleeve lengths, and bound, curved leg openings. The high collar in Pamplona and the long sleeves in Birmingham use different cuts. Each design is based on the women’s individual competition.
+
+## Earlier hip fit
 
 The [MakeHuman pelvis and upper thighs](../../pose/assets/SOURCES.md#female-pelvis-and-upper-thighs) move with the two existing hip joints. The waist follows the torso while the centre of the suit follows both thighs. The fitted mesh shares a ring of vertices with each lower leg, 242 mm below the hip. The leg openings and competition print use the standing surface as their reference so they stay on the garment during a tuck, pike or run.
 
-## Rebuild the textures
+## Rebuild the earlier textures
 
 From the repository root, run `node scripts/athlete/fiber.mjs --female` to rebuild [female-fiber.png](../../web/visuals/female-fiber.png) from the checked-in paintings. The standard `npm run bake` also rebuilds the lighting and the original athlete's textures.
 

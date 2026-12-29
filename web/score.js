@@ -28,7 +28,7 @@ export function scoreElement(landing){
   const quarters=drop?Math.round(flip*4):4*Math.round(flip)
   const flips=Math.floor(quarters/4),twistQuarters=Math.round(twist*4)
   const folded=shape==='tuck'||shape==='pike'||shape==='straddle'
-  const namedShape=folded||shape==='puck'
+  const namedShape=folded
   const shapedJumpOrSeatDrop=twist===0&&from==='feet'&&(to==='seat'||to==='feet'&&folded)
   const difficulty=elementDifficulty(quarters,judgedHalfTwists(twist),shape==='pike'||shape==='straight',
     direction==='back',shapedJumpOrSeatDrop)
@@ -98,7 +98,8 @@ export class Score {
     const skill=difficulty>0||event.ok&&Math.round(event.twist*4)>0
     this.chain=skill?this.chain+1:0
     if(skill){
-      const entry={...this.last,number:this.skillHistory.length+1}
+      // Recenter starts a new attempt without erasing the pause history.
+      const entry={...this.last,number:(this.recentSkills.at(-1)?.number??0)+1}
       this.skillHistory.push(entry)
       this.recentSkills=[...this.recentSkills.slice(-9),entry]
     }

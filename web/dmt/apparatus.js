@@ -48,7 +48,7 @@ function hardware(root,m){
     for(let i=0;i<hooks.length;i++){
       const {s,x,side,pin,r}=hooks[i]
       const z=side*bedWidth/2,dy=offsetAt(g,s,x,z)
-      base.set(x,bed(x)+dy,z*(1-.10*Math.abs(dy)))
+      base.set(x,bed(x)+dy,drawIn(g,z,dy))
       span(wire,i,base,pin,.0035)
       span(sleeve,i,base,pin,r,.135,.86)
     }
@@ -77,18 +77,34 @@ function hardware(root,m){
   }
 }
 
+// Live ticks, fractional pictures and seeks have different layouts. Take
+// just the inputs to the two hot loops (soles and sheet) in a common form.
+// The height buffer stays read-only and is never copied per vertex.
+export function bedProfile({surface,fall=null,ring=0,plant=0,depth=0,flatStroke=false}){
+  const grid=surface&&{columns:surface.columns,rows:surface.rows,heights:surface.heights}
+  return {surface:grid,fall,ring,plant,depth,flatStroke}
+}
+
+// The side springs extend as the webbing sinks. Move each hook with its
+// actual seam vertex, including during the first oscillation after lift.
+export function drawIn(g,z,offset){
+  const edge=2*z/bedWidth
+  const pull=g.flatStroke&&g.surface ? .10+.55*edge*edge : .10
+  return z*(1-pull*Math.abs(offset))
+}
 export function offsetAt(g,s,x,z,patch){
   const edge=2*z/bedWidth
   const offset=g.fall?-g.fall.depth*g.fall.terrain.profile(x):
     g.surface?displacement(g.surface,s,z)*(g.ring?Math.min(1,g.ring/.1):1):0
-  const raw=offset*(1-.55*edge**4)
+  const taper=g.flatStroke&&g.surface ? .28 : .55
+  const raw=offset*(1-taper*edge**4)
   if(!patch)return raw
-  // The two socks press one strip of the incline. Blend smoothly back
+  // The two socks press one strip of the bed. Blend smoothly back
   // to the independent material points before reaching the side springs.
   const cover=(1-smooth((Math.abs(x-g.plant)-.18)/.32))*(1-smooth((Math.abs(z)-.20)/.25))
   return raw+(patch.level-raw)*patch.strength*cover
 }
-function sheet(root,m){
+function sheet(root,m,lighting){
   const updateHardware=hardware(root,m)
   const geom=new T.PlaneGeometry(fabricLength,bedWidth,cols,rows)
   const p=geom.attributes.position
@@ -96,8 +112,10 @@ function sheet(root,m){
   geom.setAttribute('color',colors)
   colors.setUsage(T.DynamicDrawUsage)
   p.setUsage(T.DynamicDrawUsage)
+  geom.attributes.normal.setUsage(T.DynamicDrawUsage)
   const cloth=m.webbing
   cloth.vertexColors=true
+  cloth.userData.footContact=true
   const obj=geometry(root,geom,cloth,false)
   obj.name='Continuous open-ended 6 mm webbing'
   const n=p.count,S=new Float32Array(n),X=new Float32Array(n),Z=new Float32Array(n)
@@ -116,18 +134,19 @@ function sheet(root,m){
     if(!active&&!moving)return
     active=moving
     const contact=g.phase==='bed',plant=g.fall?.x??g.plant
-    const occlusion=contact?.29:g.fall?.15:0
+    const profile=bedProfile(g)
+    const occlusion=lighting?0:contact?.29:g.fall?.15:0
     for(let i=0;i<n;i++){
       const s=S[i],z=Z[i],x=X[i]
-      const offset=offsetAt(g,s,clamp(x,0,end),z,patch)
-      p.setXYZ(i,x,railLevel(x)+offset,z*(1-.10*Math.abs(offset)))
-      // Indirect light falls off inside the trough and directly under
-      // the socks. Attenuate the woven fibres, leaving the holes clear.
+      const offset=offsetAt(profile,s,clamp(x,0,end),z,patch)
+      p.setXYZ(i,x,railLevel(x)+offset,drawIn(profile,z,offset))
+      // Keep the trough shading. The live banks resolve the two socks
+      // separately, so only the unlit preview needs a plantar spot.
       const shadow=occlusion?occlusion*Math.exp(-32*(x-plant)**2-27*z*z):0
       const light=1-.82*Math.max(0,-offset)-shadow
       colors.setXYZ(i,light,light,light)
     }
-    updateHardware(g,p)
+    updateHardware(profile,p)
     colors.needsUpdate=p.needsUpdate=true
     geom.boundingSphere=null
     refreshNormals(geom)
@@ -178,6 +197,30 @@ function cushions(root,m,entry){
   const cover=new T.PlaneGeometry(5.988,2.988,160,80).rotateX(-Math.PI/2)
   const pos=cover.attributes.position
   const top=geometry(root,cover,satin(0xffffff,{map:matCover(entry),roughness:.61,bumpMap:m.bumpMap,bumpScale:.003}),false)
+  top.material.userData.footContact=true
+  top.material.userData.cover=true
+  top.material.onBeforeCompile=shader=>{
+    // Shallow diagonal folds pull away from the welded edges of the
+    // cover and the joints of the three foam blocks. The height field
+    // follows the UVs as the mat compresses beneath the gymnast.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      #ifdef TRAMPED_HALL
+        vec2 p=vMapUv*vec2(6.,3.);
+        float joint=abs(fract(.5*p.x+.5)-.5)*2.;
+        float hem=min(p.y,3.-p.y);
+        float edge=min(hem,joint);
+        float s=hem<joint?p.x:p.y;
+        float angle=39.*s+2.1*sin(17.*s)+edge*18.+.9*sin(27.*edge+6.*s);
+        float fine=1.-smoothstep(.36,2.8,fwidth(angle));
+        float wrinkle=(sin(angle)+.42*sin(1.82*angle))*exp(-edge*6.)*fine;
+        float fold=wrinkle*.0028-.005*exp(-joint*38.)+.0024*sin(7.*p.x+4.*p.y);
+        fold+=.0017*sin(13.*p.y+3.*sin(3.*p.x)+.65*sin(21.*p.x));
+        normal=perturbNormalArb(-vViewPosition,normal,coverSlope(vViewPosition,fold),faceDirection);
+        diffuseColor.rgb*=1.-.14*exp(-edge*36.)+.044*wrinkle;
+      #endif
+    `)
+  }
   top.position.set(cx,matHeight,0)
   // The two side mats on Eurotramp's competition plan extend 2 m
   // back from the landing mat, leaving the inclined wing clear.
@@ -206,6 +249,7 @@ function cushions(root,m,entry){
   for(const x of [mat+1.09,mat+4.96])decal(root,m.label,.315,.07,x,.148,1.502,0)
   flush()
   pos.setUsage(T.DynamicDrawUsage)
+  cover.attributes.normal.setUsage(T.DynamicDrawUsage)
   let dented=true
   const base=new Float32Array(pos.count)
   for(let i=0;i<pos.count;i++){
@@ -228,7 +272,7 @@ function cushions(root,m,entry){
     refreshNormals(cover)
   }
 }
-function track(root,m,window,entry){
+function track(root,m,window,entry,lighting){
   const lane=paint(4096,288,(c,w,h,r)=>{
     c.fillStyle=entry?.runway??'#235095'
     c.fillRect(0,0,w,h)
@@ -261,8 +305,11 @@ function track(root,m,window,entry){
   const {box,flush}=batch(root)
   box(-runway/2,.012,0,runway,trackHeight-.001,1,m.navy,.01)
   flush()
-  geometry(root,new T.PlaneGeometry(runway,.995).rotateX(-Math.PI/2)
+  // The desktop renderer interpolates the runner's soft shadow across
+  // this grid. The lane surface stays exactly at trackHeight.
+  const strip=geometry(root,new T.PlaneGeometry(runway,.995,lighting?240:1,lighting?12:1).rotateX(-Math.PI/2)
     .translate(-runway/2,trackHeight,0),satin(0xffffff,{map:lane,roughness:.96}),false)
+  strip.material.userData.footContact=true
 }
 // Bake the soft floor contact for the frame and mats into a single decal.
 // The moving gymnast and the landing cover still use the live shadow map.
@@ -290,21 +337,21 @@ function floorShadow(root){
   decal(root,map,12,4.5,5,.001,0).renderOrder=-1
 }
 
-export function doubleMini(scene,m){
+export function doubleMini(scene,m,lighting){
   const root=new T.Group()
   root.name='Double Mini Ultimate'
   scene.add(root)
   createFrame(root,m)
-  return sheet(root,m)
+  return sheet(root,m,lighting)
 }
 
-export function apparatus(scene,m,window,entry){
+export function apparatus(scene,m,window,entry,lighting){
   const root=new T.Group()
   root.name='Double Mini course'
   scene.add(root)
-  const updateWebbing=doubleMini(root,m)
+  const updateWebbing=doubleMini(root,m,lighting)
   floorShadow(root)
-  track(root,m,window,entry)
+  track(root,m,window,entry,lighting)
   const updateMat=cushions(root,m,entry)
   return (g,patch)=>{updateWebbing(g,patch);updateMat(g)}
 }

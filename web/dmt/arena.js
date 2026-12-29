@@ -1,19 +1,23 @@
 import * as T from 'three'
-import {samePose} from '../visuals/positions.js'
 import {createGym,bayWidth} from '../gym.js'
 import {performanceAthlete,lighting} from '../visuals/athlete.js'
+import {samePose} from '../visuals/positions.js'
 import {measure} from '../anatomy.js'
 import {apparatus} from './apparatus.js'
 import {materials,shadowMap,decal,V} from './materials.js'
 import {stride} from './stride.js'
+import {sprint} from '../film/sprint.js'
+import {prepareCourse} from '../film/course-start.js'
 import {entryAnchor} from './entry-contact.js'
+import {dismountContact} from '../film/dismount-contact.js'
 import {launchHeight} from './approach.js'
-import {smooth,trackHeight,floor,mat} from './course.js'
+import {trackHeight,floor,mat} from './course.js'
+import {courseView,bedPreview} from './camera.js'
 
 const lerp=T.MathUtils.lerp
-function training({finishes}={}){
+function training({daylight,finishes}={}){
   const scene=new T.Group()
-  const gym=createGym({lane:true,finishes})
+  const gym=createGym({lane:true,daylight,finishes})
   gym.position.y=1.15
   scene.add(gym)
   for(const x of [-bayWidth,bayWidth]){
@@ -23,118 +27,100 @@ function training({finishes}={}){
   }
   return scene
 }
-function view(camera,g,mode,x,y,competing){
-  const ratio=camera.aspect,side=mode===1,high=mode===2
-  if(g.phase==='ready'){
-    const f=Math.max(1,(competing?1.36:1.61)/ratio)
-    const aim=high||side?new V(1.68,.6,0):new V(1.36,.31,0)
-    const eye=high?new V(-2.28,5.99,3.58):side?new V(0,1.68,6.75):new V(-3.37,1.30,3.80)
-    if(competing){
-      aim.set(2.38,side||high?1.12:1.77,0)
-      if(!high&&!side)eye.set(ratio<1?6.75:5.3,2.55,11.75)
-      else eye.multiplyScalar(1.39)
-    }
-    camera.position.copy(aim).addScaledVector(eye,f)
-    camera.fov=side?31:high||competing?30:33
-    camera.lookAt(aim)
-  }else{
-    const run=smooth((-x-2.2)/9)
-    const finish=smooth((x-2.6)/2.6)
-    const attention=smooth((x+6)/7)
-    // Track the lane, settle on the bed, and follow the exit. An ankle
-    // rolling from heel to toe should not pull the whole room sideways.
-    const bedAim=1.48+.19*(x-1.25)
-    const next=lerp(bedAim,x+.26,smooth((x-1.17)/3.56))
-    const aim=lerp(x+1.44,next,smooth((x+4.6)/4.9))
-    const azimuth=side?0:lerp(-.155,.31,run)+finish*.18
-    const follow=smooth((y-2.0)/2.8)
-    const focus=lerp(1.23,1.74,attention)-.41*finish*(1-follow)+1.38*follow
-    const wide=lerp(4.32,5.39,attention)-.55*finish*(1-follow)+.43*follow
-    const distance=10.4
-    const span=Math.max(wide,7.25/ratio)
-    camera.fov=2*Math.atan(span*.5/distance)*180/Math.PI
-    if(high){
-      // See past the near pad at full compression and keep the foot patch
-      // and landing zones in view while scrubbing a pass.
-      const target=1.03+follow*.75
-      camera.position.set(aim-1.34,target+7.98,6.62)
-      camera.lookAt(aim,target,0)
-    }else{
-      camera.position.set(aim+distance*Math.sin(azimuth),focus+(side?.85:1.68)+finish*.86,distance*Math.cos(azimuth))
-      camera.lookAt(aim,focus,0)
-    }
-  }
-  camera.updateProjectionMatrix()
-}
-
-export async function arena(canvas,window,{embedded=false,arenas}={}){
+export async function arena(canvas,window,{embedded=false,arenas,look,preview,budget}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
-  const athlete=performanceAthlete(arenas?.athlete,{renderer,camera,scene,arenas})
-  const light=lighting(scene,renderer,false),bedAim=new V(1.4,.5,0)
+  const athlete=performanceAthlete(arenas?.athlete,{renderer,scene,camera})
+  const light=lighting(scene,renderer,false,look?.keyPosition),bedAim=new V(1.4,.5,0)
   const shadowTexture=shadowMap()
   let update
   function install(group,entry){
-    camera.far=entry?110:65
-    update=apparatus(group,materials(entry,shadowTexture),window,entry)
+    camera.far=look?115:entry?110:65
+    const deform=apparatus(group,materials(entry,shadowTexture),window,entry,look)
+    const bind=look?.double(group,entry)
+    update=bind?(g,patch)=>{deform(g,patch);bind()}:deform
   }
-  if(arenas){
-    await arenas.prepare()
-    scene.add(arenas.mount(training,install))
-  }
+  if(arenas&&!look)await arenas.prepare()
+  if(arenas)scene.add(arenas.mount(training,install,look))
   else{
     scene.add(training())
     install(scene)
   }
   const person=new T.Group(),rig=await athlete
   canvas.setAttribute('aria-label',(rig.female?'Female':'Male')+' gymnast on the Double Mini approach and landing zone')
+  arenas?.dress?.(rig)
   person.add(rig.root)
   scene.add(person)
-  const shadow=decal(scene,shadowTexture,1.17,.42,0,0,0)
-  let warm=!!document.querySelector('.games-link')
-  let prevW,prevH,prevRatio,lastPose,lastLegs,lastWrap,body
-  return (g,mode=0)=>{
+  look?.light(scene,rig)
+  const shadow=!look&&decal(scene,shadowTexture,1.17,.42,0,0,0)
+  let warm=!!look||!!document.querySelector('.games-link')
+  function draw(sample,state,legs){
+    if(look)look.draw(renderer,scene,camera,{sample,state,legs})
+    else renderer.render(scene,camera)
+  }
+  let prevW,prevH,prevRatio,prevReduced,lastPose,lastLegs,body
+  const point=new V()
+  return (g,mode=0,detail=false,mountFrames,sample)=>{
     // On iPhone the controls can sit below the picture or over its corners.
     const width=embedded?canvas.clientWidth:innerWidth
     const height=embedded?canvas.clientHeight:innerHeight
     if(!width||!height)return
-    if(width!==prevW||height!==prevH||devicePixelRatio!==prevRatio){
+    const reduced=budget?.reduced
+    if(width!==prevW||height!==prevH||prevRatio!==devicePixelRatio||reduced!==prevReduced){
       camera.aspect=width/height
-      const scale=Math.min(devicePixelRatio,embedded?1.65:1.8,
+      const scale=look?look.scale(width,height,devicePixelRatio,reduced):Math.min(devicePixelRatio,embedded?1.65:1.8,
         Math.sqrt((embedded?950000:3000000)/(width*height)))
       renderer.setDrawingBufferSize(width,height,scale)
       prevW=width
       prevH=height
       prevRatio=devicePixelRatio
+      prevReduced=reduced
+    }
+    camera.zoom=look?(canvas.magnification??1):1
+    // Only the embedded phone layout places the timing bar over the canvas.
+    const inset=!look&&embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0
+    function view(g,mode,x,y){
+      courseView(camera,g,mode,x,y,arenas?.competing,look?.bounds,detail,inset)
     }
     const motion=g.fall??g
     const {x,pose,yaw,angle}=motion
-    const legs=stride(g)
+    // The runway camera stays level during strides. At recovery it holds
+    // the original touchdown point as the athlete steps away.
+    const focusX=g.landingX??x
+    let y=motion.y??g.airY
+    const early=look&&!warm
+    const startY=y??1
+    if(early){
+      view(g,mode,focusX,startY)
+      look.prepare(renderer,scene,camera)
+    }
+    // Start with the same planted feet as frame zero of the approach.
+    // The idle simulation's launch height would sink the socks into the lane.
+    const strideState=look&&g.phase==='ready'?{phase:'run',x}:g
+    const legs=look?sprint(stride(strideState),strideState):stride(g)
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
-    const wrap=motion.puckWeight??0
     // A held shape only changes the world pivot. Strides and recovery
     // override the paired legs, even when the base pose is unchanged.
-    if(legs!==lastLegs||!samePose(pose,lastPose)||wrap!==lastWrap){
+    if(legs!==lastLegs||!samePose(pose,lastPose)){
       // After the feet gather, use the normal overhead hand and shoulder fit.
-      rig.applyPose(legs?.pose??pose,false,wrap,legs?.placement?.contact?null:legs)
-      body=measure(rig,g.phase==='run'?undefined:'center')
+      rig.applyPose(legs?.pose??pose,false,legs?.placement?.contact?null:legs)
+      body=measure(rig,strideState.phase==='run'?undefined:'center')
       lastPose=pose
       lastLegs=legs
-      lastWrap=wrap
     }
-    let y=motion.y??g.airY
-    let anchor=x,patch
+    if(warm&&look&&preview)prepareCourse(preview,rig,body.center,update)
+    let anchor=x,patch=dismountContact(g)
     if(legs?.placement){
       const at=entryAnchor(g,rig,body.center,legs.placement)
       anchor=at.x
       y=at.y
       patch=at.patch
     }else if(legs&&g.phase!=='landed'){
-      if(g.phase==='run'){
+      if(strideState.phase==='run'){
         const planted=body.center.y-body.minY+trackHeight
         y=lerp(planted,Math.max(planted,trackHeight+legs.hipHeight+body.center.y),legs.weight)
       }else{
@@ -150,27 +136,51 @@ export async function arena(canvas,window,{embedded=false,arenas}={}){
     person.rotation.set(0,yaw,angle,'ZYX')
     person.position.set(g.stance?.hipX??anchor,g.stance?.hipY??y,0)
     update(g,patch)
-    const contact=g.phase==='bed',sx=contact?g.plant:anchor
-    const shadowY=floor(sx)-(contact?g.depth:0)
-    shadow.position.set(sx,shadowY+.008,0)
-    shadow.visible=g.phase!=='ready'&&(sx<0||sx>=mat)
-    const lift=Math.max(0,y-shadowY-1)
-    shadow.material.opacity=.48/(1+lift*1.8)
-    shadow.scale.setScalar(.87+.54*lift)
-    // Keep the mat fixed in the frame so the direction and distance of
-    // a recovery step are visible against the original touchdown point.
-    const focusX=g.landingX??x
-    light(g.phase==='ready'?bedAim:person.position)
-    view(camera,g,mode,focusX,y,arenas?.competing)
-    // The ready camera faces an empty bed. Draw the rig in view once
-    // before the first frame is presented so the GPU uploads its textures
-    // and compiles its skinning shaders before a timed run can start.
-    if(warm&&g.phase==='ready'){
-      warm=false
-      person.position.x=bedAim.x
-      renderer.render(scene,camera)
-      person.position.x=anchor
+    if(shadow){
+      const contact=g.phase==='bed',sx=contact?g.plant:anchor
+      const shadowY=floor(sx)-(contact?g.depth:0)
+      shadow.position.set(sx,shadowY+.008,0)
+      shadow.visible=g.phase!=='ready'&&(sx<0||sx>=mat)
+      const lift=Math.max(0,y-shadowY-1)
+      shadow.material.opacity=.48/(1+lift*1.8)
+      shadow.scale.setScalar(.87+.54*lift)
     }
-    renderer.render(scene,camera)
+    const overview=bedPreview(g,mode,look?.bounds)
+    light(overview?bedAim:person.position)
+    // The close-up and Worlds projections also move below shoulder height.
+    if(!early||startY!==y)view(g,mode,focusX,y)
+    // Warm the athlete and apparatus together, even when the camera
+    // opens at the far end of the runway.
+    if(warm){
+      warm=false
+      const startX=person.position.x
+      person.position.x=bedAim.x
+      if(!overview){
+        light(bedAim)
+        view({phase:'ready'},mode,0,0)
+      }
+      draw()
+      person.position.x=startX
+      if(!overview){
+        light(person.position)
+        view(g,mode,focusX,y)
+      }
+    }
+    // A cut from the apparatus to the approach must not count as
+    // camera travel across the entire runway.
+    draw(sample&&{...sample,view:overview?-1:mode,zoom:camera.zoom,v:g.v},g,legs)
+    // A late input can change the replay. Keep the positions that were
+    // actually drawn, including the entry anchor and the moving camera.
+    if(mountFrames&&!g.ended&&(g.phase==='hurdle'||g.leg==='Mount'||g.leg==='Entry'||g.leg==='Spotter')){
+      const row={shownMs:Math.round(g.total*100000)/100,phase:g.phase,leg:g.leg||undefined,
+        camera:mode,anchorMm:[Math.round(anchor*1000),Math.round(y*1000)]}
+      for(const name of ['hip','head','ankle']){
+        point.setFromMatrixPosition(rig.joints[name].matrixWorld)
+        row[name+'Mm']=[Math.round(point.x*1000),Math.round(point.y*1000)]
+        point.project(camera)
+        row[name+'Px']=[Math.round((1+point.x)*width/2),Math.round((1-point.y)*height/2)]
+      }
+      mountFrames.push(row)
+    }
   }
 }

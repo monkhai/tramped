@@ -16,7 +16,8 @@ const hz=Number(process.argv.slice(3).find(arg=>arg!=='--skills')??60)
 if(profile)assert.ok(hz===60||hz===120,'Expected a target of 60 or 120 Hz')
 const browser=await chromium.launch({executablePath:CHROMIUM_PATH,
   args:profile?['--enable-gpu',...(process.platform==='darwin'?['--use-angle=metal']:[])]:
-    ['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+    ['--enable-unsafe-swiftshader','--ignore-gpu-blocklist',
+      ...process.argv.includes('--software')?['--use-angle=swiftshader']:[]]})
 
 function clock(){
   let time=800,id=0,triangles=0,bytes=0,draws=0
@@ -108,7 +109,8 @@ async function measure({hz,dmt,skills}){
   }
   // Use the same keyboard actions as the ranked checks, on the simulation
   // clock. A slow GPU must not move the hurdle or change a twist's timing.
-  const pass=[[3800,'Space'],[5500,'ArrowUp'],[5750,'Space'],[7750,'ArrowUp']]
+  // Jump from the run-up. The new bed launches the dismount automatically.
+  const pass=[[3271,'Space'],[4800,'ArrowUp'],[6900,'ArrowUp']]
   let bounce=0,twistAt=Infinity
   function press(code){
     for(const event of ['keydown','keyup']){
@@ -134,7 +136,10 @@ async function measure({hz,dmt,skills}){
     if(ArrayBuffer.isView(source))setBytes+=source.byteLength
     return set.call(this,source,offset)
   }
-  const count=hz*(dmt?10:16), period=1000/hz, start=now()
+  // The live pass settles just after nine measured seconds. Including the
+  // idle result screen would report 54 FPS even at a steady 60 Hz.
+  const seconds=dmt?(skills?9:10):16
+  const count=hz*seconds, period=1000/hz, start=now()
   for(let i=0;i<count;i++){
     const remaining=start+i*period-now()
     if(remaining>0)await wait(remaining)
@@ -156,7 +161,11 @@ async function measure({hz,dmt,skills}){
   const elapsed=now()-start
   const tally=document.querySelectorAll('#skillTally li').length
   const advanced=skills?tally>=(dmt?2:4):dmt?Number(document.getElementById('seek').value)>1000:Number(canvas.dataset.bounce)>0
-  if(gl.getError()!==gl.NO_ERROR||!advanced||samples.length<count/2)throw Error('Expected active WebGL gameplay')
+  const error=gl.getError()
+  if(error!==gl.NO_ERROR||!advanced||samples.length<count/2){
+    throw Error('Expected active WebGL gameplay at '+hz+' Hz, saw '+tally+' skills, '+
+      samples.length+'/'+count+' drawn frames and WebGL error '+error)
+  }
   const mean=key=>samples.reduce((n,f)=>n+f[key],0)/samples.length
   const times=samples.map(f=>f.gpu).sort((a,b)=>a-b)
   return {renderer,width:canvas.width,height:canvas.height,msaa:gl.getParameter(gl.SAMPLES),
@@ -166,13 +175,14 @@ async function measure({hz,dmt,skills}){
     bytes:Math.round(mean('bytes')),setBytes:Math.round(mean('setBytes'))}
 }
 
-async function exercise(origin,dmt,baseline){
+async function exercise(origin,dmt,baseline,venue){
   const page=await browser.newPage(profile?{viewport:{width:1440,height:960},deviceScaleFactor:2}:
     {viewport:{width:900,height:550}})
   const errors=[],pixels=[]
   page.on('pageerror',e=>errors.push(e.message))
   await page.addInitScript(clock)
-  const route=dmt?(skills?'dmt/?athlete=female':'dmt/?athlete=female&watch=1'):'trampoline.html'
+  const route=venue?(dmt?'dmt/?watch=1&':'trampoline.html?')+venue:
+    dmt?(skills?'dmt/?athlete=female':'dmt/?athlete=female&watch=1'):'trampoline.html'
   let triangles=0,bytes=0,frames=0
   const tick=async(ms,read=false)=>{
     const frame=await page.evaluate(([ms,read])=>window.step(ms,read),[ms,read])
@@ -195,7 +205,13 @@ async function exercise(origin,dmt,baseline){
     if(profile)url.searchParams.set('perf','0')
     await page.goto(url.href)
     await page.waitForFunction(()=>window.loaded(),null,{polling:60,timeout:60000})
-    await tick(0)
+    if(dmt&&!skills){
+      // The replay starts after asynchronous feature discovery. Let its
+      // opening layout settle on frame zero before measuring or seeking.
+      await page.waitForFunction(()=>document.getElementById('transport').hasAttribute('aria-busy'),null,{polling:60})
+      for(let i=0;i<4;i++)await tick(0)
+      assert.equal(await page.locator('#transport').getAttribute('aria-busy'),null)
+    }else await tick(0)
     if(profile){
       if(!dmt)await page.keyboard.down('Space')
       else if(skills)await page.keyboard.press('Space')
@@ -204,7 +220,25 @@ async function exercise(origin,dmt,baseline){
       console.log(baseline?'before':'after',route,JSON.stringify(result))
       return []
     }
-    if(dmt){
+    if(venue){
+      // Both independent wardrobe choices and the new foreground equipment
+      // need coverage from the wide, tracking and head-on cameras.
+      if(!dmt)await page.keyboard.down('Space')
+      const angles=dmt?4:6
+      for(let i=0;i<angles;i++){
+        if(i)await page.evaluate(()=>document.getElementById('camera').click())
+        if(dmt)await page.evaluate(index=>{
+          const slider=document.getElementById('seek')
+          slider.value=index
+          slider.dispatchEvent(new Event('input',{bubbles:true}))
+        },[160,715,930,1450][i])
+        await tick(150,true)
+        await page.evaluate(()=>document.querySelector('.camera-zoom button:last-child').click())
+        await tick(40,true)
+        await page.evaluate(()=>document.querySelector('.camera-zoom button:nth-child(2)').click())
+        await tick(20,true)
+      }
+    }else if(dmt){
       for(const sample of [1,150,350,500,620,713,725,808,964,1192,1378,1585]){
         await page.evaluate(i=>{
           const slider=document.getElementById('seek')
@@ -289,7 +323,13 @@ async function run(create,baseline){
   await once(server,'listening')
   try{
     const origin='http://127.0.0.1:'+server.address().port
-    return [...await exercise(origin,false,baseline),...await exercise(origin,true,baseline)]
+    const frames=[...await exercise(origin,false,baseline),...await exercise(origin,true,baseline)]
+    if(!profile&&process.argv.includes('--venues')){
+      frames.push(...await exercise(origin,false,baseline,'arena=nanjing-2026&athlete=female&leotard=sofia-2022'))
+      frames.push(...await exercise(origin,true,baseline,'arena=tokyo-2019&athlete=male&leotard=pamplona-2025'))
+      frames.push(...await exercise(origin,true,baseline,'arena=st-petersburg-2018&athlete=female'))
+    }
+    return frames
   }finally{server.close()}
 }
 try{

@@ -1,25 +1,24 @@
-import {TimedFlight} from './timed-flight.js'
+import {TwistFlight} from './twist-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
-import {poses,rampArea,signed} from './flight.js'
-import {puckWithStraightArms} from './puck.js'
+import {poses,signed} from './flight.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
 import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
 import {noSomersaults,saltoName} from './skills.js'
 
 export const springDefaults=Object.freeze({...releaseDefaults,strictness:.0980392})
 export const maxStats=Object.freeze({jump:1,flip:1,twist:1})
+export const trampolineSettings=Object.freeze({...springDefaults,...maxStats,
+  unload:true,recover:true,progressive:true,auto:false,focus:false})
 export const maxJumpHeight=6
 const rad=Math.PI/180
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
-const twistRamp=.09
-const twistArmTime=.15
-const twistArmGap=.175
 const within=(value,target,width)=>target-width<value&&value<=target+width
 const horizontal=a=>within(a,90,28)||within(a,-90,28)
-const closed=s=>s==='straight'||s==='twist'||s==='puck'||s==='tuck'
+const closed=s=>s==='straight'||s==='twist'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
 const seat={...poses.straight,hip:93,knee:5,lean:5,shoulder:-18,spread:15,elbow:12}
@@ -92,7 +91,7 @@ export function landingSurface(angle,yaw,current,target,remaining=0){
 
 // Time, initial charge and angular changes come from Pose timing. All
 // translations and contact transitions come from the live spring system.
-export class SpringFlight extends TimedFlight {
+export class SpringFlight extends TwistFlight {
   constructor(settings={},meter,clips){
     super({...springDefaults,...settings},meter,clips)
   }
@@ -101,6 +100,7 @@ export class SpringFlight extends TimedFlight {
   }
   reset(){
     super.reset()
+    this.bedTwists=null
     this.dynamics=this.createDynamics(this.settings.progressive?{...loadFit,progressive:true}:
       this.settings.unload?loadFit:undefined)
     this.status='ready'
@@ -176,78 +176,17 @@ export class SpringFlight extends TimedFlight {
   }
   // Airborne twists start after the first takeoff, once the practice drop ends.
   get canStartTwist(){return this.count>0&&super.canStartTwist}
-  get usesCadenceTwist(){return true}
-  planTwist(amount,last){
-    if(!this.usesCadenceTwist)return super.planTwist(amount,last)
-    const chain=!!last
-    const shape=last?.shape??this.requestedTwistShape
-    const goal=shape==='puck'?puckWithStraightArms:poses.straight
-    const delay=last?.delay??this.twistPreparation(shape,goal)
-    const start=last?.start??this.t+delay
-    const segmentStart=Math.max(this.t,start)
-    const fromRate=chain?this.twistRate:0
-    const origin=this.twist
-    const target=this.twistGoal+amount
-    // Include the fraction of a tick at each input. Rounding both taps
-    // to physics steps can shift the measured gap by almost 7 ms.
-    const tap=this.t+this.buffer
-    const gap=chain?(tap-last.tap)/springDefaults.speed:Infinity
-    const burst=ease((.270-gap)/.100)
-    const {cruise}=this.twistTiming()
-    const rate=((amount===.25?.44:.55)+.55*burst)/(2*cruise)
-    // Continue from the angle and angular speed already on screen. Solve
-    // the plateau length after accounting for the area under both ramps.
-    const ramp=Math.min(twistRamp,(target-origin)/(rate+fromRate/2))
-    const rampDistance=ramp*(rate+fromRate/2)
-    const end=segmentStart+2*ramp+(target-origin-rampDistance)/rate
-    // Only linked taps under 175 ms pull in. Allow for clock roundoff
-    // so a tap right at the cutoff still keeps the arms straight.
-    const fold=gap+1e-9<twistArmGap?1:0
-    // Leave enough time to get all the way in and back out on short quarters.
-    const armTime=Math.min(twistArmTime,(end-segmentStart)/2)
-    // Continue an ongoing reach unless the target changes or release began.
-    const armReach=chain&&last.end-this.t>=last.armTime&&last.armReach.to===fold?
-      last.armReach:{start:segmentStart,from:this.armFold,to:fold,duration:armTime}
-    const turn={start,end,shape,goal,delay,straightArms:true,
-      from:last?.from??origin,targets:last?.targets??[],entry:last?.entry??this.basePose,
-      wrap:last?.wrap??this.puckWeight,segmentStart,origin,target,fromRate,rate,ramp,tap,
-      armTime,armReach}
-    return {turn,chain}
-  }
-  sampleTwist(turn){
-    if(!this.usesCadenceTwist)return super.sampleTwist(turn)
-    const {segmentStart,end,origin,target,fromRate,rate,ramp}=turn
-    const elapsed=this.t-segmentStart,left=end-this.t
-    if(elapsed<ramp){
-      const progress=clamp(elapsed/ramp)
-      this.twistRate=fromRate+(rate-fromRate)*ease(progress)
-      return origin+fromRate*elapsed+(rate-fromRate)*ramp*rampArea(progress)
+  // Each tap starts at toe-off. Keep the original spacing for the arms
+  // and each individual amount for mixed quarter and half twists.
+  get canQueueTwist(){return this.phase==='bed'}
+  get twistQueued(){return this.bedTwists?.length??super.twistQueued}
+  requestTwist(amount=.5){
+    if(this.phase==='bed'){
+      this.bedTwists=[...(this.bedTwists??[]),amount]
+      this.bedTapTimes=[...this.bedTapTimes,this.total+this.buffer]
+      return true
     }
-    if(left<ramp){
-      this.twistRate=rate*ease(left/ramp)
-      return target-rate*ramp*rampArea(left/ramp)
-    }
-    this.twistRate=rate
-    return origin+rate*elapsed+(fromRate-rate)*ramp/2
-  }
-  turnBody(){
-    this.twistRate=0
-    super.turnBody()
-  }
-  poseTwistArms(){
-    if(!this.usesCadenceTwist)return super.poseTwistArms()
-    const turn=this.turns[0]
-    if(!turn){this.armFold=0;return}
-    // Ease both ends of the reach and release before the last degree of yaw.
-    const {armTime,end,armReach}=turn
-    const close=ease((this.t-armReach.start)/armReach.duration)
-    const hold=ease((end-this.t)/armTime)
-    const pull=this.armFold=(armReach.from+(armReach.to-armReach.from)*close)*hold
-    if(!pull)return
-    if(this.twistShape==='puck'){
-      this.pose=mixPose(this.basePose,poses.puck,pull)
-      this.puckWeight=pull
-    }else this.wrapArms(pull,0,0)
+    return super.requestTwist(amount)
   }
   power(){
     if(this.phase!=='bed'||this.powered)return
@@ -263,8 +202,9 @@ export class SpringFlight extends TimedFlight {
     this.dynamics.athlete.vel[1]=this.v
   }
   // A contact computed by this tick's solver becomes input to the next
-  // tick. A candidate starts at zero and must stay active beyond 10 ms.
-  observe(){
+  // tick. Normally require four consecutive samples to filter brief
+  // changes of support between individual nodes.
+  observe(samples=4){
     const next=this.touching?(this.v>0?'rebound':'compression'):(this.v>0?'rise':'fall')
     // A recovering node can brush the soles from below just after
     // separation. Only a new compression can start another bounce.
@@ -272,10 +212,9 @@ export class SpringFlight extends TimedFlight {
     if(next===this.status){this.candidate=null;return}
     if(this.candidate!==next){
       this.candidate=next
-      this.observations=1
-      return
+      this.observations=0
     }
-    if(++this.observations<4)return
+    if(++this.observations<samples)return
     const old=this.status
     this.status=next
     this.candidate=null
@@ -362,8 +301,6 @@ export class SpringFlight extends TimedFlight {
     this.push=0
     this.pushWork=0
     this.spin=this.rotation=0
-    this.puckWeight=0
-    this.twistPoseChange=null
     this.curve=null
     this.plantX=this.x
     this.starting=false
@@ -419,7 +356,7 @@ export class SpringFlight extends TimedFlight {
     this.takeoffSpeed=this.v
     this.reversals=0
     this.peak=0
-    this.tuckTime=this.pikeTime=this.puckTime=0
+    this.tuckTime=this.pikeTime=0
     this.action=this.support==='feet'?'takeoff':'drop'
     this.basePose=this.pose=this.support==='feet'?poses.takeoff:impactPose(this.support)
     this.curve=null
@@ -428,6 +365,11 @@ export class SpringFlight extends TimedFlight {
     // A forecast is used only for rendering and the opening cue.
     const dy=this.bodyHeight-standingPlane
     this.duration=Math.max(releaseTick,(this.v+Math.sqrt(Math.max(0,this.v*this.v+2*this.gravity*dy)))/this.gravity)
+    if(this.bedTwists){
+      const taps=this.bedTwists
+      this.bedTwists=null
+      for(const amount of taps)this.requestTwist(amount)
+    }
     this.notice=''
   }
   bedPose(){
@@ -519,10 +461,23 @@ export class SpringFlight extends TimedFlight {
     this.h=Math.max(0,this.bodyHeight-standingPlane)
     if(!bed)this.peak=Math.max(this.peak,this.h)
     if(low<0)return this.crash('Off center')
-    if(Math.abs(x)>2.1){
-      // Hand off to the fall solver as the body approaches the cushion.
+    // On front and back drops the head or feet can reach a pad before
+    // the low point leaves the bed. Hand off before compression, while
+    // the articulated body can still land on the top of the cushion.
+    if(horizontal(signed(this.jointAngle)/rad)){
+      const facing=Math.cos(this.yaw)>=0?1:-1
+      const side=Math.sin(this.jointAngle)*facing>=0?'back':'front'
+      const span=this.dynamics.flatSpan(side,this.jointAngle,facing)
+      if(Math.abs(span.x)+span.radius>=TRAMPOLINE.bedLength/2){
+        const wing=this.safetyPlatforms?platformTop(span.x,span.radius):0
+        // The leading end can descend more than 4 cm in one tick.
+        const margin=Math.max(.04,dt*(Math.abs(this.spin)*span.radius-this.v))
+        if(this.hullY<=Math.max(TRAMPOLINE.endPadTop,wing)+margin)return this.crash('Off center')
+      }
+    }
+    if(Math.abs(x)>TRAMPOLINE.endJoint){
       const support=this.safetyPlatforms?Math.max(0,platformTop(x)):0
-      if(low<=matTop+.04+support)this.crash('Off center')
+      if(this.hullY<=.04+support)this.crash('Off center')
     }
   }
   step(dt=releaseTick){

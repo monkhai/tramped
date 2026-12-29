@@ -1,19 +1,23 @@
-import {rankedSocket} from './api.js'
-import '../home/preload.js'
-import {readArena, previewUrl} from '../home/options.js'
+import {leaderboardAvailable,rankedSocket} from './api.js'
+import {previewUrl} from '../home/options.js'
+import {preload} from '../home/preload.js'
 
 // The same venue still used on Home can stand in for the first frame
 // while the 3D renderer loads. No second full-screen loading page.
 const params = new URLSearchParams(location.search)
 const event = location.pathname.startsWith('/dmt') ? 'dmt' : 'trampoline'
-const requested = params.get('arena') ?? readArena()
-const arena = __VENUES__.includes(requested) ? requested : 'gym'
+// Direct links without a venue always start in the gym, even if the
+// home poster has a different saved selection.
+const requested = params.get('arena')
+const arena = Object.hasOwn(__VENUES__,requested) ? requested : 'gym'
 const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
-document.documentElement.style.setProperty('--venue-still',`url(${previewUrl(arena,event,view)})`)
+document.documentElement.style.setProperty('--venue-still','url('+previewUrl(arena,event,view)+')')
+preload([__ART__.floor,...__ART__.rooms[__VENUES__[arena]]])
 
 // Start the one socket alongside the download for explicit ranked links.
 // Hand the renderer the first message if it arrived before the gym did.
-if (params.get('ranked')==='1') {
+leaderboardAvailable().then(enabled => {
+  if (!enabled || params.get('ranked')!=='1') return
   const socket = rankedSocket(event)
   const pending = {socket}
   socket.onmessage = message => { pending.message = message }
@@ -31,4 +35,4 @@ if (params.get('ranked')==='1') {
     removeEventListener('pagehide',leave)
     return pending
   }
-}
+})

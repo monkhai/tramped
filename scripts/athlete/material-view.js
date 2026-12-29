@@ -13,7 +13,6 @@ const shots=[
   ['standing','Shoulders and jersey',28,110,.608,.010,.331],
   ['twist','Arm pull',84,5,.664,.041,.331],
   ['standing','Trouser drape',24,104,.695,.010,-.136,-.639],
-  ['puck','Bent knees',-24,57,.819,.189,-.067],
   ['pike','Hip folds',44,-9,.895,.481,.089],
   ['pike-tuck','Knee flexion',-9,6,.895,.481,.089],
   ['tuck','Shin grip',6,86,.657,.058,.256],

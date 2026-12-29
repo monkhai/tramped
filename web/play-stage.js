@@ -15,29 +15,32 @@ import {drops} from './drops.js'
 
 // Both renderers use the same view, contact logic and camera. The caller
 // prepares the gymnast asynchronously on the web and synchronously on iOS.
-export function createView(canvas,renderer,arenas){
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,60)
+export function createView(canvas,renderer,arenas,look){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(37,1,.1,look?115:60)
   scene.background=new T.Color(0xf3e8d9)
-  return {canvas,renderer,arenas,scene,camera}
+  return {canvas,renderer,arenas,look,scene,camera}
 }
 
-export function mountGym(trampoline,arenas){
+export function mountGym(trampoline,arenas,look){
   return arenas?arenas.mount(createGym,(_,entry)=>{
     setPadColor(trampoline.pads,entry?.pad)
-  }):createGym()
+  },look):createGym()
 }
 
 // Only the outer pivot receives world transforms. The athlete's cloth and
 // anatomy both evaluate the untransformed rig before each displayed frame.
 export function playStage(view,trampoline,gym,rig,aim){
-  const {canvas,renderer,arenas,scene,camera}=view
+  const {canvas,renderer,arenas,look,scene,camera}=view
   const fitSurface=contactSheet(trampoline,TRAMPOLINE.height)
   const person=new T.Group()
   canvas.setAttribute?.('aria-label',(rig.female?'Female':'Male')+' gymnast on the trampoline')
+  arenas?.dress?.(rig)
   const springHeight=springSupport(rig,trampoline)
   person.add(rig.root)
-  const shadows=contactLight(trampoline,rig)
   scene.add(gym,trampoline.root,person)
+  look?.light(scene,rig,trampoline)
+  const shadows=look?look.contact(trampoline,rig):contactLight(trampoline,rig)
+  if(look)aim(person.position)
   function length(p){
     rig.applyPose(p,true)
     const b=measure(rig)
@@ -57,27 +60,61 @@ export function playStage(view,trampoline,gym,rig,aim){
     }
     return y
   }
-  let lastPose,lastWrap,fitted,body
+  let lastPose,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
+    const wide=!shot&&look&&zoom<1
+    const scale=look?(canvas.magnification??1):1
+    const sample=look&&!shot?{
+      source:state.fall??state.dynamics??state,view:wide?'wide':azimuth,zoom:scale,
+      time:state.fall?.t??state.total-(state.previousFrame?state.stepSize*(1-state.fraction):0),
+      speed:state.timeScale,v:state.v
+    }:null
     person.position.set(0,0,0)
     person.rotation.set(0,0,0)
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
-    if(state.surface&&!state.fall){
-      state=springFrame(state)
-      Object.assign(state,fitSurface(state))
+    const surface=state.surface&&!state.fall
+    if(surface){
+      const frame=springFrame(state)
+      if(look){
+        frame.finishing=!!state.outBounce?.pose
+        frame.touchPose=state.stroke?.touch
+        frame.stroke=state.stroke
+        frame.incomingSpin=state.incomingSpin
+        frame.count=state.count
+        frame.time=sample?.time
+        frame.firstDrop=!shot&&(state.phase==='ready'||(state.phase==='air'&&state.starting))
+      }
+      state=frame
     }
+    // The replay camera depends only on the interpolated flight. Send
+    // the hall to the GPU before fitting the webbing, cloth and limbs.
+    camera.aspect=canvas.width/canvas.height
+    camera.zoom=!look&&arenas?.competing&&zoom<=1?(zoom<1?.66:.85):scale
+    const tracking=!shot&&state.cameraDrop!=null
+    if(wide)look.wide(camera,arenas?.competing)
+    else if(tracking&&look)look.track(camera,state,azimuth,zoom,arenas?.competing)
+    else if(tracking)springCamera(camera,state,azimuth,zoom,canvas.magnification)
+    if(wide||tracking)look?.prepare(renderer,scene,camera)
+    if(surface)Object.assign(state,fitSurface(state))
     const motion=state.fall??state
-    const pose=state.fall?motion.pose:state.frontWeight?
+    const sourcePose=state.fall?motion.pose:state.frontWeight?
       frontView(state,trampoline.heightAt,rig.female):seatView(state,trampoline.heightAt)
-    const wrap=motion.puckWeight??0
+    const pose=!surface||!sample?sourcePose:state.firstDrop?
+      look.firstDrop(sourcePose,sample.time):look.reach(sourcePose,state)
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.
-    const changed=!samePose(pose,lastPose)||wrap!==lastWrap||fitted?.sit
+    const changed=(look?pose!==lastPose:!samePose(pose,lastPose))||fitted?.sit
     if(changed){
-      fitted=rig.applyPose(pose,false,wrap)
-      body=measure(rig,'center')
-      lastPose=pose;lastWrap=wrap
+      // The preparation only changes arms and head. Keep the original
+      // reference centre for the drop and all visible support readings.
+      if(sourcePose!==pose){
+        rig.applyPose(sourcePose,true)
+        body=measure(rig,'center')
+      }
+      fitted=rig.applyPose(pose,false)
+      if(sourcePose===pose)body=measure(rig,'center')
+      lastPose=pose
     }
     rig.root.position.copy(body.center).negate()
     // In rig space +X is forward and +Z is the athlete's right.
@@ -99,7 +136,7 @@ export function playStage(view,trampoline,gym,rig,aim){
       person.position.set(state.x,height,0)
       if(plant){
         person.updateMatrixWorld(true)
-        rig.plantHands(trampoline.heightAt,plant)
+        rig.plantHands?.(trampoline.heightAt,plant)
       }
     }else if(state.phase==='air'||state.phase==='miss'){
       trampoline.setDeflection(0)
@@ -119,16 +156,19 @@ export function playStage(view,trampoline,gym,rig,aim){
       const y=trampoline.heightAt(bedX,.10)-minY
       person.position.set(bedX-dx,incoming?Math.max(y,land-state.depth):y,0)
     }
+    if(look)aim(person.position)
     person.updateMatrixWorld(true)
-    shadows()
     const x=person.position.x
-    camera.aspect=canvas.width/canvas.height
-    // Leave space for the safety platforms in the competition views.
-    camera.zoom=arenas?.competing&&zoom<=1?(zoom<1?.66:.85):1
-    if(!shot&&state.cameraDrop!=null)springCamera(camera,state,azimuth,zoom,canvas.magnification)
-    else frameStudy(state,motion,pose,x,azimuth,zoom,shot)
-    aim?.(person.position,camera,trampoline.root,person,changed)
-    renderer.render(scene,camera)
+    if(!wide&&!tracking)frameStudy(state,motion,pose,x,azimuth,zoom,shot)
+    // A planted sock rolls over the forefoot as the ankle straightens.
+    // Fit only the surfaces seen by the camera and the shadow caster.
+    // Support, the mass centre and the returned readings use the rig above.
+    if(look)look.draw(renderer,scene,camera,{shadows,state,fitted,sample})
+    else{
+      shadows()
+      aim?.(person.position,camera,trampoline.root,person,changed)
+      renderer.render(scene,camera)
+    }
     return {com:person.position.y,depth:-trampoline.heightAt(bedX??x,0),x,footX:x+dx,bedX,angle:motion.angle}
   }
   // Authored shots, single-pose studies and the older practice modes

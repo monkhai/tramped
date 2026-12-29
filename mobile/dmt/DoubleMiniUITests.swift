@@ -59,7 +59,7 @@ final class DoubleMiniUITests: XCTestCase {
         let current = arena.label
         arena.tap()
         web.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose leotard, current leotard")).firstMatch.tap()
-        control("Nanjing 2026, Ivan Litvinovich").tap()
+        control("Nanjing 2026, Ivan Litvinovich · BLR").tap()
         control("Use Nanjing 2026 leotard").tap()
         _ = control("Run")
         app.terminate()
@@ -77,5 +77,14 @@ final class DoubleMiniUITests: XCTestCase {
         control("Play").tap()
         control("Exit replay").tap()
         XCTAssertTrue(control("Run").isHittable)
+    }
+
+    func testSaveMiss() {
+        control("Run", timeout: 25).tap()
+        control("Jump").tap()
+        control("Save run").tap()
+        let name = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] 'double-mini-'")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 8), "Missing saved run in the share sheet")
     }
 }

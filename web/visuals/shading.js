@@ -35,7 +35,7 @@ export function shadeAthlete(rig,data,texture,fiber,publish){
   // Capture it once. Three.js interpolates the frozen coordinates with
   // the moving mesh when the forearms twist or the trousers stretch.
   rig.applyPose({spread:9})
-  if(order.length!==10||order.some(n=>!names[n])||grips?.join()!=='tuck,pike'||data.length!==extra+2*panel)
+  if(order.length!==9||order.some(n=>!names[n])||grips?.join()!=='tuck,pike'||data.length!==extra+2*panel)
     throw Error('Rebuild athlete shading with npm run bake')
   let start=0,index=0,panelOffset=0
   rig.root.traverse(mesh=>{
@@ -70,6 +70,9 @@ export function shadeAthlete(rig,data,texture,fiber,publish){
     const cache=m.customProgramCacheKey()
     const compile=m.onBeforeCompile
     const details=material.prepare(mesh)
+    // Register uniform-only maps once. Keep the bindings for context recovery.
+    if(attr.bindPoint)m.userData.shaderTextures=[texture,fiber,m.userData.jersey]
+    else if(m.userData.drape)m.userData.shaderTextures=[m.userData.drape]
     m.customProgramCacheKey=()=>cache+'-fitted'
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer)

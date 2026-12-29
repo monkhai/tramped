@@ -1,18 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PlayableSpring} from '../web/visuals/spring-frame.js'
-import {Attempt,tickMs,trampolineSettings} from '../web/ranked/rules.js'
+import {createPracticeFlight} from '../web/practice-mode.js'
+import {Attempt} from '../web/ranked/rules.js'
 import {Repetitions} from '../web/ranked/repetition.js'
 import {example} from '../web/dmt/replay.js'
+import {LivePass} from '../web/dmt/presentation.js'
+import {controlClock} from '../web/ranked/clock.js'
 import {LiveRun,simulation,inspectRecording} from './simulation.js'
 import {skillList} from './standings.js'
 
 function routine(stop = 10) {
   const run = new LiveRun('trampoline')
-  const client = new Attempt('trampoline',new PlayableSpring(trampolineSettings))
+  const client = new Attempt('trampoline',createPracticeFlight())
+  assert.deepEqual(client.game.settings,run.attempt.game.settings)
   const input = (tick,key,down) => {
     client.input(key,down)
-    run.receive([tick,key,down],tick*tickMs)
+    run.receive([tick,key,down],tick*client.tickMs)
   }
   input(0,'Space',1)
   let last = 0
@@ -23,7 +26,7 @@ function routine(stop = 10) {
       last = game.count
       input(i,'ArrowUp',1)
       input(i,'ArrowUp',0)
-    } else if (i%30===0 || client.result) run.receive([i],i*tickMs)
+    } else if (i%30===0 || client.result) run.receive([i],i*client.tickMs)
   }
   assert.deepEqual(client.landings,run.attempt.landings)
   assert.deepEqual(client.result,run.attempt.result)
@@ -123,24 +126,60 @@ test('warm-up alone and a break after skill nine cannot post',()=>{
 
 test('Double Mini requires two skills and a stable landing, never the run-up alone',()=>{
   const pass = simulation('dmt')
+  assert.equal(pass.game.settings.auto,true)
+  assert.equal(pass.game.timeScale,.85)
+  assert.equal(pass.tickMs,5/.85)
   while (!pass.result) {
     example(pass.game)
     pass.advance(pass.tick+1)
   }
-  assert.deepEqual(pass.result,{state:'verified',points:1740,count:2,parts:{landing:1000,difficulty:740}})
+  assert.deepEqual(pass.result,{state:'verified',points:2370,count:2,parts:{landing:1000,difficulty:1370}})
   assert.deepEqual(pass.landings.map(l => l.leg),['Mount','Dismount'])
   const straight = simulation('dmt')
   straight.input('Space',1)
   straight.advance(556)
   straight.input('Space',0)
-  straight.advance(859)
-  straight.input('Space',1)
   straight.advance(1800)
   assert.equal(straight.result.state,'incomplete')
   assert.match(straight.result.reason,/mount and dismount/)
 })
 
-test('puck is reserved for Double Mini when twisting from a tuck',()=>{
+test('ranked passes use the same inputs, elapsed time, bed taps and verdict as Free Play',()=>{
+  for(const routine of ['quad','split','full','rudy']){
+    const server=new LiveRun('dmt')
+    const {inertia,clips}=server.attempt.game
+    const practice=new LivePass({routine},inertia,clips)
+    for(let i=0;i<1800&&!practice.ended;i++){example(practice);practice.step()}
+    assert.equal(practice.outcome.zone,'A')
+    const game=new LivePass({},inertia,clips)
+    const attempt=new Attempt('dmt',game)
+    let now=0
+    const clock=controlClock({attempt},{
+      send:frame=>server.receive(frame,now),progress(){},checking(){},abort:assert.fail
+    })
+    let next=0
+    for(let tick=0;tick<1800&&!attempt.result;tick++){
+      now=tick*5/.85+.01
+      clock.at(now)
+      while(practice.inputs[next]?.at===tick){
+        const {key,down,twist}=practice.inputs[next++]
+        if(!down)clock.release(game,key,now)
+        else if(key==='ArrowUp')clock.twist(game,now,twist)
+        else clock.press(game,key,now)
+      }
+      if(tick===20)clock.press(game,'KeyS',now) // ignored during the run
+    }
+    assert.deepEqual(game.inputs,practice.inputs)
+    assert.deepEqual(game.steps,practice.steps)
+    assert.deepEqual(game.outcome,practice.outcome)
+    assert.equal(attempt.result.state,'verified')
+    assert.deepEqual(server.attempt.result,attempt.result)
+    assert.deepEqual(server.attempt.landings,attempt.landings)
+    assert.deepEqual(inspectRecording('dmt',server.recording()).result,attempt.result)
+  }
+})
+
+test('twisting from tuck uses straight in both ranked events',()=>{
   const attempt = simulation('trampoline')
   const g = attempt.game
   attempt.input('Space',1)
@@ -151,7 +190,7 @@ test('puck is reserved for Double Mini when twisting from a tuck',()=>{
   assert.equal(g.turns[0].shape,'straight')
   const pass = simulation('dmt')
   while (!pass.result) { example(pass.game); pass.advance(pass.tick+1) }
-  assert.equal(pass.game.steps[0].twistShape,'puck')
+  assert.equal(pass.game.steps[0].twistShape,'straight')
 })
 
 test('live verifier refuses scores, arbitrary state, resets, invalid edges, skipped time and time travel',()=>{
@@ -172,5 +211,5 @@ test('live verifier refuses scores, arbitrary state, resets, invalid edges, skip
   assert.throws(()=>replay.receive([39,'Space',0],270))
   const flood = fresh()
   flood.receive([0,'Space',1],0)
-  assert.throws(()=>{for(let i=1;i<=78;i++) flood.receive([i],i*tickMs)})
+  assert.throws(()=>{for(let i=1;i<=78;i++) flood.receive([i],i*flood.attempt.tickMs)})
 })

@@ -33,9 +33,9 @@ function bindTorso(bind,rig,state){
   }
 }
 
-export function displayRig(athlete,{deferStudy=false,panels,capture}={}){
+export function displayRig(athlete,{deferStudy=false,capture}={}){
   const female=athlete==='female'
-  const state={female,panels,capture}
+  const state={female,capture}
   const binding=math?.bindMesh?{}:null
   const rig=createAthlete({
     sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
@@ -48,7 +48,6 @@ export function displayRig(athlete,{deferStudy=false,panels,capture}={}){
       return deform
     }
   })
-  state.panels=null
   rig.female=female
   fitHead(rig.joints.neck,female)
   fitMotion(rig,state)
@@ -59,6 +58,26 @@ export function displayRig(athlete,{deferStudy=false,panels,capture}={}){
   state.shins=null
   if(binding)bindTorso(binding,rig,state)
   if(deferStudy)return rig
+  rig.applyPose({})
+  return rig
+}
+
+// The dressed body is skinned in the vertex shader. Keep the original
+// pose hierarchy and fitted contact patches, without deforming another
+// full set of torso, leg and hand vertices behind the visible surface.
+export function castRig(athlete){
+  const state={female:athlete==='female'},feet=[]
+  const rig=createAthlete({
+    contactsOnly:true,arms:fitArms,
+    sock(mesh,ankle,side){
+      feet.push(fitSock(mesh,ankle,side,state))
+    }
+  })
+  rig.female=state.female
+  rig.castDriver=true
+  fitMotion(rig,state,feet)
+  // Establish the exact same reference transform for the hand/calf fit.
+  rig.applyPose(pike)
   rig.applyPose({})
   return rig
 }

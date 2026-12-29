@@ -1,14 +1,21 @@
 import {Attempt} from './rules.js'
 import {controlClock} from './clock.js'
-import {rankedSocket,request,startLabel} from './api.js'
+import {leaderboardAvailable,rankedSocket,request,startLabel} from './api.js'
 import {scorecard} from './scorecard.js'
 import {readOptions} from '../home/options.js'
 
 // Keep the existing camera, renderer, key bindings and touch controls. Only
 // the hosted game can switch from the practice clock to a live attempt.
-export function rankedGame(event,{start,leave,invalidate,progress:onProgress}) {
+export async function rankedGame(event,{start,leave,invalidate,progress:onProgress}) {
   const games = document.querySelector('.games-link')
   if (!games) return
+  const url = new URL(location.href)
+  const autoStart = url.searchParams.get('ranked')==='1'
+  if (autoStart) {
+    url.searchParams.delete('ranked')
+    history.replaceState(history.state,'',url)
+  }
+  if (!await leaderboardAvailable()) return
   const mini = event === 'dmt'
   const slot = document.createElement('div')
   slot.className = 'ranked-slot'
@@ -285,12 +292,7 @@ export function rankedGame(event,{start,leave,invalidate,progress:onProgress}) {
   document.addEventListener('visibilitychange',() => {
     if (document.hidden && current?.attempt && !current.attempt.result) abort('The game lost focus.')
   })
-  const url = new URL(location.href)
-  if (url.searchParams.get('ranked')==='1') {
-    url.searchParams.delete('ranked')
-    history.replaceState(history.state,'',url)
-    begin()
-  }
+  if (autoStart) begin()
   return {
     get pending() { return !!current },
     get active() { return !!current?.attempt },

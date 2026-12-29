@@ -1,6 +1,9 @@
 {
   "buildCommand": "npm run build:site",
   "outputDirectory": "dist",
+  "redirects": [
+    {"source": "/dmt/touch.html", "destination": "/dmt/", "permanent": true}
+  ],
   "headers": [
     {
       "source": "/game/:file*",

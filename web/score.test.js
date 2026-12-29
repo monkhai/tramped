@@ -22,8 +22,6 @@ test('landings earn FIG difficulty in tenths from their actual rotation and shap
     [{twist:.25},'Quarter twist',0],
     [{twist:.5},'Half twist',1],
     [{twist:.75},'¾ twist',1],
-    [{twist:.5,shape:'puck'},'Puck + half twist',1],
-    [{direction:'back',flip:1,twist:.5,shape:'puck'},'Back puck + half twist',6],
     [{twist:1},'Full twist',2],
     [{twist:1.5},'1½ twists',3],
     [{direction:'front',flip:.995,shape:'tuck'},'Front tuck',5],
@@ -92,8 +90,11 @@ test('the live tally keeps ten skills and the session history keeps every landed
   s.recenter()
   assert.deepEqual(s.recentSkills,[])
   s.land(landing(1,{shape:'pike'}))
-  assert.deepEqual(s.recentSkills,[{label:'Pike jump',difficulty:1,number:14}])
-  assert.equal(s.skillHistory.length,14)
+  assert.deepEqual(s.recentSkills,[{label:'Pike jump',difficulty:1,number:1}])
+  s.land(landing(2,{twist:.5}))
+  assert.deepEqual(s.recentSkills.map(item=>item.number),[1,2])
+  assert.equal(s.skillHistory.length,15)
+  assert.deepEqual(s.skillHistory.slice(-3).map(item=>item.number),[13,1,2])
   s.reset()
   assert.deepEqual(s.recentSkills,[])
   assert.deepEqual(s.skillHistory,[])

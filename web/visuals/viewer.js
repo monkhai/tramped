@@ -1,33 +1,39 @@
 import {names,turntable} from './turntable.js'
 import {watchDisplay} from '../frames.js'
 import {previewMeter} from '../preview-stats.js'
+import {appearance} from './appearance.js'
 import {readAthlete,athleteUrl,viewerOptions} from '../home/options.js'
+import {arenas,arenaById,gym} from '../arenas/catalog.js'
+import {leotardName,leotardUrl} from '../arenas/wardrobe.js'
 import {degrees,angles} from './stills.js'
 import registration from './registration.json' with {type:'json'}
 import tuck from '../../design/reference-turns/tuck.png'
 import pike from '../../design/reference-turns/pike.png'
 import straight from '../../design/reference-turns/straight.png'
-import puck from '../../design/reference-turns/puck.png'
 import twist from '../../design/reference-turns/twist.png'
 import takeoff from '../../design/reference-turns/takeoff.png'
 import front from '../../design/reference-turns/front.png'
 import back from '../../design/reference-turns/back.png'
 import seat from '../../design/reference-turns/seat.png'
 import standing from '../../design/reference-turns/standing.png'
-const art={tuck,pike,straight,puck,twist,takeoff,front,back,seat,standing}
-const order=['standing','takeoff','straight','tuck','pike','twist','puck','seat','front','back']
+const art={tuck,pike,straight,twist,takeoff,front,back,seat,standing}
+const order=['standing','takeoff','straight','tuck','pike','twist','seat','front','back']
 const tall=['standing','takeoff','straight','twist']
 const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')
 const perf=__PREVIEW_STATS__&&previewMeter(canvas)
 const params=new URLSearchParams(location.search)
-const athlete=readAthlete()
-const gymnast=athlete==='female'?'Female gymnast':'Male gymnast'
+let athlete=readAthlete()
 const gameLink=document.querySelector('.brand')
-gameLink.href=athleteUrl(gameLink.href,athlete)
-canvas.setAttribute('aria-label',gymnast+'. Drag to rotate.')
+const gymnast=el('gymnast'),kit=el('kit')
+gymnast.value=athlete
+for(const entry of arenas){
+  const name=entry===gym?'Training kit':leotardName(entry)
+  kit.add(new Option(name,entry.id))
+}
+kit.value=arenaById(params.get('leotard')).id
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
-let {name,compare}=viewerOptions(params,athlete,names)
+let {name,compare,compareArt}=viewerOptions(params,athlete,names)
 let angle=degrees(Number(params.get('angle'))||0),pitch=0,zoom=1,offset=0
 let playing=false,start=0,origin=0,drag=null,queued=false,view
 let previous=''
@@ -45,7 +51,7 @@ for(const a of angles){
   const b=document.createElement('button')
   b.style.left=a/360*100+'%'
   b.textContent=a+'°'
-  b.setAttribute('aria-label','Match '+a+' degree painting')
+  b.setAttribute('aria-label','View at '+a+' degrees')
   b.onclick=()=>{stop();pitch=0;setAngle(a)}
   marks[a]=b
   el('stops').append(b)
@@ -89,7 +95,8 @@ function draw(){
   range.style.setProperty('--progress',angle*100/359+'%')
   range.setAttribute('aria-valuetext',angle+' degrees')
   for(const a of angles)marks[a].setAttribute('aria-pressed',angle===a)
-  canvas.setAttribute('aria-label',gymnast+'. '+names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
+  const title=athlete==='female'?'Female gymnast':'Male gymnast'
+  canvas.setAttribute('aria-label',title+'. '+names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
   el('loading').hidden=true
   if(__PREVIEW_STATS__)perf?.end()
   if(playing)request()
@@ -100,17 +107,22 @@ function request(){
     draw()
   })}
 }
+function withKit(href){
+  return leotardUrl(athleteUrl(href,athlete),arenaById(kit.value))
+}
 function remember(){
+  gameLink.href=withKit(gameLink.href)
   if(location.protocol==='file:')return
-  const url=athleteUrl(location.href,athlete)
+  const url=withKit(location.href)
   url.searchParams.set('pose',name)
   url.searchParams.set('angle',angle)
-  if(compare&&athlete==='female')url.searchParams.set('compare','1')
-  else if(compare)url.searchParams.delete('compare')
+  if(compare)url.searchParams.delete('compare')
   else url.searchParams.set('compare','0')
   history.replaceState(null,'',url)
 }
 function layout(){
+  compare=compareArt&&athlete!=='female'
+  el('compare').hidden=athlete==='female'
   if(compare&&!images[name]){
     const warm=globalThis.trampedPainting
     const img=images[name]=warm?.getAttribute('src')===art[name]?warm:new Image()
@@ -150,8 +162,33 @@ function magnify(change){
   offset=bound(offset,-.56*(zoom-1)/zoom,.56*(zoom-1)/zoom)
   request()
 }
+// Inspect both fits against the same pose, lens and garment. This study
+// never changes the gymnast or kit saved in the game.
+gymnast.onchange=async()=>{
+  stop()
+  gymnast.disabled=kit.disabled=el('save').disabled=true
+  el('loading').hidden=false
+  try{
+    await view.select(gymnast.value)
+    athlete=gymnast.value
+    view.dress(arenaById(kit.value))
+    layout()
+    remember()
+  }catch(error){
+    gymnast.value=athlete
+    el('loading').textContent='Could not load the selected gymnast.'
+    console.error(error)
+  }finally{
+    gymnast.disabled=kit.disabled=el('save').disabled=false
+  }
+}
+kit.onchange=()=>{
+  view.dress(arenaById(kit.value))
+  remember()
+  request()
+}
 el('rotate').onclick=()=>play(!playing)
-el('compare').onclick=()=>{compare=!compare;pitch=0;layout();remember()}
+el('compare').onclick=()=>{compareArt=!compareArt;pitch=0;layout();remember()}
 el('less').onclick=()=>{stop();setAngle(angle-1)}
 el('more').onclick=()=>{stop();setAngle(angle+1)}
 el('in').onclick=()=>magnify(1.25)
@@ -194,7 +231,7 @@ for(const target of [canvas,reference]){
   },{passive:false})
 }
 addEventListener('keydown',e=>{
-  if(e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest?.('select'))return
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
     e.preventDefault();stop();setAngle(angle+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?45:1))
   }else if(e.code==='Space'&&!e.target.closest('button,a')){
@@ -206,7 +243,12 @@ const resolutionChanged=watchDisplay(canvas,request)
 const sizes=new ResizeObserver(request)
 sizes.observe(canvas);sizes.observe(reference)
 choose(name)
-turntable(canvas,true,athlete).then(v=>{view=v;request()}).catch(e=>{
+turntable(canvas,true,athlete,appearance).then(v=>{
+  view=v
+  if(kit.value!==gym.id)view.dress(arenaById(kit.value))
+  gymnast.disabled=kit.disabled=false
+  request()
+}).catch(e=>{
   el('loading').textContent='The 3D model requires WebGL 2.'
   console.error(e)
 })

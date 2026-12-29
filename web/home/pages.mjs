@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {deflateSync} from 'node:zlib'
 import {build} from 'esbuild'
 import sharp from 'sharp'
+import {embedArtwork} from '../../scripts/venue/embed.mjs'
 import {engineBundle} from '../../engine/bundle.mjs'
 import {previewStats} from '../../scripts/preview.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
@@ -16,9 +17,9 @@ export const preview = previewStats()
 // The hosted and file:// editions share their markup, styles and game entry.
 export const pages = {
   trampoline: {entry:'practice.js', template:'template.html', styles:['hud.css', ...wardrobe]},
-  dmt: {entry:'dmt/game.js', template:'dmt/template.html', styles:['hud.css', 'dmt/game.css', ...wardrobe]},
+  dmt: {entry:'dmt/game.js', template:'dmt/template.html', styles:['hud.css', 'dmt/game.css', ...wardrobe, 'dmt/examples.css']},
   turntable: {entry:'visuals/viewer.js', template:'visuals/viewer.html', styles:['visuals/viewer.css']},
-  phone: {entry:'../mobile/dmt/game.mjs', template:'../mobile/dmt/template.html', styles:['../mobile/dmt/game.css', ...wardrobe]}
+  phone: {entry:'../mobile/dmt/game.mjs', template:'../mobile/dmt/template.html', styles:['../mobile/dmt/game.css', ...wardrobe, 'dmt/examples.css']}
 }
 
 export const entry = name => fileURLToPath(web(pages[name].entry))
@@ -40,7 +41,10 @@ export function packMesh(json) {
 export async function pageHTML(name, script, publishStyle) {
   const {template, styles} = pages[name]
   const sheets = preview ? [...styles,'preview-stats.css'] : styles
-  const [html, license, ...css] = await Promise.all([template, '../node_modules/three/LICENSE', ...sheets].map(read))
+  const notices = ['../node_modules/three/LICENSE']
+  if (name !== 'phone') notices.push('cast/ORIGIN.md', 'cast/LICENSE.txt')
+  const [html, licenses, css] = await Promise.all([read(template), Promise.all(notices.map(read)), Promise.all(sheets.map(read))])
+  const license = licenses.join('\n\n')
   const text = css.join('')
   const style = publishStyle ? '<link rel="stylesheet" href="' + await publishStyle(text) + '">' : '<style>' + text + '</style>'
   return html.replace('<style>/* STYLE */</style>', () => style)
@@ -48,14 +52,15 @@ export async function pageHTML(name, script, publishStyle) {
     .replace(/<script>\/\* (?:GAME|BUNDLE) \*\/<\/script>/, () => script)
 }
 
-export async function bundleOptions(hosted) {
+export async function bundleOptions(hosted, phone = false) {
   const loader = {...engineBundle.loader, '.webp':'dataurl'}
   if (hosted) Object.assign(loader, {'.png':'file', '.webp':'file', '.bin':'file'})
   return {
     bundle:true, platform:'browser', target:['es2021', 'safari16'], minify:true, loader,
-    define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:'true',
+    define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:String(phone),
+      __FILM_CAST__:String(!phone), __GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
       __PREVIEW_STATS__:String(preview)},
-    plugins:[{name:'game-art', setup(b) {
+    plugins:[embedArtwork, {name:'game-art', setup(b) {
       b.onLoad({filter:/\/pose\/assets\/(body|pelvis)\.json$/}, async ({path}) => {
         const data = packMesh(await readFile(path))
         return {
@@ -70,7 +75,7 @@ export async function bundleOptions(hosted) {
       b.onLoad({filter:/.*/, namespace:'painting'}, async ({pluginData}) => ({
         contents:await lossless(pluginData), loader:loader['.webp']
       }))
-      b.onLoad({filter:/shading\.bin$/}, async ({path}) => ({
+      if (phone) b.onLoad({filter:/shading\.bin$/}, async ({path}) => ({
         contents:deflateSync(await readFile(path), {level:9}),
         loader:loader['.bin']
       }))
@@ -83,15 +88,11 @@ const workerOptions = {
   format:'iife', minify:true
 }
 
-export function artWorker(options) {
-  return build({...workerOptions, ...options})
-}
-
-async function inlineCourt(lane) {
-  const worker = await artWorker({write:false})
+async function inlineCourt() {
+  const worker = await build({...workerOptions, write:false})
   const launch = await build({
     stdin:{
-      contents:"import {warmCourt} from './warm.js';warmCourt(" + lane + ", null, " +
+      contents:"import {warmCourt} from './warm.js';warmCourt(true, null, " +
         JSON.stringify(worker.outputFiles[0].text) + ")",
       resolveDir:fileURLToPath(web('home/'))
     },
@@ -102,13 +103,13 @@ async function inlineCourt(lane) {
 
 export async function standalone(name, destination) {
   const bundle = await build({
-    ...await bundleOptions(false), entryPoints:[entry(name)], format:'iife', write:false,
+    ...await bundleOptions(false, name === 'phone'), entryPoints:[entry(name)], format:'iife', write:false,
     legalComments:'inline'
   })
   const script = bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')
   let page = await pageHTML(name, '<script>' + script + '</script>')
-  if (name !== 'turntable') {
-    const launch = await inlineCourt(name !== 'trampoline')
+  if (name === 'phone') {
+    const launch = await inlineCourt()
     page = page.replace('<title>', () => '<script>' + launch + '</script>\n<title>')
   }
   await writeFile(destination, page)

@@ -1,7 +1,7 @@
 // Run against a fresh dist/ or set PREVIEW_URL to check a deployed build.
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 import {gameServer} from '../serve.mjs'
 
 const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core')
@@ -17,6 +17,39 @@ function assetPath(path) {
 }
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
+
+async function checkHiddenLeaderboard() {
+  const page = await browser.newPage({viewport:{width:1440,height:900}})
+  if (!server) await page.route('**/api/features', route => route.fulfill({json:{leaderboard:false}}))
+  const connections = []
+  page.on('websocket', socket => connections.push(socket.url()))
+  try {
+    await page.goto(origin+'/?board=trampoline')
+    await page.waitForFunction(async () => await window.trampedLeaderboardAvailable === false)
+    assert.equal(await page.getByRole('button',{name:'Leaderboard'}).count(),0)
+    assert.equal(await page.locator('#leaderboard').count(),0)
+    assert.ok(await page.getByRole('link',{name:'Play Trampoline'}).isVisible())
+    assert.ok(await page.getByRole('link',{name:'Play Double Mini'}).isVisible())
+    assert.equal(new URL(page.url()).search,'')
+    await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    await snap(page,'leaderboard-off-home')
+    for (const path of ['/trampoline.html','/dmt/']) {
+      await page.goto(origin+path+'?ranked=1')
+      await page.waitForURL(origin+path)
+      await page.waitForFunction(async () => await window.trampedLeaderboardAvailable === false)
+      assert.equal(await page.locator('.ranked-slot, .ranked-connecting').count(),0)
+      assert.ok(await page.getByRole('link',{name:'Back to games'}).isVisible())
+      if (path==='/trampoline.html') {
+        await page.waitForSelector('#stage canvas[data-phase=ready]')
+        await snap(page,'leaderboard-off-trampoline')
+      }
+    }
+    assert.deepEqual(connections,[])
+    console.log('Leaderboard hidden on Home and both ranked links open Free Play')
+  } finally {
+    await page.close()
+  }
+}
 
 async function checkLeaderboard(mobile) {
   const label = mobile ? 'phone' : 'desktop'
@@ -44,6 +77,7 @@ async function checkLeaderboard(mobile) {
   // Keep layout checks deterministic even when the deployed board is empty.
   // check:ranked uses a fresh Postgres schema, real WebSockets and guest posting.
   const reads = []
+  await page.route('**/api/features', route => route.fulfill({json:{leaderboard:true}}))
   await page.route('**/api/leaderboard?event=*', route => {
     const event = new URL(route.request().url()).searchParams.get('event')
     reads.push(event)
@@ -56,7 +90,7 @@ async function checkLeaderboard(mobile) {
   })
   try {
     await page.goto(origin)
-    assert.ok(await trigger.isVisible())
+    await trigger.waitFor({state:'visible'})
     assert.ok(await dialog.isHidden())
     await page.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
     await captureStage('web-home')
@@ -149,6 +183,7 @@ async function exercise(mobile) {
   const sizes = mobile ? [[320,480], [320,568], [480,320], [568,320], [667,375], [852,393], [768,1024], [1024,768], [393,852]]
     : [[viewport.width, viewport.height]]
   const page = await browser.newPage({viewport, hasTouch:mobile, isMobile:mobile})
+  await page.route('**/api/features', route => route.fulfill({json:{leaderboard:true}}))
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
   const tap = selector => mobile ? page.tap(selector) : page.click(selector)
@@ -226,7 +261,7 @@ async function exercise(mobile) {
       if (width === 568) await snap(page, 'landscape-settings')
     }
     assert.equal(await page.isChecked('#audio'), false)
-    const miniPath = mobile ? '/dmt/touch.html' : '/dmt/'
+    const miniPath = '/dmt/'
     const preview = page.getByRole('dialog', {name:'Choose arena'})
     const venue = async name => assert.equal(await preview.locator('h2').textContent(), name)
     const painted = async (id, sport) => {
@@ -341,7 +376,7 @@ async function exercise(mobile) {
       await swipe('touchMove', 90)
       await swipe('touchEnd')
       await leotard('Nanjing 2026')
-      await tap('#wardrobe [aria-label="Sofia 2022, Dylan Schmidt"]')
+      await tap('#wardrobe [aria-label="Sofia 2022, Hikaru Mori · JPN"]')
     } else {
       for (let i=0; i<4; i++) await page.keyboard.press('ArrowRight')
     }
@@ -441,14 +476,22 @@ async function exercise(mobile) {
       await page.waitForFunction(selector => document.querySelector(selector).style.getPropertyValue('--charge') === '0%', pad(key))
       assert.equal(await page.isVisible('#gameStatus'), false)
     }
+    const checkStartClear = async selector => {
+      const start = await page.locator('.ranked-start').boundingBox()
+      const control = await page.locator(selector).boundingBox()
+      assert.ok(start && control && (start.x + start.width <= control.x || control.x + control.width <= start.x ||
+        start.y + start.height <= control.y || control.y + control.height <= start.y),
+        'Ranked start must leave ' + selector + ' unobstructed')
+    }
     const checkGameControls = async () => {
-      assert.equal(await page.isVisible('nav > .ranked-end'), false, 'Only ranked attempts have an end button')
-      assert.ok(await page.locator('nav > button:not(.ranked-end), .pads button').evaluateAll(buttons => buttons.every(button => {
+      assert.ok(await page.locator('.ranked-end').isHidden())
+      assert.ok(await page.locator('nav > button:not([hidden]), .camera-zoom button, .pads button:not([hidden])').evaluateAll(buttons => buttons.every(button => {
         const {left,right,top,bottom,height} = button.getBoundingClientRect()
         return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && height >= 44 &&
           document.elementFromPoint((left + right)/2, (top + bottom)/2)?.closest('button') === button
       })), 'Game controls fit inside the viewport and can be pressed')
     }
+    assert.equal(await page.locator('.pads > button:visible').count(), 7)
     await checkGameControls()
     await snap(page, label + '-free-play')
     if (mobile) {
@@ -460,8 +503,10 @@ async function exercise(mobile) {
     }
     await tap('#pause')
     assert.equal(await page.isVisible('#pausedSkillTally'), false)
+    assert.equal(await page.isVisible('#savePaused'), false)
     assert.deepEqual(await page.locator('#menu .tabs button').allTextContents(), ['Free play', 'Keys'])
-    assert.equal(await page.locator('#menu input').count(), 0)
+    assert.deepEqual(await page.locator('#menu input').evaluateAll(items => items.map(item => item.id)), ['reduceGPU'])
+    assert.equal(await page.isChecked('#reduceGPU'), false)
     assert.doesNotMatch(await page.locator('#menu').innerText(), /Watch a run|Inspect the 3D athlete/)
     await tap('[data-page=keys]')
     await tap('[data-edit=KeyC]')
@@ -531,6 +576,14 @@ async function exercise(mobile) {
     const liveTally = await page.locator('#skillTally li').allTextContents()
     assert.ok(await page.isVisible('#pausedSkillTally'))
     assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally)
+    const [download]=await Promise.all([page.waitForEvent('download'),tap('#savePaused')])
+    assert.match(download.suggestedFilename(),/^trampoline-.*\.jsonl$/)
+    const rows=(await readFile(await download.path(),'utf8')).trim().split('\n').map(JSON.parse)
+    assert.equal(rows[0].format,'tramped.trampoline')
+    assert.equal(rows.at(-1).type,'paused')
+    assert.ok(rows.some(r=>r.type==='input'&&r.key==='ArrowUp'&&r.twist===.25))
+    assert.ok(rows.some(r=>r.type==='contact'&&r.landing?.twist===.5))
+    assert.ok(await page.isVisible('#menu'),'Saving keeps the run paused')
     assert.equal(await page.isVisible('#help'), false)
     await tap('#play summary')
     assert.equal(await page.isVisible('#help'), true)
@@ -570,12 +623,26 @@ async function exercise(mobile) {
     await page.waitForSelector('#skillTally', {state:'hidden'})
     await tap('#pause')
     assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
+    await tap('#reduceGPU')
+    assert.ok(await page.isChecked('#reduceGPU'))
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous&perf=0')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await stats.count(), 0)
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.equal(await canvas.getAttribute('data-controls'), 'release')
     assert.equal(await page.isVisible('#timer'), false)
+    await page.goto(origin + '/trampoline.html' + arenaSearch + '&lab=twist&curve=coast')
+    await page.waitForSelector('#stage canvas[data-phase=ready]')
+    assert.equal(await page.locator('#bounce-lab,.coast-control').count(),0)
+    if (mobile) {
+      await page.setViewportSize({width:660,height:760})
+      await tap('#pause')
+      await tap('[data-minutes="1"]')
+      await tap('#new')
+      await page.waitForSelector('#timer')
+      await checkStartClear('#timer')
+      await page.setViewportSize(viewport)
+    }
     await tap('.games-link')
     await page.waitForSelector('.mini')
     assert.equal(new URL(page.url()).pathname, '/')
@@ -586,10 +653,23 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
-    assert.equal(await page.locator('.pads > button').count(), 7)
+    await tap('#help')
+    assert.ok(await page.isChecked('#reduceGPU'), 'Double Mini inherits the rendering preference')
+    await tap('#reduceGPU')
+    await tap('#resume')
+    assert.equal(await page.locator('.pads > button:visible').count(), 7)
     assert.equal(await page.locator('#advice, #flip, #chargeValue').count(), 0)
     assert.equal(await color('#primary'), await color(pad('KeyS')))
-    await checkGameControls()
+    // Check both sides of the header breakpoints with the bed and routine
+    // selectors, arena switcher and zoom controls visible together.
+    const miniSizes = mobile ? [[320,568],[480,320],[561,320],[640,360],[671,390],[720,390],[721,390]] :
+      [921,960,991,1011,1131,1210,1261].map(width=>[width,viewport.height])
+    for (const size of [...miniSizes.map(([width,height])=>({width,height})), viewport]) {
+      await page.setViewportSize(size)
+      await checkGameControls()
+      assert.equal(await page.locator('#bedToggle,#bedPanel').count(),0)
+      await checkStartClear('#routine')
+    }
     assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)
     await snap(page, label + '-double-mini')
     if (mobile) await tap('[data-key=Space]')
@@ -613,6 +693,10 @@ async function exercise(mobile) {
     assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck.webp')
     assert.ok(await page.isChecked('#reduce'))
     if (!mobile) {
+      // Check requests, including cache hits, within this navigation.
+      const studyFiles = () => page.evaluate(() => performance.getEntriesByType('resource')
+        .map(r => new URL(r.name).pathname.match(/^\/game\/([a-z-]+)-[A-Z0-9]{8}\.(?:bin|webp|png)$/)?.[1])
+        .filter(Boolean).sort())
       await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
       await page.waitForSelector('#loading', {state:'hidden'})
       assert.equal(await stats.isVisible(), hasStats)
@@ -621,25 +705,27 @@ async function exercise(mobile) {
       await page.getByRole('button', {name:'Pike', exact:true}).click()
       await page.locator('#more').click()
       await status('#angle', '061°')
-      const paintings = () => page.evaluate(() => performance.getEntriesByType('resource')
-        .map(r => new URL(r.name).pathname).filter(path => /\/(pike|standing)-.*\.webp$/.test(path)))
-      assert.deepEqual(await paintings(), [], 'Compare is off')
-      await page.locator('#compare').click()
-      await page.waitForFunction(() => document.querySelector('#painting').width > 300)
-      const art = await paintings()
-      assert.equal(art.length, 1)
-      assert.match(art[0], /\/pike-/)
-      await page.locator('#compare').click()
+      assert.equal(await page.isVisible('#compare'), false)
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Pike at 61 degrees/)
       assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
-      assert.equal(new URL(await page.getAttribute('.brand', 'href')).searchParams.get('athlete'), 'female')
+      const returnToGame = new URL(await page.getAttribute('.brand', 'href'))
+      assert.equal(returnToGame.pathname, '/trampoline.html')
+      assert.equal(returnToGame.searchParams.get('athlete'), 'female')
+      assert.deepEqual(await studyFiles(), ['female','knee','lighting','textile','womens-arm'])
+      await page.selectOption('#gymnast', 'male')
+      await page.waitForFunction(() => document.getElementById('model').getAttribute('aria-label').startsWith('Male gymnast. Pike'))
+      assert.equal((await studyFiles()).includes('pike'), false)
+      await page.locator('#compare').click()
+      await page.waitForFunction(() => document.querySelector('#painting').width > 300)
+      assert.equal((await studyFiles()).filter(name => name === 'pike').length, 1)
+      assert.deepEqual([...new Set(await studyFiles())], ['elbow','female','knee','lighting','male','pike','textile','womens-arm'])
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
       assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck.webp',
         'A shared view must leave the saved preference intact')
       const suffix = '?start=1&feel=spring&bed=return&stats=max&demo=seat#demo'
       await page.goto(origin + '/' + suffix)
-      await page.waitForURL(origin + '/trampoline.html' + suffix)
+      await page.waitForURL(origin + '/trampoline.html?demo=seat#demo')
       await status('#mode', 'Seat drop')
       await status('#skillTally li:first-child .skill-name', 'Feet to seat (pike)')
     }
@@ -655,6 +741,7 @@ try {
     await once(server, 'listening')
   }
   origin = process.env.PREVIEW_URL ? new URL(process.env.PREVIEW_URL).origin : 'http://127.0.0.1:' + server.address().port
+  await checkHiddenLeaderboard()
   await checkLeaderboard(true)
   await checkLeaderboard(false)
   await exercise(true)

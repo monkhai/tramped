@@ -31,7 +31,7 @@ export class Pass{
     this.airY=surface+meter.sole(standing,0,0).height
     this.v=this.vx=this.rotation=this.angle=this.yaw=0
     this.dent=this.matDent=this.quality=this.lastSnap=0
-    this.footfalls=this.halves=this.puckWeight=0
+    this.footfalls=this.halves=0
     this.legs=this.pending=this.stance=this.outcome=null
     this.type=this.support=''
   }
@@ -226,7 +226,6 @@ export class Pass{
     this.landingX=this.x
     this.matX=this.plant=plan.support
     this.legs=null
-    this.puckWeight=0
   }
   stop(){
     // The gymnast can run out of a connection. Absorb the remaining
@@ -246,7 +245,7 @@ export class Pass{
   fail(message,hint){
     this.outcome={ok:false,message,hint}
     this.phase='miss'
-    this.t=this.dent=this.puckWeight=0
+    this.t=this.dent=0
     this.support=''
     this.legs=null
     this.fall=new Fall(this,terrain(this.x))

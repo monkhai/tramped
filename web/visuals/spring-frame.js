@@ -1,9 +1,9 @@
 import {MathUtils} from 'three'
+import {blendTime} from '../release-flight.js'
 import {poses,signed} from '../flight.js'
 import {flatAngle} from '../drops.js'
 import {SpringFlight} from '../spring-flight.js'
 import {flatReach,seatReach} from '../spring-bed.js'
-import {blendTime} from '../release-flight.js'
 import {armReach,backPose,feetPose,flatApproach} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
@@ -15,17 +15,16 @@ const {clamp,lerp,smoothstep}=MathUtils
 // across the chest is fitted on the rig, separately from finger curl.
 const lowArms={shoulder:-42,shoulderTwist:-25,elbow:130,elbowSide:0,
   wrist:60,wristSide:3,wristTwist:60}
-function twistArms(game,pose){
+export function twistArms(game,pose){
   const turn=game.turns[0],pull=game.armFold
   const age=game.t-turn.start+turn.delay
   const overhead=turn.entry.shoulder>90&&age<.20
-  const puck=turn.shape==='puck'||game.twistPoseChange?clamp(pose.hip/poses.puck.hip,0,1):0
-  if(!overhead&&!pull&&!puck)return pose
+  if(!overhead&&!pull)return pose
   const p={...pose}
   const low=1-(1-pull)**2
   if(pull){
     for(const key in lowArms)p[key]=lerp(poses.straight[key],lowArms[key],low)
-    p.spread=lerp(poses.puck.spread*puck,4,low)
+    p.spread=lerp(0,4,low)
   }
   if(overhead){
     // Lead with the elbows so the hands drop near the face instead of
@@ -34,32 +33,24 @@ function twistArms(game,pose){
     const lift=armReach(game)
     const lag=turn.entry.shoulder*lift*(down-follow)*(1-low)
     p.shoulder=lerp(turn.entry.shoulder*lift,pull?p.shoulder:turn.goal.shoulder,down)-.18*lag
-    p.spread=lerp(turn.entry.spread*lift,pull?p.spread:poses.puck.spread*puck,down)
+    p.spread=lerp(turn.entry.spread*lift,pull?p.spread:0,down)
     p.elbow+=lag
     p.wrist+=.18*lag
   }
   p.twistPull=pull
-  if(puck){
-    // Follow the actual hip bend when the puck key changes mid-turn.
-    // Sweep around the raised thighs before rotating the forearms in.
-    const folded=puck*smoothstep(age,0,blendTime)*smoothstep(turn.end-game.t,0,blendTime)
-    const clear=puck*smoothstep(pull,0,.3)*(1-smoothstep(pull,.3,.56))
-    p.spread=lerp(p.spread,4,folded)+3*clear
-    p.shoulderTwist+=19*clear
-  }
   return p
 }
 
 // Only visual channels cross a display interval. Keyboard/touch state,
 // landing verdicts, the session clock and energy all stay on the live tick.
 function geometry(game){
-  const {x,h,airY,hullY,angle,yaw,puckWeight=0,phase,support,surface}=game
+  const {x,h,airY,hullY,angle,yaw,phase,support,surface}=game
   const approach=flatApproach(game)
   let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??backPose(game,approach)
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
-  if(game.usesCadenceTwist&&game.turns.length)pose=twistArms(game,pose)
+  if(game.turns.length)pose=twistArms(game,pose)
   // The final tick of a shape blend can be reassigned to a different
   // collision shape on impact. A shorter collision radius is not lift.
   const sin=Math.sin(angle)
@@ -83,15 +74,16 @@ function geometry(game){
   const tilt=game.frontTilt??(landing?signed(flatAngle('front',yaw)-angle):0)
   const offset=tilt*smoothstep(game.frontProgress??1,0,1)
   const visualAngle=angle+offset
-  return {x,h,airY,hullY:low,angle,visualAngle,yaw,puckWeight,seatWeight,frontWeight,
+  return {x,h,airY,hullY:low,angle,visualAngle,yaw,seatWeight,frontWeight,
     pose:game.outBounce?.pose??pose,surface,phase,t:game.t,v:game.v,spin:game.spin,
     planted:!!game.outBounce?.bottom}
 }
 
 // Check a landing against the moving bed without advancing the live
-// controller. Neither forecast runs while a twist is in progress.
+// controller. Keep the actual flight rules but step without drawing or
+// recursively forecasting. Neither forecast runs during a twist.
 function previewFlight(state){
-  return Object.assign(Object.create(SpringFlight.prototype),state,{
+  return Object.assign(Object.create(Object.getPrototypeOf(state)),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
@@ -103,7 +95,9 @@ function opensOnSeat(state){
   if(state.v>=0||state.airY+state.v*blendTime>1.8||state.turns.length)return false
   const copy=previewFlight(state)
   for(let i=0;i<Math.ceil(blendTime/state.stepSize);i++){
-    copy.step()
+    // Keep the live controller's rotation law, skipping the drawing and
+    // this same visual prediction on the simulated frames.
+    SpringFlight.prototype.step.call(copy)
     if(copy.phase!=='air'||copy.activeShape!=='pike')break
   }
   return copy.phase==='bed'&&copy.support==='seat'
@@ -114,7 +108,7 @@ function opensOnSeat(state){
 // allowing enough time to turn smoothly after a last-moment opening.
 function frontDuration(state){
   const copy=previewFlight(state)
-  for(let i=0;i<Math.ceil(.4/state.stepSize)&&copy.phase==='air';i++)copy.step()
+  for(let i=0;i<Math.ceil(.4/state.stepSize)&&copy.phase==='air';i++)SpringFlight.prototype.step.call(copy)
   if(copy.phase!=='bed'||copy.support!=='front')return 0
   return Math.max(.12,copy.total-state.total+.02)
 }
@@ -191,11 +185,7 @@ function blendPose(a,b,u){
   if(a===b||u===1)return b
   if(u===0)return a
   const pose={}
-  for(const key in b){
-    const from=a[key]??b[key]
-    // Avoid a rounding wobble in constant joint angles on held poses.
-    pose[key]=from===b[key]?from:lerp(from,b[key],u)
-  }
+  for(const key in b)pose[key]=lerp(a[key]??b[key],b[key],u)
   return pose
 }
 
@@ -206,7 +196,7 @@ export function springFrame(game){
   const frame=geometry(game),prev=game.previousFrame
   if(prev){
     const u=game.fraction
-    for(const key of ['x','h','airY','hullY','puckWeight','seatWeight','frontWeight','v','spin']){
+    for(const key of ['x','h','airY','hullY','seatWeight','frontWeight','v','spin']){
       frame[key]=lerp(prev[key],frame[key],u)
     }
     frame.t=lerp(prev.phase===frame.phase?prev.t:0,frame.t,u)

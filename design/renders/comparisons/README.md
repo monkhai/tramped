@@ -2,7 +2,7 @@
 
 Each plate shows the [earlier 3D model](https://github.com/monkhai/tramped/tree/athlete-v1), the **current playable model** and the **reference painting**, from left to right. The figures are scaled uniformly so you can compare the proportions. In every turn, one frame corresponds to one degree around the same rig.
 
-[Compare muscles and cloth up close](../material-study.mp4) · [Watch the model turn into the painted angles](../reference-match.mp4) · [Compare the same three skills in Free Play](../before-after.mp4) · [See the gym](../in-flight.png)
+[Compare the same three skills in Free Play](../before-after.mp4) · [See the gym](../in-flight.png)
 
 ## Tuck
 
@@ -26,7 +26,6 @@ Look at the curve of the neck, the fingers around the shins and the cloth gather
 
 [Full turn](../turns/pike.mp4) · [Triple pike in Free Play](../motion/pike.mp4) · [Eight painted views](../../reference-turns/pike.png)
 
-In the [close-up film](../material-study.mp4), watch the diagonal creases over the lower leg from 12 to 18 seconds. They relax when the gymnast lets go of his calves and bends his knees for tuck.
 
 ![Pike with straight knees and the hands under the calves](pike-0.png)
 
@@ -42,12 +41,6 @@ Watch the deltoid and the inner elbow as the arms draw in. Both fists finish at 
 
 ![Diagonal view of the twist](twist-45.png)
 ![Front view of the twist](twist-90.png)
-
-## Puck
-
-[Full turn](../turns/puck.mp4) · [Eight painted views](../../reference-turns/puck.png)
-
-![The same arm position with the hips and knees bent](puck-45.png)
 
 ## Seat drop
 

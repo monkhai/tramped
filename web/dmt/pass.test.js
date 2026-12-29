@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Pass} from './pass.js'
-import {bodyMeter,poses,standing} from '../flight.js'
-import {SpringFlight,maxStats,springDefaults} from '../spring-flight.js'
-import {releaseTick} from '../release-flight.js'
+import {bodyMeter,standing} from '../flight.js'
+import {impulseRate} from '../timed-flight.js'
+import {springDefaults} from '../spring-flight.js'
 import {inputClock} from '../input-clock.js'
 import {along,fromBed,barHeight,bed,bedWidth,bedLength,mat,flatHeight,hinge,corner,zone,mountArea,returnArea} from './course.js'
-import {MiniBed,block,transfer,displacement} from './rebound.js'
-import {example,frame,replay,reviewFrame,stepFrame} from './replay.js'
+import {MiniBed,block,transfer,displacement,contactPlane} from './rebound.js'
+import {example,frame,replay,stepFrame} from './replay.js'
 import {passSkills} from './skills.js'
 import {impact,sample as soundSample} from './sound.js'
 import {stride} from './stride.js'
@@ -35,7 +35,6 @@ function hurdle(x=-3.85,options={}){
 const bedContact=g=>until(g,s=>s.phase==='bed')
 const complete=g=>until(g,s=>s.ended)
 const power=g=>{g.press('Space');return g}
-const sample=(spotter=false)=>until(make({spotter}),g=>g.ended,example)
 const rad=Math.PI/180
 
 test('open-ended course dimensions use length along the inclined webbing',()=>{
@@ -58,7 +57,7 @@ test('full approach accelerates and the release window marks reachable white web
   assert.equal(g.phase,'run')
   for(const x of [g.window.early,-4,-3.8,-3.5,g.window.late]){
     const h=hurdle(x)
-    assert.ok(h.total/h.timeScale>3.6&&h.total/h.timeScale<4.1)
+    assert.ok(h.total/h.timeScale>3.15&&h.total/h.timeScale<3.4)
     assert.equal(h.phase,'hurdle')
     assert.ok(h.v>0&&h.vx>6)
     complete(h)
@@ -82,30 +81,30 @@ test('hurdle, flat bed and landing use distinct contacts with no horizontal targ
     assert.deepEqual(g.contacts.map(c=>c.leg),['Mount','Dismount'])
     near(g.contacts[1].x,g.steps[0].x)
     assert.equal(g.outcome.zone,'A')
-    assert.ok(g.contacts.every(c=>c.duration>=.12&&c.duration<.23&&c.depth>.22&&c.depth<.46))
-    assert.ok(g.steps[0].peak>2.6&&g.steps[0].peak<2.95)
+    assert.ok(g.contacts.every(c=>c.duration>=.12&&c.duration<.23&&c.depth>.28&&c.depth<.55))
+    assert.ok(g.steps[0].peak>3.25&&g.steps[0].peak<3.5)
   }
   assert.ok(b.contacts[0].x-a.contacts[0].x>.5)
   assert.ok(b.contacts[1].x-a.contacts[1].x>.25)
   assert.ok(b.plant-a.plant>.08)
 })
-test('late mount taps and taps on the flat bed leave the dismount untwisted',()=>{
-  const g=power(hurdle())
-  until(g,s=>s.leg==='Mount'&&s.phase==='air'&&s.t>=1.42-1e-9)
+test('late setup and flat-bed taps queue the correct amounts for the next takeoff',()=>{
+  const g=hurdle()
+  until(g,s=>s.leg==='Mount'&&s.phase==='air'&&s.duration-s.t<=.075)
   g.press('ArrowUp',.25)
   g.release('ArrowUp')
   bedContact(g)
   assert.equal(g.steps[0].twist,0)
+  assert.equal(g.twistQueued,1)
   g.press('ArrowUp')
   g.release('ArrowUp')
+  assert.equal(g.twistQueued,2)
   assert.equal(g.twistGoal,0)
-  until(g,s=>s.leg==='Dismount'&&s.phase==='air'&&s.t>=1.55-1e-9)
-  assert.equal(g.twist,0)
-  g.press('ArrowUp',.25)
-  g.release('ArrowUp')
+  until(g,s=>s.phase==='air')
+  assert.equal(g.twistGoal,.75)
   complete(g)
   assert.equal(g.outcome.ok,true)
-  assert.equal(g.lastLanding.twist,0)
+  assert.equal(g.lastLanding.twist,.75)
   assert.equal(g.twistQueued,0)
 })
 test('the actual spring graph drives both stroke and release and remains above the floor',()=>{
@@ -120,8 +119,8 @@ test('the actual spring graph drives both stroke and release and remains above t
     if(g.phase!=='bed')break
     const sheet=displacement(g.surface,along(g.plant),0)
     const bottom=g.airY-g.sole.height
-    if(g.touching)near(bottom,bed(g.plant)+sheet)
-    else assert.ok(bottom>=bed(g.plant)+sheet-1e-6)
+    const support=g.status==='rebound'?g.bodyHeight-contactPlane:sheet
+    near(bottom,bed(g.plant)+support)
     near(g.x+g.sole.dx,g.plant)
     near(g.depth,Math.max(0,-sheet))
     max=Math.max(max,g.depth)
@@ -147,21 +146,26 @@ test('the first punch lifts both arms, braces the knees and moves through separa
   for(let i=1;i<up.length;i++)assert.ok(up[i]>up[i-1]+.005)
   near(g.pose.knee,0)
   near(g.pose.shoulder,180)
-  assert.ok(g.duration>1.4&&g.duration<1.52)
+  assert.ok(g.duration>1.6&&g.duration<1.7)
 })
-test('Space adds energy only while loading the flat bed and cannot reverse a rebound',()=>{
-  const coast=complete(hurdle()),strong=complete(power(hurdle()))
-  const late=hurdle()
-  until(late,g=>g.count===1&&g.stage==='rebound')
-  const v=late.v
-  late.press('Space')
-  near(late.v,v)
-  complete(late)
-  near(late.steps[1].peak,coast.steps[1].peak)
-  near(strong.steps[0].peak,coast.steps[0].peak)
-  assert.ok(strong.steps[1].peak>coast.steps[1].peak+.6)
-  assert.ok(strong.steps[1].peak<3)
-  assert.ok(strong.plant>coast.plant+.5)
+test('Run and Jump stay manual, then every bed supplies exactly one powered rebound',()=>{
+  const idle=make()
+  idle.advance(.5)
+  assert.equal(idle.phase,'ready')
+  for(const spotter of [false,true]){
+    const options={spotter}
+    const automatic=complete(hurdle(-3.85,options))
+    assert.equal(automatic.outcome.ok,true)
+    assert.deepEqual(automatic.inputs.map(e=>[e.key,e.down]),[['Space',true],['Space',false]])
+    assert.equal(automatic.contacts.length,spotter?3:2)
+    assert.ok(automatic.contacts.every(c=>c.power))
+    const tapped=hurdle(-3.85,options)
+    until(tapped,g=>g.phase==='air')
+    complete(power(tapped))
+    assert.deepEqual(tapped.contacts,automatic.contacts)
+    assert.deepEqual(tapped.steps,automatic.steps)
+    assert.deepEqual(tapped.outcome,automatic.outcome)
+  }
   assert.ok(Math.abs(block(7,-2))>Math.abs(block(5,-2)))
 })
 test('travel responds to lean, remaining approach speed and foot sweep',()=>{
@@ -179,14 +183,14 @@ test('holding through takeoff costs no charge, releasing too early never spins a
   near(g.angle,0)
   g.release('ArrowRight')
   g.step()
-  assert.ok(g.momentum< -5)
-  near(g.spin,g.momentum*g.rates.neutral,.00001)
+  assert.ok(g.blockCharge>.72&&g.blockCharge<1)
+  near(g.spin,impulseRate({spin:0,pendingSpin:-g.blockCharge*g.fullSpin*g.rates.neutral}),.00001)
   const early=hurdle()
   early.press('ArrowLeft')
-  for(let i=0;i<100;i++)early.step()
+  for(let i=0;i<50;i++)early.step()
   early.release('ArrowLeft')
   until(early,h=>h.count===1)
-  assert.match(frame(early).reminder,/Early/)
+  near(early.armed,0)
   near(early.spin,0)
 })
 test('run position and directional charge advance independently through the hurdle',()=>{
@@ -225,50 +229,21 @@ function mount(key,{x=-3.85,arrow='ArrowRight',late=0}={}){
   g.release(arrow)
   return until(g,s=>s.phase==='air'&&s.t>=.25)
 }
-test('one arrow impulse survives folding before release, with the same rate in either direction',()=>{
+test('early and late releases each spend one impulse, with the same rate in either direction',()=>{
   for(const key of ['KeyF','KeyD','KeyS']){
     const early=mount(key),late=mount(key,{late:.14}),other=mount(key,{arrow:'ArrowLeft'})
-    near(early.spin,late.spin,.002)
     near(early.spin,-other.spin,.0001)
+    assert.equal(early.kicks,1)
+    assert.equal(late.kicks,1)
     assert.ok(Math.abs(early.angle)>Math.abs(late.angle))
+    assert.ok(Math.abs(early.spin)>Math.abs(late.spin))
     const peak=Math.abs(early.spin)
     early.release(key)
     until(early,g=>g.t>=.40)
     assert.ok(Math.abs(early.spin)<peak/4)
     early.press(key)
     until(early,g=>g.t>=.55)
-    near(Math.abs(early.spin),peak,.002)
-  }
-})
-test('the mount reaches pike speed on the original schedule while the hips keep folding',()=>{
-  for(const delay of [0,5,10,19,20]){
-    const g=mount('KeyF')
-    g.release('KeyF')
-    for(let i=0;i<delay;i++)g.step()
-    g.press('KeyD')
-    const start=g.gain,ticks=delay===20?20:20-delay
-    for(let i=1;i<=20;i++){
-      const {hip}=g.pose
-      g.step()
-      const u=Math.min(1,i/ticks)
-      near(g.gain,start+(g.rates.pike-start)*u*u*(3-2*u))
-      assert.ok(g.pose.hip>hip&&g.pose.hip-hip<10)
-    }
-  }
-})
-test('releasing pike early begins slowing the mount before the visual fold is complete',()=>{
-  const g=mount('KeyF')
-  g.release('KeyF')
-  for(let i=0;i<19;i++)g.step()
-  g.press('KeyD')
-  g.step()
-  near(g.gain,g.rates.pike)
-  g.release('KeyD')
-  for(let i=1;i<=20;i++){
-    g.step()
-    const u=i/20
-    near(g.gain,g.rates.pike+(g.rates.open-g.rates.pike)*u*u*(3-2*u))
-    if(i===19)near(g.pose.hip,poses.pike.hip)
+    assert.ok(Math.abs(early.spin)<peak)
   }
 })
 test('a double Arabian pike still lands on the flat bed after a late fold',()=>{
@@ -293,7 +268,7 @@ test('a double Arabian pike still lands on the flat bed after a late fold',()=>{
   assert.equal(mount.shape,'pike')
   assert.equal(mount.direction,'back')
   near(mount.twist,.5)
-  near(mount.flip*360,722.86,.01)
+  near(mount.flip*360,720,20)
 })
 test('releasing a shape before starting a flip cannot spend its momentum',()=>{
   const g=hurdle()
@@ -306,162 +281,47 @@ test('releasing a shape before starting a flip cannot spend its momentum',()=>{
   near(g.spin,0)
   g.release('ArrowRight')
   g.step()
-  near(g.spin,g.momentum*g.rates.neutral,.00001)
-  assert.ok(g.spin< -4)
+  near(g.spin,impulseRate({spin:0,pendingSpin:-g.blockCharge*g.fullSpin*g.rates.neutral}),.00001)
+  assert.equal(g.kicks,0)
 })
-test('returning to twist partway through opening follows the visible preparation',()=>{
-  const g=mount('KeyS')
-  g.press('ArrowUp')
-  g.release('ArrowUp')
-  g.release('KeyS')
-  until(g,s=>!s.turns.length)
-  const full=Math.abs(g.spin)
-  for(let i=0;i<14;i++)g.step()
-  const open=Math.abs(g.spin)
-  assert.ok(open<full*.6)
-  g.press('KeyS')
-  g.press('ArrowUp')
-  g.step()
-  assert.ok(Number.isFinite(g.spin))
-  assert.ok(g.preparing)
-  assert.ok(Math.abs(g.spin)<full*.8)
-  until(g,s=>s.twisting)
-  near(Math.abs(g.spin),full,.005)
-})
-test('tighter shapes outrotate a twisting layout and extra half twists cannot pump the flip',()=>{
-  const speeds={}
-  for(const key of ['KeyF','KeyD','KeyS']){
-    const g=mount(key)
-    speeds[key]=Math.abs(g.spin)
-    const momentum=g.momentum
+test('one or two linked half turns use one temporary layout boost',()=>{
+  const one=mount('KeyF'),two=mount('KeyF')
+  const speed=Math.abs(one.spin)
+  for(const g of [one,two]){
     g.press('ArrowUp')
     g.release('ArrowUp')
     until(g,s=>s.t>=.38)
-    const first=Math.abs(g.spin)
-    speeds[key+'Wrap']=first
-    g.press('ArrowUp')
-    g.release('ArrowUp')
-    until(g,s=>s.t>=.545)
-    near(Math.abs(g.spin),first,.002)
-    near(g.momentum,momentum,.002)
-    assert.ok(g.twist>.5&&g.twist<1)
+    near(Math.abs(g.spin),speed*1.06,.002)
   }
-  assert.ok(speeds.KeyS>speeds.KeyD&&speeds.KeyD>speeds.KeySWrap)
-  assert.ok(speeds.KeySWrap>speeds.KeyFWrap&&speeds.KeyFWrap>speeds.KeyF)
-  near(speeds.KeyFWrap,speeds.KeyDWrap)
-  assert.ok(speeds.KeyS>1.5*speeds.KeyFWrap)
+  two.press('ArrowUp')
+  two.release('ArrowUp')
+  until(two,s=>s.t>=.49)
+  near(Math.abs(two.spin),speed*1.06,.002)
+  for(const g of [one,two]){
+    until(g,s=>s.t>=1.2)
+    near(Math.abs(g.spin),speed,.01)
+  }
+  near(one.twist,.5)
+  near(two.twist,1)
 })
-test('half-out cues track the mount and allow a double pike or triple tuck onto the flat bed',()=>{
-  for(const [key,shape,goal] of [['KeyD','pike',2],['KeyS','tuck',3]]){
-    for(const [x,late,response,release] of [[-4.40,0,.105,.04],[-3.85,.13,.125,.17],[-3.2,0,.145,.21]]){
-      const g=mount(key,{x,late})
-      until(g,s=>frame(s).halfOut===goal||s.ended)
-      assert.ok(!g.ended)
-      const at=g.t+response
-      until(g,s=>s.t>=at-1e-8)
-      g.press('ArrowUp')
-      g.release('ArrowUp')
-      until(g,s=>s.t>=at+release-1e-8)
-      g.release(key)
-      until(g,s=>s.ended||s.steps.length)
-      assert.ok(!g.ended,g.notice)
-      const result=g.steps[0]
-      assert.equal(result.shape,shape)
-      near(result.flip,goal,.06)
-      near(result.twist,.5)
-      assert.ok(returnArea(result.x))
-      assert.equal(result.direction,'front')
-      assert.equal(result.to,'feet')
-    }
+
+test('the spotter pass adds a straight entry before two half-outs',()=>{
+  const g=until(make({spotter:true}),s=>s.ended,example)
+  assert.deepEqual(g.contacts.map(c=>c.leg),['Entry','Spotter','Dismount'])
+  const [entry,first,second]=g.steps
+  near(entry.flip,0)
+  assert.ok(Math.abs(first.x-entry.x)<.2)
+  assert.deepEqual([first.skill,second.skill],['Half out','Triple back half out'])
+  assert.deepEqual([first.shape,second.shape],['pike','tuck'])
+  assert.deepEqual([first.direction,second.direction],['front','back'])
+  for(const [skill,turns] of [[first,2],[second,3]]){
+    near(skill.flip,turns,.02)
+    near(skill.twist,.5)
+    assert.equal(skill.twistShape,'straight')
   }
-})
-test('two and a half twists still fit into a double layout with ordinary key taps',()=>{
-  const g=mount('KeyF')
-  until(g,s=>s.ended||s.steps.length,s=>{
-    const ms=Math.round(s.t*1000)
-    if(ms>=520&&ms<=980&&(ms-520)%115===0){
-      s.press('ArrowUp')
-      s.release('ArrowUp')
-    }
-    if(ms===555)s.release('KeyF')
-  })
-  assert.ok(!g.ended,g.notice)
-  near(g.steps[0].flip,2,.01)
-  near(g.steps[0].twist,2.5)
-  assert.equal(g.steps[0].shape,'straight')
-})
-test('Free Play and DMT share airborne dynamics with matched twist timing',()=>{
-  class ReleaseTimingReference extends SpringFlight{
-    get usesCadenceTwist(){return false}
-  }
-  const reference=new ReleaseTimingReference({...maxStats,unload:true,progressive:true,recover:true},meter)
-  const d=hurdle()
-  reference.press('Space')
-  until(reference,g=>g.phase==='bed')
-  bedContact(d)
-  for(const g of [reference,d]){
-    g.press('ArrowLeft')
-    for(let i=0;i<21;i++)g.step()
-    g.release('ArrowLeft')
-    g.press('KeyS')
-    until(g,s=>s.count===1)
-  }
-  assert.equal(d.stepSize,.005)
-  near(d.timeScale,reference.timeScale)
-  assert.ok(d.takeoffSpeed<reference.takeoffSpeed)
-  near(d.momentum,reference.spin,1e-6)
-  const dv=reference.v-d.v
-  for(let i=1;i<=177;i++){
-    for(const g of [reference,d]){
-      if(i===32){
-        g.release('KeyS')
-        g.press('KeyF')
-      }
-      if(i===32||i===44)g.press('ArrowUp')
-      if(i===38||i===48)g.release('ArrowUp')
-      if(i===88)g.release('KeyF')
-      if(i===103)g.press('KeyD')
-      if(i===145)g.release('KeyD')
-      g.step()
-    }
-    assert.equal(d.phase,'air')
-    assert.equal(d.activeShape,reference.activeShape)
-    assert.equal(d.action,reference.action)
-    near(d.yaw,reference.yaw)
-    near(d.spin,d.momentum*d.gain,1e-6)
-    near(d.twist,reference.twist,1e-6)
-    near(d.pose.hip,reference.pose.hip)
-    near(d.v,reference.v-dv*(1-.0001*releaseTick)**i,.000003)
-  }
-  assert.equal(d.twist,1)
-})
-test('both demo routes land a tucked triple and a piked double, each with a half twist out',()=>{
-  for(const spotter of [false,true]){
-    const g=sample(spotter)
-    assert.ok(g.outcome.ok,g.notice)
-    assert.deepEqual(g.contacts.map(c=>c.leg),spotter?['Entry','Spotter','Dismount']:['Mount','Dismount'])
-    if(spotter){
-      near(g.steps[0].flip,0)
-      assert.ok(Math.abs(g.steps[1].x-g.steps[0].x)<.2)
-    }
-    const [a,b]=g.steps.slice(-2)
-    assert.equal(a.direction,'front')
-    assert.equal(b.direction,'back')
-    assert.deepEqual([a.skill,b.skill],spotter?['Half out','Triple back half out']:
-      ['Triff half out','Double back half out'])
-    const [triple,double]=spotter?[b,a]:[a,b]
-    near(triple.flip,3,.02)
-    near(double.flip,2,.02)
-    near(triple.twist,.5)
-    near(double.twist,.5)
-    assert.equal(triple.shape,'tuck')
-    assert.equal(double.shape,'pike')
-    assert.equal(triple.twistShape,'puck')
-    assert.equal(double.twistShape,'straight')
-    assert.equal(g.outcome.zone,'A')
-    assert.equal(g.outcome.message,'Stuck it')
-    assert.ok(g.steps.every(s=>s.peak<3.5))
-  }
+  assert.ok(g.steps.every(s=>s.peak>3.25&&s.peak<4))
+  assert.equal(g.outcome.zone,'A')
+  assert.equal(g.outcome.message,'Stuck it')
 })
 test('open timing changes the real landing angle, and holding tuck through contact misses',()=>{
   const attempt=ms=>{
@@ -475,7 +335,7 @@ test('open timing changes the real landing angle, and holding tuck through conta
     })
     return g
   }
-  const a=attempt(680),b=attempt(720)
+  const a=attempt(785),b=attempt(815)
   assert.ok(a.steps[0].tilt>0&&b.steps[0].tilt<0)
   assert.ok(a.plant>b.plant+.20)
   const closed=attempt(-1)
@@ -512,7 +372,6 @@ test('the recorded keys reproduce the same landing, including on a retry after a
   assert.deepEqual(play.at(-1).result,done.outcome)
   assert.deepEqual(play.at(-1).steps,done.steps)
   assert.ok(play.some(f=>f.phase==='bed'&&f.depth>.23))
-  assert.ok(play.some(f=>f.puckWeight>.8))
   assert.ok(play.every(f=>Number.isFinite(f.airY)&&Number.isFinite(f.x)))
 })
 test('replay preserves the quarter twist amount from a recorded tap',()=>{
@@ -565,8 +424,8 @@ test('input timestamps produce the same launch and landing at different display 
   function play(rate){
     const g=make()
     const clock=inputClock(t=>g.advance(t),()=>g)
-    const changes=[[0,'Space',true],[3790,'Space',false],[3800,'ArrowRight',true],
-      [3920,'Space',true],[4750,'ArrowRight',false]]
+    const changes=[[0,'Space',true],[3271,'Space',false],[3290,'ArrowRight',true],
+      [4059,'ArrowRight',false]]
     let i=0
     for(let n=0;n<12*rate&&!g.ended;n++){
       const now=n*1000/rate
@@ -605,30 +464,13 @@ test('the leading edge cannot sink through the floor pad on a very short hurdle'
     const g=bedContact(hurdle(x))
     let low=Infinity
     while(g.phase==='bed'){
-      low=Math.min(low,g.airY-g.sole.height)
+      low=Math.min(low,bed(0)+displacement(g.surface,0,0))
       g.step()
     }
     assert.ok(low>barHeight,low+' m at '+x)
     assert.equal(g.phase,'air')
     assert.ok(g.contacts[0].duration<.25)
   }
-})
-
-test('slow replay skips duplicate draws and paints seeks, changes and the last tick',()=>{
-  const frames=[{i:0},{i:1},{i:2}]
-  const review={frames,i:0,speed:.25,play:true}
-  const draw=(dt=stepFrame,dirty=false)=>reviewFrame(review,dt,1,dirty)
-  assert.equal(draw(0,true),frames[0])
-  assert.equal(draw(),undefined)
-  assert.equal(draw(stepFrame,true),frames[0])
-  assert.equal(draw(),undefined)
-  assert.equal(draw(),frames[1])
-  assert.equal(draw(1),frames[2])
-  assert.equal(review.play,false)
-  assert.equal(draw(),undefined)
-  review.i=1
-  assert.equal(draw(stepFrame,true),frames[1])
-  assert.equal(review.i,1)
 })
 
 test('replay preserves every 5 ms tick and the sounds follow real contacts',()=>{

@@ -4,10 +4,10 @@ import {fileURLToPath} from 'node:url'
 import {basename} from 'node:path'
 import {build} from 'esbuild'
 import {arenas} from '../arenas/catalog.js'
-import {pelvis} from '../visuals/pelvis.js'
+import {interiors,roomType} from '../film/format.js'
 import registration from '../visuals/registration.json' with {type:'json'}
 import {gameAsset, games, homeFiles, hostedGame, previews} from './site.mjs'
-import {bundleOptions, artWorker, entry, pageHTML, preview} from './pages.mjs'
+import {bundleOptions, entry, pageHTML, preview} from './pages.mjs'
 
 const source = path => new URL(path, import.meta.url)
 const dest = path => new URL('../../dist/' + path, import.meta.url)
@@ -20,6 +20,7 @@ async function inline(name, define) {
 }
 // Clear the old generated page on incremental builds as well as fresh deploys.
 await rm(dest('tumbling/index.html'), {force:true})
+await rm(dest('dmt/touch.html'), {force:true})
 await mkdir(dest('assets'), {recursive:true})
 await mkdir(dest('arenas'), {recursive:true})
 // Incremental builds can still contain the old full-frame JPEGs.
@@ -42,7 +43,7 @@ async function copyImages(files, sourceFolder, directory) {
 }
 const [assets, rooms] = await Promise.all([
   copyImages(homeFiles.filter(file => file.startsWith('assets/')), '', ''),
-  copyImages(previews, '../../mobile/modules/arena/ios/ArenaPreviews/', 'arenas/')
+  copyImages(previews, 'arenas/', 'arenas/')
 ])
 const media = {__ASSETS__:JSON.stringify(assets), __PREVIEWS__:JSON.stringify(rooms)}
 const icons = text => text.replace(/\/assets\/[a-z-]+\.svg/g, file => file+assets)
@@ -62,10 +63,7 @@ const [homeStyle, returnStyle, home, posters, bundle] = await Promise.all([
 // live under /game, so the same art and renderer survive page changes.
 const routes = {...games, 'turntable.html':'turntable'}
 const outdir = fileURLToPath(dest('game/'))
-const worker = await artWorker({
-  entryPoints:['court','panels'].map(name => fileURLToPath(source(name+'.js'))),
-  outdir, metafile:true, entryNames:'[name]-[hash]'
-})
+await mkdir(outdir,{recursive:true})
 const generated = []
 async function publish(name, ext, bytes) {
   const file = name+'-'+version(bytes).slice(0,8).toUpperCase()+'.'+ext
@@ -88,7 +86,7 @@ const {metafile} = await build({
   format:'esm', splitting:true, outdir, metafile:true, publicPath:'/game',
   entryNames:'[name]-[hash]', chunkNames:'shared-[hash]', assetNames:'[name]-[hash]'
 })
-const outputs = [...Object.keys(metafile.outputs), ...Object.keys(worker.metafile.outputs)]
+const outputs = Object.keys(metafile.outputs)
 const url = path => '/game/' + basename(path)
 const byName = new Map(outputs.map(path => [basename(path).replace(/-[A-Z0-9]{8}\./, '.'), path]))
 function find(name) {
@@ -96,17 +94,22 @@ function find(name) {
   if (!path) throw Error('Missing game asset ' + name)
   return path
 }
+const asset = name => url(find(name))
 const art = {
-  court:url(find('court.js')), pelvis, panels:url(find('panels.js')),
-  male:[url(find('shading.bin')), url(find('fiber.webp'))],
-  female:[url(find('female-shading.bin')), url(find('female-fiber.webp'))],
-  weave:url(find('weave.webp'))
+  male:[asset('male.bin'), asset('elbow.webp')],
+  female:[asset('female.bin'), asset('womens-arm.webp'), asset('knee.webp')],
+  shared:[asset('lighting.bin'), asset('textile.webp')]
 }
-const paintings = Object.fromEntries(Object.keys(registration).map(pose => [pose, url(find(pose + '.webp'))]))
+const halls = Object.fromEntries(interiors.map(id => [id, id === 'gym' ?
+  [asset('gym.webp'), asset('storage.bin')] :
+  [asset(id+'.webp'), asset(id+'-seats.bin'), asset('gallery.webp'), asset('officials.webp'),
+    ...id === 'drape' ? [asset('petersburg.webp')] : []]]))
+const paintings = Object.fromEntries(Object.keys(registration).map(pose => [pose, asset(pose+'.webp')]))
 const [viewerPreload, gamePreload] = await Promise.all([
   inline('preload.js', {__ART__:JSON.stringify({...art, paintings})}),
   inline('../ranked/preload.js', {
-    ...media, __ART__:JSON.stringify(art), __VENUES__:JSON.stringify(arenas.map(entry => entry.id))
+    ...media, __ART__:JSON.stringify({...art, floor:asset('floor.webp'), rooms:halls}),
+    __VENUES__:JSON.stringify(Object.fromEntries(arenas.map(entry => [entry.id,roomType(entry)])))
   })
 ])
 function modules(path, seen = new Set()) {
@@ -125,7 +128,7 @@ for (const [route, name] of Object.entries(routes)) {
   hints.unshift('<script data-page="' + name + '">' + preload + '</script>')
   const html = await pageHTML(name, '<script type="module" src="' + url(script) + '"></script>',
     css => publish(name,'css',icons(css)))
-  const page = name === 'turntable' ? html : hostedGame(html, route)
+  const page = name === 'turntable' ? html.replace('href="index.html"','href="/trampoline.html"') : hostedGame(html, route)
   const light = icons(page).replace('/return.css',returnStyle)
   await writeFile(dest(route), light.replace('<title>', () => hints.join('\n') + '\n<title>'))
 }

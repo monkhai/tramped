@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {displayRig} from './rig.js'
+import {castRig,displayRig} from './rig.js'
 import {shadeAthlete} from './shading.js'
 import shading from './shading.bin'
 import femaleShading from './female-shading.bin'
@@ -12,6 +12,7 @@ import {unzlibSync} from 'three/addons/libs/fflate.module.js'
 // The reference renderer and the Metal bake use the original byte arrays.
 // Published pages carry a deflated stream, inline offline or cached by URL.
 async function lightData(source){
+  if(typeof source==='function')return source()
   const packed=typeof __PACKED_LIGHT__!=='undefined'&&__PACKED_LIGHT__
   let data
   if(typeof source==='string'){
@@ -26,21 +27,15 @@ async function lightData(source){
   return data??unzlibSync(source)
 }
 
-// Both the game and the turntable render the same meshes. The simulation
-// uses the unmodified measuring rig, even while this surface is flexing.
-async function prepareRig(athlete){
-  const work=globalThis.trampedPanels
-  delete globalThis.trampedPanels
-  const panels=work && work.athlete===athlete ? await work.task : undefined
-  return displayRig(athlete,{deferStudy:true,panels})
-}
+// The game and turntable use the same surface over the measuring rig.
+// Select the loader at build time so the offline games don't embed the
+// original study's light fields and texture sheets behind an early return.
+export const performanceAthlete=typeof __FILM_CAST__!=='undefined'&&__FILM_CAST__?
+  async athlete=>castRig(athlete):studyAthlete
 
-export async function performanceAthlete(athlete,view){
+async function studyAthlete(athlete,view){
   const female=athlete==='female'
-  const early=globalThis.trampedMaps
-  delete globalThis.trampedMaps
   const sources=[texture,female?femaleFiber:fiber]
-  for(const [url,task] of early??[])if(!sources.includes(url))task.then(bitmap=>bitmap?.close())
   const maps=sources.map(()=>{
     const map=new T.Texture()
     map.format=T.RedFormat
@@ -48,20 +43,18 @@ export async function performanceAthlete(athlete,view){
     map.anisotropy=4
     return map
   })
-  // Compile materials while the images decode. A blocked bitmap API
-  // falls back to the standard image loader and the same cached WebP.
+  // Compile the study materials while the images decode.
   const images=sources.map(async (url,i)=>{
     const map=maps[i]
-    map.image=await early?.get(url)??await new T.ImageLoader().loadAsync(url)
+    map.image=await new T.ImageLoader().loadAsync(url)
     map.needsUpdate=true
     view?.renderer.initTexture(map)
   })
   const light=lightData(female?femaleShading:shading)
-  const ready=Promise.all([light,prepareRig(athlete)]).then(([data,rig])=>{
+  const ready=Promise.all([light,displayRig(athlete,{deferStudy:true})]).then(([data,rig])=>{
     shadeAthlete(rig,data,...maps)
     if(view){
-      const {renderer,camera,scene,arenas}=view
-      arenas?.dress?.(rig)
+      const {renderer,camera,scene}=view
       renderer.compile(rig.root,camera,scene)
     }
     return rig
@@ -70,7 +63,7 @@ export async function performanceAthlete(athlete,view){
   return rig
 }
 
-export function lighting(scene,renderer,exporting){
+export function lighting(scene,renderer,exporting,offset){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   // A restored context has no cached depth, even if the pose hasn't moved.
@@ -86,12 +79,12 @@ export function lighting(scene,renderer,exporting){
   rim.position.set(-3,4,-3)
   const fill=new T.HemisphereLight(0xfffaf6,0xffebe4,2.1)
   scene.add(key,key.target,rim,fill)
-  if(!exporting)prepareRenderer(scene,renderer,key.shadow)
-  const offset=new T.Vector3(3.3,4.4,2.8)
-  const flight=flightShadow(key,renderer)
+  const flight=!offset&&!exporting&&flightShadow(key,renderer)
+  if(flight)prepareRenderer(scene,renderer,key.shadow)
+  offset??=new T.Vector3(3.3,4.4,2.8)
   return (position,camera,apparatus,person,changed)=>{
     key.target.position.copy(position)
     key.position.copy(position).add(offset)
-    if(camera&&!exporting)flight(camera,apparatus,person,changed)
+    if(camera&&flight)flight(camera,apparatus,person,changed)
   }
 }

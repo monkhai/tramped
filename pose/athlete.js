@@ -76,12 +76,8 @@ export function loft(parent, rows, tint, {down=false, steps=24, hinges=[], mater
     c.set(typeof tint==='function' ? tint(d) : tint)
     for (let j=0;j<=steps;j++) {
       const k=i*stride+j
-      // A prepared panel supplies the finished profile on the first bend.
       // Bare legs replace both the profile and its colour in fitLegs.
-      if(finish?.light){
-        const light=finish.light[k]
-        colors.setXYZ(k,c.r*light,c.g*light,c.b*light)
-      }else if(!finish?.bare){
+      if(!finish?.bare){
         const [offset,light=1]=sculpt ? sculpt(d,cos[j],sin[j]) : [0]
         profileX[k]=x+(depth+offset)*cos[j]
         profileZ[k]=sectionZ ? sectionZ(d,width+offset,sin[j]) : z+sin[j]*(width+offset)

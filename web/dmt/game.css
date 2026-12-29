@@ -47,3 +47,28 @@ body[data-view=load] .deck{visibility:hidden}
   #replayCamera{display:none}
   #transport .row{gap:4px}
 }
+
+/* Keep the example selector next to Watch without crowding the arena picker. */
+:root{--gold:var(--sun)}
+body:not([data-view=ready]) #routine{display:none}
+#routine{max-width:170px}
+#saveRun,#saveReplay{white-space:nowrap}
+#saveReplay svg,#saveRun svg{width:16px;height:16px}
+#result .row button{padding-inline:10px}
+/* Move the pass list below the header before it crowds the zoom buttons. */
+@media(max-width:1260px){
+  header{position:relative}
+  header #routine{position:absolute;top:calc(100% + 10px);right:12px}
+}
+@media(max-width:990px){
+  .games-link.mini span{display:none}
+}
+@media(max-width:720px){
+  .games-link.mini picture{display:none}
+  .games-link.mini{min-width:30px;justify-content:center}
+}
+@media(max-width:560px){
+  #saveRun svg{display:none}
+  #result .row button{font-size:13px;padding-inline:8px}
+  #transport button{padding-inline:6px}
+}

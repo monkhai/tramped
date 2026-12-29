@@ -1,8 +1,12 @@
 # Athlete materials
 
-[Inspect the cloth and arms in motion](../renders/material-study.mp4) · [Compare with the paintings](../renders/comparisons) · [See the athlete in the gym](../renders/before-after.mp4)
+The [current desktop pipeline](desktop.md) uses [two dressed MHR bodies](../../web/cast/ORIGIN.md). See the [Cycles guide](../../scripts/athlete/cycles/README.md) to reproduce the studio stills or update their baked shadows.
 
-These original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supply surface detail for the [playable gymnast](../../web/visuals/athlete.js).
+## Earlier fitting studies
+
+[Compare with the paintings](../renders/comparisons) · [See the athlete in the gym](../renders/before-after.mp4)
+
+These original studies were made with OpenAI image generation over orthographic guides from the Tramped rig. They supplied surface detail for the original fitted model.
 
 | Artwork | Views | Detail |
 | --- | --- | --- |
@@ -12,9 +16,9 @@ These original studies were made with OpenAI image generation over orthographic 
 | [Leotard](leotard.png) | Front, side, back | Stretch knit, sleeve creases and hair |
 | [Legs](legs.png) | Front, diagonal, outside, back, inside | Knees, calf relief and skin texture |
 
-The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The face stays blank.
+The [pose paintings](../reference-turns/README.md) add eight views of each of ten body positions. Their angles and proportions vary slightly. A continuous turn uses one articulated model with fixed bone lengths. The current viewer keeps those same pose names and uses the new desktop models.
 
-## Two gymnasts
+## Original two-gymnast fit
 
 The [female fit](../../web/visuals/female.js) adjusts the bind mesh before skinning and before the fingers sample the shins. The long-sleeved leotard uses steel blue, vertical crystal trails and crossed waist panels. The [leg profile](../../web/visuals/legs.js) shapes the thighs, knees, calves and ankles and keeps the leg openings and white sock cuffs attached through each jump. The [bun](../../web/visuals/bun.js) follows the head and neck. Both gymnasts use the same measuring rig, poses and scoring.
 
@@ -37,21 +41,11 @@ The folds respond to joint angles and hand contact. They have no free motion fro
 2. The [arm pass](../../scripts/athlete/arms.mjs) projects the five arm views onto a continuous chart from shoulder to hand. The bake extracts local contrast inside each material and skips edges against the background. It also samples light visibility from 112 directions in each pose.
 3. During a jump the renderer blends the baked shading using joint angles. The three closest poses supply fine detail. The weakest contribution fades to zero before the next pose enters the blend.
 
-The following brightness check pools interior pixels across all 80 painted views and their 3D counterparts. Values are the 10th, 50th and 90th percentiles on a 0–255 scale. The check measures exposure only. Use the [matching views](../renders/reference-match.mp4) for silhouette, fabric and grip.
-
-| Material | Painting | WebGL |
-| --- | --- | --- |
-| Skin | 125 / 165 / 197 | 120 / 166 / 198 |
-| Silver trousers | 127 / 169 / 199 | 128 / 170 / 199 |
-| Socks | 195 / 218 / 237 | 189 / 217 / 237 |
-| Navy | 31 / 47 / 68 | 31 / 45 / 71 |
-| Orange | 96 / 125 / 147 | 97 / 126 / 153 |
-
 ## Rebuild and inspect
 
 Run `npm run bake` after changing the mesh, pose fittings or source art. Then run `npm run build` and `npm test`. The generated shading, texture and registration files live under `web/visuals/`. The game and viewer both include the assets they need.
 
-With the [optional renderer](../../README.md#develop) installed, these commands export the ten sheets, check exposure and make a two-column review of the model and paintings.
+With the [optional renderer](../../README.md#develop) installed, these commands export the nine sheets, check exposure and make a two-column review of the model and paintings.
 
 ```sh
 node scripts/render-study.mjs --sheets design/renders/practice

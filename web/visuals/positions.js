@@ -15,7 +15,7 @@ export function samePose(a,b){
 
 // The simulation keeps the saved scoring poses. Only the visible rig
 // finishes the reach to the calf and brings the chin toward the knees.
-export function fittedPose(source,wrap=0){
+export function fittedPose(source){
   // The rig also accepts partial poses, including a neutral bind pose
   // for material work. Keep every interpolation weight finite there.
   const p={hip:0,knee:0,ankle:0,lean:0,shoulder:0,elbow:0,...source}
@@ -28,11 +28,11 @@ export function fittedPose(source,wrap=0){
   // When the arms start beside the body, the fingers have to go
   // around the outside of each shin. An overhead reach is already
   // in front of the shin and needs no extra swing.
-  const low=(1-ease(p.shoulder,40,60))*(1-wrap)
+  const low=1-ease(p.shoulder,40,60)
   const sweep=ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low
   const add=(key,d)=>{p[key]=(source[key]??0)+d*fit}
   if(tuck||pike){
-    const closed=ease(tuck,.73,1)*(1-wrap)
+    const closed=ease(tuck,.73,1)
     // Fitted across the eight paintings. As the knees close, roll the
     // pelvis under, round the lower back and bring the chin toward the
     // knees. Keep the upper arm relaxed so the wrists follow the shins.
@@ -69,10 +69,9 @@ export function fittedPose(source,wrap=0){
     add('hip',((p.bedSlope??0)-4.7)*sit)
     add('knee',-3.2*sit)
   }
-  // Straight twisting uses a smooth elbow pull. Puck carries an explicit
-  // entry/exit weight. Neither depends on the athlete's current facing.
+  // Fit the elbow pull independently of the athlete's current facing.
   const straight=ease(p.elbow,24,146)*(1-ease(p.hip,4,55))*(1-ease(p.shoulder,20,70))
-  const hold=p.twistPull===undefined?Math.max(straight,wrap):ease(p.twistPull,0,.32)
+  const hold=p.twistPull===undefined?straight:ease(p.twistPull,0,.32)
   p.hold=hold*fit
   p.reach=high*fit
   p.sit=sit*fit
@@ -227,13 +226,13 @@ function seatArms(sides,p){
 }
 
 // Fit identical movement to a fresh mesh or a rig restored from the bake.
-export function fitMotion(rig,state){
+export function fitMotion(rig,state,feet){
   const neckHeight=rig.joints.neck.position.y
   const pose=rig.applyPose
-  rig.applyPose=(p,transformsOnly=false,wrap=0,stride=null)=>{
+  rig.applyPose=(p,transformsOnly=false,stride=null)=>{
     // The run and the landing solve each leg independently. A deeply
     // bent supporting knee must never trigger the airborne tuck fit.
-    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p,wrap)
+    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p)
     Object.assign(state,next)
     state.planted=stride?.hipY!==undefined
     // Flexion brings the base of the skull closer to the shoulders as
@@ -242,7 +241,8 @@ export function fitMotion(rig,state){
     // A loose running fist uses the fitted fingers, leaving both arms free.
     if(stride?.grip)state.hold=stride.grip
     pose(next,transformsOnly,0,stride)
+    if(!transformsOnly&&feet)for(const update of feet)update()
     return next
   }
-  rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
+  if(!feet)rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
 }

@@ -171,3 +171,6 @@ export function makeInertiaTable(poses) {
     takeoff: inertia(takeoffPose(poses.straight)) / base
   }
 }
+
+// The independent rotation study uses the same segment measurements in 3D.
+export {trunk as trunkSegments, limbs as limbSegments}

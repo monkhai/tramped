@@ -15,8 +15,6 @@ import {springFrame} from './visuals/spring-frame.js'
 import {stillPose,setStill,angles,names,degrees} from './visuals/stills.js'
 import {makeClip,sample} from '../transition/motion.js'
 import {shadeAthlete,weights,openLight} from './visuals/shading.js'
-import {preparePanel} from './visuals/panel-fields.js'
-import {pelvis} from './visuals/pelvis.js'
 import {cutPattern} from './visuals/drape.js'
 import {selectDetails} from './visuals/surface.js'
 import {resolution} from './visuals/charts.js'
@@ -28,35 +26,6 @@ import schema from './visuals/shading.json' with {type:'json'}
 const near=(a,b,d=.00001)=>assert.ok(Math.abs(a-b)<=d,a+' expected '+b+' ± '+d)
 const point=node=>new Vector3().setFromMatrixPosition(node.matrixWorld)
 const palm=({s,wrist})=>new Vector3(0,0,-s).transformDirection(wrist.matrixWorld)
-
-test('Transferred clothing and the synchronous fit produce identical legs across pose changes',()=>{
-  for(const athlete of ['male','female']){
-    const cut=athlete==='female'?pelvis:null
-    const panels={}
-    for(const side of [-1,1]){
-      const data=preparePanel(side,cut)
-      const buffers=[...Object.values(data),...Object.values(data.fields)]
-        .filter(ArrayBuffer.isView).map(a=>a.buffer)
-      panels[side]=structuredClone(data,{transfer:buffers})
-    }
-    const warmed=displayRig(athlete,{panels}),direct=displayRig(athlete)
-    const legs=rig=>rig.sides[0].thigh.parent.children.filter(m=>m.geometry?.attributes.cutPoint)
-    const a=legs(warmed),b=legs(direct)
-    assert.equal(a.length,2)
-    assert.equal(b.length,2)
-    for(const pose of ['standing','pike','tuck','straight']){
-      for(const rig of [direct,warmed])rig.applyPose(stillPose(pose))
-      for(let i=0;i<2;i++){
-        for(const key of ['cutPoint','cutHeight','color','position','normal']){
-          const array=m=>m.geometry.attributes[key].array
-          const left=array(a[i]),right=array(b[i])
-          assert.equal(left.length,right.length)
-          assert.ok(left.every((v,j)=>Object.is(v,right[j])),[athlete,pose,i,key].join(' '))
-        }
-      }
-    }
-  }
-})
 
 test('Seated wrists extend behind the hips with down-facing palms and fingers along the legs',()=>{
   const r=displayRig()
@@ -97,10 +66,10 @@ test('The overhead forearm stays over the elbow when the palms turn forward',()=
   }
 })
 
-test('The two twist shapes finish at the right shoulder without crossed forearms',()=>{
+test('The twisting hands finish at the right shoulder without crossed forearms',()=>{
   const r=displayRig(),g=new Group()
   g.add(r.root)
-  for(const name of ['twist','puck']){
+  for(const name of ['twist']){
     setStill(g,r,name)
     const [a,b]=r.sides
     const right=point(a.wrist),left=point(b.wrist)
@@ -178,7 +147,7 @@ test('Hip, knee and ankle select independent cloth folds and fully release on op
   const shapes=()=>panels.map(m=>m.geometry.attributes.position.array.slice())
   const matches=copy=>panels.every((m,i)=>m.geometry.attributes.position.array.every((x,j)=>x===copy[i][j]))
   function check(source,hip,knee){
-    r.applyPose(typeof source==='string'?stillPose(source):source,false,Number(source==='puck'))
+    r.applyPose(typeof source==='string'?stillPose(source):source,false)
     for(const m of panels){
       const {hipMix,kneeMix}=m.material.userData
       for(const [weights,dominant] of [[hipMix,hip],[kneeMix,knee]]){
@@ -194,7 +163,6 @@ test('Hip, knee and ankle select independent cloth folds and fully release on op
   check({ankle:73},1,1)
   assert.ok(!matches(relaxed))
   check('pike',3,1)
-  check('puck',2,2)
   check('tuck',3,3)
   check({},0,0)
   assert.ok(matches(relaxed))
@@ -396,8 +364,8 @@ test('Closed fists put the thumb outside the curled fingers and the finger pads 
   const rig=displayRig(),v=new Vector3()
   const hand=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {position,bindPoint:b}=hand.geometry.attributes
-  for(const name of ['twist','puck']){
-    rig.applyPose(stillPose(name),false,Number(name==='puck'))
+  for(const name of ['twist']){
+    rig.applyPose(stillPose(name),false)
     for(const {s} of rig.sides){
       // Identify the pads in the open hand. The signed distances are
       // measured on the final triangles after the wrist turns inward.
@@ -569,7 +537,7 @@ test('The female leotard stays joined at the waist as the spine bends',()=>{
     if(!bindPoint.getW(i)&&h>=.078&&h<=.1)waist.push(i)
   }
   assert.ok(waist.length>0)
-  for(const name of ['standing','tuck','pike','puck','seat']){
+  for(const name of ['standing','tuck','pike','seat']){
     rig.applyPose(stillPose(name))
     const toPelvis=pelvis.matrixWorld.clone().invert().multiply(upper.matrixWorld)
     for(const i of waist){
@@ -654,12 +622,12 @@ test('The female pelvis shares the upper thigh edges and stays closed when eithe
   }
   for(let i=0;i<24;i++){
     const step=stride({phase:'run',x:-15+i*.32,t:1+i*.04})
-    rig.applyPose(step.pose,false,0,step)
+    rig.applyPose(step.pose,false,step)
     joined()
   }
   // A cached leg must follow its neighbour even when its own pose holds.
   const limb=hip=>({hip,knee:30,ankle:30,shoulder:0,elbow:0})
-  const drive=hip=>rig.applyPose({},false,0,{weight:1,near:limb(12),far:limb(hip)})
+  const drive=hip=>rig.applyPose({},false,{weight:1,near:limb(12),far:limb(hip)})
   drive(0)
   const held=centre.map(i=>a.getX(i))
   drive(80)
@@ -693,15 +661,15 @@ test('Deferring the editor stance produces the same fitted surface and both hand
   }
 })
 
-test('Both gymnasts keep the same skeleton and grounded soles across all ten light studies',async()=>{
+test('Both gymnasts keep the same skeleton and grounded soles across all nine light studies',async()=>{
   const male=displayRig(),female=displayRig('female')
   assert.ok(male.root.getObjectByName('Curls'))
   assert.ok(female.root.getObjectByName('Competition bun'))
   assert.equal(displayRig('unknown').female,false)
   shadeAthlete(female,await readFile(new URL('visuals/female-shading.bin',import.meta.url)))
   for(const name of schema.order){
-    const pose=stillPose(name),wrap=Number(name==='puck')
-    for(const rig of [male,female])rig.applyPose(pose,false,wrap)
+    const pose=stillPose(name)
+    for(const rig of [male,female])rig.applyPose(pose,false)
     for(const key of Object.keys(male.joints))
       assert.deepEqual(point(female.joints[key]),point(male.joints[key]),name+' '+key)
     const a=measure(male),b=measure(female)
@@ -742,7 +710,7 @@ test('Every angle is unique and every painted view has valid registration and ma
       assert.ok(a.array.every(Number.isFinite),m.name+' invalid neutral '+name)
   }
   for(const name in names){
-    const p=r.applyPose(stillPose(name),false,Number(name==='puck'))
+    const p=r.applyPose(stillPose(name),false)
     const mix=weights(p)
     near(mix.reduce((a,b)=>a+b),1)
     assert.ok(mix[schema.order.indexOf(name)]>.89,name)
@@ -776,15 +744,16 @@ test('Every pose and relief tile has surface data at the resolution used by the 
   const image=await read('weave')
   assert.equal(image.width,4*resolution)
   assert.equal(image.height,3*resolution)
-  assert.equal(schema.order.length,10)
-  const labels=[...schema.order,'arm relief','tendon shading']
+  assert.equal(schema.order.length,9)
+  const labels=[...schema.order,null,'arm relief','tendon shading']
   for(const [i,name] of labels.entries()){
     const left=i%4*resolution,top=Math.floor(i/4)*resolution
     let count=0
     for(let y=top;y<top+resolution;y+=4)for(let x=left;x<left+resolution;x+=4){
       if(Math.abs(image.data[(y*image.width+x)*4]-128)>2)count++
     }
-    assert.ok(count>450,name+' texture missing')
+    if(name)assert.ok(count>450,name+' texture missing')
+    else assert.equal(count,0)
   }
   const detail=await read('fiber')
   assert.deepEqual([detail.width,detail.height],[1792,1920])

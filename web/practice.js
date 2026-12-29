@@ -2,13 +2,20 @@ import '../engine/browser.js'
 import {frameLoop} from './frames.js'
 import {previewMeter} from './preview-stats.js'
 import {attr,flipCharge} from './hud.js'
+import {renderBudget} from './film/render-budget.js'
+import {cameraZoom} from './film/zoom.js'
+import {frontAzimuth} from './film/camera.js'
 import {rankedGame} from './ranked/game.js'
-import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
+import {gameLighting} from './visuals/game-light.js'
 import {stage} from './scene.js'
+import {pictureOnly} from './film/picture.js'
+import {rankedSpring} from './film/ranked-picture.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
+import {RecordedFlight,runLog} from './run-log.js'
+import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
@@ -36,14 +43,18 @@ const arenas=arenaPicker('trampoline',()=>{
   invalidate()
 })
 let view=0,capturing=null,selectedMinutes=0,ready=false
-const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
+cameraZoom(canvas,'trampoline',invalidate)
+const cameras=[
+  ['Side',0,1],['Angled right',.55,1],['Angled left',-.55,1],
+  ['Close',.49,1.92],['Wide',0,.9],['Front',frontAzimuth,1],
+]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
 
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:null})){
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
-    createPracticeFlight(meter,clips)
+    new RecordedFlight(meter,clips)
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -91,7 +102,11 @@ function recenter(retry=false){
   run.board.recenter()
   clock.reset()
 }
-function camera(){view=(view+1)%cameras.length;invalidate()}
+function camera(){
+  view=(view+1)%cameras.length
+  $('camera').setAttribute('aria-label','Change camera, current view '+cameras[view][0])
+  invalidate()
+}
 $('rate').onclick=()=>{
   if(!run.example)return
   const normal=run.example.speed
@@ -102,6 +117,22 @@ $('rate').onclick=()=>{
 }
 $('reset').onclick=()=>recenter()
 $('retry').onclick=()=>recenter(true)
+let pausedRun=null
+function snapshot(){
+  if(run!==player)return null
+  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view,ended:run.board.ended})
+}
+async function download(){
+  this.blur()
+  const saved=menu.open?pausedRun:snapshot()
+  if(!saved)return
+  try{
+    await saveJSONL(runLog(saved),'trampoline',matchMedia('(pointer: coarse)').matches)
+  }catch{
+    alert('Could not save the run. Keep this attempt open and try again.')
+  }
+}
+$('savePaused').onclick=$('saveRun').onclick=download
 $('camera').onclick=camera
 $('demo').onclick=()=>run.example?change(player):startDemo(strongHeightRun)
 
@@ -121,6 +152,8 @@ function tab(id){
 }
 function openMenu(){
   if(!ready||menu.open||ranked?.active||ranked?.open)return
+  pausedRun=snapshot()
+  $('savePaused').hidden=!pausedRun
   clear()
   chooseMinutes(player.board.minutes)
   const {score,best}=run.board
@@ -135,6 +168,7 @@ function openMenu(){
   history.scrollTop=history.scrollHeight
 }
 function closeMenu(){
+  pausedRun=null
   if(menu.open)menu.close()
   clock.reset()
   invalidate()
@@ -167,8 +201,9 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. Rapid taps spin faster and draw the arms in. Hold '+label(map.KeyA)+' to flip or twist in puck. Release it during a twist to straighten. Tuck and pike open to straight before you twist. '+
-    'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
+    'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
+    'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
+    'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
     label(map.ArrowLeft)+' and '+label(map.KeyS)+' for a tucked Cody from your stomach (450°) or a back pullover (270°). '+
@@ -195,11 +230,10 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
 function press(action,timestamp,twist){
-  if(ranked?.active&&action==='KeyA')return
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
-  if(action==='ArrowUp'&&!run.board.ended&&run.game.canStartTwist){
+  if(action==='ArrowUp'&&!run.board.ended&&run.game.phase!=='miss'){
     clock.twist(run.game,timestamp,twist)
     invalidate()
     return
@@ -242,7 +276,7 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
-  if(e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom,#saveRun'))return
   if(e.code==='Escape'){
     e.preventDefault()
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()
@@ -272,9 +306,9 @@ addEventListener('keyup',e=>{
 })
 function interrupt(){
   if(ranked?.active||ranked?.open)return
-  clear()
-  clock.reset()
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
+  else clear()
+  clock.reset()
 }
 addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();else invalidate();clock.reset()})
@@ -314,6 +348,7 @@ function display(stats){
   showCharge(miss||board.ended?0:s.hand?s.charge*s.hand:s.armed)
   const retry=$('retry'),label=board.ended?'Play again':'Try again'
   if(retry.hidden!==(!miss&&!board.ended))retry.hidden=!miss&&!board.ended
+  $('saveRun').hidden=run!==player||retry.hidden
   if(retry.textContent!==label)retry.textContent=label
   const message=board.ended?'Time’s up · Difficulty '+formatDifficulty(board.score):miss?'Missed landing':''
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
@@ -371,15 +406,18 @@ function advance(seconds){
 }
 async function init(){
   displayKeys()
-  const world=await stage(canvas,false,arenas)
+  const look=await gameLighting(arenas.athlete,{entry:arenas.current})
+  const world=await stage(canvas,false,arenas,arenas.athlete,look)
   const perf=__PREVIEW_STATS__&&previewMeter(canvas)
   canvas.dataset.controls='release'
   canvas.dataset.feel='spring'
-  let ratio
+  let density,rankedView,pending=false
+  // Resizing clears the canvas. Preserve the paused frame until Resume.
+  const budget=renderBudget($('reduceGPU'),()=>{density=undefined;invalidate()})
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
-    ratio=devicePixelRatio
-    const scale=Math.min(ratio,2,1760/Math.max(width,height))
+    density=devicePixelRatio
+    const scale=look.scale(width,height,density,budget.reduced)
     const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale))
     if(canvas.width===w&&canvas.height===h)return false
     world.resize(w,h)
@@ -388,32 +426,38 @@ async function init(){
   new ResizeObserver(()=>{if(resize())invalidate()}).observe(canvas)
   resize()
   function frame(now,updated){
-    if(!menu.open&&!arenas.open&&!document.hidden){
-      if(__PREVIEW_STATS__)perf?.start()
-      // Draw a still first frame under the blur without starting the clock.
-      const active=!ranked?.waiting&&clock.at(now)
-      if(updated||active){
-        if(updated&&ratio!==devicePixelRatio)resize()
+    if(menu.open||arenas.open||document.hidden)return
+    if(__PREVIEW_STATS__)perf?.start()
+    if(density!==devicePixelRatio&&resize())updated=true
+    // A capped display may skip a draw but never the underlying clock.
+    if(!ranked?.waiting&&clock.at(now))pending=true
+    if((updated||pending||rankedView)&&budget.due(now,updated)){
+      pending=false
+      const picture=rankedView?rankedView(ranked.waiting?null:clock.pictureFraction(now),updated):run.game
+      if(picture){
+        const [,azimuth,zoom]=cameras[view]
         if(__PREVIEW_STATS__)perf?.draw()
-        display(world.render(run.game,...cameras[view]))
+        display(world.render(picture,azimuth,zoom))
         if(__PREVIEW_STATS__)perf?.end()
         ranked?.painted()
       }
-      if(ranked?.waiting)return
-      if(ranked?.active)return clock.running
-      const {game,board}=run
-      if(board.ended)return
-      if(game.fall?.settled&&!run.example)return !!board.minutes
-      return !!(run.example||run.started||game.hand||game.settings.auto||game.phase!=='ready')
     }
+    if(ranked?.waiting)return
+    if(pending)return true
+    if(ranked?.active)return clock.running
+    const {game,board}=run
+    if(board.ended)return
+    if(game.fall?.settled&&!run.example)return !!board.minutes
+    return !!(run.example||run.started||game.hand||game.settings.auto||game.phase!=='ready')
   }
   $('loader').hidden=true
   ready=true
-  ranked=rankedGame('trampoline',{
+  rankedGame('trampoline',{
     invalidate,
     start(next){
       closeMenu()
-      const game=new PlayableSpring(trampolineSettings,meter,clips)
+      const game=createPracticeFlight(meter,clips)
+      rankedView=rankedSpring(game)
       change({game,board:new Score({storage:null}),elapsed:0,started:false,example:null,hold:0})
       clock=next
       return game
@@ -425,15 +469,20 @@ async function init(){
       invalidate()
     },
     leave(){
+      rankedView=null
       clock=practiceClock
       change(player)
     }
+  }).then(game=>{
+    ranked=game
+    pictureOnly(canvas,ranked,()=>{resize();invalidate()})
+    if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   })
-  if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   startFrames(frame,performance.now())
 }
 init().catch(error=>{
   $('loader').hidden=true
-  $('gameStatus').textContent='Could not load the gym. WebGL 2 required.'
+  $('gameStatus').textContent=/WebGL context/i.test(error?.message)?
+    'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.'
   console.error(error)
 })

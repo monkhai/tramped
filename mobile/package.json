@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node pack.mjs && expo start --lan",
-    "ios": "node pack.mjs && expo prebuild -p ios && node debug.cjs && expo run:ios --device",
+    "ios": "node pack.mjs && expo prebuild -p ios && node configure-ios-bundling.cjs && expo run:ios --device",
     "ios:release": "node pack.mjs && cp assets/icon.png release/Images.xcassets/AppIcon.appiconset/icon.png && xcodegen generate --spec release/project.yml",
     "test": "sh test.sh"
   },

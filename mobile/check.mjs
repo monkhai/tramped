@@ -1,4 +1,5 @@
 import vm from 'node:vm'
+import {execFileSync,spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {brotliDecompressSync,inflateSync} from 'node:zlib'
 import {arenas} from '../web/arenas/catalog.js'
@@ -39,11 +40,28 @@ assert.equal(player.find(o=>o.mode===3).pos.length,23675*3)
 assert.equal(player.filter(o=>o.mode===4).length,2)
 assert.ok(ctx.arenaSource.includes('fragment float4 shade'))
 assert.ok(!ctx.arenaSource.includes('// @'))
+// The JavaScriptCore tests consume the draw buffers without compiling the
+// shader. Check the assembled source the app passes to makeLibrary as well.
+if(process.platform==='darwin'){
+  const metal=['--sdk','iphoneos','metal']
+  if(spawnSync('xcrun',[...metal,'--version']).status===0){
+    execFileSync('xcrun',[...metal,'-std=ios-metal2.4','-x','metal','-c','-','-o','/dev/null'],
+      {input:ctx.arenaSource})
+    console.log('Packed shader compiled for iOS')
+  }else console.log('Skipping shader compilation because the iOS Metal toolchain is unavailable')
+}
 assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
-assert.ok(ctx.artMaps[0].length>2e6&&ctx.artMaps[1].length>8e5)
-const fittedMap=await loadImage(Buffer.from(ctx.artMaps[2]))
-assert.deepEqual([fittedMap.width,fittedMap.height],[1536,2048],'Incomplete female material atlas')
+// Compression changes with the number of painted poses. Check the
+// exact textures passed to Metal and decode them at the expected size.
+const atlases=[['weave',3072,2304],['fiber',1792,1920],['female-fiber',1536,2048]]
+assert.equal(ctx.artMaps.length,atlases.length)
+for(const [i,[name,width,height]] of atlases.entries()){
+  const bytes=Buffer.from(ctx.artMaps[i])
+  assert.ok(bytes.equals(fs.readFileSync('../web/visuals/'+name+'.png')),name+' differs from source')
+  const image=await loadImage(bytes)
+  assert.deepEqual([image.width,image.height],[width,height],name+' atlas')
+}
 for(const item of player)assert.equal(item.extra.length,item.pos.length*4)
 for(const o of ctx.drawList){
   assert.equal(o.pos.length,o.norm.length)

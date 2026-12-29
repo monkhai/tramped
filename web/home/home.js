@@ -1,4 +1,4 @@
-import {key, readOptions, doubleMiniPath, arenaKey, readArena, saveArena,
+import {key, readOptions, arenaKey, readArena, saveArena,
   athleteKey, readAthlete, athleteUrl, posterUrl} from './options.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
@@ -15,7 +15,6 @@ const athletes = dialog.querySelector('form').elements.athlete
 const trampoline = document.querySelector('.trampoline')
 const mini = document.querySelector('.mini')
 const posters = [...document.querySelectorAll('.poster')]
-const coarse = matchMedia('(pointer: coarse)')
 const requested = () => new URLSearchParams(location.search).get('arena')
 let arena = arenaById(requested() ?? readArena())
 let athlete = readAthlete()
@@ -41,7 +40,7 @@ const venues = venueBrowser(entry => {
 function updateGames() {
   const suffix = leotardUrl(athleteUrl(arenaUrl(new URL('/', location.href), arena), athlete), leotard).search
   trampoline.href = '/trampoline.html' + suffix
-  if (mini.ariaDisabled !== 'true') mini.href = doubleMiniPath() + suffix
+  mini.href = '/dmt/' + suffix
   for (const poster of posters) {
     const img = poster.querySelector('.athlete')
     const src = posterUrl(img.dataset.pose, athlete)
@@ -117,7 +116,6 @@ dialog.addEventListener('change', e => {
   updateGames()
   note(460)
 })
-coarse.addEventListener('change', updateGames)
 window.addEventListener('storage', e => {
   if (e.key === key) restore()
   if (e.key === athleteKey && !new URLSearchParams(location.search).has('athlete')) {
@@ -137,7 +135,7 @@ window.addEventListener('storage', e => {
 // Keep ordinary link behavior for keyboard, middle click and open in new tab.
 for (const poster of posters) {
   poster.addEventListener('click', e => {
-    if (e.defaultPrevented || poster.ariaDisabled === 'true' || e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
+    if (e.defaultPrevented || e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return
     note(poster === mini ? 440 : 330)
     poster.setAttribute('aria-busy', 'true')
   })

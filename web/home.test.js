@@ -3,11 +3,12 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {existsSync, readdirSync, readFileSync} from 'node:fs'
-import {inflateSync} from 'node:zlib'
+import {WebSocket} from 'ws'
+import {unpack} from './film/inflate.js'
 import sharp from 'sharp'
 import {gameServer} from './serve.mjs'
 import {gameAsset, games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
-import {athleteKey, readAthlete, athleteUrl} from './home/options.js'
+import {athleteKey, readAthlete, athleteUrl, viewerOptions} from './home/options.js'
 import {arenas} from './arenas/catalog.js'
 import {packMesh} from './home/pages.mjs'
 import {readMesh} from './home/mesh.js'
@@ -36,10 +37,10 @@ test('the home screen uses only published resources and links to both games', ()
   assert.doesNotMatch(html, /<canvas|<iframe|rel="prefetch"/)
 })
 
-test('Settings shares two room views and both gymnasts per sport and event with iOS', () => {
+test('Settings includes both desktop views and both gymnasts per sport and event', () => {
   assert.equal(new Set(previews).size, arenas.length * 8)
   for (const name of previews) {
-    assert.ok(existsSync(new URL('../mobile/modules/arena/ios/ArenaPreviews/' + name, import.meta.url)), name)
+    assert.ok(existsSync(new URL('home/arenas/' + name, import.meta.url)), name)
     assert.ok(siteFiles.includes('arenas/' + name))
   }
 })
@@ -67,12 +68,21 @@ test('gymnast links keep the venue and can override storage without writing to i
   assert.equal(readAthlete(''), 'female')
 })
 
-test('the hosted header replaces only the brand in each standalone game', () => {
-  for (const [path, template] of Object.entries({
-    'trampoline.html':'template.html',
-    'dmt/index.html':'dmt/template.html',
-    'dmt/touch.html':'dmt/template.html'
-  })) {
+test('comparison art follows the pose link, visible kit and explicit preference',()=>{
+  const options=(query,athlete='male')=>viewerOptions(new URLSearchParams(query),athlete,{standing:1,seat:1})
+  assert.deepEqual(options(''),{name:'standing',compare:false,compareArt:false})
+  assert.deepEqual(options('pose=seat'),{name:'seat',compare:true,compareArt:true})
+  assert.equal(options('pose=seat&compare=0').compare,false)
+  assert.equal(options('pose=seat','female').compare,false)
+  assert.deepEqual(options('pose=seat&compare=1','female'),{name:'seat',compare:false,compareArt:true})
+  assert.deepEqual(options('pose=missing'),options(''))
+})
+
+for (const [path, template] of Object.entries({
+  'trampoline.html':'template.html',
+  'dmt/index.html':'dmt/template.html'
+})) {
+  test('the hosted header replaces only the brand on ' + path, () => {
     assert.ok(path in games)
     const standalone = read(template)
     const hosted = hostedGame(standalone, path)
@@ -81,7 +91,10 @@ test('the hosted header replaces only the brand in each standalone game', () => 
     assert.equal(hosted.match(/aria-label="Back to games"/g)?.length, 1)
     assert.match(hosted, /href="\/" aria-label="Back to games"/)
     assert.equal(hosted.slice(hosted.indexOf('</header>')), standalone.slice(standalone.indexOf('</header>')))
-  }
+  })
+}
+
+test('the host detects a missing game header', () => {
   assert.throws(() => hostedGame('<header></header>', 'broken'), /Missing game header/)
 })
 
@@ -90,13 +103,17 @@ test('the site server exposes only the release pages and their assets', async t 
   await once(server, 'listening')
   t.after(() => server.close())
   const request = (path, method = 'HEAD') => fetch('http://127.0.0.1:' + server.address().port + path, {method})
-  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js',
-    '/game/', '/game/trampoline.js', '/game/missing-AAAAAAAA.bin', '/game/nested/a-ABCD1234.js']) {
+  for (const path of ['/home/build.mjs', '/web/dmt/game.js', '/assets/', '/package.json', '/tumbling', '/tumbling/', '/tumbling/index.html', '/mobile/App.js']) {
     assert.equal((await request(path)).status, 404, path)
   }
+  const oldTouch = '/dmt/touch.html?arena=birmingham-2011&athlete=female&lab=twist'
+  const redirected = await fetch('http://127.0.0.1:' + server.address().port + oldTouch, {redirect:'manual'})
+  assert.equal(redirected.status, 308)
+  assert.equal(redirected.headers.get('Location'), '/dmt/' + new URL(oldTouch, 'https://example.org').search)
   assert.equal((await request('/', 'POST')).status, 405)
   if (!existsSync(new URL('../dist/index.html', import.meta.url))) return
   assert.equal(existsSync(new URL('../dist/tumbling/index.html', import.meta.url)), false)
+  assert.equal(existsSync(new URL('../dist/dmt/touch.html', import.meta.url)), false)
   for (const path of ['/', '/dmt', '/dmt/', '/?demo=seat', ...siteFiles.map(file => '/' + file)]) {
     assert.equal((await request(path)).status, 200, path)
   }
@@ -147,45 +164,119 @@ test('only versioned media and styles are reused when entering a game from Home'
   }
 })
 
-test('hosted pages share the renderer and serve the original artwork losslessly', async t => {
-  const directory = new URL('../dist/game/', import.meta.url)
-  if (!existsSync(directory)) return t.skip('Run npm run build:site first')
-  const files = readdirSync(directory)
-  const worker = files.find(name => name.startsWith('court-'))
-  assert.ok(worker && readFileSync(new URL(worker, directory)).length < 10_000, 'small court worker')
-  const modules = []
-  for (const route of [...Object.keys(games), 'turntable.html']) {
-    const html = read('../dist/' + route)
-    assert.ok(Buffer.byteLength(html) < 15_000, route)
-    const css = html.match(/<link rel="stylesheet" href="\/game\/([^"]+\.css)"/)?.[1]
-    assert.ok(css && files.includes(css), route+' cached styles')
-    assert.doesNotMatch(html, /data:image\/|\/\* (?:GAME|BUNDLE) \*\//)
-    const src = html.match(/<script type="module" src="\/game\/([^"]+)"/)?.[1]
-    const preload = [...html.matchAll(/rel="modulepreload" href="\/game\/([^"]+)"/g)].map(m => m[1])
-    assert.ok(preload.includes(src) && preload.every(file => files.includes(file)), route)
-    modules.push(preload)
+test('desktop games share one immutable set of venue and athlete artwork', async t => {
+  if (!existsSync(new URL('../dist/trampoline.html', import.meta.url))) return t.skip('Build the hosted games first')
+  const modules=[]
+  for (const route of [...Object.keys(games),'turntable.html']) {
+    const html=read('../dist/'+route)
+    assert.ok(Buffer.byteLength(html)<28_000,route+' should keep only markup, preloads and licenses inline')
+    assert.match(html,/<link rel="stylesheet" href="\/game\/[a-z]+-[A-Z0-9]{8}\.css"/)
+    assert.doesNotMatch(html,/data:image\/|\/\* (?:GAME|BUNDLE) \*\//)
+    const src=html.match(/<script type="module" src="\/game\/([^"]+)"/)?.[1]
+    const preload=[...html.matchAll(/rel="modulepreload" href="\/game\/([^"]+)"/g)].map(m=>m[1])
+    assert.ok(preload.includes(src)&&preload.every(file=>existsSync(new URL('../dist/game/'+file,import.meta.url))),route)
+    modules.push(preload.filter(name=>name.startsWith('shared-')))
   }
-  assert.ok(modules[0].some(file => modules.every(list => list.includes(file))), 'shared renderer')
-  assert.deepEqual(modules[1], modules[2], 'both input modes share Double Mini')
-  const paint = new URL('../design/reference-turns/', import.meta.url)
-  const pictures = readdirSync(paint).filter(file => file.endsWith('.png'))
-  const maps = ['weave.png','shading.bin','female-shading.bin','fiber.png','female-fiber.png']
-  for (const source of [...maps, ...pictures]) {
-    const expected = source.replace(/\.png$/, '.webp')
-    const matches = files.filter(file => file.replace(/-[A-Z0-9]{8}\./, '.') === expected)
-    assert.equal(matches.length, 1, source)
-    const packed = readFileSync(new URL(matches[0], directory))
-    const original = readFileSync(new URL(source, maps.includes(source) ? new URL('visuals/', import.meta.url) : paint))
-    assert.ok(packed.length < original.length, source)
-    if (source.endsWith('.bin')) {
-      const data = inflateSync(packed)
-      assert.ok(original.equals(data), source + ' changed a lighting sample')
-    } else {
-      const rgba = bytes => sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true})
-      const [before, after] = await Promise.all([rgba(original), rgba(packed)])
-      assert.equal(after.info.width, before.info.width, source)
-      assert.equal(after.info.height, before.info.height, source)
-      assert.ok(after.data.equals(before.data), source + ' changed pixels')
+  assert.deepEqual(modules[0],modules[1],'both sports share the same modules')
+  assert.ok(modules[2].some(file=>modules[0].includes(file)),'all three share the renderer')
+  const server=gameServer({site:true,db:null}).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const request=path=>fetch('http://127.0.0.1:'+server.address().port+path)
+  const study=await (await request('/turntable.html')).text()
+  assert.match(study,/Momentum Human Rig v1\.2\.2/)
+  assert.match(study,/Apache License/)
+  assert.match(study,/<script type="module" src="\/game\/turntable-[A-Z0-9]{8}\.js">/)
+  const panels=new Set(study.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.webp/g))
+  const art=new URL('../design/reference-turns/',import.meta.url)
+  const sources=readdirSync(art).filter(f=>f.endsWith('.png'))
+  assert.equal(sources.length,9)
+  for(const file of sources){
+    const url=[...panels].find(f=>f.slice(6,-14)===file.slice(0,-4))
+    assert.ok(url,file+' needs its own comparison sheet')
+    const pixels=bytes=>sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+    const source=readFileSync(new URL(file,art))
+    const packed=readFileSync(new URL('../dist'+url,import.meta.url))
+    assert.ok(packed.length<source.length,file)
+    const [a,b]=await Promise.all([pixels(source),pixels(packed)])
+    assert.equal(a.info.width,b.info.width)
+    assert.equal(a.info.height,b.info.height)
+    assert.ok(a.data.equals(b.data),file+' changed a pixel')
+  }
+  let shared
+  for(const path of ['/trampoline.html','/dmt/']){
+    const page=await (await request(path)).text()
+    const files=[...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.webp/g))].sort()
+    assert.deepEqual(files.map(name=>name.slice(6,-14)).sort(),
+      ['bowl','drape','elbow','floor','gallery','gym','knee','officials','petersburg','textile','timber','womens-arm'])
+    if(shared)assert.deepEqual(files,shared)
+    shared=files
+    const models = [...new Set(page.match(/\/game\/[a-z-]+-[A-Z0-9]{8}\.bin/g))]
+    assert.match(page,/Momentum Human Rig v1\.2\.2/)
+    assert.match(page,/Apache License/)
+    for(const name of ['male','female','lighting','storage','bowl-seats','drape-seats','timber-seats']){
+      assert.ok(models.some(file=>file.slice(6,-13)===name),name)
+    }
+    for(const asset of [...models,...files]){
+      if(/^\/game\/(male|female|lighting|elbow|womens-arm|knee|textile)-/.test(asset)){
+        assert.ok(study.includes(asset),'viewer and games must reuse '+asset)
+      }
+    }
+    for(const asset of [...files,...models]){
+      const file=asset.slice(6).replace(/-[A-Z0-9]{8}\./,'.')
+      const folder=/^(male|female|textile)\./.test(file)?'cast':
+        /^(elbow|knee|womens-arm)\./.test(file)?'visuals':'film/assets'
+      const original=readFileSync(new URL(folder+'/'+file,import.meta.url))
+      const bytes=readFileSync(new URL('../dist'+asset,import.meta.url))
+      const compressed=folder==='film/assets'&&file.endsWith('.bin')
+      assert.ok(original.equals(compressed?unpack(bytes):bytes),file+' changed during bundling')
+    }
+    for(const asset of files){
+      const response=await request(asset)
+      assert.equal(response.status,200)
+      assert.equal(response.headers.get('content-type'),'image/webp')
+      assert.match(response.headers.get('cache-control'),/immutable/)
+      if(/\/(officials|petersburg)-/.test(asset)){
+        assert.ok(!study.includes(asset),'the model viewer should not preload '+asset)
+      }
+      await response.body.cancel()
     }
   }
+})
+
+test('the leaderboard flag controls discovery, reads, writes and live admission', async t => {
+  let enabled = false
+  const db = {query:() => assert.fail('A disabled request must not reach Postgres')}
+  const server = gameServer({site:true,db,enabled:()=>enabled}).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => server.close())
+  const origin = 'http://127.0.0.1:'+server.address().port
+  const request = (path,method='GET') => fetch(origin+path,{method})
+  const features = await request('/api/features')
+  assert.equal(features.headers.get('Cache-Control'),'no-store')
+  assert.deepEqual(await features.json(),{leaderboard:false})
+  for (const path of ['/api/leaderboard','/api/ios']) {
+    assert.equal((await request(path+'?event=trampoline')).status,404)
+    assert.equal((await request(path,'POST')).status,404)
+  }
+  assert.equal((await request('/api/ranked')).status,404)
+  await Promise.all(['event=trampoline','event=dmt','run=00000000-0000-0000-0000-000000000000'].map(query =>
+    new Promise((resolve,reject) => {
+      const ws = new WebSocket(origin.replace(/^http/,'ws')+'/api/ranked?'+query,{
+        headers:query.startsWith('run') ? {authorization:'Bearer '+'a'.repeat(43)} : {origin}
+      })
+      ws.on('error',reject)
+      ws.on('open',() => { ws.close(); reject(Error('A disabled socket upgraded')) })
+      ws.on('unexpected-response',(_,response) => {
+        response.resume()
+        if (response.statusCode===404) resolve()
+        else reject(Error('Unexpected upgrade status '+response.statusCode))
+      })
+    })
+  ))
+  enabled = true
+  assert.deepEqual(await (await request('/api/features')).json(),{leaderboard:true})
+  assert.equal((await request('/api/leaderboard')).status,400)
+  assert.equal((await request('/api/ios')).status,400)
+  assert.equal((await request('/api/ranked')).status,426)
 })

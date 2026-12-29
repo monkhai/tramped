@@ -62,7 +62,7 @@ test('a layout can take two airborne twist taps after the bed inputs are discard
   assert.ok(game.lastLanding.ok)
 })
 function jump(Type,{direction='ArrowLeft',shape='KeyF',open=650,taps=2,settings={}}={}){
-  const f=new Type(settings,meter)
+  const f=new Type({...settings},meter)
   f.press('Space')
   for(let i=0;i<3000&&f.count<6;i++){
     if(direction&&f.count===5&&f.stage==='fall')f.press(direction)
@@ -83,7 +83,6 @@ function jump(Type,{direction='ArrowLeft',shape='KeyF',open=650,taps=2,settings=
     }
     if(f.openNow)cue??=ms
     rows.push({ms,angle:f.angle,spin:f.spin,yaw:f.twist*360,rotation:f.rotation,shape:f.twistShape})
-    if(f.twisting&&f.twistShape==='puck')assert.deepEqual(f.pose,poses.puck)
     if(f.twist===1)finish??=ms
     f.step()
   }
@@ -134,16 +133,13 @@ test('actual yaw adds flip in either direction and only during the turn',()=>{
 test('same body and turn have the same rate, even when D stays held through a twist',()=>{
   for(const direction of ['ArrowLeft','ArrowRight']){
     const play=shape=>jump(FastFlight,{shape,direction,open:1000})
-    const layout=play('KeyF'),pike=play('KeyD'),puck=play('KeyA')
+    const layout=play('KeyF'),pike=play('KeyD')
     for(let i=56;i<146;i++){
-      const a=layout.rows[i],b=pike.rows[i],c=puck.rows[i]
+      const a=layout.rows[i],b=pike.rows[i]
       assert.equal(b.shape,'straight')
-      assert.equal(c.shape,'puck')
       near(a.spin,b.spin)
-      near(a.spin,c.spin)
       near(a.yaw,b.yaw)
       near(a.rotation,b.rotation)
-      assert.ok(Math.abs(c.rotation)>Math.abs(a.rotation))
     }
     assert.ok(Math.abs(pike.rows[190].rotation)>Math.abs(layout.rows[190].rotation))
   }

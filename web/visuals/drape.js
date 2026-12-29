@@ -298,7 +298,7 @@ function grip(side,result){
 // A single RGBA texture on each side carries four displacements, each
 // spanning ±8 mm. Use one pair of coordinates for the open and extended
 // cuts, and a second for the partially and fully compressed ones.
-export function sewPanel(side){
+function sewPanel(side){
   const data=new Uint8Array(width*height*4).fill(128)
   const cuts=[
     [openHip,openKnee,shin],
@@ -343,7 +343,7 @@ function pattern(side,panel){
   return {map,...sampling(side,panel)}
 }
 
-export function sampling(side,{data,pike,tuck}){
+function sampling(side,{data,pike,tuck}){
   // Filter across the sampling footprint of the 72 longitudinal panels.
   // The shader restores the finer troughs between these vertices.
   function sample(x,y,channel){
@@ -363,7 +363,7 @@ export function sampling(side,{data,pike,tuck}){
 }
 
 const panels=new Map()
-export function cutPattern(side,prepared){
-  if(!panels.has(side))panels.set(side,pattern(side,prepared??sewPanel(side)))
+export function cutPattern(side){
+  if(!panels.has(side))panels.set(side,pattern(side,sewPanel(side)))
   return panels.get(side)
 }

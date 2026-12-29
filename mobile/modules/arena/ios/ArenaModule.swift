@@ -1135,13 +1135,18 @@ final class ArenaView: UIView, MTKViewDelegate {
     private let routineMarks=UIStackView()
     private var countingRoutine=false
     private let ranking=NativeRanking()
+    private var leaderboardEnabled=false
+    private var leaderboardCheck:Task<Void,Never>?
     private var arenas=[NativeArena]()
     private var selectedArena:NativeArena?
     private var selectedLeotard:NativeArena?
     private var picker:UIViewController?
     private lazy var home=NativeHome(play:{[weak self] in self?.play()},
         openSettings:{[weak self] in self?.showArenaPicker(settings:true)},
-        leaderboard:{[weak self] in self?.ranking.showBoard()})
+        leaderboard:{[weak self] in
+            guard let self,self.leaderboardEnabled else{return}
+            self.ranking.showBoard()
+        })
     private var showingHome=false
     private var pendingGame:GameArchive?
     private let previews=ArenaPreviewImages()
@@ -1276,7 +1281,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         }
         impact.prepare()
         NotificationCenter.default.addObserver(self,selector:#selector(pauseGame),name:UIApplication.willResignActiveNotification,object:nil)
-        NotificationCenter.default.addObserver(self,selector:#selector(resumeGame),name:UIApplication.didBecomeActiveNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(didBecomeActive),name:UIApplication.didBecomeActiveNotification,object:nil)
     }
     override func layoutSubviews(){
         super.layoutSubviews()
@@ -1354,6 +1359,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         home.frame=bounds
         addSubview(home)
         showHome()
+        refreshLeaderboard()
     }
     @objc private func showHome(){
         ranking.openingGym=false
@@ -1449,7 +1455,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         ranking.progress = { [weak self] text in self?.routineTitle(text) }
         ranking.present = { [weak self] in self?.showLeaderboard() }
         routineButton.addAction(UIAction { [weak self] _ in
-            guard let self,self.ready,self.picker==nil,!self.showingHome,self.ranking.finish==nil else{return}
+            guard let self,self.leaderboardEnabled,self.ready,self.picker==nil,!self.showingHome,self.ranking.finish==nil else{return}
             if self.ranking.active {self.ranking.endRoutine()} else {self.showLeaderboard(start:true)}
         },for:.touchUpInside)
         routineMarks.isUserInteractionEnabled=false
@@ -1462,7 +1468,23 @@ final class ArenaView: UIView, MTKViewDelegate {
         }
         routineButton.addSubview(routineMarks)
         routineTitle(nil)
+        routineButton.isHidden=true
         addSubview(routineButton)
+    }
+    private func refreshLeaderboard() {
+        leaderboardCheck?.cancel()
+        leaderboardCheck=Task { [weak self,ranking] in
+            let enabled=await ranking.leaderboardAvailable()
+            guard let self,!Task.isCancelled,enabled != self.leaderboardEnabled else{return}
+            self.leaderboardEnabled=enabled
+            self.home.leaderboardEnabled=enabled
+            self.routineButton.isHidden = !enabled
+            if !enabled {
+                self.ranking.cancel()
+                self.ranking.openingGym=false
+                if self.picker is UIHostingController<NativeLeaderboard> { self.closeLeaderboard() }
+            }
+        }
     }
     private func routineTitle(_ progress:NativeRanking.Progress?) {
         let text=progress?.label
@@ -1521,7 +1543,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         arenaButton.isEnabled=text == nil
     }
     private func showLeaderboard(start:Bool=false) {
-        guard picker==nil else{return}
+        guard leaderboardEnabled,picker==nil else{return}
         var responder:UIResponder?=self
         while let current=responder,!(current is UIViewController){responder=current.next}
         guard let presenter=responder as? UIViewController,presenter.presentedViewController==nil else{return}
@@ -1548,11 +1570,11 @@ final class ArenaView: UIView, MTKViewDelegate {
         if fade { sheet.view.alpha = 0 }
         presenter.present(sheet,animated:!start) { [weak self] in
             if fade { UIView.animate(withDuration:0.18) { sheet.view.alpha = 1 } }
-            if start { self?.ranking.start() }
+            if start,self?.leaderboardEnabled==true { self?.ranking.start() }
         }
     }
     private func beginRoutine() {
-        guard !ranking.openingGym else{return}
+        guard leaderboardEnabled,!ranking.openingGym else{return}
         ranking.openingGym=true
         if showingHome { play() } else { ranking.start() }
     }
@@ -1643,7 +1665,11 @@ final class ArenaView: UIView, MTKViewDelegate {
         clearTouches()
         engine.inputs.put(9,0)
     }
-    @objc private func resumeGame(){
+    @objc private func didBecomeActive(){
+        refreshLeaderboard()
+        resumeGame()
+    }
+    private func resumeGame(){
         guard !showingHome,picker==nil || (ranking.openingGym && !ready && !ranking.active) else{return}
         engine.inputs.put(10,0)
         wakeRenderer()
