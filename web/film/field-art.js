@@ -1,6 +1,6 @@
 import {oldPetersburgArt} from './skk.js'
 import {tokyoArt} from './ariake.js'
-import {backdrop,valance,officials,reversePanel,web,banner,soffit,vinyl,gate,mural,resultsPanel} from './scenery.js'
+import {backdrop,valance,officials,reversePanel,web,badge,grip,pivotCap,banner,soffit,vinyl,gate,mural,resultsPanel} from './scenery.js'
 
 // Most of each flight takes place above the advertising panels. Keep a
 // single print for the end wall or scoreboard and a separate, much wider
@@ -22,6 +22,31 @@ export function fieldArt(c,entry,art,staff,skyline){
     c.restore()
   }
   tile(web,bed)
+  tile(badge,(c,w,h)=>{
+    c.fillStyle='#f7b739'
+    c.fillRect(0,0,w,h)
+    c.textAlign='center'
+    c.font='italic 900 21px Arial, sans-serif'
+    c.fillStyle='#241b2a'
+    c.fillText('TRAMPED',w/2,27,w-14)
+  })
+  // Hardware smaller than a few pixels in a normal side view. These
+  // two stamps use the same cutout pass as the seated judges.
+  tile(grip,(c,w,h)=>{
+    c.fillStyle='#656579'
+    c.fillRect(2,2,21,h-6);c.fillRect(w-23,2,21,h-6)
+    c.strokeStyle=gradient(c,0,7,0,h,['#31324a','#6e7489','#35364b'])
+    c.lineWidth=14
+    c.beginPath();c.moveTo(10,13);c.quadraticCurveTo(w/2,44,w-10,13);c.stroke()
+    c.fillStyle='#a1a1af'
+    for(const x of [4,w-22])c.fillRect(x,3,18,2)
+  })
+  tile(pivotCap,(c,w,h)=>{
+    c.translate(w/2,h/2)
+    for(const [r,col] of [[27,'#303440'],[24,'#c7ccd4'],[19,'#555462'],[10,'#dad8d2'],[6,'#3f404b']]){
+      c.fillStyle=col;c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.fill()
+    }
+  })
   tile(soffit,(c,w,h)=>panels(c,w,h,entry.stand))
   tile(vinyl,cloth)
   if(entry.stand!=='ariake')tile(gate,(c,w,h)=>{
@@ -103,24 +128,38 @@ export function fieldArt(c,entry,art,staff,skyline){
   }
 }
 
-// The cap of every spare pad has the same shallow vinyl grain, with
-// returned seams in the corners and a satin highlight along the edge.
+// Shallow creases in the vinyl catch the light along the welded edge.
+// Keep the grain irregular so receding mats don't turn into ruled lines.
 function cloth(c,w,h){
-  c.fillStyle=gradient(c,0,0,w,h,['#d9e1ee','#f2f4f7','#f2f3fe','#e7ebf0'])
+  c.fillStyle=gradient(c,0,0,w,h,['#dbe1eb','#f2f4f7','#f2f3fe','#e0e5f1'])
   c.fillRect(0,0,w,h)
-  for(let i=0;i<54;i++){
-    c.fillStyle=i%2?'#ffffff19':'#08081008'
-    c.fillRect(0,i*2,w,1)
+  let seed=7301
+  const noise=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
+  for(let i=0;i<114;i++){
+    const x=noise()*w,y=noise()*h,r=4+noise()*15
+    const glow=c.createRadialGradient(x,y,0,x,y,r)
+    glow.addColorStop(0,i%2?'#ffffff20':'#08142b05')
+    glow.addColorStop(1,'#ffffff00')
+    c.fillStyle=glow
+    c.fillRect(x-r,y-r,2*r,2*r)
   }
-  c.strokeStyle='#5b688352'
-  c.lineWidth=.75;c.strokeRect(2,2,w-4,h-4)
-  c.strokeStyle='#ffffffb6'
-  c.strokeRect(3,3,w-6,h-6)
-  for(let i=0;i<9;i++){
-    c.fillStyle=i%2?'#fff2':'#1834540c'
-    c.beginPath()
-    c.moveTo(0,1+i*5);c.lineTo(43-i*3,i*6+16);c.lineTo(0,6+i*5);c.fill()
+  for(let edge=0;edge<4;edge++){
+    c.save()
+    c.translate(edge===1||edge===2?w:0,edge>=2?h:0)
+    c.rotate(Math.PI*edge/2)
+    for(let i=0;i<13;i++){
+      const x=noise()*(edge%2?h:w),run=(noise()-.5)*18,d=5+noise()*16
+      for(const side of [-1,1]){
+        c.fillStyle=side>0?'#0d1e3210':'#ffffff47'
+        c.beginPath()
+        c.moveTo(x,0);c.lineTo(x+run,d);c.lineTo(x+side*2.3,0);c.fill()
+      }
+    }
+    c.restore()
   }
+  c.lineWidth=.65
+  c.strokeStyle='#3449674b';c.strokeRect(1,1,w-2,h-2)
+  c.strokeStyle='#ffffffb6';c.strokeRect(2,2,w-4,h-4)
 }
 
 // Corrugation on the barrel vault, oak panelling in the two Portuguese
@@ -146,24 +185,37 @@ function panels(c,w,h,style){
   }
 }
 
+// The live loom has 27 cells from the centre to the first vertical
+// line. Keep the stencil registered to the weave even after mipmapping.
 function bed(c,w,h){
-  c.fillStyle=gradient(c,0,0,0,h,['#b3b7be','#f9f3ec','#fffaf2','#f7f7f0','#d0d2d6'])
+  c.fillStyle='#f7f4ed'
   c.fillRect(0,0,w,h)
-  c.fillStyle='#675d652d'
-  for(let x=0;x<w;x+=3)c.fillRect(x,0,1,h)
-  for(let y=0;y<h;y+=2)c.fillRect(0,y,w,1)
-  for(const edge of [0,h-4]){
-    c.fillStyle='#abb5c0'
-    c.fillRect(0,edge,w,4)
-    c.fillStyle='#505564'
-    for(let x=0;x<w;x+=8)c.fillRect(x,edge,2,4)
+  c.translate(6,6)
+  c.fillStyle='#a41828'
+  c.fillRect(160.25,-6,3.5,h)
+  c.fillRect(-6,79.25,w,3.5)
+  c.fillRect(79.25,-6,3.5,87)
+  c.fillRect(-6,-1.85,59.5,3.7)
+  c.fillRect(-1.85,-6,3.7,59.5)
+  // One translucent pass. Vary coverage across the crossing and
+  // use the folded hem to hide the cut ends of the nylon tapes.
+  c.globalCompositeOperation='destination-out'
+  c.fillStyle='#0006'
+  for(let x=-6;x<w;x+=3)c.fillRect(x+1,-6,1.34,h)
+  for(let y=-6;y<h;y+=3)c.fillRect(-6,y+1,w,1.34)
+  c.globalCompositeOperation='source-over'
+  for(const end of [false,true]){
+    c.save()
+    if(end)c.transform(0,1,1,0,0,0)
+    const length=end?162:324,edge=end?324:162
+    c.fillStyle=gradient(c,0,edge-20,0,edge,['#2e243000','#48395423','#2c253b81'])
+    c.fillRect(-6,edge-20,length+12,20)
+    c.fillStyle='#596177';c.fillRect(-6,edge-5,length+12,11)
+    c.fillStyle='#253259';c.fillRect(-6,edge-4,length+12,10)
+    c.fillStyle='#e7dfdc'
+    for(let i=end?8:0;i<length;i+=end?16.1:16.43)c.fillRect(i-2,edge-5,4,4)
+    c.restore()
   }
-  c.strokeStyle='#bd353a'
-  c.lineWidth=2
-  c.strokeRect(121,33,244,114)
-  c.fillStyle='#b7293b'
-  c.fillRect(225,89,36,2)
-  c.fillRect(242,73,2,34)
 }
 
 const ice='#fafafa',scarlet='#ec293e',blue='#1159a4',green='#039653',gold='#ffcd1e'

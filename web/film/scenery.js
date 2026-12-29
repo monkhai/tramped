@@ -11,10 +11,13 @@ export const backdrop=[12,396,1132,480],valance=[12,902,1132,108]
 export const mural={centre:[12,396,752,480],left:[776,396,368,234],right:[776,642,368,234]}
 export const resultsPanel=[1168,590,384,200]
 export const reversePanel=[1168,586,576,116]
-export const officials=[1168,400,864,174],web=[1172,828,486,180]
+export const officials=[1168,400,864,174]
+// One mirrored quarter, 108 by 54 pitches, with two pitches of bleed.
+export const web=[1172,828,336,174],badge=[1520,833,132,39]
+export const grip=[1520,891,132,40],pivotCap=[1520,951,56,56]
 export const banner=n=>[1678+61*(n%6),828+32*Math.floor(n/6),54,27]
 
-const tint=new Color()
+const tint=new Color(),up=new Vector3(0,1,0)
 export const rgb=(hex,gain=1)=>tint.set(hex).multiplyScalar(gain).toArray()
 export const shade=(c,f)=>[c[0]*f,c[1]*f,c[2]*f]
 
@@ -24,14 +27,31 @@ export const shade=(c,f)=>[c[0]*f,c[1]*f,c[2]*f]
 export function scenery(solid,contact){
   function face(a,b,c,d,dye,rect,light=[.73,.73,1,1],portrait=0){
     const points=[a,b,c,d]
+    const crown=rect===vinyl&&a[1]>.32
     let first
     for(let i=0;i<4;i++){
       const uv=rect?[(rect[0]+(i===1||i===2?rect[2]:0))/atlasW,
         1-(rect[1]+(i<2?rect[3]:0))/atlasH]:chip
-      const n=solid.point(points[i],shade(dye,light[i]),uv,i===1||i===2?portrait:-portrait)
+      const n=solid.point(points[i],shade(dye,light[i]),uv,i===1||i===2?portrait:-portrait,
+        crown?up:null,.047)
       if(!i)first=n
     }
     solid.quad(first,first+1,first+2,first+3)
+  }
+  // Keep the fabric at its true height so rails and floor markings
+  // remain visible through it as the shot moves along the apparatus.
+  function gauze(x,y,z,w,d,colour){
+    const [u,v,width,height]=web
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      let first
+      for(const [i,j] of [[0,0],[1,0],[1,1],[0,1]]){
+        const uv=[(u+6+i*(width-12))/atlasW,1-(v+6+j*(height-12))/atlasH]
+        const n=contact.point([x+sx*i*w/2,y,z+sz*j*d/2],colour,uv)
+        first??=n
+      }
+      if(sx===sz)contact.quad(first,first+3,first+2,first+1)
+      else contact.quad(first,first+1,first+2,first+3)
+    }
   }
   function front(x,y,z,w,h,dye,rect,light){
     const l=x-w/2,r=x+w/2
@@ -54,7 +74,7 @@ export function scenery(solid,contact){
   }
   // The small highlight is part of the metal tube's section. Leave
   // a dark cool return below it, even on legs the camera sees edge-on.
-  function rod(start,end,r,dye,sides=6){
+  function rod(start,end,r,dye,sides=6,polished=false){
     const axis=new Vector3().subVectors(new Vector3(...end),new Vector3(...start)).normalize()
     const u=new Vector3().crossVectors(axis,Math.abs(axis.y)>.95?new Vector3(0,0,1):new Vector3(0,1,0)).normalize()
     const v=new Vector3().crossVectors(axis,u)
@@ -63,9 +83,15 @@ export function scenery(solid,contact){
     for(let i=0;i<sides;i++){
       const a=2*Math.PI*i/sides
       radial.copy(u).multiplyScalar(Math.cos(a)).addScaledVector(v,Math.sin(a))
-      const light=.46+.30*radial.y+.83*Math.max(0,radial.z*.72-radial.x*.33+.58*radial.y)**8
+      // A pair of narrow white reflections separated by the dark
+      // horizon keeps the folding legs readable at a few pixels wide.
+      const light=polished?
+        .16+.98*Math.max(0,.81*radial.y+.56*radial.z-.16*radial.x)**6+
+          .54*Math.max(0,-.93*radial.y-.34*radial.x)**6:
+        .46+.30*radial.y+.83*Math.max(0,radial.z*.72-radial.x*.33+.58*radial.y)**8
       function add(p,s){
-        return solid.point([p[0]+radial.x*r,p[1]+radial.y*r,p[2]+radial.z*r],shade(dye,light*s))
+        return solid.point([p[0]+radial.x*r,p[1]+radial.y*r,p[2]+radial.z*r],
+          shade(dye,light*s),chip,0,polished?radial:null,.63)
       }
       const n=add(start,.89)
       add(end,1)
@@ -89,17 +115,29 @@ export function scenery(solid,contact){
     function join(i,j){
       for(let k=0;k<4;k++)solid.quad(i+k,i+(k+1)%4,j+(k+1)%4,j+k)
     }
-    const roll=Math.min(.024,h*.19)
+    // Neighbouring floor blocks meet with a narrow stitched seam.
+    // Only the raised crash decks have a broad rolled highlight.
+    const floor=y===0
+    const roll=Math.min(floor ? .012 : .024,h*.19)
     const bottom=ring(.008,0,edge,.27)
     const side=ring(0,h-roll*1.3,edge,.82)
-    const binding=ring(.003,h-roll,dye,.58)
-    const lip=ring(roll,h,dye,1.29)
-    const cap=ring(roll*2,h,dye,.85)
+    const binding=ring(.003,h-roll,dye,floor ? .49 : .58)
+    const lip=ring(roll,h,dye,floor ? .74 : 1.23)
+    const cap=ring(roll*2,h,dye,floor ? .72 : .85)
     join(bottom,side);join(side,binding);join(binding,lip);join(lip,cap)
-    const light=.99+.057*Math.cos(1.93*x+.79*z)
     const dx=w/2-roll*2,dz=d/2-roll*2,tilt=dx*slope
-    face([x-dx,y+h-tilt,z+dz],[x+dx,y+h+tilt,z+dz],
-      [x+dx,y+h+tilt,z-dz],[x-dx,y+h-tilt,z-dz],shade(dye,light),vinyl,[.99,1.02,.96,.86])
+    // Keep the grain at mat scale along the 25 m tumbling track.
+    // Flush panels share a single skirt with no breaks in the padding.
+    const panels=Math.ceil(w/6)
+    const capPoint=(i,side)=>{
+      const t=2*i/panels-1
+      return [x+t*dx,y+h+t*tilt,z+side*dz]
+    }
+    for(let i=0;i<panels;i++){
+      const light=.99+.057*Math.cos(1.93*x+.79*z+2.5*i)
+      face(capPoint(i,1),capPoint(i+1,1),capPoint(i+1,-1),capPoint(i,-1),
+        shade(dye,light),vinyl,[.99,1.02,.96,.86])
+    }
     if(y>.3)solid.quad(bottom+3,bottom+2,bottom+1,bottom)
   }
   // A tapered pool at carpet height, or on top of the foam.
@@ -121,5 +159,6 @@ export function scenery(solid,contact){
     }
     for(let i=1;i<=5;i+=2)contact.quad(inner,inner+i,inner+i+1,inner+i+2)
   }
-  return {face,front,top,box,rod,pad,shadow}
+  const tube=(a,b,r,dye,sides=6)=>rod(a,b,r,dye,sides,true)
+  return {face,front,top,box,rod,tube,pad,shadow,gauze}
 }

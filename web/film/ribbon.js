@@ -1,4 +1,4 @@
-import {BufferGeometry,Color,Float32BufferAttribute,Int16BufferAttribute,MathUtils,Mesh,MeshBasicMaterial} from 'three'
+import {BufferGeometry,Color,Float32BufferAttribute,Int8BufferAttribute,Int16BufferAttribute,MathUtils,Mesh,MeshBasicMaterial} from 'three'
 import {atlasW,atlasH,chip,scenery} from './scenery.js'
 import {fieldOfPlay} from './field-of-play.js'
 import {layout} from './competition.js'
@@ -344,15 +344,17 @@ function print(entry,sport,ground,pale,staff,skyline){
 }
 
 // Opaque fabric and hardware in one indexed mesh. A second mesh has
-// per-vertex alpha for the small contact patches on the carpet.
-function batch(map){
-  const position=[],color=[],uv=[],index=[],offset=[]
-  function point(p,tint,st=chip,lateral=0){
+// per-vertex alpha for the carpet shadows and see-through webbing.
+function batch(map,transparent=false){
+  const position=[],color=[],uv=[],index=[],offset=[],gloss=[]
+  function point(p,tint,st=chip,lateral=0,normal=null,shine=0){
     position.push(...p)
     color.push(...tint)
-    if(map){
-      uv.push(...st)
+    uv.push(...st)
+    if(!transparent){
       offset.push(Math.round(32767*lateral))
+      if(normal)gloss.push(Math.round(normal.x*127),Math.round(normal.y*127),Math.round(normal.z*127),Math.round(shine*127))
+      else gloss.push(0,0,0,0)
     }
     return position.length/3-1
   }
@@ -362,24 +364,35 @@ function batch(map){
   function mesh(name){
     const g=new BufferGeometry()
     g.setAttribute('position',new Float32BufferAttribute(position,3))
-    g.setAttribute('color',new Float32BufferAttribute(color,map?3:4))
-    if(map){
-      g.setAttribute('uv',new Float32BufferAttribute(uv,2))
+    g.setAttribute('color',new Float32BufferAttribute(color,transparent?4:3))
+    g.setAttribute('uv',new Float32BufferAttribute(uv,2))
+    if(!transparent){
       g.setAttribute('courtOffset',new Int16BufferAttribute(offset,1,true))
+      g.setAttribute('courtGloss',new Int8BufferAttribute(gloss,4,true))
     }
     g.setIndex(index)
     const material=new MeshBasicMaterial({
       vertexColors:true,toneMapped:false,fog:false,
-      ...(map?{map,alphaTest:.44}:{transparent:true,depthWrite:false})
+      map,transparent,depthWrite:!transparent,alphaTest:transparent?0:.44
     })
     // Keep each portrait upright from the end camera too. The offset
     // is zero everywhere except the officials. The assembly never turns
     // relative to the room, so the camera's right vector is in court axes.
-    if(map)material.onBeforeCompile=shader=>{
-      shader.vertexShader='attribute float courtOffset;\n'+shader.vertexShader.replace(
+    if(!transparent)material.onBeforeCompile=shader=>{
+      // A strip of overhead light moves across the vinyl and the steel
+      // when the camera changes. Evaluate once per vertex, borrowing the
+      // existing colour interpolation and leaving the atlas sample alone.
+      shader.vertexShader='attribute float courtOffset; attribute vec4 courtGloss;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',`
           #include <begin_vertex>
           transformed.xz+=courtOffset*(vec2(viewMatrix[0].x,viewMatrix[2].x)-vec2(1.,0.));
+          if(courtGloss.w>0.){
+            vec3 eye=normalize(cameraPosition-(modelMatrix*vec4(position,1.)).xyz);
+            vec3 ray=reflect(-eye,courtGloss.xyz);
+            float lamps=1.-smoothstep(.025,.18,abs(ray.y-.24));
+            float roof=smoothstep(.5,.88,ray.y);
+            vColor.rgb+=vec3(.72,.84,1.)*courtGloss.w*(lamps+.7*roof);
+          }
         `)
     }
     const m=new Mesh(g,material)
@@ -492,7 +505,10 @@ export function ribbon(group,entry,sport,staff,skyline,plan=layout(entry,sport))
     spill:dye.clone().lerp(new Color(entry.colors[1]),.23).multiplyScalar(.53),
     screen:new Color('#8db5e0'),level:pale?.35:.51
   }
-  const solid=batch(print(entry,sport,ground,pale,staff,skyline)),contact=batch()
+  // The thin bed and the contact shadows share the transparent pass.
+  // Unprinted vertices still sample the white chip in the same atlas.
+  const map=print(entry,sport,ground,pale,staff,skyline)
+  const solid=batch(map),contact=batch(map,true)
   const court=scenery(solid,contact)
   fieldOfPlay(court,entry,plan)
   const frameBatch=perimeter(solid,plan),feet=perimeter(contact,plan)
