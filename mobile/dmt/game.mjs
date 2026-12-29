@@ -100,7 +100,7 @@ function watch(demo){
   else startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
-  review={frames,play:true,demo,i:0,speed:dip ? .25 : 1,dip}
+  review={frames,play:true,opening:true,demo,i:0,speed:dip ? .25 : 1,dip}
   show('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
@@ -111,6 +111,7 @@ function playback(){
   if(!review)return
   if(review.i===review.frames.length-1)review.i=0
   review.play=!review.play
+  review.opening=review.play&&review.i===0
   previous=null
   invalidate()
 }
@@ -262,6 +263,14 @@ function loop(now,dirty){
   let s
   if(review){
     if(!review.play&&!dirty)return
+    // WebKit can spend hundreds of milliseconds presenting the first
+    // picture and controls. Start timing on the following display callback
+    // so that setup time never advances the recorded run-up.
+    if(review.opening&&previous!==null){
+      review.opening=false
+      previous=now
+      if(!dirty)return review.play
+    }
     const last=review.frames.length-1
     const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
     if(review.play)review.i=replayIndex(review,dt,game.timeScale)
