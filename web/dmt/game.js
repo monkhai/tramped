@@ -1,5 +1,9 @@
+import {renderBudget} from '../film/render-budget.js'
+import {cameraZoom} from '../film/zoom.js'
+import {sideMode,frontMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
+import {gameLighting} from '../visuals/game-light.js'
 import {arena} from './arena.js'
 import {LivePass,picture} from './presentation.js'
 import {examplePicker,dipReading,stroke} from './examples.js'
@@ -9,7 +13,9 @@ import {clamp,start} from './course.js'
 import {bodyMeter,commands,poses} from '../flight.js'
 import {session} from '../../transition/session.js'
 import {inputClock} from '../input-clock.js'
-import {frame,replay,replayIndex} from './replay.js'
+import {frame,replay,replayIndex,stepFrame} from './replay.js'
+import {pictureOnly} from '../film/picture.js'
+import {RankedPass} from '../film/ranked-pass.js'
 import {activate,activeKey,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
@@ -29,6 +35,11 @@ let actionHeld=false
 let game=new LivePass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
 let render,pausedInputs
 const mountFrames=[]
+// Warm the course with the selected example and reuse it on first playback.
+const initialRoutine=routine.value
+const preview=replay({...game.settings,routine:initialRoutine},meter,null,clips)
+cameraZoom(document.querySelector('canvas'),'dmt',()=>{dirty=true})
+const budget=renderBudget($('reduceGPU'),()=>{dirty=true})
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
 // The two hosted routes share a bundle. Pick the same layout as Home
 // so a phone still gets its native share sheet for saved runs.
@@ -164,10 +175,10 @@ function reset(){
   controller.clear()
   keyboard.clear()
   actionHeld=false
-  review=null
+  clearReplay()
   mountFrames.length=0
   pausedInputs=undefined
-  game=new LivePass({},meter,clips)
+  game=clock===practiceClock?new LivePass({},meter,clips):new RankedPass({},meter,clips)
   clock.reset()
   dirty=true
   previous=null
@@ -180,10 +191,10 @@ function switchSound(){
     $('sound').title='Audio unavailable'
   }
 }
-const views=['Follow','Side','High']
+const views=[['Side',sideMode],['Follow',0],['High',2],['Front',frontMode]]
 function switchCamera(){
   camera=(camera+1)%views.length
-  const view=views[camera]
+  const [view]=views[camera]
   text('replayCamera',view)
   $('camera').setAttribute('aria-label','Change camera, current view '+view)
   dirty=true
@@ -191,20 +202,33 @@ function switchCamera(){
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
-  const frames=replay({...game.settings,routine:routine.value},meter,demo?null:game.inputs,clips)
+  const frames=demo&&routine.value===initialRoutine?preview:
+    replay({...game.settings,routine:routine.value},meter,demo?null:game.inputs,clips)
   if(demo&&routine.value==='contact')startReplay(frames.slice(stroke(frames).start),true,true)
   else startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
   review={frames,play:true,i:0,speed:dip ? .25 : 1,demo,dip}
+  startReplayClock()
   visible('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
   dirty=true
 }
-function endReplay(){
+// The cold WebGL draw and the first layout of the transport can take
+// longer than many video frames. Present frame zero, then allow the canvas
+// and controls to settle before using the next rAF interval as elapsed time.
+function startReplayClock(){
+  review.opening=4
+  $('transport').setAttribute('aria-busy','true')
+}
+function clearReplay(){
   review=null
+  $('transport').removeAttribute('aria-busy')
+}
+function endReplay(){
+  clearReplay()
   dirty=true
   clock.reset()
 }
@@ -217,6 +241,7 @@ function seek(i){
 function toggle(){
   if(review.i>=review.frames.length-1)review.i=0
   review.play=!review.play
+  if(review.play&&review.i===0)startReplayClock()
   dirty=true
 }
 function guide(){
@@ -361,9 +386,22 @@ document.addEventListener('visibilitychange',()=>{
   dirty=true
 })
 addEventListener('resize',()=>{dirty=true})
+let density=devicePixelRatio
+function settled(){
+  return game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
+}
 function loop(now){
   requestAnimationFrame(loop)
+  if(density!==devicePixelRatio){
+    density=devicePixelRatio
+    dirty=true
+  }
   if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(review?.opening){
+    previous=now
+    if(--review.opening===0)$('transport').removeAttribute('aria-busy')
+    if(!dirty)return
+  }
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -374,18 +412,29 @@ function loop(now){
     if(review.i===end)review.play=false
     s=review.frames[Math.floor(review.i)]
   }else{
-    const settled=game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
-    if(!dirty&&(game.phase==='ready'||settled))return
+    if(!dirty&&(game.phase==='ready'||settled()))return
     if(!ranked?.waiting)clock.at(now)
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  render(picture(game,s,review),camera,review?.dip,review?null:mountFrames)
+  if(!budget.due(now,dirty||(review?!review.play:settled())))return
+  // Interpolate only the picture. Frame stepping, score, controls and
+  // sound keep the exact tick recorded by the original pass.
+  const sample=review||clock===practiceClock?picture(game,s,review):
+    game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
+  if(!sample)return
+  render(sample,views[camera][1],review?.dip,review?null:mountFrames,{
+    source:review?.frames??game,
+    time:review?(sample===s?Math.floor(review.i):review.i)*stepFrame:sample.total,
+    speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale
+  })
   display(s)
   dirty=false
   ranked?.painted()
 }
-arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(draw=>{
+gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
+  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look,preview,budget})
+).then(draw=>{
   render=draw
   ready=true
   rankedGame('dmt',{
@@ -393,12 +442,14 @@ arena(document.querySelector('canvas'),game.window,{embedded:true,arenas}).then(
     leave(){clock=practiceClock;reset()}
   }).then(rankedMode=>{
     ranked=rankedMode
+    pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
     if(!ranked?.pending){
       if(new URLSearchParams(location.search).has('watch')||routine.value==='contact')showReplay(true)
     }
   })
   requestAnimationFrame(loop)
 }).catch(error=>{
-  text('loader','Could not load the gym. WebGL 2 required.')
+  text('loader',/WebGL context/i.test(error?.message)?
+    'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.')
   console.error(error)
 })

@@ -1,7 +1,9 @@
-import {CanvasTexture,SRGBColorSpace} from 'three'
+import {CanvasTexture,Color,SRGBColorSpace} from 'three'
 import {homeKit} from '../../pose/leotard.js'
 import {gym} from './catalog.js'
 import {leotardArt} from './leotards.js'
+import {women} from './finals.js'
+import {competitionPrint} from './womens-art.js'
 import {legSurface} from '../visuals/legs.js'
 
 // The same coordinates continue across the bodice and both hip meshes.
@@ -44,12 +46,12 @@ export const printDye=(sample,female)=>`
 
 const undyed={pattern:'classic',body:'#ffffff',accent:'#ffffff',binding:'#ffffff'}
 
-export function fitLeotard(rig){
+function bindStudyPrint(rig,{hasPrint,panelMap}){
   const {material}=rig.root.children.find(m=>m.geometry?.attributes.bindPoint)
   const {surface}=material.userData
-  const hasPrint={value:false},panelMap={value:null}
   const sample='texture2D(panelMap,panelUV)'
-  material.userData.surface={...surface,detail:printDye(sample,rig.female)+surface.detail}
+  const dye=printDye(sample,rig.female)
+  material.userData.surface={...surface,detail:dye+surface.detail}
   function bindPanel(target){
     const compile=target.onBeforeCompile,key=target.customProgramCacheKey()
     target.customProgramCacheKey=()=>key+'-wardrobe'
@@ -65,21 +67,46 @@ export function fitLeotard(rig){
     mesh.material.userData.threads=legSurface(hipPrint(sample))
     bindPanel(mesh.material)
   }
-  // Keep one small surface for every change, even while a run is paused.
-  // The original home design stays completely procedural.
   material.addEventListener('dispose',()=>panelMap.value?.dispose())
+}
+
+// The picker can be attached either before or after the material. Both
+// paths retain these uniform objects for the lifetime of the gymnast.
+export function kitUniforms(rig){
+  return rig.wardrobe??={
+    hasPrint:{value:false},panelMap:{value:null},
+    sleeveLength:{value:0},collarStand:{value:0},edgeInk:{value:new Color()}
+  }
+}
+
+export function fitLeotard(rig){
+  const {hasPrint,panelMap,sleeveLength,collarStand,edgeInk}=kitUniforms(rig)
+  const fitted=rig.female&&rig.castDriver
+  if(!rig.castDriver)bindStudyPrint(rig,rig.wardrobe)
+  // Reuse the same texture and material even while a run is paused.
   return entry=>{
-    hasPrint.value=entry!==gym
-    rig.dress(hasPrint.value?undyed:homeKit)
+    hasPrint.value=!!fitted||entry!==gym
+    rig.dress?.(entry===gym?homeKit:undyed)
     if(!hasPrint.value)return
+    if(fitted){
+      const pattern=women[entry.id]
+      rig.eventSuit=pattern
+      rig.changeSuit?.(pattern)
+      sleeveLength.value=pattern.sleeve
+      collarStand.value=pattern.stand
+      edgeInk.value.setHex(pattern.edge)
+    }
     if(!panelMap.value){
       const canvas=document.createElement('canvas')
-      canvas.width=256;canvas.height=320
+      canvas.width=fitted?1536:256
+      canvas.height=fitted?1024:320
       const map=panelMap.value=new CanvasTexture(canvas)
       map.flipY=false
+      map.anisotropy=fitted?4:1
       map.colorSpace=SRGBColorSpace
     }
-    leotardArt(panelMap.value.image,entry)
+    if(fitted)competitionPrint(panelMap.value.image,entry)
+    else leotardArt(panelMap.value.image,entry,false,rig.female)
     panelMap.value.needsUpdate=true
   }
 }

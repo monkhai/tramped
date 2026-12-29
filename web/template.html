@@ -22,7 +22,7 @@
   <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
   <nav aria-label="Game">
     <button id="demo" aria-label="Watch height run" title="Watch height run"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
-    <button id="camera" aria-label="Change camera"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="camera" aria-label="Change camera, current view Side"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
     <button id="reset" aria-label="Recenter athlete"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
     <button id="pause" aria-label="Pause and options" title="Menu (Esc)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
@@ -79,10 +79,13 @@
       </div>
       <p id="sessionSummary"></p>
       <button id="new" class="primary">Start new session</button>
+      <label class="reduce-gpu"><input type="checkbox" id="reduceGPU">Reduce GPU use <span>720p · 60 fps</span></label>
       <details>
         <summary>How to play</summary>
         <p id="help"></p>
         <p id="dropHelp"></p>
+        <p>Zoom with <kbd>−</kbd> and <kbd>+</kbd> or scroll over the picture. Click the zoom value to return to 1×.</p>
+        <p>Double-click the picture or press <kbd>`</kbd> to hide the controls. Press <kbd>Esc</kbd> to bring them back.</p>
         <p>Land skills to earn difficulty. Recenter to try again without restarting the clock.</p>
       </details>
     </div>

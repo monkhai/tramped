@@ -103,6 +103,7 @@ function polishFace(m){
       '#include <begin_vertex>','#include <begin_vertex>\n headLocal=position;faceAxis=normal;')
     shader.fragmentShader='varying vec3 headLocal,faceAxis;\n'+shader.fragmentShader
       .replace('#include <opaque_fragment>',`
+        #ifndef TRAMPED_HALL
         vec3 cells=fract(floor(headLocal*912.)*vec3(.113,.105,.097));
         cells+=dot(cells,cells.yzx+35.21);
         float surface=fract((cells.x+cells.y)*cells.z)-.5;
@@ -111,6 +112,7 @@ function polishFace(m){
         float skin=skinSample(headLocal+vec3(0.,.59,0.),normalize(faceAxis),1.);
         outgoingLight*=vec3(1.075,1.049,1.017)*(1.+surface*.026)*exp(clamp(.64*skin,-.08,.08));
         outgoingLight+=vec3(1.,.835,.69)*(.127*edge*edge+.112*light)*vColor.r;
+        #endif
         #include <opaque_fragment>
       `)
   }

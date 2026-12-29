@@ -3,8 +3,10 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {PNG} from 'pngjs'
+import {samePixels} from './venue/pixels.mjs'
 import {gameServer} from '../web/serve.mjs'
 import {arenas,championships,gym} from '../web/arenas/catalog.js'
+import {women} from '../web/arenas/finals.js'
 
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
@@ -14,6 +16,7 @@ try{
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const base='http://127.0.0.1:'+server.address().port
+  await checkLoading(base)
   const page=await browser.newPage({viewport:{width:1160,height:720}})
   const errors=[]
   page.on('pageerror',err=>errors.push(err.message))
@@ -29,6 +32,7 @@ try{
   const ready=()=>page.locator('canvas[data-phase],body[data-view=ready]').first().waitFor()
   const drawn=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
   async function verify(entry){
+    await page.locator('[aria-controls=arenas][aria-busy=true]').waitFor({state:'detached'})
     await drawn()
     assert.equal(await modal.isVisible(),false)
     assert.equal(await choice(entry).getAttribute('aria-pressed'),'true')
@@ -40,9 +44,17 @@ try{
     await toggle.click()
     await modal.locator('#choose-leotard').click()
     const picker=page.locator('#wardrobe')
-    assert.equal(await picker.locator('.kit-strip button').count(),arenas.length)
-    await picker.locator('.kit-strip button').nth(arenas.indexOf(entry)).click()
-    if(entry!==gym)assert.equal(await picker.locator('.kit-caption span').textContent(),entry.winner+' · '+entry.team)
+    const buttons=picker.locator('.kit-strip button')
+    const female=new URL(page.url()).searchParams.get('athlete')==='female'
+    function credit(item){
+      const source=female?women[item.id]:item
+      return (female?source.finalist:source.winner)+' · '+source.team
+    }
+    const labels=await buttons.evaluateAll(items=>items.map(el=>el.getAttribute('aria-label')))
+    assert.equal(labels.length,arenas.length)
+    for(const item of championships)assert.ok(labels[arenas.indexOf(item)].endsWith(credit(item)),item.id)
+    await buttons.nth(arenas.indexOf(entry)).click()
+    if(entry!==gym)assert.equal(await picker.locator('.kit-caption span').textContent(),credit(entry))
     await picker.locator('.kit-use').click()
     await drawn()
     assert.equal(new URL(page.url()).searchParams.get('leotard'),entry===gym?null:entry.id)
@@ -53,19 +65,22 @@ try{
   async function frame(selector){
     await page.mouse.move(1,1)
     await drawn()
-    return PNG.sync.read(await page.locator(selector).screenshot()).data
+    // A ready pose can be drawn under the loader's fading canvas. Compare
+    // the final composite even when the first frame arrives in under 200 ms.
+    await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==='1',selector)
+    return PNG.sync.read(await page.locator(selector).screenshot())
   }
   async function checkPrint(selector,entry){
-    const original=await frame(selector)
+    const before=await frame(selector),original=before.data
     await dress(entry)
-    const printed=await frame(selector)
+    const {data:printed}=await frame(selector)
     assert.equal(printed.length,original.length)
     let changed=0
     for(let i=0;i<printed.length;i+=4){
       if(Math.abs(original[i]-printed[i])+Math.abs(original[i+1]-printed[i+1])+Math.abs(original[i+2]-printed[i+2])>30)changed++
     }
     assert.ok(changed>20&&changed<printed.length/400,'Expected a localised outfit change, got '+changed+' pixels')
-    return original
+    return before
   }
   async function pick(entry){
     await toggle.click()
@@ -75,14 +90,21 @@ try{
   for(const path of ['/tumbling','/tumbling/','/tumbling/index.html']){
     assert.equal((await page.request.get(base+path)).status(),404)
   }
+  async function athletePreloads(){
+    const paths=await page.locator('link[rel="preload"]').evaluateAll(links=>links.map(link=>new URL(link.href).pathname))
+    return paths.map(path=>path.match(/^\/game\/(male|female|elbow|womens-arm|knee)-[A-Z0-9]+\.(?:bin|webp)$/)?.[1])
+      .filter(Boolean).sort()
+  }
   await page.goto(base+'/trampoline.html?athlete=male#practice')
   await ready()
+  assert.deepEqual(await athletePreloads(),['elbow','male'])
   const singlet=await checkPrint('canvas[data-phase]',championships[0])
   await dress(gym)
-  assert.ok(singlet.equals(await frame('canvas[data-phase]')),'Tramped did not restore the original singlet')
-  console.log('Male gymnast · restored the identical Tramped singlet after a competition print')
+  assert.ok(samePixels(singlet,await frame('canvas[data-phase]')),'Tramped did not restore the original singlet')
+  console.log('Male gymnast · restored the Tramped singlet after a competition print')
   await page.goto(base+'/trampoline.html?stats=max&arena=invalid&athlete=female#practice')
   await ready()
+  assert.deepEqual(await athletePreloads(),['female','knee','womens-arm'])
   await verify(gym)
   await toggle.click()
   assert.equal(await modal.locator('.arena-option').count(),arenas.length)
@@ -157,7 +179,7 @@ try{
     el.dispatchEvent(new Event('input',{bubbles:true}))
     return el.value
   })
-  await checkPrint('#stage canvas',championships[3])
+  await checkPrint('#stage > canvas',championships[3])
   assert.equal(await progress.inputValue(),index)
   await page.keyboard.press('c')
   await verify(championships[4])
@@ -198,8 +220,9 @@ try{
   await ready()
   await verify(championships[6])
   await page.locator('#watch').click()
-  await page.locator('body[data-view=demo]').waitFor()
-  await page.locator('#playback').click()
+  await page.locator('body[data-view=replay]').waitFor()
+  await page.getByRole('button',{name:'Pause replay'}).click()
+  await page.getByRole('button',{name:'Play replay'}).waitFor()
   const paused=await page.locator('#seek').inputValue()
   await page.setViewportSize({width:852,height:393})
   await pick(championships[1])
@@ -229,4 +252,76 @@ try{
 }finally{
   server.close()
   await browser.close()
+}
+
+// Serve the selected interior on demand, including a failed transfer
+// followed by a slow retry. Keep the player in control of the current
+// hall and ignore the late response when a newer choice has finished.
+async function checkLoading(base){
+  const page=await browser.newPage({viewport:{width:1160,height:720}})
+  const errors=[]
+  page.on('pageerror',err=>errors.push(err.message))
+  const picker=page.locator('#chooseArena')
+  const busy=page.locator('#chooseArena[aria-busy=true]')
+  const status=page.locator('.arena-controls [role=status]')
+  const choose=async city=>{
+    await picker.click()
+    await page.locator('.arena-option').filter({hasText:city}).first().click()
+  }
+  const current=()=>new URL(page.url()).searchParams.get('arena')
+  let release,requests=0,portraits=0,staff=0,skyline=0
+  page.on('request',request=>{
+    if(request.url().includes('/game/gallery-'))portraits++
+    if(request.url().includes('/game/officials-'))staff++
+    if(request.url().includes('/game/petersburg-'))skyline++
+  })
+  const hold=new Promise(resolve=>{release=resolve})
+  const pattern='**/game/timber-seats-*.bin'
+  try{
+    await page.addInitScript(()=>localStorage.setItem('tramped.arena.v1','tokyo-2019'))
+    await page.route(pattern,async route=>{
+      if(++requests===1)return route.fulfill({status:404})
+      await hold
+      await route.continue()
+    })
+    await page.goto(base+'/trampoline.html')
+    await page.waitForSelector('canvas[data-phase]')
+    assert.equal(requests,0)
+    assert.equal(portraits,0,'the training gym has no audience')
+    assert.equal(staff,0,'the training gym downloads no competition officials')
+    assert.match(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--venue-still')),
+      /gym-trampoline-landscape/)
+    await choose('Tokyo 2019')
+    await busy.waitFor({state:'detached'})
+    assert.match(await status.textContent(),/Could not load Tokyo/)
+    assert.equal(current(),null)
+    const pending=page.waitForRequest(pattern)
+    await choose('Tokyo 2019')
+    await pending
+    assert.equal(await busy.count(),1)
+    const finished=page.waitForEvent('requestfinished',r=>r.url().includes('/game/timber-seats-'))
+    await choose('Birmingham 2023')
+    await busy.waitFor({state:'detached'})
+    assert.equal(current(),'birmingham-2023')
+    release()
+    await finished
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+    assert.equal(current(),'birmingham-2023')
+    await choose('Tokyo 2019')
+    await busy.waitFor({state:'detached'})
+    assert.equal(current(),'tokyo-2019')
+    assert.equal(requests,2)
+    assert.equal(portraits,1,'all competition rooms share one sheet')
+    assert.equal(staff,1,'both halls use the same officials after a failed switch')
+    assert.equal(skyline,0,'the skyline is not shared by other venues')
+    await choose('St. Petersburg 2018')
+    await busy.waitFor({state:'detached'})
+    assert.equal(current(),'st-petersburg-2018')
+    assert.equal(skyline,1,'the mural is fetched with its hall')
+    assert.deepEqual(errors,[])
+    console.log('Arena loading · initial hall, failed switch, retry, late response and reuse')
+  }finally{
+    release()
+    await page.close()
+  }
 }

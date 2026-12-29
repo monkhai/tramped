@@ -12,7 +12,7 @@ import {padThickness} from './dimensions.js'
 import {Pass} from './pass.js'
 import {example,replay} from './replay.js'
 import {stride} from './stride.js'
-import {view} from './camera.js'
+import {sideMode,view} from './camera.js'
 
 const near=(a,b,d=.00001)=>assert.ok(Math.abs(a-b)<=d,a+' expected '+b+' ± '+d)
 const point=node=>new Vector3().setFromMatrixPosition(node.matrixWorld)
@@ -52,9 +52,10 @@ test('Watch dip keeps a clear sightline over the near pad to the loaded foot',()
   const bottom=frames.filter(f=>f.phase==='bed'&&f.leg==='Dismount')
     .reduce((p,f)=>p.depth>f.depth?p:f)
   const sock=new Vector3(bottom.plant,flatHeight-bottom.depth,.125)
-  for(const [aspect,inset] of [[1180/720,0],[844/390,74/390],[393/472,0]]){
+  for(const [aspect,inset] of [[1180/720,0],[844/390,74/390],[393/472,0]])for(const mode of [0,sideMode]){
     camera.aspect=aspect
-    view(camera,bottom,0,bottom.x,bottom.airY,true,inset)
+    view(camera,bottom,mode,bottom.x,bottom.airY,true,inset)
+    if(mode===sideMode)near(camera.getWorldDirection(new Vector3()).x,0)
     camera.updateMatrixWorld()
     const eye=camera.position
     const rail=sock.clone().lerp(eye,(bedWidth/2-sock.z)/(eye.z-sock.z))

@@ -2,14 +2,14 @@ import {build} from 'esbuild'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 
-export async function renderer(module,draw,{alias}={}){
+export async function renderer(module,draw,{alias,define}={}){
   const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
   const bundle=await build({
     entryPoints:[fileURLToPath(new URL('../../web/'+module,import.meta.url))],
-    bundle:true,alias,write:false,minify:true,loader:{'.png':'dataurl','.obj':'text','.bin':'binary'},format:'iife'
+    bundle:true,alias,define,write:false,minify:true,loader:{'.png':'dataurl','.webp':'dataurl','.obj':'text','.bin':'binary'},format:'iife'
   })
   const device=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,
-    args:['--enable-unsafe-swiftshader']})
+    args:process.platform==='darwin'?['--enable-gpu','--use-angle=metal']:['--enable-unsafe-swiftshader']})
   try {
     const host=await device.newPage()
     const errors=[]

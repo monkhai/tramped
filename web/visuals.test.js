@@ -637,7 +637,7 @@ test('The female pelvis shares the upper thigh edges and stays closed when eithe
   assert.equal(a.version,version)
 })
 
-test('Both gymnasts keep the same skeleton and grounded soles across all ten light studies',async()=>{
+test('Both gymnasts keep the same skeleton and grounded soles across all nine light studies',async()=>{
   const male=displayRig(),female=displayRig('female')
   assert.ok(male.root.getObjectByName('Curls'))
   assert.ok(female.root.getObjectByName('Competition bun'))

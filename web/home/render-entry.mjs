@@ -15,4 +15,4 @@ await renderer('home/render-entry.js', async render => {
   const suffix = athlete === 'female' ? '-female' : ''
   save('tuck' + suffix, await render('tuck', athlete))
   save('entry' + suffix, await render('entry', clips, athlete))
-})
+}, {define:{__FILM_CAST__:'true'}})

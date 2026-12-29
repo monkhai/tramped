@@ -107,7 +107,9 @@ async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',
       assert.equal(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible(),false)
       if(keyboard){
         await page.setViewportSize({width:320,height:568})
-        assert.ok(await page.locator('.pads button').evaluateAll(keys=>keys.length===7&&keys.every(k=>k.scrollWidth<=k.clientWidth+1)))
+        const pads=page.locator('.pads button')
+        assert.equal(await pads.count(),7)
+        assert.ok(await pads.evaluateAll(keys=>keys.every(k=>k.scrollWidth<=k.clientWidth+1)))
         await page.setViewportSize({width:1180,height:720})
       }
     }

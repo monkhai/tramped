@@ -53,6 +53,37 @@ export function displayRig(athlete){
   })
   rig.female=female
   fitHead(rig.joints.neck,female)
+  poseDriver(rig,state)
+  rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
+  // Establish the pike contact in the saved pose, independently of
+  // which frame happens to play first after a load or a scrub.
+  rig.applyPose(pike)
+  if(binding)bindTorso(binding,rig,state)
+  rig.applyPose({})
+  return rig
+}
+
+// The dressed body is skinned in the vertex shader. Keep the original
+// pose hierarchy and fitted contact patches, without deforming another
+// full set of torso, leg and hand vertices behind the visible surface.
+export function castRig(athlete){
+  const state={female:athlete==='female'},feet=[]
+  const rig=createAthlete({
+    contactsOnly:true,arms:fitArms,
+    sock(mesh,ankle,side){
+      feet.push(fitSock(mesh,ankle,side,state))
+    }
+  })
+  rig.female=state.female
+  rig.castDriver=true
+  poseDriver(rig,state,feet)
+  // Establish the exact same reference transform for the hand/calf fit.
+  rig.applyPose(pike)
+  rig.applyPose({})
+  return rig
+}
+
+function poseDriver(rig,state,feet){
   const neckHeight=rig.joints.neck.position.y
   const pose=rig.applyPose
   rig.applyPose=(p,transformsOnly=false,stride=null)=>{
@@ -67,13 +98,7 @@ export function displayRig(athlete){
     // A loose running fist uses the fitted fingers, leaving both arms free.
     if(stride?.grip)state.hold=stride.grip
     pose(next,transformsOnly,0,stride)
+    if(!transformsOnly&&feet)for(const update of feet)update()
     return next
   }
-  rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
-  // Establish the pike contact in the saved pose, independently of
-  // which frame happens to play first after a load or a scrub.
-  rig.applyPose(pike)
-  if(binding)bindTorso(binding,rig,state)
-  rig.applyPose({})
-  return rig
 }

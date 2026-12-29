@@ -1,5 +1,5 @@
 import {MathUtils,Color} from 'three'
-import {refreshNormals} from '../../pose/normals.js'
+import {refreshBounds,refreshNormals} from '../../pose/normals.js'
 import {math} from '../../engine/runtime.js'
 import {footPacket} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
@@ -155,7 +155,7 @@ export function fitSock(mesh,ankle,side,state){
       n.setXYZ(i,x*inv,y*inv,z*inv)
       n.setXYZ(j,x*inv,y*inv,z*inv)
     }
-    g.computeBoundingSphere()
+    refreshBounds(g)
   }
 }
 

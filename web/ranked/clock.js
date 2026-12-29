@@ -51,6 +51,21 @@ export function controlClock(run,{send,progress,checking,landed,abort}) {
   }
   return {
     at,reset(){},
+    // Read only after at(). Inputs or the heartbeat may already have
+    // advanced past this display timestamp. Never wrap back to a later
+    // fraction or put presentation time into the game's input buffer.
+    pictureFraction(time) {
+      const a = run.attempt
+      if (origin===undefined || !a || run.ending || !Number.isFinite(time)) return null
+      if (a.result || run.done) {
+        const g = a.game
+        const moving = g.outBounce ? !g.outBounce.done :
+          (g.ended || g.phase==='miss') && settled<140 && !g.fall?.settled
+        if (!moving) return null
+      }
+      const now = time>1e12 ? time-performance.timeOrigin : time
+      return Math.max(0,Math.min(1,(now-origin)/a.tickMs-(a.tick+settled)))
+    },
     press(game,key,stamp) { edge(game,key,1,undefined,stamp) },
     release(game,key,time) { at(time); edge(game,key,0) },
     twist(game,time,amount) { at(time); if (game.canStartTwist || game.canQueueTwist) edge(game,'ArrowUp',1,amount) }

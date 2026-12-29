@@ -5,6 +5,7 @@ import {build} from 'esbuild'
 import {engineBundle} from '../../engine/bundle.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {arenas} from '../arenas/catalog.js'
+import {interiors,roomType} from '../film/format.js'
 import {games, homeFiles, hostedGame, previews} from './site.mjs'
 
 const source = path => new URL(path, import.meta.url)
@@ -33,23 +34,26 @@ for (const name of await readdir(dest('arenas'))) {
   }
 }
 for (const file of previews) {
-  await copyFile(source('../../mobile/modules/arena/ios/ArenaPreviews/' + file), dest('arenas/' + file))
+  await copyFile(source('arenas/' + file), dest('arenas/' + file))
 }
-const viewer = await readFile(source('../turntable.html'), 'utf8')
-await writeFile(dest('turntable.html'), viewer.replace(
-  '<a class="brand" href="index.html"', '<a class="brand" href="/trampoline.html"'))
-// The offline pages are self-contained. For the hosted pages share the
-// renderer, physics, textures and lighting across games and visits.
-const gameDir = fileURLToPath(dest('game/'))
+// Cache the same model and texture URLs across the games and study. Keep
+// the viewer separate so it can load a painting on demand without adding
+// the physics engine to the study or any painting imports to the games.
+const hosted = {
+  bundle:true, platform:'browser', target:['es2021','safari16'], format:'esm',
+  minify:true, outdir:fileURLToPath(dest('game/')), publicPath:'/game', metafile:true,
+  entryNames:'[name]-[hash]', loader:{'.bin':'file','.png':'file','.webp':'file'},
+  define:{__FILM_CAST__:'true'}
+}
 const output = await build({
+  ...hosted, ...engineBundle,
   entryPoints:{trampoline:fileURLToPath(source('../practice.js')),dmt:fileURLToPath(source('../dmt/game.js'))},
-  bundle:true, platform:'browser', target:['es2021','safari16'], format:'esm', splitting:true,
-  minify:true, outdir:gameDir, publicPath:'/game', metafile:true, entryNames:'[name]-[hash]',chunkNames:'shared-[hash]',
-  ...engineBundle,loader:{...engineBundle.loader,'.bin':'file','.png':'file'},
-  define:{__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+  splitting:true,chunkNames:'shared-[hash]',loader:{...engineBundle.loader,...hosted.loader},
+  define:{...hosted.define,__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
     __CLIPS__:JSON.stringify(await savedClips())}
 })
-const files = Object.keys(output.metafile.outputs).map(path=>basename(path))
+const study = await build({...hosted,entryPoints:{viewer:fileURLToPath(source('../visuals/viewer.js'))}})
+const files = Object.keys({...output.metafile.outputs,...study.metafile.outputs}).map(path=>basename(path))
 function asset(name) {
   const file = files.find(file=>file.slice(0,file.lastIndexOf('-'))===name)
   if (!file) throw Error('Missing hosted game asset '+name)
@@ -58,21 +62,30 @@ function asset(name) {
 const shared = files.filter(file=>file.startsWith('shared-')).map(file=>
   '<link rel="modulepreload" href="/game/'+file+'">').join('\n')
 const art = {
-  male:[asset('shading'),asset('fiber')],
-  female:[asset('female-shading'),asset('female-fiber')],
-  weave:asset('weave')
+  male:[asset('male'),asset('elbow')],
+  female:[asset('female'),asset('womens-arm'),asset('knee')],
+  shared:['lighting','floor','textile'].map(asset),
+  rooms:Object.fromEntries(interiors.map(id=>[id,id==='gym'?
+    [asset(id),asset('storage')]:[asset(id),asset(id+'-seats'),asset('gallery'),asset('officials'),
+      ...id==='drape'?[asset('petersburg')]:[]]]))
 }
 const early = await build({
   entryPoints:[fileURLToPath(source('../ranked/preload.js'))], bundle:true, target:['es2021','safari16'],
   format:'iife', minify:true, write:false,
-  define:{__ART__:JSON.stringify(art),__VENUES__:JSON.stringify(arenas.map(entry=>entry.id))}
+  define:{__ART__:JSON.stringify(art),__VENUES__:JSON.stringify(Object.fromEntries(arenas.map(entry=>[entry.id,roomType(entry)])))}
 })
+async function modulePage(file, script) {
+  const page = await readFile(source(file), 'utf8')
+  const shell = page.replace(/<script>[\s\S]*?<\/script>/,'<script type="module" src="'+script+'"></script>')
+  if (shell===page) throw Error('Missing standalone script in '+file)
+  return shell
+}
+const viewer = await modulePage('../turntable.html', asset('viewer'))
+await writeFile(dest('turntable.html'), viewer.replace('href="index.html"', 'href="/trampoline.html"'))
 for (const [route, file] of Object.entries(games)) {
   await mkdir(new URL('.', dest(route)), {recursive:true})
-  const page = await readFile(source(file), 'utf8')
   const script = asset(route==='trampoline.html'?'trampoline':'dmt')
-  const shell = page.replace(/<script>[\s\S]*?<\/script>/,'<script type="module" src="'+script+'"></script>')
-  if (shell===page) throw Error('Missing standalone script in '+route)
+  const shell = await modulePage(file, script)
   await writeFile(dest(route), hostedGame(shell, route).replace('<title>',() =>
     '<script>'+early.outputFiles[0].text+'</script>\n'+shared+'\n<link rel="modulepreload" href="'+script+'">\n<title>'))
 }

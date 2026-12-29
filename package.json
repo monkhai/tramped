@@ -14,6 +14,7 @@
     "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs && node web/dmt/build.mjs",
     "rotation": "node studies/rotation/build.mjs",
     "dmt": "node web/dmt/build.mjs",
+    "offline": "node web/offline/build.mjs",
     "dmt:ios": "node mobile/dmt/build.mjs",
     "tumbling": "node web/tumbling/build.mjs",
     "web": "node web/build.mjs",
@@ -32,8 +33,8 @@
     "compare": "node scripts/compare-render.mjs",
     "studio": "node pose/build.mjs && node pose/server.mjs",
     "transitions": "node transition/build.mjs && node transition/server.mjs",
-    "test": "node --test engine/*.test.js pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js server/*.test.js",
-    "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js"
+    "test": "node --test scripts/venue/*.test.mjs engine/*.test.js pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js web/film/*.test.js web/cast/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js server/*.test.js",
+    "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js web/film/*.test.js web/cast/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js"
   },
   "dependencies": {
     "@vercel/flags-core": "1.12.3",

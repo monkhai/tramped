@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Matrix4,MeshBasicMaterial,Raycaster,Scene,Vector3} from 'three'
+import {bodyMeter} from '../flight.js'
+import {measure} from '../anatomy.js'
+import {castRig} from '../visuals/rig.js'
+import {Pass} from './pass.js'
+import {replay} from './replay.js'
+import {prepareCourse} from '../film/course-start.js'
 import {doubleMini} from './apparatus.js'
 import {along,bedLength,bedWidth,corner,end} from './course.js'
 
@@ -54,6 +60,65 @@ test('the 292 cm sheet preserves the 285 cm scoring span along the incline',()=>
   near(p.getY(n-1),.70)
   for(let i=1;i<n;i++)near(uv.getX(i)*2.92-.035,along(p.getX(i)))
   near((uv.getX(n-1)-uv.getX(1))*2.92,2.85)
+})
+
+test('preparing the example leaves the live bed, supports and recording intact',()=>{
+  const meter=bodyMeter(),game=new Pass({},meter),frames=replay(game.settings,meter)
+  const loaded=frames.filter(g=>g.phase==='bed')
+  const original=loaded.map(g=>g.surface.heights.slice())
+  const {root,bed,update}=model()
+  const snapshot=()=>[
+    ...['position','normal','color'].map(k=>bed.attributes[k].array.slice()),
+    ...['Galvanized springs','Spring hooks','Elastic end cables'].map(name=>
+      root.getObjectByName(name).instanceMatrix.array.slice())
+  ]
+  const baseline=snapshot()
+  for(const who of ['male','female']){
+    const rig=castRig(who)
+    rig.applyPose(game.pose)
+    const {center}=measure(rig,'center')
+    const positions=rig.sides.map(s=>s.ankle.matrixWorld.clone())
+    const used=[]
+    prepareCourse(frames,rig,center,(g,patch)=>{
+      used.push({g,patch})
+      update(g,patch)
+      if(g.depth>.1)assert.notDeepEqual(bed.attributes.position.array,baseline[0])
+    })
+    assert.equal(used[0].g,loaded[0])
+    assert.equal(used[0].patch.strength,1)
+    assert.ok(used.some(({g,patch})=>g.hullY<-.05&&patch?.level<0))
+    assert.ok(used.some(({patch})=>patch?.strength>0&&patch.strength<1))
+    const flat=used.find(({g})=>g.leg==='Dismount'&&g.flatStroke&&g.depth>0)
+    assert.ok(flat?.patch?.strength>0&&flat.patch.strength<=1)
+    near(flat.patch.level,flat.g.footLevel,.001)
+    assert.ok(used.at(-1).g.matDent>0)
+    update({phase:'ready'})
+    assert.deepEqual(snapshot(),baseline)
+    assert.deepEqual(rig.sides.map(s=>s.ankle.matrixWorld),positions)
+    assert.deepEqual(loaded.map(g=>g.surface.heights),original)
+    assert.equal(game.phase,'ready')
+    assert.equal(game.total,0)
+    assert.equal(game.inputs.length,0)
+    prepareCourse(frames.slice(0,3),rig,center,()=>assert.fail('no incline contact'))
+  }
+})
+
+test('the moving webbing keeps the same shading normals on impact and release',()=>{
+  const {update,bed}=model()
+  const heights=Float64Array.from({length:40},(_,i)=>
+    -.28*Math.exp(-.4*(i%10-3.5)**2-.6*(Math.floor(i/10)-1)**2))
+  const surface={columns:10,rows:4,heights}
+  const {normal}=bed.attributes
+  for(const state of [{phase:'bed',surface,plant:1.1},{phase:'ready'}]){
+    const before=normal.version
+    update(state)
+    assert.ok(normal.version>before)
+    const reference=bed.clone()
+    reference.computeVertexNormals()
+    const expected=reference.attributes.normal.array
+    for(let i=0;i<expected.length;i++)near(normal.array[i],expected[i],1e-6)
+    reference.dispose()
+  }
 })
 
 test('98 springs, four reinforced corners and three end cable passes follow the bed and recover',()=>{

@@ -100,6 +100,9 @@ export function shadeAthlete(rig,data,texture,fiber){
     const cache=m.customProgramCacheKey()
     const compile=m.onBeforeCompile
     const details=material.prepare(mesh)
+    // Register uniform-only maps once. Keep the bindings for context recovery.
+    if(attr.bindPoint)m.userData.shaderTextures=[texture,fiber,m.userData.jersey]
+    else if(m.userData.drape)m.userData.shaderTextures=[m.userData.drape]
     m.customProgramCacheKey=()=>cache+'-fitted'
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer)

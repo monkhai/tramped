@@ -48,7 +48,8 @@ The top-right tally lists skills completed in the current pass and clears when y
 | ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a mount. Release as the bed loads. The game can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ or Shift + ↑ | Tap in flight for a half twist or hold Shift for a quarter twist with straight arms. Taps on the bed queue turns for takeoff. Tuck and pike open to straight. |
-| C | Cycle Follow, Side and High. High shows foot placement during compression. |
+| C | Start in Side and cycle through Follow, High and Front. High shows foot placement during compression. |
+| − or + | Change zoom from 0.7× to 2× during a pass or replay. Scrolling over the picture also works. Click the value to reset to 1×. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |
 | V, P | Watch the example from the start screen or review a finished attempt. |
@@ -58,7 +59,7 @@ The top-right tally lists skills completed in the current pass and clears when y
 
 In the browser, press **H** or tap **Pause** as soon as you see a shift. Choose **Download JSONL** to save through that moment, including the controls held just before pausing. After a landing or miss, choose **Save JSONL** beside **Replay**. The download icon in your own replay saves the original attempt. Save before you reset or retry, then attach the file to your message. The game never uploads it.
 
-The browser also records `mountFrame` rows during the hurdle and mount. Each row pairs the displayed time (`shownMs`) with the nearest simulation tick (`at`). Compare the body anchor and joint positions in millimetres (x forward, y up) with their positions in canvas pixels (x right, y down). The camera values 0, 1 and 2 mean Follow, Side and High. These positions come from the live view so you can check whether the body or the camera moved.
+The browser also records `mountFrame` rows during the hurdle and mount. Each row pairs the displayed time (`shownMs`) with the nearest simulation tick (`at`). Compare the body anchor and joint positions in millimetres (x forward, y up) with their positions in canvas pixels (x right, y down). The camera values 0, 1, 2 and 3 mean Follow, Side, High and Front. These positions come from the live view so you can check whether the body or the camera moved.
 
 The first line has the settings, arena, control layout and, when available, the build revision. The current game replays files with `settings.rotationVersion` 11. Use the original build to replay any earlier file. Keep the header and the `type` field on each input. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
 

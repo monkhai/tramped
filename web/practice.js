@@ -1,6 +1,12 @@
+import {renderBudget} from './film/render-budget.js'
+import {cameraZoom} from './film/zoom.js'
+import {frontAzimuth} from './film/camera.js'
 import {rankedGame} from './ranked/game.js'
 import {arenaPicker} from './arenas/picker.js'
+import {gameLighting} from './visuals/game-light.js'
 import {stage} from './scene.js'
+import {pictureOnly} from './film/picture.js'
+import {rankedSpring} from './film/ranked-picture.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
@@ -31,7 +37,11 @@ const arenas=arenaPicker('trampoline',()=>{
   updated=true
 })
 let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
-const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
+cameraZoom(canvas,'trampoline',()=>{updated=true})
+const cameras=[
+  ['Side',0,1],['Angled right',.55,1],['Angled left',-.55,1],
+  ['Close',.49,1.92],['Wide',0,.9],['Front',frontAzimuth,1],
+]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
 
@@ -86,7 +96,11 @@ function recenter(retry=false){
   run.board.recenter()
   clock.reset()
 }
-function camera(){view=(view+1)%cameras.length;updated=true}
+function camera(){
+  view=(view+1)%cameras.length
+  $('camera').setAttribute('aria-label','Change camera, current view '+cameras[view][0])
+  updated=true
+}
 $('rate').onclick=()=>{
   if(!run.example)return
   const normal=run.example.speed
@@ -256,7 +270,7 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
-  if(e.code==='Space'&&e.target.closest?.('.arena-controls,#saveRun'))return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom,#saveRun'))return
   if(e.code==='Escape'){
     e.preventDefault()
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()
@@ -374,23 +388,37 @@ function advance(seconds){
 }
 async function init(){
   displayKeys()
-  const world=await stage(canvas,false,arenas)
+  const look=await gameLighting(arenas.athlete,{entry:arenas.current})
+  const world=await stage(canvas,false,arenas,arenas.athlete,look)
+  let density,rankedView,pending=false
+  // Resizing clears the canvas. Preserve the paused frame until Resume.
+  const budget=renderBudget($('reduceGPU'),()=>{density=undefined})
   function resize(){
     const {width,height}=canvas.getBoundingClientRect()
-    const scale=Math.min(devicePixelRatio,2,1760/Math.max(width,height))
-    world.resize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
+    density=devicePixelRatio
+    const scale=look.scale(width,height,density,budget.reduced)
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale))
+    if(canvas.width===w&&canvas.height===h)return
+    world.resize(w,h)
     updated=true
   }
   new ResizeObserver(resize).observe(canvas)
   resize()
   function frame(now){
     if(!menu.open&&!arenas.open&&!document.hidden){
+      // Moving between displays need not change the CSS content box.
+      if(density!==devicePixelRatio)resize()
       // Draw a still first frame under the blur without starting the clock.
-      const active=!ranked?.waiting&&clock.at(now)
-      if(updated||active){
-        display(world.render(run.game,...cameras[view]))
-        updated=false
-        ranked?.painted()
+      if(!ranked?.waiting&&clock.at(now))pending=true
+      if((updated||pending||rankedView)&&budget.due(now,updated)){
+        pending=false
+        const picture=rankedView?rankedView(ranked.waiting?null:clock.pictureFraction(now),updated):run.game
+        if(picture){
+          const [,azimuth,zoom]=cameras[view]
+          display(world.render(picture,azimuth,zoom))
+          updated=false
+          ranked?.painted()
+        }
       }
     }
     requestAnimationFrame(frame)
@@ -401,6 +429,7 @@ async function init(){
     start(next){
       closeMenu()
       const game=createPracticeFlight(meter,clips)
+      rankedView=rankedSpring(game)
       change({game,board:new Score({storage:null}),elapsed:0,started:false,example:null,hold:0})
       clock=next
       return game
@@ -412,17 +441,20 @@ async function init(){
       updated=true
     },
     leave(){
+      rankedView=null
       clock=practiceClock
       change(player)
     }
   }).then(game=>{
     ranked=game
+    pictureOnly(canvas,ranked,resize)
     if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
   })
   frame(performance.now())
 }
 init().catch(error=>{
   $('loader').hidden=true
-  $('gameStatus').textContent='Could not load the gym. WebGL 2 required.'
+  $('gameStatus').textContent=/WebGL context/i.test(error?.message)?
+    'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.'
   console.error(error)
 })

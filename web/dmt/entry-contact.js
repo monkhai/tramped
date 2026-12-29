@@ -1,6 +1,6 @@
 import {bed,along,fromBed,smooth} from './course.js'
 import {hem,railLevel} from './dimensions.js'
-import {offsetAt} from './apparatus.js'
+import {bedProfile,offsetAt} from './apparatus.js'
 
 const mix=(a,b,t)=>a+(b-a)*t
 
@@ -48,7 +48,7 @@ export function entryAnchor(g,rig,center,hip){
   // The forward roll changes the horizontal offset of a pointed toe.
   // Hand the pivot back to the airborne rig as the heels rise.
   const x=mix(hip.x,g.x-cx,(g.extension??0)**2)
-  const h=patch?heightAtPlant(g,rig,x,patch,cos,sin):hip.y
+  const h=patch?heightAtPlant(bedProfile(g),rig,x,patch,cos,sin):hip.y
   return {
     x:mix(g.x,x+cx,hip.a),
     y:mix(g.airY,h+sin*center.x+cos*center.y,hip.a),patch

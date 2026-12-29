@@ -1,16 +1,16 @@
 import {readFileSync} from 'node:fs'
-import {graphics} from './graphics-source.mjs'
-import {competitionKit,bodiceFinish,hipFinish} from '../web/visuals/female.js'
-import {teamFabric,singletPrint} from '../web/visuals/team-kit.js'
+import {graphics,wardrobe} from './graphics-source.mjs'
 import {legSurface} from '../web/visuals/legs.js'
 import {hairFinish} from '../web/visuals/bun.js'
 import {printDye,hipPrint} from '../web/arenas/fabric.js'
 
 // Reuse the game's material expressions for markings, dye boundaries,
 // shadows and room light. Only the rasterizer and BRDF are Metal-specific.
-const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface,reliefNormals},{Color}]=await Promise.all([
+const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface,reliefNormals},{Color},
+  {competitionKit,bodiceFinish,hipFinish},{teamFabric,singletPrint}]=await Promise.all([
   import('../web/gym.js'),import('../studies/trampoline/model.js'),
-  import(graphics+'/pose/leotard.js'),import(graphics+'/web/visuals/skin.js'),import('three')
+  import(graphics+'/pose/leotard.js'),import(graphics+'/web/visuals/skin.js'),import('three'),
+  import(wardrobe+'/web/visuals/female.js'),import(wardrobe+'/web/visuals/team-kit.js')
 ])
 const room=createGym(),tramp=createTrampoline()
 const {mat}=makeKit()

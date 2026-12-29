@@ -6,7 +6,9 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {arenas,gym} from '../web/arenas/catalog.js'
 import {championship,disposeRoom} from '../web/arenas/field.js'
 import {badge} from '../web/arenas/art.js'
-import {leotardArt} from '../web/arenas/leotards.js'
+import {wardrobe} from './graphics-source.mjs'
+
+const {leotardArt}=await import(wardrobe+'/web/arenas/leotards.js')
 
 function geometryFor(mesh){
   if(!mesh.isInstancedMesh)return mesh.geometry
