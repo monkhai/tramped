@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {surrounds} from './spare-lanes.js'
+import {wordmark} from './wordmark.js'
 import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 import {padCorner,platformPad,platformWedge} from '../arenas/platforms.js'
 import {eventLights} from './banks.js'
@@ -51,7 +53,7 @@ function floorLight(p){
 // Both the upholstery and the tube work are indexed strips. Normals follow
 // the cut of a panel or the section of a tube, independent of triangle area.
 // Keep linear dye separate from the visibility and finish of each piece.
-function batch(){
+function batch(compact=false){
   const position=[],normal=[],color=[],finish=[],uv=[],cut=[],index=[]
   function point(p,n,c,properties,tex,pattern){
     position.push(p.x,p.y,p.z)
@@ -85,7 +87,7 @@ function batch(){
     g.setIndex(index)
     return g
   }
-  return {point,join,index,geometry}
+  return {point,join,index,geometry,compact}
 }
 
 // Travel along +Z from the right side. A column includes its normal and
@@ -121,6 +123,7 @@ const floorCut=[
   [.0025,.179,-.61,.72,1],[.0015,.191,0,.96,1],
   [.0045,.201,.58,.98,1],[.013,foamHeight,1,.86,1]
 ]
+const blockCut=[0,2,4,6,8,10,11].map(i=>floorCut[i])
 function foamCut(h,wedge){
   const r=padCorner
   const arc=[Math.PI/6,Math.PI/3].map(a=>[r*(1-Math.sin(a)),r*(1-Math.cos(a)),Math.cos(a)])
@@ -146,9 +149,13 @@ function webbing(b,panel,side,pitch,tie){
     [-.122,-.005],[-.116,0],[-.075,0],[-.064,.022],
     [-.042,.034],[.021,.037],[.059,.027],[.073,0],[.116,0],[.122,-.005]
   ]
-  const path=tie?
-    [[.062,-.004],[.056,.001],[.003,.004],[-.020,.001],[-.035,-.014],
-      [-.041,-.043],[-.035,-.072],[-.013,-.081],[.006,-.078]]:loop
+  const strap=[
+    [.062,-.004],[.056,.001],[.003,.004],[-.020,.001],[-.035,-.014],
+    [-.041,-.043],[-.035,-.072],[-.013,-.081],[.006,-.078]
+  ]
+  let path=tie?strap:loop
+  if(b.compact)path=tie?[strap[0],strap[3],strap[5],strap[7],strap[8]]:
+    [loop[0],loop[2],loop[4],loop[6],loop[7],loop[9]]
   for(let i=0;i<path.length;i++){
     const [t,offset]=path[i],sag=tie?0:Math.max(0,1-(t/.077)**2)
     const prev=path[Math.max(0,i-1)],next=path[Math.min(i+1,path.length-1)]
@@ -173,7 +180,7 @@ function webbing(b,panel,side,pitch,tie){
 const facePull=margin=>.13+.74*(1-smoothstep(margin,.015,.22))
 const faceShade=pull=>1-.09*pull
 
-function cushion(b,{x,y,z=0,length,width,thickness,angle=0},s,entry,seed,outer){
+function cushion(b,{x,y,z=0,length,width,thickness,angle=0},s,entry,seed,outer,origin){
   const floor=!!outer,wedge=angle!==0
   const a=length/2,d=width/2,h=thickness,cs=Math.cos(angle),sn=Math.sin(angle)
   const cover=dye(floor?entry.mat:entry.pad)
@@ -189,7 +196,8 @@ function cushion(b,{x,y,z=0,length,width,thickness,angle=0},s,entry,seed,outer){
     const p=vec(x+s*(cs*u-sn*(v-h/2)),y+sn*u+cs*(v-h/2),z+s*w)
     if(floor){
       // The outer mats turn away from the field key at the corners.
-      const light=floorLight(p)*(1-.31*smoothstep(Math.abs(p.x)+.46*p.z,2.74,5.8))
+      const q=origin?{x:p.x-origin.x,y:p.y,z:p.z-origin.z}:p
+      const light=floorLight(q)*(1-.31*smoothstep(Math.abs(q.x)+.46*q.z,2.74,5.8))
       finish[0]*=light
       // Covered areas retain more of the cool sky and carpet bounce.
       color={r:color.r*(.856+.144*light),g:color.g*(.96+.04*light),b:color.b*(1.074-.074*light)}
@@ -203,10 +211,11 @@ function cushion(b,{x,y,z=0,length,width,thickness,angle=0},s,entry,seed,outer){
     if(floor)return nx===outer[0]&&nz===outer[1]?(nx?pitchX:pitchZ):0
     return nx>0?pitchX:nz?pitchZ:0
   }
-  const run=floor?[-1,-.65,0,.65,1]:wedge?[-1,-.9,-.5,0,.5,.9,1]:
-    [-1,-.93,-.76,-.6,-.43,-.24,0,.24,.43,.6,.76,.93,1]
-  const columns=perimeter(a,d,floor?.022:.029,run,floor?2:3)
-  const rows=floor?floorCut:foamCut(h,wedge)
+  const run=floor?(b.compact?[-1,0,1]:[-1,-.65,0,.65,1]):
+    b.compact?[-1,-.79,-.48,0,.48,.79,1]:
+    wedge?[-1,-.9,-.5,0,.5,.9,1]:[-1,-.93,-.76,-.6,-.43,-.24,0,.24,.43,.6,.76,.93,1]
+  const columns=perimeter(a,d,floor?.022:.029,run,floor?(b.compact?1:2):3)
+  const rows=floor?(b.compact?blockCut:floorCut):foamCut(h,wedge)
   const kind=floor?.5:wedge?.25:0
   const edge=floor?.172:h-(wedge?.019:.034)
   const lower=wedge?.019:.028
@@ -284,7 +293,7 @@ function cushion(b,{x,y,z=0,length,width,thickness,angle=0},s,entry,seed,outer){
   }
   lid(top,1)
   if(!floor)lid(bottom,-1)
-  if(wedge)return
+  if(wedge||floor&&!outer[0]&&!outer[1])return
   for(const face of floor?[outer]:[[0,1],[0,-1],[1,0]]){
     const pitch=handleSpacing(...face)
     for(const sign of signs){
@@ -361,16 +370,38 @@ function matFace(b,contour,skin,a,d){
   }
 }
 
-function surrounds(entry){
+// Keep the cloth seed of each platform independent of the floor layout.
+// Each end of the live model has two cushions and ten floor blocks.
+function platforms(b,entry){
+  for(const [i,s] of signs.entries()){
+    let seed=i*12
+    for(const pad of [platformPad,platformWedge])cushion(b,{...pad,x:s*pad.x},s,entry,++seed)
+  }
+}
+
+function upholsteryPattern(entry,plan){
+  const {mini,beds=[]}=plan
   const b=batch()
   let seed=0
-  function mat(x,z,w,d,outer){
-    cushion(b,{x,y:foamHeight/2,z,length:w-.006,width:d-.006,thickness:foamHeight},1,entry,++seed,outer)
+  function mat(x,z,w,d,outer,origin){
+    const block={x,y:foamHeight/2,z,length:w-.006,width:d-.006,thickness:foamHeight}
+    cushion(b,block,1,entry,++seed,outer,origin)
   }
-  for(const s of signs){
-    for(const pad of [platformPad,platformWedge])cushion(b,{...pad,x:s*pad.x},s,entry,++seed)
-    for(const dz of [-.775,.775])mat(s*5.16,dz,1.36,1.55,[s,0])
-    for(let j=0;j<8;j++)mat(1.46*(j-3.5),s*2.55,1.46,2,[0,s])
+  if(!mini){
+    platforms(b,entry)
+    for(const s of signs){
+      seed+=2
+      for(const dz of [-.775,.775])mat(s*5.16,dz,1.36,1.55,[s,0])
+      for(let j=0;j<8;j++)mat(1.46*(j-3.5),s*2.55,1.46,2,[0,s])
+    }
+  }
+  if(beds.length){
+    b.compact=true
+    surrounds(plan,entry,{block(x,z,w,d,outer=[0,0]){
+      const distance=p=>(x-p.x)**2+(z-p.z)**2
+      const nearest=beds.reduce((a,b)=>distance(a)<distance(b)?a:b)
+      mat(x,z,w,d,outer,nearest)
+    }})
   }
   return b.geometry()
 }
@@ -385,7 +416,7 @@ const bushing=[dye(0x525861),.42,.69]
 const rubber=[dye(0x1d2128),.8,.012]
 const web=[dye(0x161c27),.88,.01]
 
-function metalwork(){
+function metalwork(compact=false){
   const b=batch()
   function vertex(p,n,[c,r,m],light=1){
     return b.point(p,n,c,[light,r,m,0])
@@ -393,6 +424,7 @@ function metalwork(){
   // Successive rings describe cut tube, swaged collars or a turned pin.
   // Most ends sit inside another part and don't need caps.
   function turn(p,axis,profile,sides=10,cap=false){
+    if(compact)sides=Math.min(sides,profile[0][1]<.01?4:6)
     const u=vec().crossVectors(Math.abs(axis.y)>.97?across:up,axis).normalize()
     const v=vec().crossVectors(axis,u)
     const radial=Array.from({length:sides},(_,i)=>
@@ -430,6 +462,10 @@ function metalwork(){
     for(const j of g.index.array)b.index.push(base+j)
   }
   function bolt(p,out,r){
+    if(compact){
+      turn(p,out,[[0,r,pressed,.65],[.01,r*.85,turned]],6,true)
+      return
+    }
     turn(p,out,[[0,r,pressed,.65],[.005,r,turned],[.007,r*.79,turned,1,.8]],10,true)
     turn(p,out,[[.007,r*.65,bushing],[.013,r*.64,turned]],6,true)
     turn(p,out,[[.013,r*.32,bushing],[.0135,r*.32,rubber]],6,true)
@@ -437,15 +473,16 @@ function metalwork(){
   // Continuous flat-oval perimeter. Keep the shoulders almost flat so
   // highlights sweep along the top and bottom of the galvanised section.
   const railY=seat-.0175
-  const frame=perimeter(half-.0315,1.278,.104,[-1,1],4)
+  const bends=compact?2:5
+  const frame=perimeter(half-.0315,1.278,.104,[-1,1],compact?2:4)
   for(const [i,{x,z,dx,dz}] of frame.entries()){
-    for(const s of signs)for(let j=0;j<=5;j++){
-      const angle=(j/5-.5)*(Math.PI-.13)
+    for(const s of signs)for(let j=0;j<=bends;j++){
+      const angle=(j/bends-.5)*(Math.PI-.13)
       const u=s*Math.cos(angle),v=s*Math.sin(angle)
       const r=.014*s+.0175*u
       vertex(vec(x+dx*r,railY+.0175*v,z+dz*r),vec(dx*u,v,dz*u),zinc,.82-.17*v)
     }
-    if(i)b.join(12,true)
+    if(i)b.join(2*(bends+1),true)
   }
 
   // The foam is carried by a dark tensioned membrane. Only its underside,
@@ -456,6 +493,7 @@ function metalwork(){
     const edge=(t,rim)=>longer?vec(s*(rim?.904:.60),rim?railY:seat-.009,t):
       vec(t,rim?railY:seat-.009,s*(rim?1.278:1.05))
     tube(edge(-span,false),edge(span,false),.009,web,6)
+    if(compact)continue // The lacing is tucked under the opaque pad.
     for(let j=0;j<n;j++){
       const x=2*span*(j+.5)/n-span
       const loop=edge(x,true)
@@ -474,16 +512,22 @@ function metalwork(){
       const foot=vec(x,low,z)
       // Moulded non-marking sole, saddle, fixing screws and push-in plug.
       box(x,.009,z,.143,.018,.103,rubber)
-      box(x,.021,z,.135,.007,.094,pressed)
-      turn(foot,out,[[-.044,.023,pressed,.79],[-.039,.026,turned],[.039,.026,pressed],
-        [.044,.023,bushing,.76]],12)
-      turn(foot,out,[[.051,.022,bushing],[.058,.023,rubber],[.063,.019,rubber,1,.9]],10,true)
-      for(const sign of signs)turn(vec(x+sign*.05,.024,z),up,[[0,.008,bushing],[.005,.007,turned]],6,true)
+      if(compact){
+        turn(foot,out,[[.051,.022,bushing],[.063,.02,rubber]],6,true)
+      }else{
+        box(x,.021,z,.135,.007,.094,pressed)
+        turn(foot,out,[[-.044,.023,pressed,.79],[-.039,.026,turned],[.039,.026,pressed],
+          [.044,.023,bushing,.76]],12)
+        turn(foot,out,[[.051,.022,bushing],[.058,.023,rubber],[.063,.019,rubber,1,.9]],10,true)
+        for(const sign of signs)turn(vec(x+sign*.05,.024,z),up,[[0,.008,bushing],[.005,.007,turned]],6,true)
+      }
 
       const at=side*(legZ+s*.023)
       const toe=vec(x,low,at),hinge=vec(-s*pivot,high,at)
       const axis=hinge.clone().sub(toe),length=axis.length()
-      turn(toe,axis.normalize(),[
+      turn(toe,axis.normalize(),compact?[
+        [0,.0198,zinc,.51],[.1,.0198,zinc],[length-.067,.0198,zinc],[length,.022,pressed,.58]
+      ]:[
         [0,.0198,zinc,.51],[.044,.0198,zinc,.74],[.125,.0198,zinc],
         [length*legX/(legX+pivot)-.055,.0198,zinc],[length*legX/(legX+pivot),.0198,zinc,.57],
         [length*legX/(legX+pivot)+.055,.0198,zinc],[length-.13,.0198,zinc],
@@ -491,13 +535,13 @@ function metalwork(){
         [length-.012,.023,pressed,.74],[length,.019,pressed,.58]
       ],10)
       // The two clevis cheeks stop just short of the sliding sleeve.
-      for(const offset of [-.026,.026])box(hinge.x,high+.016,at+offset,.074,.075,.006,pressed)
+      if(!compact)for(const offset of [-.026,.026])box(hinge.x,high+.016,at+offset,.074,.075,.006,pressed)
       tube(vec(hinge.x,1.005,side*1.19),vec(hinge.x,1.005,side*1.292),.014,zinc,8,true)
       turn(hinge,out,[[-.034,.016,bushing],[.034,.016,bushing]],8)
       bolt(hinge.clone().addScaledVector(out,.031),out,.019)
       if(s<0)continue
       const center=vec(0,middle,z)
-      turn(center,out,[[-.049,.021,pressed],[-.041,.023,pressed],[.041,.023,bushing],
+      turn(center,out,compact?[[-.049,.023,pressed],[.051,.024,turned]]:[[-.049,.021,pressed],[-.041,.023,pressed],[.041,.023,bushing],
         [.047,.024,turned],[.051,.024,turned]],12)
       bolt(center.clone().addScaledVector(out,.049),out,.024)
     }
@@ -617,6 +661,21 @@ const surface=`
   varying vec3 deckPoint;
 `
 
+// A single-channel print shares the frame sleeve's stencil. Apply it
+// in local metres on the end cushions, so the sewn case, its folds and
+// the ink catch the same light from either gallery or end camera.
+function label(){
+  const w=384,h=64,data=new Uint8Array(w*h)
+  wordmark(data,w,h,1)
+  const texture=new T.DataTexture(data,w,h,T.RedFormat)
+  texture.magFilter=T.LinearFilter
+  texture.minFilter=T.LinearMipmapLinearFilter
+  texture.generateMipmaps=true
+  texture.anisotropy=4
+  texture.needsUpdate=true
+  return texture
+}
+
 // Keep the wrapper's hallLight coating for vinyl. Attenuate its Fresnel
 // response along with the direct light in contact folds and under the rig.
 function upholstery(){
@@ -624,8 +683,11 @@ function upholstery(){
     name:'Sewn platform covers and floor blocks',vertexColors:true,
     roughness:.49,bumpMap:coating(),bumpScale:.00055
   })
+  const print=label()
+  mat.userData.shaderTextures=[print]
   mat.customProgramCacheKey=()=>'film-deck-covers'
   mat.onBeforeCompile=shader=>{
+    shader.uniforms.deckLabel={value:print}
     const shared=surface+'varying vec4 edgeCut;\n'
     shader.vertexShader='attribute vec4 deckFinish,deckCut;\n'+shared+shader.vertexShader
       .replace('#include <begin_vertex>',`
@@ -635,6 +697,7 @@ function upholstery(){
         edgeCut=deckCut;
       `)
     shader.fragmentShader=shared+`
+      uniform sampler2D deckLabel;
       float deckLine(float d,float r){
         float aa=max(.00008,.5*fwidth(d));
         return clamp((r+aa-abs(d))/(2.*aa),0.,min(1.,r/aa));
@@ -686,6 +749,16 @@ function upholstery(){
           light*=1.-(.28+.19*smoothstep(.054,.082,anchor.x))*(1.-smoothstep(.0,.033,gap));
         }
         if(deckSurface.w<.1){
+          vec2 centre=vec2(sign(deckPoint.x)*${platformPad.x},0.);
+          vec2 delta=deckPoint.xz-centre;
+          bool end=abs(delta.x)>.82;
+          float across=end?-sign(delta.x)*delta.y:sign(delta.y)*delta.x;
+          vec2 logo=vec2(across,deckPoint.y-${platformPad.y})/vec2(.746,.134)+.5;
+          float ink=texture2D(deckLabel,logo).r;
+          // A jump in the projected coordinate at a corner can select
+          // the coarsest mip. Keep its averaged ink off the crown.
+          if((!end||delta.x*deckPoint.x>0.)&&all(lessThan(abs(logo-.5),vec2(.5))))
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.966,.986)*tone,ink);
           float gap=length(max(vec2(.0),abs(deckPoint.xz)-vec2(${platformWedge.x+platformWedge.length/2},
             ${platformWedge.width/2})));
           light*=1.-.55*smoothstep(1.215,1.28,deckPoint.y)*(1.-smoothstep(.0,.065,gap));
@@ -735,7 +808,10 @@ function steel(entry){
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         deckSurface=deckFinish;
-        deckPoint=(instanceMatrix*vec4(position,1.)).xyz;
+        // Only the end orientation changes in bed space. Subtracting
+        // the row translation here keeps the foam shadow over each bow.
+        deckPoint=(instanceMatrix*vec4(position,0.)).xyz;
+        deckPoint.x+=instanceMatrix[0].x*${platformPad.x};
       `)
     shader.fragmentShader='uniform vec3 deckDye;\n'+surface+shader.fragmentShader
       .replace('#include <metalnessmap_fragment>',`
@@ -772,21 +848,41 @@ function steel(entry){
 
 // All dimensions above are in floor coordinates. The venue positions the
 // supplied group and retains ownership of its resources on arena changes.
-export function decks(group,entry){
+export function decks(group,entry,plan={}){
+  const {beds=[],mini=false}=plan
   if(entry?.pad==null||entry.mat==null)return
-  const pads=new T.Mesh(surrounds(entry),upholstery())
-  pads.name='End cushions, removable wedges and twenty landing mats'
-  pads.receiveShadow=true
-  const frames=new T.InstancedMesh(metalwork(),steel(entry),2)
-  frames.name='Folding end platforms'
-  frames.receiveShadow=true
-  const patches=new T.Mesh(contact(entry),new T.MeshBasicMaterial({
-    transparent:true,vertexColors:true,depthWrite:false
-  }))
-  patches.name='Contact under the floor blocks and platform feet'
-  for(const [i,s] of signs.entries()){
-    const transform=new T.Matrix4().makeScale(s,1,s).setPosition(s*platformPad.x,0,0)
-    frames.setMatrixAt(i,transform)
+  const material=upholstery()
+  const standMaterial=steel(entry),transform=new T.Matrix4()
+  function stands(centres,compact){
+    const frames=new T.InstancedMesh(metalwork(compact),standMaterial,2*centres.length)
+    frames.name=compact?'Spare folding end platforms':'Folding end platforms'
+    frames.receiveShadow=true
+    let index=0
+    for(const {x,z} of centres)for(const s of signs){
+      frames.setMatrixAt(index++,transform.makeScale(s,1,s).setPosition(x+s*platformPad.x,0,z))
+    }
+    return frames
   }
-  group.add(pads,frames,patches)
+  const pads=new T.Mesh(upholsteryPattern(entry,plan),material)
+  pads.name=mini?'Trampoline floor mats':beds.length?'End cushions, removable wedges and shared floor mats':
+    'End cushions, removable wedges and twenty landing mats'
+  pads.receiveShadow=true
+  group.add(pads)
+  if(!mini){
+    group.add(stands([{x:0,z:0}],false))
+    const patches=new T.Mesh(contact(entry),new T.MeshBasicMaterial({
+      transparent:true,vertexColors:true,depthWrite:false
+    }))
+    patches.name='Contact under the floor blocks and platform feet'
+    group.add(patches)
+  }
+  if(beds.length){
+    const ends=batch(true)
+    platforms(ends,entry)
+    const pads=new T.InstancedMesh(ends.geometry(),material,beds.length)
+    pads.name='Spare end cushions and wedges'
+    pads.receiveShadow=true
+    beds.forEach(({x,z},i)=>pads.setMatrixAt(i,transform.makeTranslation(x,0,z)))
+    group.add(pads,stands(beds,true))
+  }
 }

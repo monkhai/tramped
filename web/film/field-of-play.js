@@ -1,180 +1,14 @@
-import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
-import {platformPad,platformWedge} from '../arenas/platforms.js'
-import {bedLength,bedWidth,corner,endBand,fromBed,mat,matWidth,matLength,matHeight,
-  penaltyStart,penaltyEnd,runway,trackHeight} from '../dmt/course.js'
-import {feet,frameWidth,front,padThickness,railLevel,railZ,rear} from '../dmt/dimensions.js'
+import {frameShadows} from './spare-trampoline.js'
+import {doubleMini} from './spare-mini.js'
+import {surrounds,tumbling,landingWings} from './spare-lanes.js'
 import {skkPodium} from './skk.js'
 import {tokyoTrim} from './ariake.js'
-import {halfDeck,rowSpacing} from './competition.js'
-import {rgb,shade,web,officials,reversePanel,valance,gate} from './scenery.js'
+import {rowSpacing} from './competition.js'
+import {rgb,shade,officials,reversePanel,valance,gate} from './scenery.js'
 
 const ends=[-1,1],silver=rgb('#c4cdd7'),rail=rgb('#798295'),rubber=rgb('#172039')
-const white=rgb('#ebf1f7'),chalk=rgb('#ece6dd'),red=rgb('#d63346')
+const white=rgb('#ebf1f7'),chalk=rgb('#ece6dd')
 const foam=.206
-const tracks={blue:'#65bee9',red:'#d74537',ice:'#e5edf2',cyan:'#45c5ee',claret:'#b02937'}
-
-// The other beds are at rest. Model the edge binding and the steel
-// outline at their measured heights. The mesh, cross and springs are
-// below the far pad for most of the jump, so print those in one piece.
-function trampoline(g,x,z,dye){
-  const {pad,box,top,rod,front,shadow}=g
-  const {width,height,footX,footZ,hingeX,hingeZ,railZ,railX,sideLip,endJoint,length}=TRAMPOLINE
-  const y=height,lip=width/2-sideLip
-  const edge=shade(dye,.59)
-  shadow(x,0,z,7.84,2.52,.31,.66)
-  shadow(x,0,z,4.65,1.66,.32,.47)
-  top(x,y,z,TRAMPOLINE.bedLength,TRAMPOLINE.bedWidth,white,web)
-  for(const s of ends){
-    const fx=x+s*footX
-    rod([fx,.043,z-footZ],[fx,.043,z+footZ],.034,rail)
-    rod([x-railX,y,z+s*railZ],[x+railX,y,z+s*railZ],.034,silver)
-    rod([x+s*railX,y,z-railZ],[x+s*railX,y,z+railZ],.034,rail)
-    for(const t of ends){
-      const shoe=[fx,.039,z+t*footZ]
-      rod(shoe,[x+s*hingeX,y,z+t*hingeZ],.028,silver)
-      rod(shoe,[x+s*2.46,y,z+t*1.35],.011,rail,4)
-      rod(shoe,[x+s*.19,y,z+t*railZ],.008,rail,4)
-      box(fx,0,shoe[2],.086,.072,.205,rubber)
-      shadow(fx,0,shoe[2],.13,.26,.67,.1)
-    }
-    pad(x,y+.014,z+s*(sideLip+lip/2),endJoint*2,.079,lip,dye,edge)
-    pad(x+s*(endJoint+length/2)/2,y+.014,z,length/2-endJoint,.066,width,dye,edge)
-    // Stitched maker's patch, folded straps and pivot collars.
-    top(x,y+.097,z+s*1.34,.34,.07,rgb('#f2b726'))
-    for(const u of [-1.64,-.94,.94,1.64])box(x+u,y-.038,z+s*1.526,.049,.118,.006,edge)
-
-    const p=platformPad,cx=x+s*p.x,base=p.y-p.thickness/2
-    for(const t of ends){
-      const j=z+t*1.23
-      rod([cx-.78,.028,j],[cx+.78,base,j],.021,silver)
-      rod([cx+.78,.028,j+.042],[cx-.78,base,j+.042],.021,silver)
-      rod([cx-.84,base,j],[cx+.84,base,j],.021,rail)
-      box(cx-.005,.51,j+.019,.057,.052,.09,rail)
-      shadow(cx,0,j,1.64,.12,.41,.14)
-    }
-    pad(cx,base,z,p.length,p.thickness,p.width,shade(dye,.96),edge)
-    const wedge=platformWedge
-    pad(x+s*wedge.x,wedge.y-wedge.thickness/2,z,wedge.length,wedge.thickness,
-      wedge.width,dye,edge,s*Math.tan(wedge.angle))
-    for(const u of [-.57,.57]){
-      front(cx+u,base+.052,z+p.width/2+.002,.24,.056,edge)
-      front(cx+u,base+.065,z+p.width/2+.003,.184,.021,shade(dye,.84))
-    }
-    // Pale zipper piping, folded webbing and the silver trestle locks.
-    front(cx,base+.191,z+p.width/2+.002,p.length-.075,.007,shade(dye,1.7))
-    rod([cx-.69,base-.14,z+1.23],[cx+.69,base-.14,z+1.23],.009,rail,4)
-    rod([x+s*.79,.09,z+1.43],[x+s*2.16,y-.04,z+1.43],.007,silver,4)
-  }
-}
-
-// The two pairs sit on one surface. The central infill runs from
-// front to back, with the small outer wings only at the ends of the
-// bank. Leave the recess between those wings free for the chalk bowl.
-function surrounds({pad,shadow},plan,entry){
-  const face=rgb(entry.mat,.91),edge=rgb(entry.matEdge??entry.pad,.88)
-  const start=plan.z,end=start-rowSpacing
-  function section(x,z,w,d){
-    pad(x,0,z,w-.008,foam-.002,d-.008,face,edge)
-  }
-  const l=-halfDeck,r=halfDeck
-  const left=Math.min(...plan.columns)+l,right=Math.max(...plan.columns)+r
-  for(const x of plan.columns){
-    for(const sign of ends){
-      const w=r-4.48
-      for(const z of [start,end]){
-        if(!x&&!z)continue
-        for(const dz of [-.775,.775])section(x+sign*(r-w/2),z+dz,w,1.55)
-        shadow(x+sign*(r-w/2),0,z,w,3.1,.44,.15)
-      }
-    }
-    for(const dz of [2.55,-rowSpacing/2,-rowSpacing-2.55]){
-      if(!x&&start===0&&dz>-rowSpacing)continue
-      const z=start+dz
-      for(let j=0;j<4;j++)section(x+l+(j+.5)*(r-l)/4,z,(r-l)/4,2)
-      shadow(x,0,z,r-l,2,.36,.18)
-    }
-  }
-  const depth=rowSpacing+7.10
-  if(plan.columns.length===2){
-    const gap=Math.abs(entry.pair)-2*r
-    const pieces=Math.ceil(gap/2.02)
-    for(let i=0;i<pieces;i++)for(let j=0;j<4;j++){
-      section(plan.centre+gap*((i+.5)/pieces-.5),end-3.55+depth*(j+.5)/4,gap/pieces,depth/4)
-    }
-  }
-  if(entry.wings){
-    for(const sign of ends){
-      const out=sign>0?right:left
-      for(let j=0;j<4;j++)section(out+sign*.33,end-3.55+depth*(j+.5)/4,.66,depth/4)
-      for(const z of [start+.37,end-.37]){
-        section(out+sign*1.66,z,2,3)
-        shadow(out+sign*1.66,0,z,2,3,.3,.18)
-      }
-    }
-  }
-}
-
-function tumbling({box,top,shadow,pad},{strip:z,track,finish,trackEnd},entry){
-  const surface=rgb(tracks[track],.97),side=rgb(entry.matEdge??entry.pad,.73)
-  const at=u=>trackEnd+u*finish,middle=at(-12.5),landing=at(3)
-  box(at(-30.5),.006,z,11,.035,1.1,surface)
-  pad(middle,0,z,25,.248,2.05,surface,side)
-  for(const s of ends)top(middle,.251,z+.936*s,24.92,.048,white)
-  for(const p of [-19,-.32])top(at(p),.251,z,.043,1.86,white)
-  for(let i=0;i<15;i++)box(at(-23.5+i*1.59),.016,z+1.025,.037,.147,.01,shade(side,.49))
-  shadow(middle,0,z,25,2.04,.41,.24)
-  pad(landing,0,z,6,.295,3,side)
-  const target=entry.target?rgb(entry.target):surface
-  top(at(2),.301,z,3.98,2,target)
-  pad(at(7),0,z,2,.20,3,rgb(entry.mat),side)
-  shadow(at(4),0,z,8,3,.46)
-}
-
-function landingWings({pad},entry,{mini,apronHalf}){
-  if(!entry.apron)return
-  const [x,z]=mini?[mat,0]:entry.course
-  const dir=mini||!entry.leftLanding?1:-1
-  const blue=rgb(entry.pad,.88),foam=rgb(entry.apron)
-  for(const s of ends)for(const u of [1.5,4.5]){
-    const w=apronHalf-matWidth/2
-    pad(x+dir*u,0,z+(matWidth+w)*.5*s,2.996,.20,w-.005,foam,blue)
-  }
-}
-
-function doubleMini({box,rod,face,top,pad,shadow},z,entry){
-  const dir=entry.leftLanding?-1:1,x=entry.course[0]
-  const at=u=>x+dir*(u-mat),blue=rgb(entry.pad,.88)
-  box(at(-runway/2),0,z,runway,trackHeight,1.04,rgb(entry.runway))
-  const stripe=(a,b,d,w,col,h=0)=>face([at(a),railLevel(a)+h,z+d+dir*w/2],[at(b),railLevel(b)+h,z+d+dir*w/2],
-    [at(b),railLevel(b)+h,z+d-dir*w/2],[at(a),railLevel(a)+h,z+d-dir*w/2],col)
-  const cover=(frameWidth-bedWidth)/2
-  for(const s of ends){
-    for(const [a,b] of [[front,corner],[corner,rear]]){
-      stripe(a,b,(bedWidth+cover)/2*s,cover,blue,padThickness+.021)
-      rod([at(a),railLevel(a),z+railZ*s],[at(b),railLevel(b),z+railZ*s],.037,silver)
-    }
-    for(const {x,z:base,pivotX} of feet){
-      rod([at(x),.017,z+base*s],[at(pivotX),railLevel(pivotX),z+railZ*s],.029,silver)
-    }
-    pad(x-dir*1.44,0,z+1.45*s,2.87,.196,.994,rgb(entry.mat),blue)
-  }
-  for(const [a,b] of [[0,corner],[corner,mat]])stripe(a,b,0,bedWidth,white)
-  for(const [a,b] of [[0,fromBed(endBand)],[fromBed(penaltyStart),corner],
-    [corner,fromBed(penaltyEnd)],[fromBed(bedLength-endBand),fromBed(bedLength)]]){
-    stripe(a,b,0,bedWidth,red,.004)
-  }
-  stripe(front,0,0,bedWidth,blue,padThickness+.021)
-  shadow(at(1.5),0,z,3.5,1.98,.5,.3)
-  const coverDye=entry.landing?rgb(entry.landing):blue
-  pad(x+dir*matLength/2,0,z,matLength,matHeight,matWidth,coverDye)
-  for(const u of [.12,1.65,3.15,4.65,5.88]){
-    box(x+dir*u,.067,z+matWidth/2,.073,.18,.012,shade(coverDye,.65))
-  }
-  top(x+dir*2,matHeight+.004,z,4,2,rgb(entry.zoneB??'#f7b82e'))
-  top(x+dir*1.95,matHeight+.007,z,2.5,1,red)
-  pad(x+dir*(matLength+1),0,z,2,.2,matWidth,rgb(entry.mat),blue)
-  shadow(x+dir*4,0,z,8,3,.45)
-}
 
 // The only people on the floor sit in the judging booths. Tokyo's
 // near-side panel uses the reverse angle of the same eight officials.
@@ -303,10 +137,9 @@ function officialsArea(g,entry,plan){
 }
 
 export function fieldOfPlay(g,entry,plan){
-  surrounds(g,plan,entry)
+  surrounds(plan,entry,{shadow:g.shadow})
   if(entry.stand==='ariake')tokyoTrim(g,plan)
-  const dye=rgb(entry.pad,.91)
-  for(const {x,z} of plan.beds)trampoline(g,x,z,dye)
+  for(const {x,z} of plan.beds)frameShadows(g,x,z)
   if(plan.strip!==null)tumbling(g,plan,entry)
   if(plan.mini||plan.secondary!==null)landingWings(g,entry,plan)
   if(plan.secondary!==null)doubleMini(g,plan.secondary,entry)

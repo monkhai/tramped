@@ -6,7 +6,6 @@ import {Group,Vector3} from 'three'
 import {championships,arenaById} from '../arenas/catalog.js'
 import {mat,matLength,matWidth,runway} from '../dmt/course.js'
 import {eventFloor,layout} from './competition.js'
-import {platformPad} from '../arenas/platforms.js'
 import {atlasW,atlasH,backdrop,chip,mural,officials,reversePanel} from './scenery.js'
 import {spectators} from './audience.js'
 import {roomType} from './format.js'
@@ -79,7 +78,7 @@ function checkFloor(group,sport,id){
   const [court,shadows]=group.children
   const {position:p,uv,courtOffset}=court.geometry.attributes
   const plan=layout(eventFloor(arenaById(id)),sport)
-  let figures=0,patches=0
+  let figures=0
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=Math.abs(p.getZ(i)),u=uv.getX(i),v=uv.getY(i)
     assert.ok(Number.isFinite(x+y+z)&&u>=0&&u<=1&&v>=0&&v<=1,id)
@@ -101,24 +100,19 @@ function checkFloor(group,sport,id){
     }
     if(y>=10.8)continue
     if(sport==='trampoline'){
-      if(Math.abs(x)<=4.47&&z<=1.525){
-        // The only face on the playable deck is the thin print at the
-        // front edge of each Tokyo end cushion. Enforce all four edges.
-        const dx=Math.abs(Math.abs(x)-platformPad.x)
-        assert.ok(id==='tokyo-2019'&&Math.abs(dx-.455)<1e-5&&
-          Math.abs(z-platformPad.width/2-.006)<1e-5&&
-          (Math.abs(y-platformPad.y+.091)<1e-5||Math.abs(y-platformPad.y-.085)<1e-5),id+' on the bed')
-        patches++
-      }
+      // Even the side mark must be part of the cover, never a floating
+      // sign on top of the active apparatus.
+      assert.ok(Math.abs(x)>4.47||z>1.525,id+' print on the playable deck')
     }else if(x>=-runway&&x<mat+matLength+2){
       const width=x<-.32?.5:x<mat?1:matWidth/2
       assert.ok(z>width,id+' on the course')
     }
   }
-  assert.equal(patches,sport==='trampoline'&&id==='tokyo-2019'?8:0,id)
   assert.equal(figures,plan.desks.reduce((sum,d)=>sum+d.count*4,0),id+' only the jury, no standing figures')
   assert.ok(shadows.material.transparent&&!shadows.material.depthWrite)
   assert.ok(court.material.alphaTest>0&&!court.material.transparent)
+  assert.equal(shadows.material.map,null)
+  assert.equal(shadows.geometry.attributes.uv,undefined)
   const tris=(court.geometry.index.count+shadows.geometry.index.count)/3
   assert.ok(tris<26500,id+' court budget '+tris)
   const a=new Vector3(),ab=new Vector3(),ac=new Vector3()
@@ -133,7 +127,7 @@ function checkFloor(group,sport,id){
   }
 }
 
-test('both sports share one court atlas and two draws, with a distinct print at every meet',async t=>{
+test('the perimeter and carpet use two draws and one atlas, with a distinct print at every meet',async t=>{
   globalThis.document={createElement:()=>createCanvas(1,1)}
   t.after(()=>{delete globalThis.document})
   const [staff,skyline]=await Promise.all(['officials','petersburg'].map(async name=>

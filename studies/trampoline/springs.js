@@ -83,9 +83,9 @@ function woundWire(detailed){
   return mergeGeometries(pieces)
 }
 
-export function createSuspension(detail){
-  const suspension=new T.Group()
-  suspension.name='Suspension'
+// Unloaded attachment points in bed coordinates. The competition
+// scenery uses the same pattern without allocating a live suspension.
+export function springLayout(){
   const {bedLength,bedWidth,railX,railZ}=TRAMPOLINE
   const x=bedLength/2-.006,z=bedWidth/2-.006
   const anchors=[]
@@ -106,6 +106,13 @@ export function createSuspension(detail){
     anchors.push([end*(x-.055),side*z,end*2.08,side*(railZ-.030)])
     anchors.push([end*x,side*(z-.055),end*(railX-.030),side*1.01])
   }
+  return {anchors,corners}
+}
+
+export function createSuspension(detail){
+  const suspension=new T.Group()
+  suspension.name='Suspension'
+  const {anchors,corners}=springLayout()
   const coils=new T.InstancedMesh(woundWire(detail==='studio'),steel(true),anchors.length)
   coils.name='Ultimate suspension springs'
   coils.castShadow=coils.receiveShadow=true

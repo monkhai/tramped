@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {wordmark} from './wordmark.js'
 import {TRAMPOLINE} from '../../studies/trampoline/dimensions.js'
 
 const {width,length,sideLip,endJoint,padBase,cornerRadius,railZ}=TRAMPOLINE
@@ -44,10 +45,15 @@ const endCut=cut(endSpan,[
   [-2,9],[-1,6,1],[-3.7,2],[-12,0],[214,-.4]
 ])
 
+// The spare covers keep the welt, shoulder, folded skirt and printed
+// sleeve. Skip intermediate samples on the flatter runs of cloth.
+const narrowSide=[0,2,4,7,9,11,12,13,14,16,18,20,24,27,30,34,36,37,40,42]
+const narrowEnd=[0,3,6,9,12,14,16,19,22,25,27,29,30]
+
 // A single indexed batch, including the folded webbing and the two prints.
 // setPadColor owns RGB for every vertex with sew.y > 0. Keep tailoring,
 // contact shade and local wear in their own attributes across arena swaps.
-function tailor(dye){
+function tailor(dye,compact){
   const position=[],uv=[],sew=[],color=[],finish=[],faces=[]
   function point(p,u,v,end,hem,shade,pull,wear,kind=1,ink=dye){
     position.push(...p)
@@ -57,6 +63,10 @@ function tailor(dye){
     finish.push(Math.round(shade*255),Math.round(pull*127.5),Math.round(wear*255))
   }
   function strip(columns,rows,sample,closed=false){
+    if(compact){
+      if(rows===longCut||rows===sleeveCut)rows=narrowSide.filter(i=>i<rows.length).map(i=>rows[i])
+      if(rows===endCut)rows=narrowEnd.map(i=>rows[i])
+    }
     const stride=rows.length+Number(closed),start=position.length/3
     for(let i=0;i<columns.length;i++){
       for(let j=0;j<stride;j++){
@@ -93,7 +103,7 @@ function tailor(dye){
     g.computeVertexNormals()
     return g
   }
-  return {point,strip,geometry}
+  return {point,strip,geometry,compact}
 }
 
 // Smooth, reproducible changes in the cut and foam compression, in metres.
@@ -160,7 +170,7 @@ function sidePoint(s,x,row,sleeve){
 
 function longPanels(batch,s){
   const span=endJoint-.002
-  const columns=[.002,...range(.055,span-.047,34),span-.021,span-.009,span-.003,span]
+  const columns=[.002,...range(.055,span-.047,batch.compact?10:34),span-.021,span-.009,span-.003,span]
   for(const side of signs){
     const run=side<0?columns.map(x=>-x).reverse():columns
     batch.strip(run,longCut,(x,row)=>{
@@ -191,8 +201,8 @@ function longPanels(batch,s){
 function shortPanel(batch,s){
   const tangent=railZ-cornerRadius,radius=cornerRadius+.017
   const limit=tangent+radius-.026
-  const bend=[...range(tangent+.031,limit-.024,11),limit-.01,limit-.003,limit]
-  const run=[...bend.map(u=>-u).reverse(),...range(-tangent,tangent,29),...bend]
+  const bend=[...range(tangent+.031,limit-.024,batch.compact?4:11),limit-.01,limit-.003,limit]
+  const run=[...bend.map(u=>-u).reverse(),...range(-tangent,tangent,batch.compact?10:29),...bend]
   batch.strip(run,endCut,(u,{q,y,v,hem})=>{
     const a=Math.abs(u),d=limit-a
     const angle=Math.PI*.5*Math.max(0,a-tangent)/(limit-tangent)
@@ -227,7 +237,8 @@ function tabs(batch,s,end){
   for(const sign of signs)for(const x of anchors){
     const stretch=grain(Math.round((x+sign*4+s*17)*100))
     const half=.019+stretch*.002
-    batch.strip([-half,-half+.002,0,half-.002,half],path,(u,[r,h])=>{
+    const columns=batch.compact?[-half,0,half]:[-half,-half+.002,0,half-.002,half]
+    batch.strip(columns,batch.compact?path.filter((_,i)=>i%2===0):path,(u,[r,h])=>{
       const d=half-Math.abs(u)
       const across=sign*x+u+h*stretch*.094
       const q=(end?length:width)*.5+r-.0013*(1-smoothstep(d,0,.003))
@@ -248,45 +259,6 @@ function badge(batch,s){
     // Both sleeves read from the gallery on the +Z side of the frame.
     batch.point(p,.5+s*x/.338,.5-s*(row.q-.264)/.1,0,0,1,.15,0,0,gold)
   })
-}
-
-// An oblique TRAMPED stencil in the fourth channel of the material tile.
-// Fill the counters with the even/odd rule. The same mip chain that filters
-// the grain also filters the print when the pads are only a few pixels high.
-function wordmark(data,size){
-  const glyphs=[
-    [0,[0,0,9,0,9,2.7,6.1,2.7,6.1,11,2.9,11,2.9,2.7,0,2.7]],
-    [10,[0,0,7,0,9,1.9,9,5.4,7.1,7,9.3,11,5.8,11,4,7.4,3,7.4,3,11,0,11],
-      [3,2.5,5.9,2.5,5.9,4.9,3,4.9]],
-    [20,[0,11,3.4,0,7.1,0,10.5,11,7.4,11,6.9,9,3.5,9,3,11],
-      [4.1,6.5,5.2,2.9,6.3,6.5]],
-    [31.5,[0,11,0,0,3.4,0,5.4,4.5,7.5,0,10.8,0,10.8,11,8,11,8,5.7,5.4,10,2.8,5.7,2.8,11]],
-    [43.7,[0,0,7,0,9,1.9,9,6,7,7.8,3,7.8,3,11,0,11],
-      [3,2.5,5.9,2.5,5.9,5.2,3,5.2]],
-    [54,[0,0,8,0,8,2.5,3,2.5,3,4.2,7.1,4.2,7.1,6.7,3,6.7,3,8.5,8,8.5,8,11,0,11]],
-    [63.4,[0,0,6.7,0,9.5,2.5,9.5,8.4,6.7,11,0,11],
-      [3,2.6,5.4,2.6,6.5,3.7,6.5,7.3,5.4,8.4,3,8.4]]
-  ]
-  const unit=size/85
-  for(let row=0;row<size;row++){
-    const y=5.5+(size/2-row-.5)/unit
-    if(y<0||y>=11)continue
-    for(const [origin,...paths] of glyphs){
-      const intersections=[]
-      for(const path of paths){
-        for(let i=0,j=path.length-2;i<path.length;j=i,i+=2){
-          const a=path[i+1],b=path[j+1]
-          if((a>y)===(b>y))continue
-          const x=lerp(path[i],path[j],(y-a)/(b-a))
-          intersections.push(Math.round(unit*(5+origin+x+.2*(11-y))))
-        }
-      }
-      intersections.sort((a,b)=>a-b)
-      for(let i=0;i<intersections.length;i+=2){
-        for(let x=intersections[i];x<intersections[i+1];x++)data[4*(row*size+x)+3]=255
-      }
-    }
-  }
 }
 
 // Two scales of softened coating, short directional puckers and a fine
@@ -453,11 +425,8 @@ function vinyl(){
   return material
 }
 
-// Retain the live mesh, its shadow settings and the arena's colour API.
-// The model disposer will own the replacement geometry, material and tile.
-export function dressPads({pads}){
-  const dye=new T.Color().fromBufferAttribute(pads.geometry.attributes.color,0)
-  const batch=tailor(dye)
+export function framePads(dye,compact=false){
+  const batch=tailor(dye,compact)
   for(const s of signs){
     longPanels(batch,s)
     shortPanel(batch,s)
@@ -465,7 +434,14 @@ export function dressPads({pads}){
     tabs(batch,s,true)
   }
   for(const s of signs)badge(batch,s)
-  const geometry=batch.geometry(),material=vinyl()
+  return {geometry:batch.geometry(),material:vinyl()}
+}
+
+// Retain the live mesh, its shadow settings and the arena's colour API.
+// The model disposer will own the replacement geometry, material and tile.
+export function dressPads({pads}){
+  const dye=new T.Color().fromBufferAttribute(pads.geometry.attributes.color,0)
+  const {geometry,material}=framePads(dye)
   pads.geometry.dispose()
   pads.material.bumpMap?.dispose()
   pads.material.dispose()
