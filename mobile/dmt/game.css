@@ -154,8 +154,6 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  #attempt{justify-content:center}
  #attempt span{display:none}
  #restart{background:#0e1b30e6;padding-inline:18px}
- body:is([data-view=demo],[data-view=replay]) #bedToggle{padding:0;width:44px}
- body:is([data-view=demo],[data-view=replay]) #bedToggle span{display:none}
  #badge{flex-direction:column;align-items:start;gap:2px;padding:6px 8px;
    max-width:calc(29vw - var(--safeL) - 56px)}
 }

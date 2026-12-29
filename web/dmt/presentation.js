@@ -1,26 +1,19 @@
-import {Pass,TrialPass,usesTrial} from './pass.js'
+import {Pass} from './pass.js'
 import {frame,stepFrame} from './replay.js'
 import {blend,hurdleSpeed} from './approach.js'
 import {smooth} from './course.js'
 
 // Use the same adjacent 5 ms samples for live play and slow motion.
 // Inputs, audio and scoring always read the current simulation tick.
-const live=Base=>class extends Base{
+export class LivePass extends Pass{
   reset(){
     super.reset()
     this.previousFrame=null
   }
   step(dt){
-    if(this.worlds&&!this.fall)this.previousFrame=frame(this)
+    if(!this.fall)this.previousFrame=frame(this)
     super.step(dt)
   }
-}
-
-export const LivePass=live(Pass)
-const LiveTrialPass=live(TrialPass)
-export function livePass(options,meter,clips){
-  const Game=usesTrial(options)?LiveTrialPass:LivePass
-  return new Game(options,meter,clips)
 }
 
 // The collision step stops at the sheet or mat. If touchdown happened
@@ -38,7 +31,7 @@ function sample(s){
 export function between(a,b,u){
   if(!a||a.ready)return b??a
   if(!b||u===0)return sample(a)
-  if(!a.worlds||a.fall||b.fall)return a
+  if(a.fall||b.fall)return a
   if(u===1)return sample(b)
   const mix=(x,y)=>x+(y-x)*u
   const pose=a.pose===b.pose?a.pose:blend(a.pose,b.pose,u)
@@ -84,7 +77,7 @@ export function between(a,b,u){
 }
 
 export function picture(game,s,review){
-  if(!s.worlds||s.fall)return s
+  if(s.fall)return s
   if(!review)return between(game.previousFrame,s,game.buffer/stepFrame)
   const i=Math.floor(review.i)
   return between(s,review.frames[i+1],review.i-i)

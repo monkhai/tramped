@@ -1,13 +1,11 @@
 import {rankedGame} from './ranked/game.js'
-import {trampolineSettings} from './ranked/rules.js'
 import {arenaPicker} from './arenas/picker.js'
 import {stage} from './scene.js'
 import {advanceSession,inputClock} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
-import {LabFlight} from './bounce-lab.js'
-import {ChartTwistTrial,CoastTrial,TakeoffTrial,TwistTrial} from './twist-trial.js'
-import {bouncePanel,openingControls} from './bounce-panel.js'
+import {RecordedFlight,runLog} from './run-log.js'
+import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
@@ -21,23 +19,7 @@ const canvas=document.querySelector('canvas'),menu=$('menu'),tally=$('skillTally
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const name='tramped.controls.v1'
-const params=new URLSearchParams(location.search)
-const demoLink=params.get('demo')
-const lab=['1','straight'].includes(params.get('lab'))?bouncePanel(params,tune=>{
-  clock.at(performance.now(),true)
-  player.game.nextTune=tune
-  updated=true
-},auto=>{
-  clock.at(performance.now(),true)
-  const game=player.game
-  game.recordSettings({...game.settings,auto})
-  game.settings.auto=auto
-  updated=true
-}):null
-const curve=params.get('curve')
-const twistTrial=curve==='chart'?ChartTwistTrial:curve==='gentle'?TwistTrial:
-  curve==='takeoff'?TakeoffTrial:CoastTrial
-const Practice=lab?LabFlight:params.get('lab')==='twist'?twistTrial:PlayableSpring
+const demoLink=new URLSearchParams(location.search).get('demo')
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -52,16 +34,11 @@ let view=0,updated=true,capturing=null,selectedMinutes=0,ready=false
 const cameras=[[0,1],[.55,1],[-.55,1],[.49,1.92],[0,.9]]
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
-const opening=Practice===CoastTrial?openingControls(params,(key,value)=>{
-  clock.at(performance.now(),true)
-  player.game.settings[key]=value
-}):null
 
 function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(example),storage:null})){
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
-    createPracticeFlight(meter,clips,Practice,lab?.tune)
-  if(opening&&!example)Object.assign(game.settings,opening.values)
+    new RecordedFlight(meter,clips)
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -82,7 +59,6 @@ function change(next){
   $('demo').title=action
   $('demo').querySelector('use').setAttribute('href',demo?'#stop-icon':'#play-icon')
   $('playback').hidden=!demo
-  if(opening)opening.root.hidden=demo
   $('mode').textContent=run.example?.label??''
   $('rate').textContent='1×'
   $('rate').setAttribute('aria-pressed','false')
@@ -121,6 +97,22 @@ $('rate').onclick=()=>{
 }
 $('reset').onclick=()=>recenter()
 $('retry').onclick=()=>recenter(true)
+let pausedRun=null
+function snapshot(){
+  if(run!==player)return null
+  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view,ended:run.board.ended})
+}
+async function download(){
+  this.blur()
+  const saved=menu.open?pausedRun:snapshot()
+  if(!saved)return
+  try{
+    await saveJSONL(runLog(saved),'trampoline',matchMedia('(pointer: coarse)').matches)
+  }catch{
+    alert('Could not save the run. Keep this attempt open and try again.')
+  }
+}
+$('savePaused').onclick=$('saveRun').onclick=download
 $('camera').onclick=camera
 $('demo').onclick=()=>run.example?change(player):startDemo(strongHeightRun)
 
@@ -140,6 +132,8 @@ function tab(id){
 }
 function openMenu(){
   if(!ready||menu.open||ranked?.active||ranked?.open)return
+  pausedRun=snapshot()
+  $('savePaused').hidden=!pausedRun
   clear()
   chooseMinutes(player.board.minutes)
   const {score,best}=run.board
@@ -154,6 +148,7 @@ function openMenu(){
   history.scrollTop=history.scrollHeight
 }
 function closeMenu(){
+  pausedRun=null
   if(menu.open)menu.close()
   clock.reset()
   updated=true
@@ -187,9 +182,8 @@ function displayKeys(){
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
     'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
-    (Practice===PlayableSpring?'Rapid taps spin faster and draw the arms in. Tuck and pike open to straight before you twist. ':
-      'Tuck and pike open to straight for twists. Quick linked taps draw the arms in. ')+
-    'Each pose takes 100 ms of game time. Twisting from layout can speed up the flip. Twisting from tuck or pike slows it by 20%.'
+    'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
+    'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
     label(map.ArrowLeft)+' and '+label(map.KeyS)+' for a tucked Cody from your stomach (450°) or a back pullover (270°). '+
@@ -219,7 +213,7 @@ function press(action,timestamp,twist){
   if(action==='KeyC'){camera();return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
-  if(action==='ArrowUp'&&!run.board.ended&&run.game.canStartTwist){
+  if(action==='ArrowUp'&&!run.board.ended&&run.game.phase!=='miss'){
     clock.twist(run.game,timestamp,twist)
     updated=true
     return
@@ -262,7 +256,7 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
-  if(e.code==='Space'&&e.target.closest?.('.arena-controls'))return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls,#saveRun'))return
   if(e.code==='Escape'){
     e.preventDefault()
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()
@@ -292,9 +286,9 @@ addEventListener('keyup',e=>{
 })
 function interrupt(){
   if(ranked?.active||ranked?.open)return
-  clear()
-  clock.reset()
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
+  else clear()
+  clock.reset()
 }
 addEventListener('blur',interrupt)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();clock.reset()})
@@ -320,7 +314,6 @@ function showSkills(list,skills){
 }
 function display(stats){
   const {game:s,board}=run
-  lab?.display(player.game,run.example)
   const miss=s.phase==='miss'
   if(board.minutes){
     const time=timeString(Math.ceil(board.remaining))
@@ -328,6 +321,7 @@ function display(stats){
   }
   const power=miss||board.ended?0:s.hand?s.charge*s.hand:s.armed
   $('retry').hidden=!miss&&!board.ended
+  $('saveRun').hidden=run!==player||$('retry').hidden
   $('retry').textContent=board.ended?'Play again':'Try again'
   const message=board.ended?'Time’s up · Difficulty '+formatDifficulty(board.score):miss?'Missed landing':''
   if($('gameStatus').textContent!==message)$('gameStatus').textContent=message
@@ -406,7 +400,7 @@ async function init(){
   rankedGame('trampoline',{
     start(next){
       closeMenu()
-      const game=new PlayableSpring(trampolineSettings,meter,clips)
+      const game=createPracticeFlight(meter,clips)
       change({game,board:new Score({storage:null}),elapsed:0,started:false,example:null,hold:0})
       clock=next
       return game

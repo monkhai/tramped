@@ -1,7 +1,7 @@
 // Run against a fresh dist/ or set PREVIEW_URL to check a deployed build.
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 import {gameServer} from '../serve.mjs'
 
 const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core')
@@ -492,6 +492,7 @@ async function exercise(mobile) {
     }
     await tap('#pause')
     assert.equal(await page.isVisible('#pausedSkillTally'), false)
+    assert.equal(await page.isVisible('#savePaused'), false)
     assert.deepEqual(await page.locator('#menu .tabs button').allTextContents(), ['Free play', 'Keys'])
     assert.equal(await page.locator('#menu input').count(), 0)
     assert.doesNotMatch(await page.locator('#menu').innerText(), /Watch a run|Inspect the 3D athlete/)
@@ -553,6 +554,14 @@ async function exercise(mobile) {
     const liveTally = await page.locator('#skillTally li').allTextContents()
     assert.ok(await page.isVisible('#pausedSkillTally'))
     assert.deepEqual(await page.locator('#pausedSkillTally li').allTextContents(), liveTally)
+    const [download]=await Promise.all([page.waitForEvent('download'),tap('#savePaused')])
+    assert.match(download.suggestedFilename(),/^trampoline-.*\.jsonl$/)
+    const rows=(await readFile(await download.path(),'utf8')).trim().split('\n').map(JSON.parse)
+    assert.equal(rows[0].format,'tramped.trampoline')
+    assert.equal(rows.at(-1).type,'paused')
+    assert.ok(rows.some(r=>r.type==='input'&&r.key==='ArrowUp'&&r.twist===.25))
+    assert.ok(rows.some(r=>r.type==='contact'&&r.landing?.twist===.5))
+    assert.ok(await page.isVisible('#menu'),'Saving keeps the run paused')
     assert.equal(await page.isVisible('#help'), false)
     await tap('#play summary')
     assert.equal(await page.isVisible('#help'), true)
@@ -599,14 +608,13 @@ async function exercise(mobile) {
     assert.equal(await page.isVisible('#timer'), false)
     await page.goto(origin + '/trampoline.html' + arenaSearch + '&lab=twist&curve=coast')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
-    await checkStartClear('.coast-control')
+    assert.equal(await page.locator('#bounce-lab,.coast-control').count(),0)
     if (mobile) {
       await page.setViewportSize({width:660,height:760})
       await tap('#pause')
       await tap('[data-minutes="1"]')
       await tap('#new')
       await page.waitForSelector('#timer')
-      await checkStartClear('.coast-control')
       await checkStartClear('#timer')
       await page.setViewportSize(viewport)
     }
@@ -625,7 +633,7 @@ async function exercise(mobile) {
     for (const size of mobile ? [{width:320,height:568}, {width:480,height:320}, viewport] : [viewport]) {
       await page.setViewportSize(size)
       await checkGameControls()
-      await checkStartClear('#bedToggle')
+      assert.equal(await page.locator('#bedToggle,#bedPanel').count(),0)
       await checkStartClear('#routine')
     }
     assert.match(await page.locator('canvas').first().getAttribute('aria-label'), /^Female gymnast/)

@@ -16,6 +16,8 @@ export class OutBounce {
     game.clearKeys()
     game.armed = 0
     game.queuedFlip = false
+    game.bedTwists = null
+    game.bedTapTimes = []
     game.powered = false
     this.start = game.total
     this.jump = game.count

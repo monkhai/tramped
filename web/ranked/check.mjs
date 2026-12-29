@@ -132,13 +132,12 @@ async function completePass({skip=false}={}) {
     await page.keyboard.press(key)
   }
   await page.keyboard.press('Space')
-  await pressAt(3800,'Space')
+  await pressAt(3271,'Space')
   await Promise.all([
-    button('Lift').waitFor({timeout:4000}),
+    page.locator('#primary[aria-label=Auto][aria-disabled=true]').waitFor({timeout:4000}),
     page.locator('#skillTally li').first().waitFor({timeout:6000}),
-    pressAt(5500,'ArrowUp'),
-    pressAt(5750,'Space'),
-    pressAt(7750,'ArrowUp')
+    pressAt(4800,'ArrowUp'),
+    pressAt(6900,'ArrowUp')
   ])
   await wait('Pass complete')
   assert.match(await page.locator('.card-detail').innerText(),/1 repeat earned no extra difficulty/)
@@ -153,7 +152,7 @@ async function completePass({skip=false}={}) {
     await button('Start pass').waitFor()
     assert.equal(await post.count(),0)
     assert.equal((await db.query("SELECT 1 FROM runs WHERE state='verified'")).rowCount,0)
-    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-3'")).rows,[])
+    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-4'")).rows,[])
     return
   }
   await snap('pass-result')
@@ -251,14 +250,16 @@ async function touchControls() {
     assert.equal(await touch.getByRole('button',{name:'Post score'}).count(),0)
     await checkRetry(touch,tap)
 
-    // A practice trial must not change the ranked clock or expose the
-    // practice bed picker. Leaving the attempt restores the selected bed.
-    await touch.goto(origin+'/dmt/?bed=worlds&lab=twist')
-    const bed = touch.locator('#bedToggle')
-    assert.match(await bed.getAttribute('aria-label'),/Trial/)
+    // Old bookmarks cannot restore a different bed or clock. Only the
+    // example selector disappears during a ranked attempt.
+    await touch.goto(origin+'/dmt/?bed=deep&lab=twist&routine=rudy')
+    const routine = touch.locator('#routine')
+    await routine.waitFor()
+    assert.equal(await routine.inputValue(),'rudy')
+    assert.equal(await touch.locator('#bedToggle,#bedPanel').count(),0)
     await tap('Start pass')
     await touch.locator('body[data-ranked=dmt]').waitFor()
-    assert.ok(await bed.isHidden())
+    assert.ok(await routine.isHidden())
     await centered(touch)
     await tap('Run')
     await touch.locator('#primary[aria-label=Jump]').waitFor()
@@ -274,8 +275,8 @@ async function touchControls() {
     assert.equal(await touch.getByRole('button',{name:'Post score'}).count(),0)
     await tap('Free play')
     await touch.locator('body:not([data-ranked]) #primary[aria-label=Run]').waitFor()
-    assert.ok(await bed.isVisible())
-    assert.match(await bed.getAttribute('aria-label'),/Trial/)
+    assert.ok(await routine.isVisible())
+    assert.equal(await routine.inputValue(),'rudy')
   } catch (error) {
     await snapshot('failure')
     throw error

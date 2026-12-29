@@ -77,19 +77,19 @@ test('every green Jump tap triggers the original hurdle at that exact tick',()=>
   assert.equal(count,33)
 })
 
-test('Lift is a single press and the recorded pass sticks on the same spot',()=>{
+test('automatic rebound needs only Run and Jump and replays on the same spot',()=>{
   const {game,to,tap}=player()
   tap(0)
   tap(556)
   to(859)
-  assert.equal(primaryAction(game),'Lift')
-  assert.equal(tap(859),true)
+  assert.equal(primaryAction(game),null)
+  assert.equal(tap(859),false)
   assert.equal(tap(860),false)
   to(1650)
   assert.equal(primaryAction(game),null)
   assert.equal(game.outcome.zone,'A')
   assert.equal(game.outcome.message,'Stuck it')
-  assert.equal(game.inputs.length,3)
+  assert.equal(game.inputs.length,2)
   const end=replay({},meter,game.inputs).at(-1)
   assert.deepEqual(end.result,game.outcome)
   assert.deepEqual(end.steps,game.steps)
@@ -108,8 +108,8 @@ test('Jump never steers an early or late tap to green, or fires by itself',()=>{
   }
 })
 
-function mount(speed,flatBed='worlds'){
-  const game=new Pass({flatBed,speed},meter)
+function mount(){
+  const game=new Pass({},meter)
   game.press('Space')
   while(game.phase==='run'&&game.x<(game.window.early+game.window.late)/2)game.step()
   game.press('ArrowRight')
@@ -122,34 +122,17 @@ function mount(speed,flatBed='worlds'){
   return {game,clock,stamp}
 }
 
-test('Worlds Lift uses the tap time when the last frame still showed the mount bed',()=>{
-  for(const speed of [1,.8]){
-    const probe=mount(speed).game
-    let ticks=0
-    while(probe.phase==='bed'){probe.step();ticks++}
-    assert.equal(primaryAction(probe),'Lift')
-    const {game,clock,stamp}=mount(speed)
-    for(let i=0;i<ticks-1;i++)game.step()
-    clock.at(stamp(0))
-    assert.equal(primaryAction(game),null)
-    assert.equal(activate(game,clock,stamp(2)),true)
-    assert.equal(game.leg,'Mount')
-    assert.ok(game.keys.has('Space'))
-    assert.equal(activate(game,clock,stamp(3)),false)
-  }
-})
-
 test('delayed Jump, charge, shape and split twist taps keep their order across frames',()=>{
-  const reference=new Pass({flatBed:'worlds',routine:'split'},meter)
+  const reference=new Pass({routine:'split'},meter)
   for(let i=0;!reference.ended&&i<1700;i++){example(reference);reference.step()}
   assert.equal(reference.outcome.message,'Stuck it')
   const touch=(g,k)=>available(frame(g,false),k)
   for(const [hz,allowed] of [[24,touch],[60,null],[144,touch]]){
-    const game=new LivePass({flatBed:'worlds'},meter)
+    const game=new LivePass({},meter)
     const clock=inputClock(dt=>game.advance(dt),()=>game)
     let next=0
     for(const {at,key,down} of reference.inputs){
-      const time=at*stepFrame*1000
+      const time=at*stepFrame*1000/game.timeScale
       // Dispatch together after a busy paint. A charge release and its
       // shape press have the same timestamp and may straddle takeoff.
       const delay=!at?0:key==='ArrowRight'&&!down?85:60
@@ -165,9 +148,9 @@ test('delayed Jump, charge, shape and split twist taps keep their order across f
   }
 })
 
-test('Worlds opening without an arrow uses the original release timestamp',()=>{
-  function opening(speed,key,late,flatBed){
-    const {game,clock,stamp}=mount(speed,flatBed)
+test('opening without an arrow uses the original release timestamp',()=>{
+  function opening(key,late){
+    const {game,clock,stamp}=mount()
     game.press(key)
     while(game.phase==='bed')game.step()
     assert.equal(game.phase,'air')
@@ -179,11 +162,7 @@ test('Worlds opening without an arrow uses the original release timestamp',()=>{
     clock.at(stamp(60))
     return {inputs:game.inputs,angle:game.angle,spin:game.spin,pose:game.pose}
   }
-  for(const speed of [1,.8])for(const key of ['KeyS','KeyD','KeyF']){
-    assert.deepEqual(opening(speed,key,true),opening(speed,key,false))
-  }
-  for(const bed of ['current','deep']){
-    const tick=late=>opening(1,'KeyS',late,bed).inputs.at(-1).at
-    assert.equal(tick(true)-tick(false),10)
+  for(const key of ['KeyS','KeyD','KeyF']){
+    assert.deepEqual(opening(key,true),opening(key,false))
   }
 })

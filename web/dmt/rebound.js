@@ -119,27 +119,25 @@ export class MiniBed extends SpringBed {
 
 // Redirect more of the run on the incline. On both strokes keep more
 // of the spring's launch speed and send the extra work mostly upwards.
-const practice={redirect:.80,mountRetention:.943,returnRetention:.929,projection:.214}
-const worlds={redirect:.98,mountRetention:1,returnRetention:.95,projection:.16}
-export const reboundFor=trial=>trial?worlds:practice
+export const rebound=Object.freeze({redirect:.98,mountRetention:1,returnRetention:.95,projection:.16})
 
 // The run is redirected by the incline and the gymnast's block. Resolve
 // motion perpendicular and tangent to the bed before applying leg drive.
 // Coefficients are game tuning, not measurements of a specific apparatus.
-export function block(vx,vy,redirect=practice.redirect){
+export function block(vx,vy){
   const normal=vy*Math.cos(incline)-vx*Math.sin(incline)
   const tangent=vx*Math.cos(incline)+vy*Math.sin(incline)
-  return -Math.sqrt(normal*normal+redirect*tangent*tangent)
+  return -Math.sqrt(normal*normal+rebound.redirect*tangent*tangent)
 }
 
 // Residual travel, foot sweep and lean survive each impact. Spotting blocks
 // the run, dismounting projects forward. No endpoint or duration is targeted.
-export function transfer(leg,foot,vx,tilt,spin,normalSpeed,strictness,projection=practice.projection,lean=0){
+export function transfer(leg,foot,vx,tilt,spin,normalSpeed,strictness,lean=0){
   const mount=leg==='Mount'||leg==='Entry'
   const offset=along(foot)-(mount?mountCenter:flatCenter)
   const residual=mount?0:vx*(leg==='Spotter'?.45:.12)
   const correction=landingVelocity(tilt,offset,strictness,'feet',residual,spin)
-  const travel=mount?vx*.15:leg==='Spotter'?vx*.25:vx*.32+normalSpeed*projection
+  const travel=mount?vx*.15:leg==='Spotter'?vx*.25:vx*.32+normalSpeed*rebound.projection
   // Some of the approach has already carried the hips over the planted
   // feet. A stronger forward block leaves less run speed to carry away.
   const horizontal=travel+correction-(mount ? .48*lean : 0)
