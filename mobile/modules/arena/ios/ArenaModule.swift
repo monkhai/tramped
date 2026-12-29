@@ -571,6 +571,7 @@ private final class FrameReadout: UIView {
 // GPU time is the retired command buffer’s latency. Queued commands
 // can overlap, so measure throughput from elapsed wall time separately.
 private struct Measurement {
+    var rate:GameFrameRate = .standard
     var last=0.0,start=0.0,steps=0,late=0
     var cpu=0.0,wait=0.0,encode=0.0,gpu=0.0,peak=0.0
     var gaps=[Double](repeating:0,count:120)
@@ -580,7 +581,7 @@ private struct Measurement {
         last=t
         gaps[steps]=dt
         steps+=1
-        if dt>24 {late+=1}
+        if dt>rate.lateInterval {late+=1}
         cpu+=js;wait+=blocked;encode+=encoding;gpu+=graphics
         peak=max(peak,js+blocked+encoding)
         if steps==gaps.count {
@@ -598,6 +599,8 @@ private struct Measurement {
 // Only count frames actually presented on a physical screen.
 #if !targetEnvironment(simulator)
 private final class Presentations: @unchecked Sendable {
+    private let rate:GameFrameRate
+    init(_ rate:GameFrameRate){ self.rate=rate }
     private let lock=NSLock()
     private var previous=0.0,first=0.0,frames=0,late=0,drops=0,maximum=0.0
     func record(_ drawable: MTLDrawable){
@@ -607,7 +610,7 @@ private final class Presentations: @unchecked Sendable {
         if t==0 {drops+=1;return}
         if previous==0 {first=t;previous=t;return}
         let delta=(t-previous)*1000
-        if delta>24 {late+=1}
+        if delta>rate.lateInterval {late+=1}
         maximum=max(maximum,delta)
         previous=t
         frames+=1
@@ -627,9 +630,16 @@ private final class Simulation {
         context.objectForKeyedSubscript("rankedRun")?.call(withArguments:[active,CACurrentMediaTime()*1000])
     }
     #if !targetEnvironment(simulator)
-    private let presentations=Presentations()
+    private var presentations=Presentations(.standard)
     #endif
     private var measurement=Measurement()
+    func resetTiming(_ rate:GameFrameRate){
+        measurement=Measurement(rate:rate)
+        #if !targetEnvironment(simulator)
+        // In-flight drawables keep their old handler and its original target.
+        presentations=Presentations(rate)
+        #endif
+    }
     let inputs=Inputs()
     var events:JSValue!
     var tick:JSValue!
@@ -735,7 +745,7 @@ private final class Simulation {
         roomMeshes.removeAll()
         frames=0
         lastHUD=0
-        measurement=Measurement()
+        if verify {resetTiming(measurement.rate)}
         error=""
         meshes.removeAll()
         dirty.removeAll(keepingCapacity:true)
@@ -929,7 +939,7 @@ private final class Simulation {
         pass.depthAttachment.clearDepth=1
         pass.depthAttachment.storeAction = .dontCare
         let options=ProcessInfo.processInfo.arguments
-        let hz=options.contains("--bench-60") ? 60.0:240.0
+        let hz=options.contains("--bench-60") ? 60.0 : options.contains("--bench-120") ? 120.0 : 240.0
         let rounds=options.contains("--bench-long") ? (hz==60 ? 10:20):4
         print("Bench start",gpu.name,width,height,"zoom 1.2","replay Hz",Int(hz),"thermal",ProcessInfo.processInfo.thermalState.rawValue)
         fflush(stdout)
@@ -1117,6 +1127,7 @@ final class ArenaHost: ExpoView {
 final class ArenaView: UIView, MTKViewDelegate {
     var onStatus:([String:Any])->Void = {_ in}
     private let screen:MTKView
+    private var frameRate:GameFrameRate = .standard
     private let engine:Simulation
     private let worker=DispatchQueue(label:"tramped.game",qos:.userInteractive)
     // At most one waiting frame. A tick that runs slightly long can finish
@@ -1234,7 +1245,6 @@ final class ArenaView: UIView, MTKViewDelegate {
         screen.colorPixelFormat = .bgra8Unorm_srgb
         screen.depthStencilPixelFormat = .depth32Float
         screen.clearColor=MTLClearColorMake(0.83,0.77,0.69,1)
-        screen.preferredFramesPerSecond=60
         screen.delegate=self
         addSubview(screen)
         addSubview(meter)
@@ -1282,6 +1292,28 @@ final class ArenaView: UIView, MTKViewDelegate {
         impact.prepare()
         NotificationCenter.default.addObserver(self,selector:#selector(pauseGame),name:UIApplication.willResignActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(didBecomeActive),name:UIApplication.didBecomeActiveNotification,object:nil)
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange,ProcessInfo.thermalStateDidChangeNotification,UIScreen.modeDidChangeNotification] {
+            NotificationCenter.default.addObserver(self,selector:#selector(refreshConditionsChanged),name:name,object:nil)
+        }
+    }
+    override func didMoveToWindow(){
+        super.didMoveToWindow()
+        updateFrameRate()
+    }
+    @objc nonisolated private func refreshConditionsChanged(_ notification:Notification){
+        DispatchQueue.main.async { [weak self] in self?.updateFrameRate() }
+    }
+    private func updateFrameRate(){
+        let system=ProcessInfo.processInfo
+        let rate=GameFrameRate(maximum:window?.windowScene?.screen.maximumFramesPerSecond ?? 60,
+                               lowPower:system.isLowPowerModeEnabled,thermal:system.thermalState)
+        guard rate != frameRate || screen.preferredFramesPerSecond != rate.rawValue else{return}
+        frameRate=rate
+        screen.preferredFramesPerSecond=rate.rawValue
+        if engine.verify {
+            print("Metal frame target",rate.rawValue)
+            worker.async { [engine] in engine.resetTiming(rate) }
+        }
     }
     override func layoutSubviews(){
         super.layoutSubviews()
@@ -1666,6 +1698,7 @@ final class ArenaView: UIView, MTKViewDelegate {
         engine.inputs.put(9,0)
     }
     @objc private func didBecomeActive(){
+        updateFrameRate()
         refreshLeaderboard()
         resumeGame()
     }
@@ -1678,6 +1711,9 @@ final class ArenaView: UIView, MTKViewDelegate {
         // A frame submitted before a restart, resize or scene change may
         // still be returning its resting HUD. Don't let it pause the new one.
         if started {generation+=1}
+        if screen.isPaused && engine.verify {
+            worker.async { [engine,frameRate] in engine.resetTiming(frameRate) }
+        }
         screen.isPaused=false
     }
     func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize){

@@ -36,6 +36,7 @@ targets:
         MARKETING_VERSION: 1.0.0
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Tramped Metal
         INFOPLIST_KEY_UIStatusBarHidden: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

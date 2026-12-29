@@ -18,9 +18,11 @@ Builds on `main` and production deployments omit the panel. For a clean build on
 
 `graphics-source.mjs` reads the production skeleton, core deformers and contact lighting from `94bf3ac`. The wardrobe previews and Metal clothing materials use `51d72d8` so the picker matches the garment in play. Both commits must exist in the local Git object store. The packer reads them without switching branches.
 
+Use the Metal app to measure the iPhone rig and its Metal materials. The browser games use [different athletes](../web/cast/ORIGIN.md) and [competition lighting and equipment](../web/film/competition.md). To measure that artwork on a phone, run the web games in a browser and record the browser, venue, gymnast and canvas size. Keep browser draw rates separate from the Metal presentation rate.
+
 Run `npm test` in `mobile/` to check packaging, controls, simulation and motion. On a Mac with the Metal toolchain installed, this also compiles the packed shader for iOS.
 
-The web build and iOS share [the camera, contact logic and scene](../web/play-stage.js). [bake-scene.js](bake-scene.js) assembles the original assets and [play-scene.js](play-scene.js) restores the result on device. Both use the same [pose lighting](../web/visuals/pose-light.js) and [pose fitting](../web/visuals/positions.js). Only the archived sources under `.expo/art-94bf3ac…` need text substitutions in the packer. The packer shares identical streams across the two model tables. Only the equipped mesh is decoded.
+The browser and iOS share [camera and contact logic](../web/play-stage.js). [bake-scene.js](bake-scene.js) assembles the original assets and [play-scene.js](play-scene.js) restores the result on device. Both use the same [pose lighting](../web/visuals/pose-light.js) and [pose fitting](../web/visuals/positions.js). Only the archived sources under `.expo/art-94bf3ac…` need text substitutions in the packer. The packer shares identical streams across the two model tables. Only the equipped mesh is decoded.
 
 The packer evaluates the reference scene on the Mac and writes `game.generated.bin` and its small index, `game.generated.json`. The binary contains the gym, fabric maps, mesh attributes, cloth patterns, calf-grip calibration, catalogue, Metal shader and compressed JavaScriptCore program. Keep both files out of Git. The app maps the archive at launch and prepares pipelines while the poster is visible. Play starts the simulation and decodes the two active texture maps concurrently. The renderer reuses unchanged poses, draws a missed landing through its last moving frame and wakes on restart or a view change.
 
@@ -66,7 +68,9 @@ Run `npm test` in this folder. The input tests cover shape changes, twists, zoom
 
 The landing test reads the actual Metal input buffers 45 times across the sixth landing. It checks the centre bed vertex, torso transform and movement between adjacent 5 ms simulation steps. On jump seven it projects the torso into portrait and landscape at 40 instants and checks that the screen motion follows the physical rise and fall. Three additional replays release pike before or at the third contact. They check the feet and seat outcomes and sample the following return to feet at 0.5 ms intervals.
 
-Launch with `--verify-game` to print startup, CPU, GPU and screen presentation measurements. The screen metric counts actual drawable presentations in groups of 300. A gap above 24 ms counts as late. A drawable reported with no presentation timestamp counts separately as dropped. Simulator reports submission times only.
+The Metal view requests 120 fps during play on displays that support it. It uses 60 fps on standard displays, in Low Power Mode and at serious or critical thermal states. The app rechecks when the display, power or thermal state changes and on return to the foreground. iOS may choose a lower rate. The separate [Double Mini review app](dmt/README.md) enables the same iPhone opt-in. WebKit schedules its animation callbacks independently.
+
+Launch with `--verify-game` to print startup, CPU, GPU and screen presentation measurements. The screen metric counts actual drawable presentations in groups of 300. A gap longer than one and a half refresh intervals counts as late (12.5 ms at 120 fps, 25 ms at 60 fps). The counters start fresh when the requested rate changes. A drawable reported with no presentation timestamp counts separately as dropped. Simulator reports submission times only.
 
 Adding `--profile-motion` runs a repeatable exercise of direction holds, shape changes, twists and restarts for up to 90 seconds. A touch on a game control cancels the exercise. Relaunch without arguments for normal play. Add `--trace-frames` with `--verify-game` to log CPU frames over 10 ms with input, simulation, mesh and encoding times. The phase value is −1 for a miss, 0 for flight and 1 for bed contact. Leave diagnostics off when measuring allocations.
 
@@ -75,8 +79,8 @@ Adding `--profile-motion` runs a repeatable exercise of direction holds, shape c
 Launch a signed Release build with `--verify-game --bench-render`. This test runs without a display link at 1170 × 1860 and 1.2× zoom, with the game's depth buffer, materials and final color store. It warms up for 360 frames, then times four blocks of 480 complete frames. Each block includes the final GPU wait. Sum the elapsed times and divide the frame count by that sum for aggregate fps.
 
 - By default the replay clock advances by 1/240 second per frame. Every frame processes input and submits the scene to Metal. Reusing the pose requires the same tick, fractional time, input state and camera.
-- Add `--bench-60` to advance by 1/60 second per frame. This puts several physics steps and more pose updates into each rendered frame.
-- Add `--bench-long` for 20 blocks at 240 Hz or 10 blocks at 60 Hz. Compare thermal states and the same replay cadence before drawing conclusions.
+- Add `--bench-120` or `--bench-60` to replay the same motion at 1/120 or 1/60 second per frame. The renderer still runs uncapped, even on a 60 Hz phone.
+- Add `--bench-long` for 20 blocks at 120 or 240 Hz, or 10 blocks at 60 Hz. Compare thermal states and the same replay cadence before drawing conclusions.
 - The final `GPU group full` repeats one fully shaded pose without any game or mesh updates. Add `--bench-groups` to measure individual geometry groups. Each includes its own render pass and color store.
 
 The GPU duration in the live log is command latency. Commands can overlap. Use the measured wall-clock fps for uncapped throughput and the separate `Screen` readings for visible frames. After the benchmark the app reloads normal gameplay. Relaunch without arguments to turn off logging.
