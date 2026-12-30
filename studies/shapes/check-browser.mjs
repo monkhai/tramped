@@ -9,7 +9,7 @@ import {build} from 'esbuild'
 import {engineBundle} from '../../engine/bundle.mjs'
 import {embedArtwork} from '../../scripts/venue/embed.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
-import {label, pairs, recordings} from './motion.js'
+import {label, pairs, recordings, studies} from './motion.js'
 import {readPosition} from './links.js'
 
 const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core')
@@ -83,6 +83,85 @@ async function checkBackdrop(page) {
   assert.ok(data[2] > 0, 'the stage backdrop must be visible on the first frame')
 }
 
+async function bedStudies() {
+  const page = await open()
+  const button = name => role(page, 'button', name)
+  const key = value => page.keyboard.press(value)
+  const speed = role(page, 'combobox', 'Playback speed')
+  const mark = async (name, target) => {
+    await button(name).click()
+    assert.equal(await frame(page), target)
+    assert.equal(await button(name).getAttribute('aria-current'), 'step')
+  }
+  await page.goto(url + '#entry/blind')
+  await waitView(page)
+  await checkBackdrop(page)
+  assert.equal(await frame(page), 43)
+  await snap(page, 'contact')
+  await button('Play').click()
+  await button('Pause').waitFor()
+  await button('Pause').click()
+  assert.ok(await frame(page) < 43, 'first play starts at prep')
+  for (const route of studies) {
+    const [id, side] = route.split('/')
+    const name = label(id, side)
+    const take = read(id, side)
+    await button(name).click()
+    assert.equal(new URL(page.url()).hash, '#' + route)
+    assert.equal(await button(name).getAttribute('aria-current'), 'true')
+    assert.equal(await speed.inputValue(), '0.1')
+    assert.equal(+(await role(page, 'slider', 'Frame').getAttribute('aria-valuemax')), take.frames.length - 1)
+    if (id === 'entry') {
+      await mark('Prep start', 0)
+      await snap(page, side)
+      await mark('First contact', take.contact)
+      await mark('Full compression', take.frames.length - 1)
+      await snap(page, side + '-bottom')
+    } else {
+      await mark('Liftoff', take.lift)
+      await mark('Full compression', 0)
+      await drag(page, role(page, 'slider', 'Frame'), -30, 0)
+      assert.ok(await frame(page) > 0 && await frame(page) < take.lift)
+      await snap(page, side + '-exit')
+    }
+    await key('t')
+    assert.equal(await frame(page), take.contact ?? take.lift)
+    await key('ArrowLeft')
+    await button('Copy frame link').click()
+    await page.getByText('Frame link copied').waitFor()
+    const {frame: cursor, camera, ...link} = readPosition(new URL(await page.evaluate(() => window.copied)).hash)
+    assert.equal(cursor, (take.contact ?? take.lift) - 1)
+    assert.deepEqual(link, {id, direction: side, rate: .1})
+    assert.ok(camera)
+  }
+  await speed.selectOption('0.25')
+  await key('d')
+  assert.equal(await frame(page), read('exit', 'forward').lift - 1)
+  assert.equal(await speed.inputValue(), '0.1')
+  await key(']')
+  assert.equal(await frame(page), read('exit', 'backward').lift - 1)
+  assert.equal(await speed.inputValue(), '0.25')
+  await key(']')
+  assert.equal(new URL(page.url()).hash, '#entry/blind')
+  await key('ArrowRight')
+  await key('d')
+  assert.equal(new URL(page.url()).hash, '#entry/visible')
+  assert.equal(await frame(page), 42)
+  await page.goBack()
+  await page.waitForFunction(() => document.querySelector('[role=slider]').ariaValueNow === '43')
+  await direction(page, 'Forward').click()
+  assert.equal(new URL(page.url()).hash, '#takeoff-tuck/forward')
+  await direction(page, 'Backward').click()
+  await button('Straight → Pike').click()
+  await key('End')
+  await button('Blind entry').click()
+  await direction(page, 'Backward').click()
+  assert.equal(new URL(page.url()).hash, '#straight-pike/backward')
+  assert.equal(await frame(page), 21)
+  await page.close()
+  console.log('Bed contact · four independent studies, first touch, full compression, liftoff, speed, links and history')
+}
+
 async function desktop() {
   const page = await open()
   const button = name => role(page, 'button', name)
@@ -102,7 +181,8 @@ async function desktop() {
   assert.equal(await page.getByRole('radio').count(), 2)
   assert.equal(await speed.inputValue(), '1')
   assert.equal(await page.locator('input,[role=tab],aside').count(), 0)
-  assert.equal(await page.locator('nav section button').count(), 16)
+  assert.equal(await page.locator('nav .catalog button').count(), 16)
+  assert.equal(await page.locator('nav .studies button').count(), 4)
   assert.equal(await track.getAttribute('aria-valuemax'), '56')
   await snap(page, 'default')
   await button('Liftoff').click()
@@ -288,6 +368,21 @@ async function mobile() {
   await page.waitForFunction(() => document.querySelector('[role=slider]').ariaValueNow === '56')
   await role(page, 'button', 'Show controls').tap()
   assert.equal(await frame(page), 56)
+  await pairs.selectOption('entry/blind')
+  await role(page, 'button', 'Prep start').tap()
+  assert.equal(await frame(page), 0)
+  await direction(page, 'Visible').tap()
+  assert.equal(await frame(page), 43)
+  await role(page, 'button', 'Full compression').tap()
+  assert.equal(await frame(page), 78)
+  await direction(page, 'Blind').tap()
+  assert.equal(await frame(page), 0)
+  await role(page, 'button', 'First contact').tap()
+  await snap(page, 'phone-contact')
+  await pairs.selectOption('exit/forward')
+  await direction(page, 'Backward').tap()
+  await role(page, 'button', 'Liftoff').tap()
+  assert.equal(await frame(page), read('exit', 'backward').lift)
   await pairs.selectOption('takeoff-pike')
   for (const [width, height] of [[320, 690], [393, 852], [768, 800], [844, 390], [568, 320], [834, 1194], [1024, 768]]) {
     await page.setViewportSize({width, height})
@@ -304,6 +399,15 @@ async function mobile() {
     assert.equal(await current(page, 'Backward'), 'true')
     assert.equal(await page.locator('.scene canvas').count(), 1)
     if (width === 393) await snap(page, 'phone')
+    if (await pairs.isVisible()) {
+      await pairs.selectOption('entry/visible')
+      const overlap = await page.locator('.landmarks button').evaluateAll(nodes => {
+        const boxes = nodes.map(el => el.getBoundingClientRect())
+        return boxes.some((box, i) => box.left < 0 || box.right > innerWidth || (i && box.left < boxes[i-1].right))
+      })
+      assert.equal(overlap, false, 'Bed markers overlap at ' + width + ' pixels')
+      await pairs.selectOption('takeoff-pike')
+    }
   }
   await page.close()
   console.log('Touch · independent directions, female gymnast, portrait and landscape layouts')
@@ -332,12 +436,21 @@ async function offline() {
   assert.ok(await pixels() === compression, 'Free Play has one common push-off')
   await page.keyboard.press('End')
   assert.ok(await pixels() !== finish, 'the actual flips diverge in flight')
+  await role(page, 'button', 'Blind entry').click()
+  await page.keyboard.press('End')
+  const bottom = await pixels()
+  await role(page, 'button', 'Forward exit').click()
+  assert.equal(await frame(page), 0)
+  assert.ok(await pixels() === bottom, 'both studies meet at the same loaded pose')
+  await page.keyboard.press('End')
+  assert.ok(await pixels() !== bottom)
   await page.close()
   console.log('Offline · old drafts ignored, no WebGL or storage, identical push and distinct flips')
 }
 
 try {
   await compareGame()
+  await bedStudies()
   await desktop()
   await mobile()
   await offline()

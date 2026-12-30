@@ -11,7 +11,7 @@ import {gym} from '../../web/arenas/catalog.js'
 import {session} from '../../transition/session.js'
 import {createTrampoline} from '../trampoline/model.js'
 import {figure} from './figure.js'
-import {record} from './motion.js'
+import {record, studies} from './motion.js'
 
 function matrices(rig) {
   const {hip, chest, head} = rig.joints
@@ -36,26 +36,26 @@ export async function compareScene(athlete) {
   const meter = bodyMeter()
   let checked = 0
   for (const [id, direction] of [['takeoff-tuck', 'forward'], ['takeoff-twist', 'backward'],
-    ['twist-pike', 'forward'], ['pike-straight', 'backward']]) {
+    ['twist-pike', 'forward'], ['pike-straight', 'backward'], ...studies.map(key => key.split('/'))]) {
+    const take = record(new RecordedFlight(meter, clips), id, direction)
+    const last = take.frames.length - 1
     const samples = []
     let tick = 0
     class Observed extends RecordedFlight {
       step() {
         super.step()
-        tick++
-        if ((this.phase === 'bed' || this.count) && tick % 9 === 0) {
+        const index = ++tick - take.firstTick
+        if (index < 0 || index > last) return
+        if (tick % 9 === 0 || [0, take.contact, take.lift, last].includes(index)) {
           const {depth} = world.render(this)
-          samples.push({tick, depth, points: matrices(live)})
+          samples.push({index, depth, points: matrices(live)})
         }
       }
     }
-    const game = new Observed(meter, clips)
-    const take = record(game, id, direction)
-    const {depth} = world.render(game)
-    samples.push({tick, depth, points: matrices(live)})
+    record(new Observed(meter, clips), id, direction)
+    if (samples.at(-1)?.index !== last) throw Error('Missing final frame for ' + id + '/' + direction)
     for (const sample of samples.reverse()) {
-      const index = take.frames.length - 1 - (tick - sample.tick)
-      if (index < 0) break
+      const {index} = sample
       const {position} = actor.place(take.frames[index])
       const points = matrices(rig)
       if (points.some((n, i) => !Number.isFinite(n) || Math.abs(n - sample.points[i]) > 1e-10) ||

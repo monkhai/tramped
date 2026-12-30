@@ -5,11 +5,12 @@ import {savedClips} from '../../transition/saved-clips.mjs'
 import {bodyMeter, poses} from '../../web/flight.js'
 import {createPracticeFlight} from '../../web/practice-mode.js'
 import {springFrame} from '../../web/visuals/spring-frame.js'
+import {soleSupport} from '../../web/visuals/contact.js'
 import {castRig} from '../../web/visuals/rig.js'
 import {reach} from '../../web/film/reach.js'
 import {createTrampoline} from '../trampoline/model.js'
 import {figure} from './figure.js'
-import {directions, pairs, recordings, shapes} from './motion.js'
+import {directions, entrySide, pairs, recordings, shapes, studies} from './motion.js'
 import {frameLink, readPosition} from './links.js'
 import {workspaces} from './workspace.js'
 
@@ -18,6 +19,18 @@ const read = recordings(saved)
 const meter = bodyMeter()
 const {clips} = session(poses, saved)
 const key = {straight: 'KeyF', pike: 'KeyD', tuck: 'KeyS'}
+
+function displayTick(game) {
+  game.advance(.005 / game.settings.speed)
+  const live = springFrame(game)
+  const {turns, curve, ...frame} = live
+  const visible = reach(live.pose, {...live, time: game.total - game.stepSize, count: game.count,
+    stroke: game.stroke, incomingSpin: game.incomingSpin})
+  frame.displayPose = visible === live.pose ? undefined : visible
+  frame.touchPose = game.stroke?.touch
+  frame.finishing = !!game.outBounce?.pose
+  return frame
+}
 
 // A keyboard replay on the public wall clock, independent of the studio's
 // event-driven cuts. Use fixed input ticks from the first High Bounce jump.
@@ -52,14 +65,7 @@ function play(id, direction) {
       if (key[first]) game.press(key[first])
     }
     if (game.count) at.get(tick - launch)?.()
-    game.advance(.005 / game.settings.speed)
-    const live = springFrame(game)
-    const {turns, curve, ...frame} = live
-    const visible = reach(live.pose, {...live, time: game.total - game.stepSize, count: game.count,
-      stroke: game.stroke, incomingSpin: game.incomingSpin})
-    frame.displayPose = visible === live.pose ? undefined : visible
-    frame.touchPose = game.stroke?.touch
-    frame.finishing = !!game.outBounce?.pose
+    const frame = displayTick(game)
     frames.push(frame)
     if (game.count && launch === undefined) launch = tick + 1
     if (frame.airY < frames[bottom].airY && !game.count) bottom = tick
@@ -75,6 +81,93 @@ test('all 16 paths come from Free Play with no self-transitions or reverse takeo
   assert.equal(new Set(pairs).size, 16)
   for (const id of ['tuck-tuck', 'straight-takeoff', 'puck-pike']) assert.throws(() => read(id, 'forward'))
   assert.throws(() => read('takeoff-tuck', 'reverse'))
+})
+
+test('entry depends on the incoming flip and half-twist parity, independent of facing', () => {
+  for (const facing of ['left', 'right']) for (const twist of [0, .5, 1, 1.5, 2, -1.5]) {
+    const odd = !Number.isInteger(twist)
+    assert.equal(entrySide({direction: 'front', facing, twist}), odd ? 'visible' : 'blind')
+    assert.equal(entrySide({direction: 'back', facing, twist}), odd ? 'blind' : 'visible')
+  }
+  assert.throws(() => entrySide({direction: 'back', twist: .25}))
+})
+
+// Two real, untwisted singles. The fixed keyboard replay runs through
+// both parts of each bounce without consulting the recorder's cut points.
+for (const [arrival, exit, arrow, first, low, release, end] of [
+  ['blind', 'forward', 'ArrowRight', 396, 472, 476, 510],
+  ['visible', 'backward', 'ArrowLeft', 395, 473, 477, 515]
+]) {
+  test(arrival + ' entry and ' + exit + ' exit share the exact bottom of a connected bounce', () => {
+    const game = createPracticeFlight(meter, clips)
+    game.press('Space')
+    const ticks = []
+    for (let t = 0; t < end; t++) {
+      if (t === 31 || t === 294) game.press(arrow)
+      if (t === 113 || t === release) game.release(arrow)
+      ticks[t + 1] = displayTick(game)
+    }
+    const a = read('entry', arrival), b = read('exit', exit)
+    assert.equal(game.lastLanding.to, 'feet')
+    assert.equal(entrySide(game.lastLanding), arrival)
+    assert.ok(Math.abs(game.lastLanding.flip - 1) < .02)
+    assert.equal(game.lastLanding.twist, 0)
+    assert.equal(a.firstTick, first)
+    assert.equal(b.firstTick, low)
+    assert.equal(a.contact * a.step, .215)
+    assert.equal(b.lift, end - low)
+    assert.deepEqual(a.frames, ticks.slice(first, low + 1))
+    assert.deepEqual(b.frames, ticks.slice(low, end + 1))
+    assert.deepEqual(a.frames.at(-1), b.frames[0])
+    assert.notEqual(a.frames.at(-1).pose, b.frames[0].pose)
+    assert.equal(b.frames[0].airY, Math.min(...ticks.slice(first).map(f => f.airY)))
+    assert.equal(b.frames.at(-1).phase, 'air')
+    assert.equal(Math.sign(b.frames.at(-1).spin), exit === 'forward' ? -1 : 1)
+  })
+}
+
+for (const athlete of ['male', 'female']) {
+  test(athlete + ' socks meet and leave the displayed sheet at the marked frames', () => {
+    const rig = castRig(athlete), bed = createTrampoline()
+    const actor = figure(rig, bed), support = soleSupport(rig, bed.bed)
+    function gap(frame) {
+      actor.place(frame)
+      return -support(0, -Infinity)
+    }
+    for (const key of studies) {
+      const take = read(...key.split('/'))
+      const marker = take.contact ?? take.lift
+      const before = gap(take.frames[marker - 1]), at = gap(take.frames[marker])
+      if (take.id === 'entry') assert.ok(before > .001 && Math.abs(at) < 1e-6)
+      else assert.ok(Math.abs(before) < 1e-6 && at > .001)
+    }
+    bed.dispose()
+  })
+}
+
+test('bed studies have their own links and preserve both transition workspaces', () => {
+  const library = workspaces(read)
+  library.remember(library.open(readPosition('#pike-straight/backward/5')))
+  assert.deepEqual(studies, ['entry/blind', 'entry/visible', 'exit/forward', 'exit/backward'])
+  for (const [i, key] of studies.entries()) {
+    const position = library.open(readPosition('#' + key))
+    assert.equal(position.frame, i < 2 ? 43 : 0)
+    assert.equal(position.rate, .1)
+    const saved = {...position, frame: 3 + i, loop: true, rate: .25}
+    library.remember(saved)
+    const url = new URL(frameLink('https://local.test/shapes.html', {...saved, athlete: 'female'}))
+    const shared = library.open(readPosition(url.hash))
+    assert.equal(shared.frame, 3 + i)
+    assert.equal(shared.rate, .25)
+  }
+  for (const [i, key] of studies.entries()) assert.equal(library.resume(readPosition('#' + key)).frame, 3 + i)
+  assert.equal(library.lastDirection, 'backward')
+  assert.equal(library.resume({direction: 'backward'}).frame, 5)
+  assert.equal(library.resume({direction: 'forward'}).id, 'takeoff-tuck')
+  for (const key of ['entry/forward', 'exit/blind', 'entry/both', 'exit/both', 'tuck-pike/visible']) {
+    assert.equal(readPosition('#' + key).invalid, true)
+    assert.throws(() => read(...key.split('/')))
+  }
 })
 
 for (const direction of directions) for (const id of pairs) {

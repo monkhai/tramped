@@ -9,30 +9,51 @@ export const sources = ['takeoff', ...shapes]
 export const pairs = sources.flatMap(from => shapes.filter(to => to !== from).map(to => from + '-' + to))
 export const defaultPair = 'takeoff-tuck'
 export const directions = ['forward', 'backward']
+export const entries = ['blind', 'visible']
+export const studies = [...entries.map(side => 'entry/' + side), ...directions.map(side => 'exit/' + side)]
+export const isStudy = id => id === 'entry' || id === 'exit'
+export const validTake = (id, direction) => isStudy(id)
+  ? studies.includes(id + '/' + direction)
+  : pairs.includes(id) && directions.includes(direction)
 export const title = word => word[0].toUpperCase() + word.slice(1)
 export const groupName = from => from === 'takeoff' ? 'Tramp takeoff' : 'From ' + title(from)
-export const label = id => id.split('-').map(title).join(' → ')
+export const label = (id, direction) => isStudy(id) ? title(direction) + ' ' + id : id.split('-').map(title).join(' → ')
+export const takeName = ({id, direction}) => isStudy(id) ? label(id, direction) : title(direction) + ' · ' + label(id)
+export const defaultRate = id => isStudy(id) ? .1 : 1
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
 const keys = {straight: 'KeyF', pike: 'KeyD', tuck: 'KeyS'}
 const arrows = {forward: 'ArrowRight', backward: 'ArrowLeft'}
 
+// Use the previous skill's direction relative to the gymnast. Turning a
+// half twist reverses the landing, regardless of the next takeoff.
+export function entrySide({direction, twist}) {
+  const halves = twist * 2
+  if (!['front', 'back'].includes(direction) || !Number.isInteger(halves)) throw RangeError('Expected a completed flip')
+  return entries[((direction === 'back' ? 1 : 0) + Math.abs(halves)) % 2]
+}
+
+function lowest(frames, from, to) {
+  let bottom = from
+  for (let i = from + 1; i < to; i++) if (frames[i].airY < frames[bottom].airY) bottom = i
+  return bottom
+}
+
 // Record the same Free Play run a player can make with the keyboard.
 // Only the input schedule and the two cut points belong to the studio.
 // In particular, never substitute authored clip time for the game's clock.
 export function record(game, id, direction) {
-  if (!pairs.includes(id) || !directions.includes(direction)) throw RangeError('Unknown transition')
+  if (!validTake(id, direction)) throw RangeError('Unknown transition')
   const [from, to] = id.split('-')
   const first = from === 'takeoff' ? to : from
-  const arrow = arrows[direction]
   const frames = []
-  let ticks = 0
+  let ticks = 0, capture = false
   function step() {
     game.step()
     if (++ticks > 3 / game.stepSize || game.phase === 'miss') {
       throw Error('Could not capture ' + id + ' ' + direction)
     }
-    if (game.phase === 'bed' || game.count) {
+    if (capture) {
       // Free Play fits the visible arm swing at display time, while measuring
       // the centre of mass from the original pose. Resolve the fit before
       // discarding the live controller's mutable curve, stroke and turn queue.
@@ -47,6 +68,10 @@ export function record(game, id, direction) {
   }
   function until(done) {
     while (!done()) step()
+  }
+  function cut(start, end, marks) {
+    return {id, direction, frames: frames.slice(start, end), firstTick: ticks - frames.length + start + 1,
+      step: game.stepSize, speed: game.timeScale, lift: null, ...marks}
   }
   function enter(shape) {
     if (shape === 'twist') {
@@ -69,14 +94,51 @@ export function record(game, id, direction) {
   }
 
   game.press('Space')
+  if (isStudy(id)) {
+    // A 410 ms charge on the opening drop gives an untwisted single.
+    // Leave the shape keys up through the whole return. Charge another
+    // flip on descent and commit it on the second rebound.
+    const arrow = id === 'entry' ? (direction === 'blind' ? arrows.forward : arrows.backward) : arrows[direction]
+    until(() => ticks === 31)
+    game.press(arrow)
+    until(() => ticks === 113)
+    game.release(arrow)
+    until(() => game.count === 1 && game.stage === 'fall')
+    capture = true
+    game.press(arrow)
+    // The solver confirms a landing over several ticks. The first frame
+    // showing contact is the sample after the collision gap closes.
+    until(() => game.clearance <= 0)
+    const contact = frames.length
+    until(() => game.stage === 'rebound')
+    game.release(arrow)
+    // The fitted sheet unloads just ahead of the collision surface. The
+    // first positive gap tick already displays daylight under the toes.
+    until(() => game.count === 2 && game.clearance > 0)
+    const landing = game.lastLanding
+    if (landing?.to !== 'feet' || (id === 'entry' && entrySide(landing) !== direction)) {
+      throw Error('Unexpected landing for ' + label(id, direction))
+    }
+    const bottom = lowest(frames, contact, frames.length - 1)
+    if (id === 'entry') {
+      // Free Play has no explicit prep event. Use DMT's open approach
+      // window as a cut only, without applying its catch pose.
+      const lead = Math.round(.215 / game.stepSize)
+      return cut(contact - lead, bottom + 1, {contact: lead})
+    }
+    return cut(bottom, frames.length, {lift: frames.length - 1 - bottom})
+  }
+
+  const arrow = arrows[direction]
   game.press(arrow)
+  until(() => game.phase === 'bed')
+  capture = true
   until(() => game.stage === 'rebound')
   game.release(arrow)
   if (first !== 'twist') game.press(keys[first])
   until(() => game.count === 1)
   const lift = frames.length - 1
-  let start = 0
-  for (let i = 1; i < lift; i++) if (frames[i].airY < frames[start].airY) start = i
+  let start = lowest(frames, 0, lift)
   enter(first)
   if (from !== 'takeoff') {
     start = frames.length - 1
@@ -84,8 +146,7 @@ export function record(game, id, direction) {
     enter(to)
   }
 
-  return {id, direction, frames: frames.slice(start), lift: from === 'takeoff' ? lift - start : null,
-    step: game.stepSize, speed: game.timeScale}
+  return cut(start, frames.length, {lift: from === 'takeoff' ? lift - start : null})
 }
 
 // A clean controller per take keeps playback, scrubbing and previous

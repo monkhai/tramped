@@ -2,6 +2,23 @@
 
 Run `npm ci` and `npm run shapes` from the repository root. Open Takeoff → Tuck in [Forward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward) or [Backward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/backward).
 
+## Review bed contact
+
+Pick a study above the transition list. On a phone, tap the title. Press **D** to swap entries or exits. Each study keeps its own position and opens at **0.1×**. Select a label above the filmstrip to jump to that frame. The clock reads **0 ms** at full compression.
+
+| Study | First frame | First contact | Last frame |
+| --- | --- | --- | --- |
+| [Blind entry](http://127.0.0.1:5276/shapes.html#entry/blind) | Prep start | 43 | 76 · Full compression |
+| [Visible entry](http://127.0.0.1:5276/shapes.html#entry/visible) | Prep start | 43 | 78 · Full compression |
+| [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) | Full compression | — | 38 · Liftoff |
+| [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward) | Full compression | — | 42 · Liftoff |
+
+Entries open at first contact. First play starts 215 ms earlier, using the Double Mini open approach window to choose the cut. Free Play has no separate prep event. The viewer plays the actual descent, with no added catch pose.
+
+Each example connects two jumps. Hold Space, press the flip arrow at 155 ms and release it at 565 ms. Leave shape and twist keys up. Charge the same arrow on the first descent and release it on rebound. The front single gives a blind entry and the back single a visible entry. An odd number of half twists would swap those classifications. The next flip direction is independent of the entry.
+
+Each exit starts on the lowest frame of its matching recording. The two recordings keep their own incoming angle and bed travel. Free Play applies the same push technique in both directions and starts the next rotation at release. The contact and liftoff markers follow the visible gap between socks and webbing. The game confirms changes of phase over several ticks.
+
 ## Review a position
 
 Choose a direction and a transition on the left. On a phone, choose the direction above the scene and tap the title to change transitions. Drag the gymnast to orbit the camera. Pinch or scroll to zoom. Double-click the scene to reset the view.
@@ -9,7 +26,7 @@ Choose a direction and a transition on the left. On a phone, choose the directio
 **Forward** and **Backward** each have 16 takes. Switching pauses playback and brings back the last transition you viewed in that direction. Each take keeps its own frame, speed, loop setting and camera until the page reloads. For example, leave Forward on Takeoff → Tuck at liftoff, then watch Backward on Twist → Pike. Press **D** to return to liftoff. A shared link opens the specified position directly. Old comparison links open their Forward frame.
 
 - **Space** plays or pauses. The initial view is paused during the transition. First play runs from the beginning. Playback defaults to Free Play speed. Slower playback shows the same recorded frames.
-- **← / →** step one game tick (5 ms of simulated time). Drag anywhere on the filmstrip to scrub. **Home / End** select the first or last frame. **T** jumps to the game's liftoff tick.
+- **← / →** step one game tick (5 ms of simulated time). Drag anywhere on the filmstrip to scrub. **Home / End** select the first or last frame. **T** jumps to first contact on entries and liftoff on exits and takeoffs.
 - **D** switches directions. **L** toggles looping. The bracket keys change transitions within the current direction. **C** cycles the camera. **H** hides or restores the controls. On a phone, tap the scene to play or pause while the controls are hidden. **?** lists shortcuts.
 - **Copy frame link** identifies the transition, direction, frame, gymnast, speed and camera. A short address such as `#pike-tuck/backward/12` works too. When discussing a change, the transition name, direction and frame number are enough. Local links need the same server. A link points to the motion in the build that opens it.
 
@@ -28,7 +45,7 @@ The viewer is read-only. The address `recordings(saved)(id, direction).frames[in
 ## Build and check
 
 - `npm run build:shapes` creates the self-contained `dist/shapes.html`. Open it offline or use `npm run build:site` and `npm run preview` for the unlisted [site route](http://127.0.0.1:5280/shapes.html).
-- `node --test studies/shapes/*.test.mjs` compares all 32 recordings with independent keyboard replays. Add `--import ./engine/enable.mjs` before `--test` to use the browser's WebAssembly backend.
+- `node --test studies/shapes/*.test.mjs` compares the four bed studies and all 32 transitions with independent keyboard replays. Add `--import ./engine/enable.mjs` before `--test` to use the browser's WebAssembly backend.
 - For browser checks, install Playwright with `npm install --no-save playwright-core` and `npx playwright-core install chromium`. Run `npm run build:shapes` followed by `npm run check:shapes`. This also draws the live game and compares 17 joint transforms and bed depth with the studio for both gymnasts. `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` can point to an existing module and browser. Set `SHAPE_SCREENSHOTS` to a directory for screenshots.
 
 The UI uses local [shadcn/ui components](ui/index.jsx) adapted from the New York registry with Radix primitives and Lucide icons. The separate build keeps those dependencies out of gameplay.

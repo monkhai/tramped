@@ -97,6 +97,7 @@ export function filmstrip(canvas, take, count, athlete) {
 // flight, a flatter side view makes it easier to see the fold.
 const takeoffView = {azimuth: .63, polar: Math.PI / 2 - .69, zoom: 1}
 const airborneView = {azimuth: .32, polar: Math.PI / 2 - .13, zoom: 1}
+const showsBed = take => take.lift !== null || take.contact !== undefined
 
 export async function studioView(canvas, athlete) {
   const context = canvas.getContext('webgl2', {alpha: true, antialias: true})
@@ -132,7 +133,7 @@ export async function studioView(canvas, athlete) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!state || !w || !h) return
     const {take, cursor} = state
-    project(camera, w / h, take.lift !== null)
+    project(camera, w / h, showsBed(take))
     const drawFrame = actor.place(take.frames[cursor])
     const {position} = drawFrame
     // Follow the centre of mass without moving the apparatus or the athlete.
@@ -157,7 +158,7 @@ export async function studioView(canvas, athlete) {
   }
 
   function restore(settings) {
-    const {azimuth, polar, zoom} = settings ?? (state?.take.lift !== null ? takeoffView : airborneView)
+    const {azimuth, polar, zoom} = settings ?? (showsBed(state.take) ? takeoffView : airborneView)
     camera.position.setFromSphericalCoords(5, polar, azimuth)
     camera.zoom = zoom
     if (!controls.update()) draw()

@@ -12,7 +12,7 @@ export function Tool({name, hint, children, variant = 'ghost', size = 'icon', ..
 
 export function Choices({label, options, value, onChange, className}) {
   return <ToggleGroup type="single" role="radiogroup" aria-label={label} className={className}
-    value={value} onValueChange={next => { if (next) onChange(next) }}>
+    value={value} onValueChange={next => onChange(next || value)}>
     {Object.entries(options).map(([id, content]) =>
       <ToggleGroupItem key={id} value={id}>{content}</ToggleGroupItem>)}
   </ToggleGroup>

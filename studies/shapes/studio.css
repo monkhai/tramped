@@ -22,7 +22,7 @@
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
-.workspace[data-direction=backward] {
+.workspace:is([data-direction=backward], [data-direction=visible]) {
   --primary: #efa97b;
   --bright: #ffbe94;
   --active: #42302b;
@@ -87,17 +87,22 @@ nav { display: flex; flex-direction: column; min-height: 0; background: #16171b;
   letter-spacing: -.02em; flex: none; height: 60px; border-bottom: 1px solid var(--line);
 }
 .brand img { height: 25px; width: 25px }
-nav [data-slot=toggle-group] { margin: 14px 10px 2px }
+nav [data-slot=toggle-group] { margin: 0 10px 2px }
 nav [data-slot=toggle-group-item] { height: 29px; padding: 0 6px; gap: 5px }
+.studies { padding: 13px 10px; border-bottom: 1px solid var(--line) }
+nav .transitions { padding: 13px 20px 8px }
 .catalog { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 10px; scrollbar-width: thin; scrollbar-color: var(--border) transparent }
 .catalog section { padding-block: clamp(6px, .95vh, 14px) }
 .catalog section:first-child { padding-top: 15px }
 .catalog section + section { border-top: 1px solid var(--line) }
-.catalog h3 { color: var(--muted); font-size: 12px; padding: 0 10px 7px; font-weight: 500 }
-.catalog button { width: 100%; height: clamp(28px, 3.45vh, 38px); justify-content: start; gap: 10px; padding: 0 10px; font-size: 13px }
-.catalog svg { width: 18px; height: 18px; color: var(--muted) }
-.catalog button[aria-current=true] { background: var(--active); color: var(--selected) }
-.catalog [aria-current=true] svg { color: var(--bright) }
+nav h3 { color: var(--muted); font-size: 12px; padding: 0 10px 7px; font-weight: 500 }
+nav section button { width: 100%; height: clamp(28px, 3.45vh, 38px); justify-content: start; gap: 10px; padding: 0 10px; font-size: 13px }
+nav section svg { width: 18px; height: 18px; color: var(--muted) }
+.studies svg { padding: 1px }
+.workspace[data-study] nav [data-slot=toggle-group-item][data-state=on] { background: var(--raised); color: var(--second) }
+.workspace[data-study] nav [data-slot=toggle-group-item] svg { color: currentColor }
+nav button[aria-current=true] { background: var(--active); color: var(--selected) }
+nav [aria-current=true] svg { color: var(--bright) }
 nav > button { margin: 10px; color: var(--muted); justify-content: start }
 nav > button svg { width: 17px }
 nav kbd { margin-left: auto; color: var(--muted) }
@@ -146,6 +151,18 @@ h1 svg { color: var(--muted) }
 .exit:hover, .exit:focus-visible { opacity: 1 }
 
 footer { flex: none; padding: 18px 24px 0; border-top: 1px solid var(--line); background: #17181c }
+footer[data-study=true] { padding-top: 4px }
+.landmarks { position: relative; display: flex; margin: 0 -5px 7px; justify-content: space-between }
+.landmarks button { font-size: 12px; padding: 6px 5px; color: var(--muted); gap: 6px }
+.landmarks button[aria-current] { color: var(--bright) }
+.landmarks button:nth-child(2) { color: #8cdecd }
+.landmarks button:nth-child(2)::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #6dd4bc }
+@media (min-height: 501px) {
+  .landmarks button:nth-child(2):not(:last-child) {
+    position: absolute; left: min(var(--contact), calc(100% - 155px)); transform: translateX(-50%);
+  }
+}
+.timing { color: var(--second); padding-left: 10px; margin-left: 5px; border-left: 1px solid var(--border) }
 .strip { position: relative; height: clamp(42px, 7.2vh, 72px); cursor: ew-resize; touch-action: none; border-radius: 6px }
 .strip canvas {
   position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px;
@@ -201,6 +218,8 @@ dialog p + p { margin-top: 8px }
   .actions [data-slot=button]:first-child { width: auto; padding: 0 6px; font-size: 12px }
   .transport { height: 56px }
   .readout { flex-direction: column; align-items: flex-start; gap: 0; font-size: 11.5px }
+  .timing { padding: 0; margin: 0; border: 0 }
+  .landmarks button { font-size: 11px; gap: 4px }
   .lift[data-slot=button] { font-size: 11px; height: 21px; padding: 0; gap: 5px }
   .player, .speed { gap: 2px }
   footer { padding: 13px 11px max(0px, env(safe-area-inset-bottom)) }
@@ -219,6 +238,10 @@ dialog p + p { margin-top: 8px }
   header [data-slot=toggle-group-item] { padding: 0 6px; height: 23px; font-size: 11px }
   header [data-slot=toggle-group-item] svg, .actions span { display: none }
   footer { display: flex; gap: 12px; padding: 9px 10px; align-items: center }
+  footer[data-study=true] { flex-wrap: wrap; row-gap: 1px }
+  .landmarks { flex-basis: calc(100% + 10px); margin-bottom: 0 }
+  .landmarks button { padding-block: 3px; font-size: 11px }
+  .timing { padding: 0; margin: 0; border: 0 }
   .strip { height: 36px; flex: 1 }
   .transport { display: flex; gap: 10px; height: auto }
   .readout { flex-direction: column; align-items: flex-start; gap: 0 }

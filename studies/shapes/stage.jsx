@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {LoaderCircle} from 'lucide-react'
-import {label, title} from './motion.js'
+import {takeName} from './motion.js'
 import {studioView} from './view.js'
 
 export function Stage({view, athlete, take, cursor, camera, onTap, children}) {
@@ -39,7 +39,7 @@ export function Stage({view, athlete, take, cursor, camera, onTap, children}) {
     touch.current = null
     if (down && Math.hypot(down.x - e.clientX, down.y - e.clientY) < 5) onTap?.()
   }
-  return <section className="scene" aria-label={title(take.direction) + ' · ' + label(take.id)}>
+  return <section className="scene" aria-label={takeName(take)}>
     <canvas ref={ref} data-mode={status} aria-label="Drag to orbit. Pinch or scroll to zoom. Double-click to reset."
       onPointerDown={e => { touch.current = e.isPrimary && e.pointerType === 'touch' ? {x: e.clientX, y: e.clientY} : null }}
       onPointerUp={tap}

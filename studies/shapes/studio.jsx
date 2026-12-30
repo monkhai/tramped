@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowRight, Check, ChevronDown, ChevronRight, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, X} from 'lucide-react'
+import {ArrowRight, ArrowUpLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Eye, EyeOff, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, X} from 'lucide-react'
 import mark from '../../web/home/assets/mark.svg'
 import {readAthlete} from '../../web/home/options.js'
 import {icon} from '../../pose/icons.js'
@@ -8,14 +8,14 @@ import {Button, TooltipProvider} from './ui'
 import {Choices, Tool} from './controls.jsx'
 import {Stage} from './stage.jsx'
 import {Timeline} from './timeline.jsx'
-import {clamp, groupName, label, pairs, recordings, shapes, sources, title} from './motion.js'
+import {clamp, directions, entries, groupName, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
 import {frameLink, readPosition} from './links.js'
 import {workspaces} from './workspace.js'
 
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
-  ['Jump to liftoff', 'T'], ['Loop', 'L'], ['Switch direction', 'D'],
-  ['Previous or next transition', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
+  ['Jump to first contact or liftoff', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
+  ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
 ]
 
 function Shortcuts({dialog}) {
@@ -26,6 +26,7 @@ function Shortcuts({dialog}) {
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
+    <p>Entries run from the approach to full compression. Exits start at full compression and end at liftoff. Press D to switch between the two entries or the two exits.</p>
     <p>Forward and Backward remember their own transition. Each take keeps its frame, speed, loop and camera while this tab is open.</p>
   </dialog>
 }
@@ -38,13 +39,26 @@ function Glyph({id}) {
   return <span aria-hidden dangerouslySetInnerHTML={{__html: icon(id, 18)}} />
 }
 
-function Library({id, direction, choose, help, children}) {
+const studyIcons = {'entry/blind': EyeOff, 'entry/visible': Eye, 'exit/forward': ArrowUpRight, 'exit/backward': ArrowUpLeft}
+const studyLabel = key => label(...key.split('/'))
+
+function Library({id, direction, study, choose, help, children}) {
   const selected = useRef(null)
   useEffect(() => {
     selected.current?.scrollIntoView({block: 'nearest'})
   }, [id, direction])
   return <nav aria-label={title(direction) + ' transitions'}>
     <div className="brand"><img src={mark} alt="" />Shape Studio</div>
+    <section className="studies" aria-label="Bed contact">
+      <h3>Bed contact</h3>
+      {studies.map(key => {
+        const Icon = studyIcons[key]
+        return <button key={key} aria-current={study === key ? 'true' : undefined} onClick={() => choose(key)}>
+          <Icon />{studyLabel(key)}
+        </button>
+      })}
+    </section>
+    <h3 className="transitions">Shape transitions</h3>
     {children}
     <div className="catalog" key={direction}>
       {sources.map(from => <section key={from}>
@@ -68,6 +82,7 @@ const choice = {
   forward: <><RotateCw />Forward</>,
   backward: <><RotateCcw />Backward</>
 }
+const entryChoice = {blind: <><EyeOff />Blind</>, visible: <><Eye />Visible</>}
 const cameras = [undefined, {azimuth: 0, polar: Math.PI / 2, zoom: 1},
   {azimuth: Math.PI / 2, polar: Math.PI / 2, zoom: 1}]
 
@@ -90,6 +105,9 @@ function Studio() {
   const [entry] = useState(() => readPosition(location.hash))
   const [position, setPosition] = useState(() => library.open(entry))
   const {id, direction, frame, rate, loop, camera} = position
+  const study = isStudy(id) ? id + '/' + direction : null
+  const catalog = study ? library.lastDirection : direction
+  const name = takeName(position)
   const [from, to] = id.split('-')
   const [playing, setPlaying] = useState(false)
   const [focus, setFocus] = useState(false)
@@ -118,11 +136,14 @@ function Studio() {
   function select(side, pair) {
     const next = library.resume({direction: side, id: pair})
     if (next.id === id && side === direction) return
-    switchTake(next, focus ? title(side) + ' · ' + label(next.id) : '')
+    switchTake(next, focus ? takeName(next) : '')
     history.pushState({shapeStudio: true}, '', '#' + next.id + '/' + side)
   }
-  const choose = pair => select(direction, pair)
-  const picker = <Choices label="Direction" options={choice} value={direction} onChange={side => select(side)} />
+  function choose(value) {
+    const [pair, side] = value.split('/')
+    select(side ?? catalog, pair)
+  }
+  const picker = <Choices label="Direction" options={choice} value={catalog} onChange={side => select(side)} />
   function focusPlayback(e) {
     // A pointer selection should leave Space and the arrows ready for
     // playback. Keep normal keyboard focus inside the direction group.
@@ -167,8 +188,8 @@ function Studio() {
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
-    document.title = title(direction) + ' · ' + label(id) + ' · Shape Studio'
-  }, [direction, id])
+    document.title = name + ' · Shape Studio'
+  }, [name])
   useEffect(() => { normalizeAddress(entry) }, [entry])
   useEffect(() => {
     function navigate() {
@@ -188,9 +209,13 @@ function Studio() {
         case 'arrowright': seek(frame + 1); break
         case 'home': seek(0); break
         case 'end': seek(last); break
-        case 't': if (take.lift !== null) seek(take.lift); break
+        case 't': if (take.contact !== undefined || take.lift !== null) seek(take.contact ?? take.lift); break
         case 'l': setLoop(!loop); break
-        case 'd': if (!e.repeat) select(direction === 'forward' ? 'backward' : 'forward'); break
+        case 'd': {
+          const sides = id === 'entry' ? entries : directions
+          if (!e.repeat) select(sides[1 - sides.indexOf(direction)], study ? id : undefined)
+          break
+        }
         case 'h': setFocus(!focus); break
         case 'escape': setFocus(false); break
         case 'c': {
@@ -199,7 +224,11 @@ function Studio() {
           setPosition(p => ({...p, preset}))
           break
         }
-        case '[': case ']': choose(pairs[(pairs.indexOf(id) + (e.key === '[' ? -1 : 1) + pairs.length) % pairs.length]); break
+        case '[': case ']': {
+          const list = study ? studies : pairs
+          choose(list[(list.indexOf(study ?? id) + (e.key === '[' ? -1 : 1) + list.length) % list.length])
+          break
+        }
         case '?': setPlaying(false); help.current.showModal(); break
         default: return
       }
@@ -214,21 +243,27 @@ function Studio() {
   })
 
   return <TooltipProvider>
-    <div className="workspace" data-direction={direction} data-focus={focus} onClick={focusPlayback}>
-      <Library {...{id, direction, choose}} help={() => { setPlaying(false); help.current.showModal() }}>
+    <div className="workspace" data-direction={direction} data-study={study ? id : undefined} data-focus={focus} onClick={focusPlayback}>
+      <Library {...{id, study, choose}} direction={catalog} help={() => { setPlaying(false); help.current.showModal() }}>
         {picker}
       </Library>
       <main>
         <header>
           <div className="heading">
-            <span className="path">{title(direction)} <ChevronRight /></span>
-            <h1>{title(from)} <ArrowRight /> {title(to)}<ChevronDown className="mobile" /></h1>
-            <select className="mobile" aria-label="Transition" value={id} onChange={e => choose(e.target.value)}>
-              {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
+            <span className="path">{study ? 'Bed contact' : title(direction)} <ChevronRight /></span>
+            <h1>{study ? name : <>{title(from)} <ArrowRight /> {title(to)}</>}<ChevronDown className="mobile" /></h1>
+            <select className="mobile" aria-label="Transition" value={study ?? id} onChange={e => choose(e.target.value)}>
+              <optgroup label="Bed contact">
+                {studies.map(key => <option key={key} value={key}>{studyLabel(key)}</option>)}
+              </optgroup>
+              <optgroup label={title(catalog) + ' transitions'}>
+                {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
+              </optgroup>
             </select>
             <span className="source">Free Play</span>
           </div>
-          {picker}
+          {study ? <Choices label={title(id)} options={id === 'entry' ? entryChoice : choice}
+            value={direction} onChange={side => select(side, id)} /> : picker}
           <div className="actions">
             <Tool name="Copy frame link" size="sm" hint="Copy a link to this exact frame" onClick={share}>
               {notice === 'Frame link copied' ? <Check /> : <Link2 />}<span>Copy frame link</span>
