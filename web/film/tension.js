@@ -22,34 +22,41 @@ function springFit(coils,bed){
   const a=source.array,b=draw.array
   const {width,height,widthSegments:nx,heightSegments:nz}=bed.parameters
   const row=3*(nx+1),hooks=[]
+  let seatX=0,seatZ=0
   for(let k=0;k<a.length;k+=16){
+    // The rail eyes are at local x = .2, inside the steel tubes.
+    seatX=Math.max(seatX,Math.abs(a[k+12]+.2*a[k]))
+    seatZ=Math.max(seatZ,Math.abs(a[k+14]+.2*a[k+2]))
     const x=a[k+12]*nx/width+nx/2,z=a[k+14]*nz/height+nz/2
     const i=Math.floor(x),j=Math.floor(z)
     const radius=Math.hypot(a[k+8],a[k+10])
-    hooks.push({l:j*row+3*i+2,u:x-i,v:z-j,radius})
+    hooks.push({l:j*row+3*i+1,u:x-i,v:z-j,radius})
   }
   function fit(p){
     b.set(a)
     for(let k=0,h=0;k<a.length;k+=16,h++){
       const {l,u,v,radius}=hooks[h],r=l+row
-      const z=triangleHeight(p[l],p[l+3],p[r],p[r+3],u,v)
+      const y=triangleHeight(p[l],p[l+3],p[r],p[r+3],u,v)
+      const z=triangleHeight(p[l+1],p[l+4],p[r+1],p[r+4],u,v)
       // The original local x interval [0, .2] still spans both eyes.
       // Keep the rail seat fixed, the winding count and corner gauges
       // intact, and rebuild an orthogonal basis for the steel normals.
-      const dx=a[k],dy=a[k+1],dz=a[k+2]+5*(a[k+14]-z)
+      const dx=a[k],dy=a[k+1]+5*(a[k+13]-y),dz=a[k+2]+5*(a[k+14]-z)
       const horizontal=dx*dx+dz*dz
       const side=radius/Math.sqrt(horizontal),up=side/Math.sqrt(horizontal+dy*dy)
+      b[k+1]=dy
       b[k+2]=dz
       b[k+4]=-dx*dy*up
       b[k+5]=horizontal*up
       b[k+6]=-dz*dy*up
       b[k+8]=-dz*side
       b[k+10]=dx*side
+      b[k+13]=y
       b[k+14]=z
     }
     draw.needsUpdate=true
   }
-  return {source,draw,fit}
+  return {source,draw,fit,seatX,seatZ}
 }
 
 // Take up the extra length of each transverse tape from the protected
@@ -69,6 +76,27 @@ function pullHalf(source,p,row,first,step,gain){
     }
   }
   return peak
+}
+
+// The contact grid fades to zero just outside the bed. Under load the
+// tapes continue to the fixed rails through the springs. Blend the outer
+// cloth towards that straight span in rest coordinates, leaving the
+// contact strip and the small free vibrations after release alone.
+function tensionSpan(source,steps,pitch,gap){
+  const span=gap+steps*pitch
+  const blend=new Float64Array(steps+1),height=new Float64Array(steps+1)
+  for(let i=1;i<=steps;i++){
+    blend[i]=ease(i,0,steps)
+    height[i]=1-i*pitch/span
+  }
+  return (p,start,stride)=>{
+    const y=source[start],load=ease(-y,.08,.24)
+    if(!load)return false
+    for(let i=1,k=start+stride;i<=steps;i++,k+=stride){
+      p[k]+=Math.min(0,y*height[i]-p[k])*blend[i]*load
+    }
+    return true
+  }
 }
 
 // The fitted sock can rotate onto the toe or the side of the ball. Keep
@@ -218,6 +246,22 @@ export function createTension({bed,suspension},rig,backend={}){
   // Keep the whole contact patch and a margin for both rolled soles.
   // Ease the pull in over three rows outside that fixed strip.
   const pitch=height/nz,row=3*(nx+1),rows=nz/2-Math.ceil(.43/pitch)
+  // Leave the same fraction of each longitudinal tape free of the fit.
+  const cols=Math.round(rows*nx/nz)
+  const side=tensionSpan(position.array,rows,pitch,springs.seatZ-height/2)
+  const end=tensionSpan(position.array,cols,width/nx,springs.seatX-width/2)
+  function lowerHem(p){
+    let ends=false
+    for(let j=0,k=1;j<=nz;j++,k+=row){
+      if(end(p,k+3*cols,-3))ends=true
+      if(end(p,k+3*(nx-cols),3))ends=true
+    }
+    for(let i=0,k=1;i<=nx;i++,k+=3){
+      side(p,k+rows*row,-row)
+      side(p,k+(nz-rows)*row,row)
+    }
+    return ends
+  }
   const near=new Float64Array(rows),far=new Float64Array(rows)
   for(let j=0;j<rows;j++){
     const t=Math.min(1,(j+.5)/3)
@@ -257,8 +301,11 @@ export function createTension({bed,suspension},rig,backend={}){
       moving=pressed||peak>.00001
       if(moving){
         if(fit)patch.lift(p)
-        if(!fit&&!pressed)lit.array.set(normal.array)
-        light(p,lit.array,fit||pressed?nz:rows)
+        // Limit the lifted cloth last so it rises smoothly to the hooks.
+        // End springs can move even in the middle rows of the mesh.
+        const full=lowerHem(p)||fit||pressed
+        if(!full)lit.array.set(normal.array)
+        light(p,lit.array,full?nz:rows)
         if(version!==position.version)springs.fit(p)
         moved.needsUpdate=lit.needsUpdate=true
       }

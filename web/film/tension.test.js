@@ -58,10 +58,11 @@ test('The loaded transverse strips shorten outside the fixed soles, with the ori
   const a=new Vector3(),dx=new Vector3(),dz=new Vector3(),N=new Vector3()
   for(let j=0,k=0;j<=nz;j++)for(let i=0;i<=nx;i++,k++){
     assert.equal(p.getX(k),position.getX(k))
-    assert.equal(p.getY(k),position.getY(k))
-    if(Math.abs(position.getZ(k))<=.40){
+    assert.ok(p.getY(k)<=position.getY(k))
+    if(Math.abs(position.getZ(k))<=.40&&Math.abs(position.getX(k))<=.80){
+      assert.equal(p.getY(k),position.getY(k))
       assert.equal(p.getZ(k),position.getZ(k))
-      assert.ok(N.fromBufferAttribute(n,k).equals(a.fromBufferAttribute(normal,k)))
+      assert.ok(N.fromBufferAttribute(n,k).distanceTo(a.fromBufferAttribute(normal,k))<2e-6)
     }
     if(j)assert.ok(p.getZ(k)-p.getZ(k-row)>.399*TRAMPOLINE.bedWidth/nz)
     dx.fromBufferAttribute(p,i<nx?k+1:k).sub(a.fromBufferAttribute(p,i?k-1:k))
@@ -80,6 +81,33 @@ test('The loaded transverse strips shorten outside the fixed soles, with the ori
   assert.equal(p.version,previous)
   restore()
   assert.equal(bed.geometry,source)
+})
+
+test('A centred landing pulls the middle springs down on all four rails, then releases them',t=>{
+  const {coils,load,apply,restore}=apparatus(t)
+  const m=new Matrix4(),hook=new Vector3(),rail=new Vector3()
+  function drops(depth){
+    restore()
+    apply(load(0,depth))
+    const sides=[],ends=[]
+    for(let i=0;i<coils.count;i++){
+      coils.getMatrixAt(i,m)
+      hook.setFromMatrixPosition(m)
+      rail.set(.2,0,0).applyMatrix4(m)
+      if(Math.abs(rail.x)<.01)sides.push(rail.y-hook.y)
+      if(Math.abs(rail.z)<.06)ends.push(rail.y-hook.y)
+    }
+    assert.equal(sides.length,2)
+    assert.equal(ends.length,4)
+    return [...sides,...ends]
+  }
+  const rest=drops(0),light=drops(.4),deep=drops(.8)
+  for(let i=0;i<deep.length;i++){
+    assert.ok(deep[i]>(i<2?.18:.07),`spring ${i} dropped ${deep[i]} m below its rail`)
+    assert.ok(deep[i]>light[i]&&light[i]>rest[i])
+  }
+  assert.deepEqual(drops(.4),light)
+  assert.deepEqual(drops(0),rest)
 })
 
 test('Every dressed spring follows the moving triangle and keeps its rail eye, radial gauge and winding geometry',t=>{
@@ -103,14 +131,15 @@ test('Every dressed spring follows the moving triangle and keeps its rail eye, r
     for(let h=0;h<count;h++){
       old.fromArray(original,16*h)
       coils.getMatrixAt(h,m)
-      const [x,y,z]=a.setFromMatrixPosition(old).toArray()
+      const [x,,z]=a.setFromMatrixPosition(old).toArray()
       const u=x*nx/width+nx/2,v=z*nz/height+nz/2
       const i=Math.floor(u),j=Math.floor(v),k=j*row+i
-      const hit=triangleHeight(p.getZ(k),p.getZ(k+1),p.getZ(k+row),p.getZ(k+row+1),u-i,v-j)
+      const hit=axis=>triangleHeight(p.getComponent(k,axis),p.getComponent(k+1,axis),
+        p.getComponent(k+row,axis),p.getComponent(k+row+1,axis),u-i,v-j)
       b.setFromMatrixPosition(m)
       close(b.x,x)
-      close(b.y,y)
-      close(b.z,hit)
+      close(b.y,hit(1))
+      close(b.z,hit(2))
       const travel=Math.abs(z-b.z)
       // The closest long-rail eye is within half the 108 mm pitch.
       if(Math.abs(x-state.x)<.054)near=Math.max(near,travel)
@@ -245,8 +274,11 @@ test('The 80 cm cavity narrows around the rolled soles without changing the rig,
     base+=Math.hypot(dz,hem[k+1]-hem[l+1])
     arc+=Math.hypot(dz,p[k+1]-p[l+1])
     close(p[k+1],p[3*((nz-j)*row+nx/2)+1])
+    if(j>nz/2)assert.ok(p[k+1]>=p[l+1],'no dip between the soles and the hook')
   }
-  assert.ok(arc<base-.05)
+  // With the hooks lowered the unfitted span is already nearly taut.
+  assert.ok(arc<base)
+  close(arc,TRAMPOLINE.bedWidth,.02)
   assert.ok(normal.getZ(mid+6*row)<-.50)
   for(let j=0,k=0;j<=nz;j++)for(let i=0;i<=nx;i++,k+=3){
     assert.equal(p[k],hem[k])
