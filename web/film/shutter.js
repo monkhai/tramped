@@ -16,7 +16,7 @@ export function shutter(rig){
   const landmarks=joints.map(()=>new Vector4())
   const earlier=new Float64Array(joints.length*2)
   const bounds=new Vector4(),clip=new Vector4(),cameraStep=new Vector4()
-  const olderEye=new Matrix4(),priorEye=new Matrix4()
+  const olderEye=new Matrix4(),priorEye=new Matrix4(),shift=new Matrix4()
   const older=new Matrix4(),prior=new Matrix4(),projection=new Matrix4()
   let last,w,h,previousDt
   function reset(){
@@ -50,7 +50,15 @@ export function shutter(rig){
     if(moving){
       priorEye.multiplyMatrices(prior,camera.matrixWorld)
       if(blend)olderEye.multiplyMatrices(older,camera.matrixWorld)
-      cameraStep.set(factor,blend,1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
+      // The resolve starts with a centred ray (x / fx, y / fy, -1).
+      // Undo any lens shift before projecting it into previous frames.
+      const p=camera.projectionMatrix.elements
+      if(p[8]||p[9]){
+        shift.makeShear(0,0,0,0,-p[8]/p[0],-p[9]/p[5])
+        priorEye.multiply(shift)
+        if(blend)olderEye.multiply(shift)
+      }
+      cameraStep.set(factor,blend,1/p[0],1/p[5])
     }else cameraStep.set(0,0,0,0)
     let left=Infinity,bottom=Infinity,right=-Infinity,top=-Infinity,near=Infinity
     // Protect a stationary silhouette when the camera matches the runner.

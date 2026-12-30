@@ -56,7 +56,7 @@ npm run play
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | S, D, F | Hold tuck, pike or layout. Release to open |
 | ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Close taps draw the arms in. Tuck and pike open to straight. |
-| C | Cycle cameras. From Side, press four times for the fixed wide shot, then once more for Front. |
+| C | Switch between Fixed and Follow. |
 | − or + | Zoom out or in. You can also scroll over the picture. Click the zoom value to reset to 1×. |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo, reduce GPU use or reassign keys |
@@ -64,6 +64,10 @@ npm run play
 Recenter starts the live skill tally again at 1. Pause shows all attempts in the session.
 
 Taps on the bed queue turns for takeoff. Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
+
+Open the **camera** in the header and choose **Loop jumps** to try the same bounce hands-free. Drag the picture or use the sliders for height, distance and side offset. **Fixed** holds the full jump at the default 1×. **Follow** moves vertically with a level lens. Choose **At edges** and adjust the dashed lines to leave space above and below a full reach, or **Always** to follow the gymnast throughout the bounce. A larger margin starts the movement sooner.
+
+The browser remembers framing and zoom separately for each view. **Copy settings** copies the active values for comparison. **Reset view** restores that view and its zoom. Press **Esc** to close the panel. [Open with the camera panel shown](http://127.0.0.1:5280/?camera=1).
 
 **Height run** demonstrates a series of linked jumps. The demo pauses your own session and returns to it afterwards.
 

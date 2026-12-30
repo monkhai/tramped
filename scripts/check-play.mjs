@@ -222,11 +222,11 @@ async function exercise(origin,dmt,baseline,venue){
     }
     if(venue){
       // Both independent wardrobe choices and the new foreground equipment
-      // need coverage from the wide, tracking and head-on cameras.
+      // need coverage from every playable view.
       if(!dmt)await page.keyboard.down('Space')
-      const angles=dmt?4:6
+      const angles=dmt?4:2
       for(let i=0;i<angles;i++){
-        if(i)await page.evaluate(()=>document.getElementById('camera').click())
+        if(i)await page.keyboard.press('KeyC')
         if(dmt)await page.evaluate(index=>{
           const slider=document.getElementById('seek')
           slider.value=index

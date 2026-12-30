@@ -16,7 +16,7 @@ export const preview = previewStats()
 
 // The hosted and file:// editions share their markup, styles and game entry.
 export const pages = {
-  trampoline: {entry:'practice.js', template:'template.html', styles:['hud.css', ...wardrobe]},
+  trampoline: {entry:'practice.js', template:'template.html', styles:['hud.css', 'camera-controls.css', ...wardrobe]},
   dmt: {entry:'dmt/game.js', template:'dmt/template.html', styles:['hud.css', 'dmt/game.css', ...wardrobe, 'dmt/examples.css']},
   turntable: {entry:'visuals/viewer.js', template:'visuals/viewer.html', styles:['visuals/viewer.css']},
   phone: {entry:'../mobile/dmt/game.mjs', template:'../mobile/dmt/template.html', styles:['../mobile/dmt/game.css', ...wardrobe, 'dmt/examples.css']}

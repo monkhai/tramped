@@ -22,13 +22,14 @@
   <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 32"><path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/></svg><span>TRAMPED</span></div>
   <nav aria-label="Game">
     <button id="demo" aria-label="Watch height run" title="Watch height run"><svg aria-hidden="true"><use href="#play-icon"/></svg></button>
-    <button id="camera" aria-label="Change camera, current view Side"><svg aria-hidden="true"><use href="#camera-icon"/></svg></button>
+    <button id="camera" aria-label="Camera settings, current view Fixed" aria-controls="cameraPanel" aria-expanded="false"><svg aria-hidden="true"><use href="#camera-icon"/></svg><span>Fixed</span></button>
     <button id="reset" aria-label="Recenter athlete"><svg aria-hidden="true"><use href="#reset-icon"/></svg></button>
     <button id="pause" aria-label="Pause and options" title="Menu (Esc)"><svg aria-hidden="true"><use href="#pause-icon"/></svg></button>
   </nav>
 </header>
 <section id="stage" class="practice-stage" aria-label="Practice hall">
   <canvas aria-label="3D gymnast on the trampoline"></canvas>
+  <div id="cameraGuides" aria-hidden="true" hidden></div>
   <div class="stage-status">
     <div class="stage-pill" id="timer" hidden>
       <svg aria-hidden="true"><use href="#time-icon"/></svg><span id="clock" role="timer" aria-label="Time remaining"></span>
@@ -49,6 +50,33 @@
     </div>
   </div>
 </section>
+<aside id="cameraPanel" aria-label="Camera settings" hidden>
+  <div class="camera-heading">
+    <h2>Camera</h2>
+    <button id="loopJumps"><svg aria-hidden="true"><use href="#play-icon"/></svg><span>Loop jumps</span></button>
+    <button id="closeCamera" aria-label="Close camera settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="camera-options" role="group" aria-label="View">
+    <button data-camera="Fixed" aria-pressed="true">Fixed</button>
+    <button data-camera="Follow" aria-pressed="false">Follow</button>
+  </div>
+  <div id="cameraPosition"></div>
+  <p id="cameraHint"></p>
+  <div id="cameraFollow" hidden>
+    <h3>Vertical movement</h3>
+    <div class="camera-options" role="group" aria-label="Vertical movement">
+      <button data-follow="edges">At edges</button>
+      <button data-follow="always">Always</button>
+    </div>
+    <div id="cameraMargins">
+      <p>Larger margins start the camera sooner. It returns to the set height between jumps.</p>
+    </div>
+  </div>
+  <div class="camera-actions">
+    <button id="copyCamera" aria-live="polite">Copy settings</button>
+    <button id="resetCamera">Reset view</button>
+  </div>
+</aside>
 <section class="deck" aria-label="Game controls">
   <div class="pads">
     <button data-key="KeyS"><kbd data-bind="KeyS">S</kbd><span>Tuck</span></button>
@@ -84,6 +112,7 @@
         <summary>How to play</summary>
         <p id="help"></p>
         <p id="dropHelp"></p>
+        <p>Open the camera to adjust framing or loop jumps. Press <kbd data-bind="KeyC">C</kbd> to switch between Fixed and Follow.</p>
         <p>Zoom with <kbd>−</kbd> and <kbd>+</kbd> or scroll over the picture. Click the zoom value to return to 1×.</p>
         <p>Double-click the picture or press <kbd>`</kbd> to hide the controls. Press <kbd>Esc</kbd> to bring them back.</p>
         <p>Land skills to earn difficulty. Recenter to try again without restarting the clock.</p>

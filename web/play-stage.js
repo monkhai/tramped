@@ -65,7 +65,7 @@ export function playStage(view,trampoline,gym,rig,aim){
     const wide=!shot&&look&&zoom<1
     const scale=look?(canvas.magnification??1):1
     const sample=look&&!shot?{
-      source:state.fall??state.dynamics??state,view:wide?'wide':azimuth,zoom:scale,
+      source:state.fall??state.dynamics??state,view:canvas.frameCamera??(wide?'wide':azimuth),zoom:scale,
       time:state.fall?.t??state.total-(state.previousFrame?state.stepSize*(1-state.fraction):0),
       speed:state.timeScale,v:state.v
     }:null
@@ -92,7 +92,8 @@ export function playStage(view,trampoline,gym,rig,aim){
     camera.aspect=canvas.width/canvas.height
     camera.zoom=!look&&arenas?.competing&&zoom<=1?(zoom<1?.66:.85):scale
     const tracking=!shot&&state.cameraDrop!=null
-    if(wide)look.wide(camera,arenas?.competing)
+    if(tracking&&canvas.frameCamera)canvas.frameCamera(camera,state)
+    else if(wide)look.wide(camera,arenas?.competing)
     else if(tracking&&look)look.track(camera,state,azimuth,zoom,arenas?.competing)
     else if(tracking)springCamera(camera,state,azimuth,zoom,canvas.magnification)
     if(wide||tracking)look?.prepare(renderer,scene,camera)
