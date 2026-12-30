@@ -131,10 +131,17 @@ function sampleSurface(grid,x,z){
 }
 
 export function createBed(dimensions){
+  return bindBedMesh(dimensions,(width,height,nx,nz)=>{
+    const geometry=new T.PlaneGeometry(width,height,nx,nz).rotateX(-Math.PI/2)
+    return new T.Mesh(geometry,createFabric())
+  })
+}
+
+export function bindBedMesh(dimensions,makeMesh){
   const hx=dimensions.bedLength/2,hz=dimensions.bedWidth/2
   const nx=128,nz=64
-  const geometry=new T.PlaneGeometry(2*hx,2*hz,nx,nz).rotateX(-Math.PI/2)
-  const bed=new T.Mesh(geometry,createFabric())
+  const bed=makeMesh(2*hx,2*hz,nx,nz)
+  const {geometry}=bed
   bed.name='Jumping bed'
   bed.castShadow=bed.receiveShadow=true
   const {position,normal}=geometry.attributes

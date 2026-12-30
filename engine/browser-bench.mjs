@@ -1,10 +1,12 @@
 // Optional local Chromium benchmark. Both builds run inside one page.
 // Omit startup, asset decoding and GPU drawing from all measurements.
 import {build} from 'esbuild'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {withRelease,root,release} from './release.mjs'
 
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
+const baseline=process.env.BASELINE_ROOT&&resolve(process.env.BASELINE_ROOT)
 
 function workload(directory,name){
   const modules={flight:'flight',spring:'spring-flight',demo:'spring-demo',
@@ -13,6 +15,12 @@ function workload(directory,name){
   const imports=Object.entries(modules).map(([key,file])=>
     'import * as '+name+key+' from '+JSON.stringify(join(directory,'web',file+'.js')))
   const entries=Object.keys(modules).map(key=>key+':'+name+key)
+  if(baseline){
+    // Each checkout needs its own runtime, solver and mesh packet format.
+    imports.push('import '+JSON.stringify(join(directory,'engine/browser.js')),
+      'import * as '+name+'frame from '+JSON.stringify(join(directory,'studies/trampoline/model.js')))
+    entries.push('frame:'+name+'frame')
+  }
   return [...imports,'globalThis.'+name+'={'+entries.join(',')+'}'].join('\n')
 }
 
@@ -55,7 +63,7 @@ function benchmark(){
   run('High Bounce, 3648 steps',m=>{
     const demo=m.demo.strongHeightRun
     const game=new m.spring.SpringFlight(demo.settings,m.meter)
-    if(!!game.dynamics.solver!==(m===current))throw Error('Unexpected spring backend')
+    if(!!game.dynamics.solver!==(m===current||!!m.frame))throw Error('Unexpected spring backend')
     return ()=>{
       for(let t=0;t<3648;t++){demo.input(game);game.step()}
       return [game.count,game.h,game.angle,game.t]
@@ -82,24 +90,65 @@ function benchmark(){
     for(const {pose} of samples)value+=m.meter.sole(pose,.48,1.5).dx
     return value
   },20)
-  run('Athlete mesh, '+samples.length+' poses',m=>()=>{
-    let value=0
-    for(const {pose,legs,name} of samples){
-      m.rig.applyPose(pose,false,legs)
-      if(name==='seat')m.rig.plantHands((x,z)=>-.18+.05*Math.sin(x*2+z),.84)
-      value+=m.anatomy.measure(m.rig,'center').center.y
-    }
-    return value
-  })
+  for(const athlete of original.frame?['male','female']:['male']){
+    if(athlete==='female')for(const m of games)m.rig=m.visuals.displayRig(athlete)
+    run(athlete+' mesh, '+samples.length+' poses',m=>()=>{
+      let value=0
+      for(const {pose,legs,name} of samples){
+        m.rig.applyPose(pose,false,legs)
+        if(name==='seat')m.rig.plantHands((x,z)=>-.18+.05*Math.sin(x*2+z),.84)
+        value+=m.anatomy.measure(m.rig,'center').center.y
+      }
+      return value
+    })
+  }
+  // The desktop kit is skinned on the GPU. Measure the CPU work it still
+  // needs on every frame, including the rotated sole contact calculation.
+  if(original.visuals.castRig)for(const athlete of ['male','female']){
+    for(const m of games)m.cast=m.visuals.castRig(athlete)
+    run(athlete+' desktop pose and contact, '+samples.length*10+' poses',m=>()=>{
+      let value=0
+      for(const [i,{pose,legs}] of samples.entries()){
+        m.cast.applyPose(pose,false,legs)
+        m.cast.root.rotation.z=i*.31
+        m.cast.root.updateMatrixWorld(true)
+        const {footX,minY}=m.anatomy.sockSupport(m.cast)
+        value+=m.anatomy.measure(m.cast,'center').center.y+footX+minY
+      }
+      return value
+    },10)
+  }
+  if(original.frame){
+    const grids=samples.map((_,i)=>({columns:10,rows:6,
+      heights:Float64Array.from({length:60},(_,j)=>Math.sin(j*.32+i*.27)*(.64-i*.002))}))
+    for(const m of games)m.bed=m.frame.createTrampoline()
+    run('Bed and springs, '+grids.length*10+' updates',m=>()=>{
+      let value=0
+      const p=m.bed.bed.geometry.attributes.position
+      for(const grid of grids){
+        m.bed.setSurface(grid)
+        value+=p.getY(p.count>>1)
+      }
+      return value
+    },10)
+  }
 }
 
-await withRelease(async path=>{
-  const browser=await chromium.launch({headless:true})
+async function compare(path){
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH})
   try{
-    console.log('Chromium '+browser.version()+' · '+release.slice(0,7)+' → current · median of seven runs')
+    console.log('Chromium '+browser.version()+' · '+(baseline||release.slice(0,7))+' → current · median of seven runs')
     const page=await browser.newPage()
     page.on('console',msg=>console.log(msg.text()))
     await page.addScriptTag({content:await bundle(path)})
     await page.evaluate(benchmark)
   }finally{await browser.close()}
-})
+}
+
+if(baseline){
+  for(const dir of [baseline,root]){
+    const {verifyWasm}=await import(pathToFileURL(join(dir,'engine/source.mjs')))
+    verifyWasm()
+  }
+  await compare(baseline)
+}else await withRelease(compare)

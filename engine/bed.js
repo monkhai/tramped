@@ -12,10 +12,10 @@ let active=null
 // Select the engine for new beds only. A replay captures its own engine.
 // The mobile build reserves checkpoint slots when the bed is created.
 // A frame keeps its own slot until it leaves the replay window.
-export function setBedKernel(step,{historySlots=0}={}){
+export function setBedKernel(step,{historySlots=0,bindBed}={}){
   if(step!=null&&typeof step!=='function')throw new TypeError('Expected a spring step function')
   const previous=active
-  active=step?{step,historySlots}:null
+  active=step?{step,historySlots,bindBed}:null
   return ()=>{active=previous}
 }
 
@@ -38,9 +38,9 @@ function writeAthlete(d,b){
 
 // These two pure encoders also let the native parity check submit a fresh
 // reference state for every tick without changing the reference simulation.
-export function encodeBed(b,pad){
+export function encodeBed(b,pad,packet){
   const grid=b.grid,node=grid.nodes[0],o=b.world.o
-  const d=new Float64Array(springs+11*grid.springs.length)
+  const d=packet??new Float64Array(springs+11*grid.springs.length)
   d[1]=grid.springs.length;d[4]=node.mass;d.set(node.inertia,5)
   d.set([grid.bx/2,grid.by/2,grid.bz/2,grid.joints[0].limit,o.contactMargin,o.contactRestitution,o.contactSoftness],16)
   d.set([grid.nodes.length,grid.springScale,!!b.options.progressive,pad?.height??0,pad?.margin??0],25)
@@ -75,7 +75,9 @@ class Solver {
   constructor(bed,kernel,pad){
     this.bed=bed
     this.kernel=kernel
-    const d=this.packet=encodeBed(bed,pad)
+    const job=kernel.bindBed?.(springs+11*bed.grid.springs.length)
+    const d=this.packet=encodeBed(bed,pad,job?.data)
+    this.step=job?.run??kernel.step
     // Node views keep height queries and diagnostics in sync without
     // copying hundreds of numbers on every substep. Even when Wasm uses
     // scratch memory, the packet stays with this particular bed.
@@ -91,7 +93,7 @@ class Solver {
   advance(dt,angle,rate,locked,rebound){
     const b=this.bed,d=this.packet,a=b.athlete
     encodeStep(d,b,dt,angle,rate,locked)
-    this.kernel.step(d)
+    this.step(d)
     this.publish()
     return b.options.unload&&rebound&&a.vel[1]>0?d[24]>=a.mass*9.8*dt:d[23]>0
   }

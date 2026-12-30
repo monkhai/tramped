@@ -20,13 +20,16 @@
     "web": "node web/build.mjs",
     "physics": "node web/build.mjs",
     "play": "node web/serve.mjs",
-    "build:site": "npm run web && npm run dmt && node web/home/build.mjs && npm run rotation",
+    "build:site": "node web/home/build.mjs && npm run rotation",
     "preview": "node web/serve.mjs --site",
     "check:site": "node web/home/check.mjs",
     "check:ranked": "node web/ranked/check.mjs",
     "leaderboard:migrate": "node server/migrate.mjs",
     "leaderboard:review": "node server/review.mjs",
     "test:leaderboard": "node --test server/*.test.js",
+    "check:load": "node scripts/check-load.mjs",
+    "check:play": "node scripts/check-play.mjs",
+    "check:gpu": "node scripts/check-play.mjs --gpu",
     "poster:entry": "node web/home/render-entry.mjs",
     "bake": "node scripts/athlete/bake.mjs && node scripts/athlete/bake.mjs --female && node scripts/athlete/surface.mjs && node scripts/athlete/fiber.mjs",
     "turns": "node scripts/render-turns.mjs",
@@ -47,6 +50,7 @@
   "devDependencies": {
     "@napi-rs/canvas": "1.2.1",
     "esbuild": "0.25.10",
-    "pngjs": "^7.0.0"
+    "pngjs": "^7.0.0",
+    "sharp": "0.35.6"
   }
 }

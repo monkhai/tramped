@@ -283,7 +283,10 @@ async function main(){
       page.on('console',m=>{if(m.type()==='error'||m.text().includes('Using CPU lighting'))errors.push(m.text())})
       page.on('pageerror',e=>errors.push(e.message))
       if(!realTime)await page.addInitScript(clock)
-      await page.goto('http://127.0.0.1:'+server.address().port+route)
+      // The benchmark owns WebGL timer queries, even on preview builds.
+      const url=new URL(route,'http://127.0.0.1:'+server.address().port)
+      url.searchParams.set('perf','0')
+      await page.goto(url.href)
       const plan=playback(process.env.PEAK==='1',process.env.LANDING==='1')
       if(!realTime)await page.waitForFunction(()=>window.drawFrame(),null,{polling:50})
       const result=realTime?await cadence(browser,page,plan):

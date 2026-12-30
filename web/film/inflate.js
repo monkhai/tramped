@@ -20,3 +20,9 @@ export function unpack(packed){
   })
   return bytes
 }
+
+export async function unpackRemote(url){
+  const response=await fetch(url)
+  if(!response.ok)throw Error('Could not load venue data')
+  return unpack(new Uint8Array(await response.arrayBuffer()))
+}

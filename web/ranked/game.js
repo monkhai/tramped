@@ -6,7 +6,7 @@ import {readOptions} from '../home/options.js'
 
 // Keep the existing camera, renderer, key bindings and touch controls. Only
 // the hosted game can switch from the practice clock to a live attempt.
-export async function rankedGame(event,{start,leave,progress:onProgress}) {
+export async function rankedGame(event,{start,leave,invalidate,progress:onProgress}) {
   const games = document.querySelector('.games-link')
   if (!games) return
   const url = new URL(location.href)
@@ -84,6 +84,7 @@ export async function rankedGame(event,{start,leave,progress:onProgress}) {
     }
     discardPrevious(old)
     if (inGame) leave()
+    else invalidate() // Resume the existing practice scene after cancelled admission.
     lockControls(false)
     inGame = false
     delete document.body.dataset.ranked
@@ -239,7 +240,9 @@ export async function rankedGame(event,{start,leave,progress:onProgress}) {
         // Keep the live control clock independent of the GPU's frame rate.
         run.pulse = setInterval(() => {
           if (run.attempt.result || run.done) clearInterval(run.pulse)
-          else clock.at(performance.now())
+          // A pulse may be the final tick before an interruption. Paint
+          // that tick even if the next display callback can't advance it.
+          else if (clock.at(performance.now())) invalidate()
         },120)
         inGame = true
         trigger.hidden = true

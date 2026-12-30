@@ -1,3 +1,7 @@
+import '../../engine/browser.js'
+import {frameLoop} from '../../web/frames.js'
+import {previewMeter} from '../../web/preview-stats.js'
+import {attr} from '../../web/hud.js'
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,activeKey,chargeLabel,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
@@ -17,23 +21,24 @@ import {available,stages} from './feedback.mjs'
 
 const $=id=>document.getElementById(id)
 const text=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v}
-const attr=(el,key,v)=>{if(el.getAttribute(key)!==String(v))el.setAttribute(key,v)}
 const select=(btn,on)=>attr(btn,'aria-pressed',on)
 const show=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
 const icon=(id,name)=>attr($(id),'href','#'+name)
 const buttons=[...document.querySelectorAll('[data-key]')]
 const help=$('helpSheet'),canvas=document.querySelector('canvas')
+const perf=__PREVIEW_STATS__&&previewMeter(canvas)
+const {start:startFrames,invalidate}=frameLoop(canvas)
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)
 const routine=examplePicker()
 let game=new LivePass({},meter,clips),camera=0,draw=null,review=null
 const controller=pads(send)
-let dirty=true,previous=null,lastFeedback='',cameraTimer
+let previous=null,lastFeedback='',cameraTimer
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
 const hosted=!!document.querySelector('.games-link')
 if(!hosted)document.body.classList.add('offline')
 const arenas=arenaPicker('dmt',()=>{
-  dirty=true;clock.reset();previous=null
+  invalidate();clock.reset();previous=null
 },{
   links:hosted,
   storage:globalThis.trampedArenaStorage,
@@ -56,13 +61,13 @@ function reset(){
   lastFeedback=''
   previous=null
   game=new LivePass({},meter,clips)
-  dirty=true
+  invalidate()
 }
 function primary(at){
   if(!draw||review||arenas.open||help.open||game.ended)return
   if(pressed('Space',activate(game,clock,at))){
     if(game.phase==='hurdle')arenas.earn()
-    haptic('press');dirty=true
+    haptic('press');invalidate()
   }
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
@@ -75,7 +80,7 @@ function send(key,down,at,twist){
     haptic('press')
   }else if(arenas.open||help.open)game.release(key)
   else clock.release(game,key,at)
-  dirty=true
+  invalidate()
 }
 function cancel(){
   controller.clear()
@@ -83,7 +88,7 @@ function cancel(){
   else if(game.phase==='run')reset()
   else if(!game.ended)game.clearKeys()
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function watch(demo){
@@ -95,25 +100,26 @@ function watch(demo){
   else startReplay(frames,demo)
 }
 function startReplay(frames,demo,dip=false){
-  review={frames,play:true,demo,i:0,speed:dip ? .25 : 1,dip}
+  review={frames,play:true,opening:true,demo,i:0,speed:dip ? .25 : 1,dip}
   show('saveReplay',!demo)
   $('seek').max=frames.length-1
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function playback(){
   if(!review)return
   if(review.i===review.frames.length-1)review.i=0
   review.play=!review.play
+  review.opening=review.play&&review.i===0
   previous=null
-  dirty=true
+  invalidate()
 }
 function leave(){
   if(!review)return
   review=null
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function switchCamera(){
@@ -124,7 +130,7 @@ function switchCamera(){
   show('cameraName',true)
   clearTimeout(cameraTimer)
   cameraTimer=setTimeout(()=>show('cameraName',false),1000)
-  dirty=true
+  invalidate()
 }
 
 function display(s){
@@ -216,19 +222,19 @@ bind('exit',leave)
 bind('speed',()=>{
   if(!review)return
   review.speed=review.speed===1?.5:review.speed===.5?.25:1
-  dirty=true
+  invalidate()
 })
 $('seek').addEventListener('input',e=>{
   if(!review)return
   review.play=false
   review.i=Number(e.currentTarget.value)
-  dirty=true
+  invalidate()
 })
 bind('view',switchCamera)
 for(const id of ['restart','again'])bind(id,()=>reset())
 bind('guide',()=>{help.showModal();clock.reset();previous=null})
 for(const id of ['dismiss','understood'])bind(id,()=>help.close())
-help.onclose=()=>{dirty=true;clock.reset();previous=null}
+help.onclose=()=>{invalidate();clock.reset();previous=null}
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return
   if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey||arenas.open||help.open||!draw)return
@@ -250,13 +256,21 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>controller.up(e.code,e.timeStamp))
 addEventListener('blur',cancel)
 document.addEventListener('visibilitychange',cancel)
-new ResizeObserver(()=>{dirty=true}).observe(canvas)
-function loop(now){
-  requestAnimationFrame(loop)
+new ResizeObserver(invalidate).observe(canvas)
+function loop(now,dirty){
   if(arenas.open||help.open||document.hidden)return
+  if(__PREVIEW_STATS__)perf?.start()
   let s
   if(review){
     if(!review.play&&!dirty)return
+    // WebKit can spend hundreds of milliseconds presenting the first
+    // picture and controls. Start timing on the following display callback
+    // so that setup time never advances the recorded run-up.
+    if(review.opening&&previous!==null){
+      review.opening=false
+      previous=now
+      if(!dirty)return review.play
+    }
     const last=review.frames.length-1
     const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
     if(review.play)review.i=replayIndex(review,dt,game.timeScale)
@@ -268,15 +282,17 @@ function loop(now){
     s=frame(game,false)
   }
   previous=now
+  if(__PREVIEW_STATS__)perf?.draw()
   draw(picture(game,s,review),camera,review?.dip)
   display(s)
-  dirty=false
+  if(__PREVIEW_STATS__)perf?.end()
+  return review?review.play:game.phase!=='ready'
 }
 reset()
 arena(canvas,game.window,{embedded:true,arenas}).then(renderer=>{
   draw=renderer
   if(url.has('watch')||routine.value==='contact')watch(true)
-  requestAnimationFrame(loop)
+  startFrames(loop)
 }).catch(err=>{
   text('loading','This view needs WebGL 2. Open the review in Safari or Chrome.')
   console.error(err)

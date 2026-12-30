@@ -225,8 +225,9 @@ test('The packed normal update matches Three.js on every posed upper-body vertex
     }
     const copy=mesh.geometry.clone()
     copy.computeVertexNormals()
-    const equal=Buffer.from(copy.attributes.normal.array.buffer)
-      .equals(Buffer.from(mesh.geometry.attributes.normal.array.buffer))
+    // The normal view can share its Wasm allocation with positions and indices.
+    const equal=Buffer.copyBytesFrom(copy.attributes.normal.array)
+      .equals(Buffer.copyBytesFrom(mesh.geometry.attributes.normal.array))
     assert.ok(equal,name+' normal data changed')
     copy.dispose()
   }
@@ -635,6 +636,29 @@ test('The female pelvis shares the upper thigh edges and stays closed when eithe
   const version=a.version
   drive(80)
   assert.equal(a.version,version)
+})
+
+test('Deferring the editor stance produces the same fitted surface and both hand grips',async()=>{
+  for(const athlete of ['male','female']){
+    const data=await readFile(new URL('visuals/'+(athlete==='female'?'female-':'')+'shading.bin',import.meta.url))
+    const original=displayRig(athlete),live=displayRig(athlete,{deferStudy:true})
+    for(const rig of [original,live])shadeAthlete(rig,data)
+    const meshes=rig=>rig.root.getObjectsByProperty('isMesh',true).map(mesh=>mesh.geometry)
+    const a=meshes(original),b=meshes(live)
+    assert.equal(b.length,a.length)
+    for(const pose of ['study','pike','tuck']){
+      if(pose!=='study')for(const rig of [original,live])rig.applyPose(stillPose(pose))
+      for(const [i,g] of a.entries()){
+        const expected=g.attributes,actual=b[i].attributes
+        const keys=pose==='study'?Object.keys(expected):['position','normal']
+        for(const key of keys){
+          const x=expected[key].array,y=actual[key].array
+          assert.ok(Buffer.from(x.buffer,x.byteOffset,x.byteLength).equals(
+            Buffer.from(y.buffer,y.byteOffset,y.byteLength)),[athlete,pose,i,key].join(' '))
+        }
+      }
+    }
+  }
 })
 
 test('Both gymnasts keep the same skeleton and grounded soles across all nine light studies',async()=>{

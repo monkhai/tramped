@@ -1,4 +1,5 @@
 import {arena} from './arena.js'
+import {previewMeter} from '../preview-stats.js'
 import {Pass,controls,windowX} from './pass.js'
 import {bodyMeter} from '../flight.js'
 import {inputClock} from '../input-clock.js'
@@ -14,6 +15,7 @@ const text=(id,value)=>set($(id),value)
 const visible=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
 const pressed=(id,on)=>$(id).setAttribute('aria-pressed',String(on))
 const meter=bodyMeter(),sound=audio()
+const perf=__PREVIEW_STATS__&&previewMeter(document.querySelector('canvas'))
 const keys=[...document.querySelectorAll('#keys button')]
 const slots=Array.from({length:8},(_,i)=>{
   const li=document.createElement('li')
@@ -284,6 +286,7 @@ addEventListener('resize',()=>{dirty=true})
 function loop(now){
   requestAnimationFrame(loop)
   if($('guide').open||document.hidden)return
+  if(__PREVIEW_STATS__)perf?.start()
   const dt=previous==null?0:clamp((now-previous)/1000,0,.5)
   previous=now
   let s
@@ -300,8 +303,10 @@ function loop(now){
     s=record[game.tick]??frame(game)
   }
   sound.update(s,!review||review.play)
+  if(__PREVIEW_STATS__)perf?.draw()
   render(s,camera)
   display(s)
+  if(__PREVIEW_STATS__)perf?.end()
   dirty=false
 }
 arena(document.querySelector('canvas')).then(draw=>{

@@ -1,3 +1,4 @@
+import {pictureUrl,posterUrl} from './options.js'
 import {board,leaderboardAvailable,score,startLabel} from '../ranked/api.js'
 
 const boards = {
@@ -141,8 +142,8 @@ export async function leaderboard(gymnast) {
     const version = ++revision
     const {format,art,lines} = boards[selected]
     dialog.dataset.board = selected
-    find('.leaderboard-lines').src = '/assets/'+lines+'.svg'
-    find('.leaderboard-athlete').src = '/assets/'+art+(gymnast()==='female'?'-female':'')+'.webp'
+    find('.leaderboard-lines').src = pictureUrl(lines+'.svg')
+    find('.leaderboard-athlete').src = posterUrl(art,gymnast())
     find('caption').textContent = format
     for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.board===selected))
     start.textContent = startLabel(selected)

@@ -1,0 +1,32 @@
+/* Keep the readout out of the canvas, above the action and below controls. */
+.preview-stats{
+  position:absolute;left:max(14px,env(safe-area-inset-left));top:66px;
+  display:grid;grid-template-columns:auto 6ch;align-items:baseline;gap:4px 12px;
+  padding:9px 12px;border-radius:13px;border:1px solid #e9edf336;
+  background:#0e1c2deb;color:#c2d2e9;pointer-events:none;user-select:none;
+  font:600 13px/1.2 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  font-variant-numeric:tabular-nums;white-space:nowrap;contain:layout paint
+}
+.preview-stats span{font-size:.8em;letter-spacing:.06em}
+.preview-stats b{text-align:right;color:white}
+.preview-stats b:first-of-type{color:#83f3d4;font-size:1.3em}
+#actual .preview-stats{top:48px}
+#court .preview-stats{left:var(--safeL,14px);top:58px}
+body>.preview-stats{top:calc(62px + var(--gutter));left:var(--gutter)}
+@media(orientation:landscape) and (min-width:520px){
+  #court .preview-stats{top:calc(66px + var(--t))}
+  body[data-view=result] #court .preview-stats{display:none}
+}
+@media(max-width:670px),(max-height:540px){
+  .preview-stats{font-size:12px;top:64px;gap:3px 8px;padding:7px 9px;border-radius:10px}
+  #stage:has(#timer:not([hidden])) .preview-stats{top:102px}
+}
+/* Leave space for the replay bar and the second image in Compare mode. */
+@media(max-height:540px) and (orientation:landscape){
+  .preview-stats{row-gap:1px;padding-block:4px}
+  #stage:has(#progress:not([hidden])) .preview-stats{top:50px}
+  #actual .preview-stats{top:22px}
+}
+@media(max-width:550px){
+  body>.preview-stats{top:calc(92px + var(--gutter))}
+}

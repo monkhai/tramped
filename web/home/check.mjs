@@ -10,6 +10,11 @@ if (capture) await mkdir(capture, {recursive:true})
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH, args:['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
 const server = process.env.PREVIEW_URL ? null : gameServer({site:true})
 const errors = []
+function assetPath(path) {
+  const url = new URL(path, origin)
+  assert.match(url.search, /^\?v=[a-f0-9]{16}$/)
+  return url.pathname
+}
 const snap = (page, name) => capture && page.screenshot({path:capture + '/' + name + '.png'})
 let origin
 
@@ -213,6 +218,9 @@ async function exercise(mobile) {
     const initialBytes = await page.evaluate(() => performance.getEntriesByType('resource').reduce((a, r) => a + r.decodedBodySize, 0))
     assert.ok(initialBytes < 900000, 'Home should not download a game bundle')
     await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll('img[src]'), image => image.decode())))
+    const posters = await page.evaluate(() => performance.getEntriesByType('resource')
+      .map(r => new URL(r.name).pathname).filter(path => path.endsWith('.webp')).sort())
+    assert.deepEqual(posters, ['/assets/entry.webp','/assets/tuck.webp'])
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
       .some(r => new URL(r.name).pathname.startsWith('/arenas/'))), false, 'Wait for Settings to load arena artwork')
     await snap(page, label + '-home')
@@ -260,7 +268,7 @@ async function exercise(mobile) {
       const view = page.viewportSize().width > page.viewportSize().height ? 'landscape' : 'portrait'
       await page.waitForFunction(path => {
         const stage = document.querySelector('.arena-stage')
-        return stage.firstElementChild.dataset.src === path && stage.querySelectorAll('[data-src]').length === 3
+        return stage.firstElementChild.dataset.src?.split('?')[0] === path && stage.querySelectorAll('[data-src]').length === 3
       }, '/arenas/' + [id, sport, view].join('-') + '.webp')
       await preview.locator('.arena-athlete').evaluate(img => img.decode())
     }
@@ -276,9 +284,9 @@ async function exercise(mobile) {
     }
     assert.ok(await female.isChecked())
     await decode(page.locator('.athlete, #choose-arena img'))
-    assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck-female.webp')
-    assert.equal(await page.getAttribute('.mini .athlete', 'src'), '/assets/entry-female.webp')
-    assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/gym-trampoline-female.webp')
+    assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck-female.webp')
+    assert.equal(assetPath(await page.getAttribute('.mini .athlete', 'src')), '/assets/entry-female.webp')
+    assert.equal(assetPath(await current.locator('.arena-athlete').getAttribute('src')), '/arenas/gym-trampoline-female.webp')
     await snap(page, label + '-female')
     if (mobile) await tap('#choose-arena')
     else {
@@ -392,18 +400,18 @@ async function exercise(mobile) {
     assert.ok(await female.isChecked())
     await decode(current.locator('img'))
     assert.equal(await selection.textContent(), 'Sofia 2022')
-    assert.ok((await current.locator('.arena-athlete').getAttribute('src')).endsWith('sofia-2022-trampoline-female.webp'))
+    assert.ok(assetPath(await current.locator('.arena-athlete').getAttribute('src')).endsWith('sofia-2022-trampoline-female.webp'))
     await snap(page, label + '-selected')
     await tap('#choose-arena')
     await venue('Nanjing 2026')
     await tap('[data-sport=dmt]')
     await painted('nanjing-2026', 'dmt')
     const wearer = preview.locator('.arena-athlete')
-    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
+    assert.ok(assetPath(await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
     const neighbour = await preview.locator('.arena-stage > :nth-child(3)').elementHandle()
     await tap('[aria-label="Next arena"]')
     await venue('Pamplona 2025')
-    assert.ok((await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
+    assert.ok(assetPath(await wearer.getAttribute('src')).endsWith('sofia-2022-dmt-female.webp'))
     await painted('pamplona-2025', 'dmt')
     assert.ok(await neighbour.evaluate(node => node === document.querySelector('.arena-stage > :first-child')))
     await snap(page, label + '-cross-preview')
@@ -429,6 +437,9 @@ async function exercise(mobile) {
     await page.waitForURL(origin + '/trampoline.html' + arenaSearch)
     await page.waitForSelector('#stage canvas[data-phase=ready]')
     assert.equal(await page.isVisible('#gameStatus'), false)
+    // The same check runs against production and preview deployments.
+    const stats = page.locator('.preview-stats')
+    const hasStats = await stats.isVisible()
     const canvas = page.locator('#stage canvas')
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.match(await canvas.getAttribute('aria-label'), /^Female gymnast/)
@@ -550,6 +561,16 @@ async function exercise(mobile) {
       assert.ok(pill.x + pill.width < award.x, 'The skill tally leaves room for the other status')
     }
     await tallyFits('#timer')
+    if (hasStats) {
+      const [fps, cpu, gpu] = await stats.locator('b').allTextContents()
+      assert.ok(Number(fps) > 0)
+      assert.match(cpu, /^<?\d+\.\d ms$/)
+      assert.match(gpu, /^(—|<?\d+\.\d ms)$/)
+      const box = await stats.boundingBox()
+      const stage = await page.locator('#stage').boundingBox()
+      assert.ok(box.x < stage.x + 30 && box.y + box.height <= stage.y + stage.height)
+      assert.equal(await stats.evaluate(el => getComputedStyle(el).pointerEvents), 'none')
+    }
     await snap(page, label + '-live-tally')
     await tap('#pause')
     const liveTally = await page.locator('#skillTally li').allTextContents()
@@ -604,8 +625,9 @@ async function exercise(mobile) {
     assert.equal(await page.isVisible('#pausedSkillTally'), false, 'A new session clears the pause history')
     await tap('#reduceGPU')
     assert.ok(await page.isChecked('#reduceGPU'))
-    await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous')
+    await page.goto(origin + '/trampoline.html' + arenaSearch + '&controls=hold&feel=release&bed=unload&lift=previous&perf=0')
     await page.waitForSelector('#stage canvas[data-phase=ready]')
+    assert.equal(await stats.count(), 0)
     assert.equal(await canvas.getAttribute('data-feel'), 'spring')
     assert.equal(await canvas.getAttribute('data-controls'), 'release')
     assert.equal(await page.isVisible('#timer'), false)
@@ -627,6 +649,7 @@ async function exercise(mobile) {
     assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
     await tap('.mini')
     await page.waitForSelector('body[data-view=ready]')
+    assert.equal(await stats.isVisible(), hasStats)
     assert.equal(new URL(page.url()).pathname, miniPath)
     assert.equal(new URL(page.url()).search, arenaSearch)
     await status('#action', 'Run')
@@ -663,11 +686,11 @@ async function exercise(mobile) {
     await male.check()
     await decode(current.locator('img'))
     assert.equal(await selection.textContent(), 'Sofia 2022')
-    assert.equal(await current.locator('.arena-athlete').getAttribute('src'), '/arenas/sofia-2022-trampoline-athlete.webp')
+    assert.equal(assetPath(await current.locator('.arena-athlete').getAttribute('src')), '/arenas/sofia-2022-trampoline-athlete.webp')
     await tap('.done')
     await page.reload()
     assert.equal(await page.getAttribute('.mini', 'href'), miniPath + '?arena=nanjing-2026&leotard=sofia-2022')
-    assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp')
+    assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck.webp')
     assert.ok(await page.isChecked('#reduce'))
     if (!mobile) {
       // Check requests, including cache hits, within this navigation.
@@ -676,11 +699,13 @@ async function exercise(mobile) {
         .filter(Boolean).sort())
       await page.goto(origin + '/turntable.html?athlete=female&pose=standing&angle=60')
       await page.waitForSelector('#loading', {state:'hidden'})
+      assert.equal(await stats.isVisible(), hasStats)
       assert.equal(await page.getAttribute('#compare', 'aria-pressed'), 'false')
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Standing at 60 degrees/)
       await page.getByRole('button', {name:'Pike', exact:true}).click()
       await page.locator('#more').click()
       await status('#angle', '061°')
+      assert.equal(await page.isVisible('#compare'), false)
       assert.match(await page.getAttribute('#model', 'aria-label'), /^Female gymnast\. Pike at 61 degrees/)
       assert.equal(new URL(page.url()).searchParams.get('athlete'), 'female')
       const returnToGame = new URL(await page.getAttribute('.brand', 'href'))
@@ -691,11 +716,12 @@ async function exercise(mobile) {
       await page.waitForFunction(() => document.getElementById('model').getAttribute('aria-label').startsWith('Male gymnast. Pike'))
       assert.equal((await studyFiles()).includes('pike'), false)
       await page.locator('#compare').click()
-      await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('/game/pike-')))
+      await page.waitForFunction(() => document.querySelector('#painting').width > 300)
+      assert.equal((await studyFiles()).filter(name => name === 'pike').length, 1)
       assert.deepEqual([...new Set(await studyFiles())], ['elbow','female','knee','lighting','male','pike','textile','womens-arm'])
       await page.goto(origin + '/?utm_source=test')
       await page.waitForSelector('.poster')
-      assert.equal(await page.getAttribute('.trampoline .athlete', 'src'), '/assets/tuck.webp',
+      assert.equal(assetPath(await page.getAttribute('.trampoline .athlete', 'src')), '/assets/tuck.webp',
         'A shared view must leave the saved preference intact')
       const suffix = '?start=1&feel=spring&bed=return&stats=max&demo=seat#demo'
       await page.goto(origin + '/' + suffix)

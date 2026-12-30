@@ -46,12 +46,16 @@ struct Q {
 };
 V load(const double *x){return {x[0],x[1],x[2]};}
 double rounded(double x){
- const double a=x*1e7,k=floor(a);
+ const double a=x*1e7;
 #ifdef __wasm__
- // Math.round keeps the sign for small negative inputs, including -0.
- if(a>=-.5&&a<=0)return __builtin_copysign(0.,a);
-#endif
+ // f64.nearest preserves signed zero and rounds ties to even.
+ // Math.round takes the higher value on ties, including negative ones.
+ const double k=__builtin_nearbyint(a);
+ return (a-k==.5?k+1:k)/1e7;
+#else
+ const double k=floor(a);
  return (k+(a-k>=.5))/1e7;
+#endif
 }
 void store(double* x,V a){x[0]=rounded(a.x);x[1]=rounded(a.y);x[2]=rounded(a.z);}
 struct Body {
@@ -69,7 +73,7 @@ struct Body {
  double response(V r,V n)const{return n.dot(linear(n)+angular(r,n).cross(r));}
  void impulse(V r,V j){v=v+linear(j);w=w+angular(r,j);}
 };
-struct Joint{Body *b; V axis[2]; double target;};
+struct Joint{Body *b; V axis[2]; double target,denominator[2];};
 struct Hit{Body *b;V ra,rb;double target,k[3],lambda[3];};
 constexpr V axes[]={{0,1,0},{0,0,-1},{-1,0,0}};
 double quad(V a,V b,V r){return a.x*b.x*r.x+a.y*b.y*r.y+a.z*b.z*r.z;}
@@ -123,58 +127,7 @@ extern "C" void arenaSkin(double *d,int size){
    else {p[20]=result.x;p[21]=result.y;p[22]=result.z;}
  }
 }
-using F=ArenaPoint;
-// Metal's original normal pass uses floats throughout. Three.js accumulates
-// into floats after computing each cross product at JS number precision.
-template<class Index>
-static void vertexNormals(const F* p,F* n,const Index* ix,int count,int indices){
- for(int i=0;i<count;i++)n[i]={};
- for(int i=0;i+2<indices;i+=3){
-   unsigned a=ix[i],b=ix[i+1],c=ix[i+2];
-   if(a>=unsigned(count)||b>=unsigned(count)||c>=unsigned(count))return;
-#ifdef __wasm__
-   const V u{double(p[c].x)-p[b].x,double(p[c].y)-p[b].y,double(p[c].z)-p[b].z};
-   const V v{double(p[a].x)-p[b].x,double(p[a].y)-p[b].y,double(p[a].z)-p[b].z};
-   const V t=u.cross(v);
-#else
-   const F u{p[b].x-p[a].x,p[b].y-p[a].y,p[b].z-p[a].z};
-   const F v{p[c].x-p[a].x,p[c].y-p[a].y,p[c].z-p[a].z};
-   const F t{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
-#endif
-   for(int j=0;j<3;j++){auto& f=n[ix[i+j]];f.x+=t.x;f.y+=t.y;f.z+=t.z;}
- }
- for(int i=0;i<count;i++){
-   auto& f=n[i];
-#ifdef __wasm__
-   const V v{f.x,f.y,f.z};
-   const double length=sqrt(v.dot(v)),s=length?1/length:1;
-   f.x*=s;f.y*=s;f.z*=s;
-#else
-   float l=sqrtf(f.x*f.x+f.y*f.y+f.z*f.z);
-   if(l>0){f.x/=l;f.y/=l;f.z/=l;}
-#endif
- }
-}
-extern "C" void arenaNormals(const F* p,F* n,const void* ix,int count,int indices,int indexBytes){
- if(indexBytes==2)vertexNormals(p,n,static_cast<const unsigned short*>(ix),count,indices);
- else vertexNormals(p,n,static_cast<const unsigned*>(ix),count,indices);
-}
-extern "C" void arenaBounds(const F* p,int count,double* out){
- if(count<1)return;
- V lo{p[0].x,p[0].y,p[0].z},hi=lo;
- for(int i=1;i<count;i++){
-   const auto v=p[i];
-   lo={min(lo.x,v.x),min(lo.y,v.y),min(lo.z,v.z)};
-   hi={max(hi.x,v.x),max(hi.y,v.y),max(hi.z,v.z)};
- }
- const auto c=(lo+hi)*.5;
- double r2=0;
- for(int i=0;i<count;i++){
-   const V d{c.x-p[i].x,c.y-p[i].y,c.z-p[i].z};
-   r2=max(r2,d.dot(d));
- }
- out[0]=c.x;out[1]=c.y;out[2]=c.z;out[3]=sqrt(r2);
-}
+#include "normals.hpp"
 #include "support.hpp"
 
 // Apply the same 22 Jacobi steps as shoulderSurface on the full mesh.

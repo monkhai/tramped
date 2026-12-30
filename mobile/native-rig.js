@@ -1,183 +1,270 @@
-import * as T from 'three'
-import {transform} from 'arena-transform'
-import {updateLeg,torsoInputs} from '../engine/packets.js'
-import {bedGrid} from '../engine/surface.js'
+import {BufferGeometry,BufferAttribute,Color,Group,Mesh,Matrix4,Vector2} from 'three'
+import {assembleTrampoline} from '../studies/trampoline/model.js'
+import {bindBedMesh} from '../studies/trampoline/bed.js'
+import {createView,playStage} from '../web/play-stage.js'
+import {castRig} from '../web/visuals/rig.js'
+import {weights,openLight} from '../web/visuals/pose-light.js'
+import {createPalette} from '../web/cast/palette.js'
+import {fitNeckline} from '../web/cast/neckline.js'
+import {arenaById} from '../web/arenas/catalog.js'
+import {seating} from '../web/film/seats.js'
+import {eventFloor,layout,fitHall} from '../web/film/competition.js'
+import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
+import {women} from '../web/arenas/finals.js'
+import {track,firstDrop} from '../web/film/camera.js'
+import {shutter} from '../web/film/shutter.js'
+import {focusPlane} from '../web/film/focus.js'
+import {reach} from '../web/film/reach.js'
+import {createFootRoll} from '../web/film/foot-roll.js'
+import {createTension} from '../web/film/tension.js'
+import {bedFit} from './bed-fit.js'
+import {bedContacts} from '../web/film/bed-shadow.js'
 
-// Only static inputs are baked. Positions, UVs, normals and lights still
-// follow the live skeleton, including interrupted transitions and seat drops.
 const data=__DATA__
-const smooth=T.MathUtils.smoothstep,rad=Math.PI/180
-const unit=new Float32Array(new T.Matrix4().elements)
-const types={Float32Array,Float64Array,Uint8Array,Uint32Array}
+const unit=new Matrix4().elements
+const types={Float32Array,Uint8Array,Uint16Array,Int16Array,Uint32Array}
 const signature=new Uint8Array(32)
 if(!globalThis.arenaRead(0,signature)||String.fromCharCode(...signature)!==data.signature)
   throw Error('Mismatched Tramped graphics. Rebuild the app bundle.')
-// Inflate straight into the final typed array, including when the kernel
-// reserves output space after it. No full-room scratch copy or resident atlas.
-function unpack([offset,n,t,length],reserve=0){
-  const result=new types[t](n+reserve)
-  const target=reserve?result.subarray(0,n):result
-  const ok=length?globalThis.arenaInflate(offset,length,target):globalThis.arenaRead(offset,target)
-  if(!ok)throw Error('Missing art data at '+offset)
-  return result
+globalThis.artRevision='web/cast + web/film · '+data.signature.slice(0,10)
+
+function unpack([offset,n,type,length]){
+  const out=new types[type](n)
+  if(!(length?globalThis.arenaInflate(offset,length,out):globalThis.arenaRead(offset,out)))
+    throw Error('Missing scene data at '+offset)
+  return out
 }
-export function read(name,reserve=0){
-  return unpack(data.table[name],reserve)
-}
-function output(packet,key,n,table=data.table){
-  return new Float32Array(packet.buffer,packet.byteOffset+table[key][1]*8,n)
-}
-function attach(spec,parents,load=read){
-  const m=new T.Mesh()
-  m.name=spec.name
-  m.material.name=spec.material
-  m.matrixAutoUpdate=false
-  m.matrix.fromArray(spec.matrix)
-  const position=new T.BufferAttribute(load(spec.pos),3)
-  m.geometry.setAttribute('position',position)
-  if(spec.norm){
-    const {mode,dynamic,width,height}=spec
-    const entry=m.readyMesh={m,pos:position.array,mode,dynamic,width,height,instances:unit,world:new Float32Array(17)}
-    for(const slot of ['norm','uv','index','texture','rgb','extra'])entry[slot]=load(spec[slot])
+
+function drawable(spec,textures){
+  const {name,mode,matrix,double,param,gain,image,width,height}=spec
+  const item={name,mode,double,world:new Float32Array(17),param:new Float32Array([...(param??[0,0,0,0]),gain??0,Number(!!image),Number(!!spec.roots||mode===9&&!!spec.extra),Number(!!spec.uv)]),
+    instances:spec.instances?unpack(spec.instances):new Float32Array(unit)}
+  item.world.set(matrix??unit)
+  for(const k of ['pos','index','norm','uv','rgb','extra','sculpt'])if(spec[k])item[k]=unpack(spec[k])
+  if(spec.roots){
+    item.roots=unpack(spec.roots)
+    ;[item.rootWidth,item.rootHeight]=spec.rootSize
   }
-  parents[spec.parent].add(m)
-  return m
-}
-export function createArenaRoom(id){
-  const group=new T.Group()
-  for(const spec of data.rooms[id])attach(spec,[group],unpack)
-  return group
-}
-export function createGym(){
-  const group=new T.Group()
-  for(const spec of data.objects)attach(spec,[group])
-  return group
-}
-
-// The contact rig only needs the skeleton and both unmodified soles. No
-// duplicate jersey, face, lights or trouser mesh is required for inertia.
-function measureOnly(sides){
-  for(let i=0;i<2;i++)attach(data.meter[i],[sides[i].ankle])
-  return {deform:()=>{},dress:null}
-}
-// The three independent mesh jobs share one bridge call. Each gets its own
-// disjoint view, with a private output and scratch region after its bind data.
-function poseBatch(legs,torso,table,load){
-  const count=torso.geometry.attributes.position.count
-  const sizes=[legs[0].geometry.attributes.position.count*4,legs[1].geometry.attributes.position.count*4,0,count*3+140]
-  const keys=['leg0','leg1','skin','body']
-  const offsets=[8]
-  for(let i=0;i<4;i++)offsets.push(offsets[i]+table[keys[i]][1]+sizes[i])
-  const work=new Float64Array(offsets[4])
-  work[0]=6;work.set(offsets,2)
-  const parts=keys.map((key,i)=>{
-    const p=work.subarray(offsets[i],offsets[i+1])
-    p.set(load(key))
-    return p
-  })
-  return {work,parts,table}
-}
-
-function legMesh(mesh,sock,index,side,state,batch){
-  const pos=mesh.geometry.attributes.position,feet=sock.geometry.attributes.position
-  // Initial support is sampled before the first visible pose, in the same
-  // neutral inspection stance as the original display rig.
-  feet.array.set(read('flat'+index))
-  const leg=batch.parts[index],foot=read('foot'+index,2*feet.count)
-  const points=output(leg,'leg'+index,pos.count*5,batch.table),uv=points.subarray(pos.count*3)
-  const xyz=points.subarray(0,pos.count*3),sole=output(foot,'foot'+index,feet.count*3)
-  const {thigh,knee,ankle}=side
-  let first=true
-  const prepare=()=>{
-    const point=smooth(-ankle.rotation.z,9*rad,73*rad),squeeze=(state.grab??0)*point
-    if(first||foot[2]!==point||foot[3]!==squeeze){
-      foot[2]=point;foot[3]=squeeze
-      globalThis.arenaMesh(foot)
-      feet.array.set(sole)
-      feet.needsUpdate=true
+  if(image){
+    item.image=image
+    if(globalThis.arenaTexture){
+      const [offset,length]=image
+      if(!textures.has(offset))textures.set(offset,globalThis.arenaTexture(offset,length,spec.patch??[]))
+      item.upload=textures.get(offset)
     }
-    if(!updateLeg(leg,thigh,knee,ankle,state,first))return
-    first=false
-    batch.work[1]|=1<<index
+  }else if(spec.texture){
+    item.width=width
+    item.height=height
+    item.texture=unpack(spec.texture)
   }
-  const flush=()=>{
-    pos.array.set(xyz)
-    mesh.readyMesh.uv.set(uv)
-    pos.needsUpdate=true
-  }
-  return {prepare,flush}
+  return item
 }
 
-function upperMesh(mesh,bones,joints,sides,state,batch){
-  const p=mesh.geometry.attributes.position,n=p.count
-  const skin=batch.parts[2],body=batch.parts[3]
-  const out=output(body,'body',n*3,batch.table)
-  const transforms=bones.map(transform),chest=transforms[3].t
-  const armRotation=new T.Quaternion()
-  const curl=[0,0]
-  for(let i=0;i<2;i++)sides[i].wrist.userData.curl=v=>{curl[i]=v}
-  body[2]=batch.table.body[1]
-  const inputs=torsoInputs(skin,body,transforms,joints,sides,state)
-  state.plantHands=(heightAt,weight)=>{
-    const grid=bedGrid(heightAt)
-    if(!weight||!state.sit||!grid)return
-    inputs.plant(grid,mesh.matrixWorld.elements,weight)
-    batch.work[1]=8
-    globalThis.arenaMesh(batch.work)
-    p.array.set(out)
-    p.needsUpdate=true
+// Match the packed Frame and Exposure blocks in athlete.metal. Pass the
+// palette, contact capsules and the lens sample, never posed vertices.
+const lens=208+94*4
+const light=globalThis.metalLight=new Float32Array(lens+124)
+const poseWeights=light.subarray(0,9)
+const edge=new Color()
+const pad=globalThis.arenaPad=new Float32Array(4)
+export function venueItems(id){
+  const {interior,objects,seats,pad:colour}=data.rooms[id]
+  light[21]=interior
+  pad.set(colour)
+  pad[3]=Number(interior!==0)
+  const textures=new Map()
+  const items=objects.map(spec=>drawable(spec,textures))
+  if(seats){
+    const entry=eventFloor(arenaById(id)),wall=new Group()
+    const lower=seating(unpack(seats.bytes),seats.kind,entry,{},'trampoline')
+    wall.add(lower)
+    fitHall(wall,layout(entry,'trampoline'))
+    wall.position.y=-TRAMPOLINE.height
+    wall.updateMatrixWorld(true)
+    for(const m of lower.children){
+      const a=m.geometry.attributes,c=a.color,scale=m.material.color.r/65535
+      const item=drawable({mode:9,double:true,name:m.name,image:seats.image,matrix:m.matrixWorld.elements},textures)
+      item.pos=a.position.array
+      item.index=new Uint32Array(m.geometry.index.array)
+      item.uv=Float32Array.from(a.uv.array,x=>x/65535)
+      item.param[7]=1
+      const rgb=item.rgb=new Float32Array(c.count*4)
+      for(let i=0,j=0;i<c.array.length;i+=3,j+=4){
+        rgb[j]=scale*c.array[i]
+        rgb[j+1]=scale*c.array[i+1]
+        rgb[j+2]=scale*c.array[i+2]
+        rgb[j+3]=1
+      }
+      items.push(item)
+    }
   }
-  const prepare=()=>{
-    const angle=joints.shoulder.rotation.z,lift=smooth(angle,65*rad,175*rad)
-    for(let i=0;i<transforms.length;i++)transforms[i].update()
-    if(lift)for(let i=0;i<2;i++)
-      transforms[5+3*i].update(armRotation.fromArray(chest).multiply(sides[i].shoulder.quaternion))
-    if(inputs.prepare(lift,angle,curl))batch.work[1]|=4
-  }
-  const flush=()=>{
-    p.array.set(out)
-    p.needsUpdate=true
-    inputs.save()
-  }
-  return {prepare,flush}
+  return items
 }
 
-export function nativeRig(root,base,joints,sides,finish){
-  if(!finish||finish.contactsOnly)return measureOnly(sides)
-  const athlete=data.athletes[finish.state.female?'female':'male']
-  const load=name=>unpack(athlete.table[name])
-  // Wrist-to-shin transforms are calibrated from the complete pike on the
-  // build host, never from the first interrupted grip during a live run.
-  for(let i=0;i<2;i++)sides[i].wrist.userData.calf=new T.Matrix4().fromArray(athlete.calves[i])
-  const bindings=[root,joints.neck,base,...sides.map(s=>s.ankle)]
-  const legs=[],feet=[]
-  let torso
-  for(const spec of athlete.objects){
-    const m=attach(spec,bindings,load)
-    if(spec.mode===3)torso=m
-    else if(spec.mode===4)legs.push(m)
-    else if(spec.dynamic)feet.push(m)
+// Keep positions, normals and indices in a single typed array for native
+// builds. A kit change refits the mesh in place. The JS reference uses
+// Three's indexed normal calculation on the same geometry.
+class CastGeometry extends BufferGeometry {
+  constructor(skin){
+    super()
+    if(__PACKED__&&globalThis.arenaCastNormals){
+      const n=skin.pos.length
+      this.stream=new Uint8Array(8*n+4*skin.index.length)
+      const pos=new Float32Array(this.stream.buffer,0,n)
+      const norm=new Float32Array(this.stream.buffer,4*n,n)
+      const index=new Uint32Array(this.stream.buffer,8*n)
+      pos.set(skin.pos)
+      index.set(skin.index)
+      skin.pos=pos
+      skin.index=index
+      this.setAttribute('normal',new BufferAttribute(norm,3))
+    }
+    this.setAttribute('position',new BufferAttribute(skin.pos,3))
+    this.setIndex(new BufferAttribute(skin.index,1))
   }
-  // Retain the web rig's draw order at the two shared sock cuffs.
-  base.children.splice(base.children.indexOf(legs[0]),1)
-  base.children.splice(base.children.indexOf(sides[1].thigh),0,legs[0])
-  root.updateMatrixWorld(true)
-  const bones=[base,joints.lumbar,joints.middle,joints.chest,joints.neck,
-    ...sides.flatMap(s=>[s.shoulder,s.elbow,s.wrist])]
-  const batch=poseBatch(legs,torso,athlete.table,load)
-  if(finish.state.female)finish.state.hips={1:sides[0].thigh,[-1]:sides[1].thigh}
-  const a=legMesh(legs[0],feet[0],0,sides[0],finish.state,batch)
-  const b=legMesh(legs[1],feet[1],1,sides[1],finish.state,batch)
-  const c=upperMesh(torso,bones,joints,sides,finish.state,batch)
-  function deform(){
-    batch.work[1]=0
-    a.prepare();b.prepare();c.prepare()
-    const dirty=batch.work[1]
-    if(!dirty)return
-    globalThis.arenaMesh(batch.work)
-    if(dirty&1)a.flush()
-    if(dirty&2)b.flush()
-    if(dirty&4)c.flush()
+  computeVertexNormals(){
+    if(!this.stream)return super.computeVertexNormals()
+    if(!globalThis.arenaCastNormals(this.stream,this.attributes.position.count))
+      throw Error('Invalid cast geometry')
+    this.attributes.normal.needsUpdate=true
   }
-  return {deform,dress:null}
+}
+
+function makeCast(id){
+  const {body,hair}=data.athletes[id]
+  const rig=castRig(id),palette=createPalette(rig)
+  const skin=drawable(body),locks=hair.map(o=>drawable(o))
+  const joints=unpack(body.joints),rows=unpack(body.rows)
+  const g=new CastGeometry(skin)
+  g.setAttribute('cut',new BufferAttribute(skin.uv,4))
+  g.setAttribute('castWeight',new BufferAttribute(skin.rgb,4,true))
+  g.setAttribute('castIndex',new BufferAttribute(joints,4))
+  g.setAttribute('castRow',new BufferAttribute(rows,1))
+  // The web loader constructs this field from the same positions and
+  // topology. Recreate it once before the neckline takes its bind copy.
+  g.computeVertexNormals()
+  skin.norm=g.attributes.normal.array
+  g.userData.shoulders={image:{data:skin.sculpt}}
+  // Keep the three normalized light channels and the four joint indices
+  // byte-packed. A signed row selects shoulder or toe displacement.
+  const columns=[joints,...body.shade.map(unpack)].map(a=>new Uint32Array(a.buffer))
+  const binding=skin.extra=new Uint32Array(5*rows.length)
+  for(let i=0;i<rows.length;i++){
+    for(let j=0;j<4;j++)binding[5*i+j]=columns[j][i]
+    binding[5*i+4]=rows[i]
+  }
+  const subject=rig.castSurface=new Mesh(g)
+  subject.userData.cast=palette
+  rig.root.add(subject)
+  light[31]=Number(rig.female)
+  const fit=rig.female?fitNeckline(g):null
+  function dress(id){
+    light[27]=Number(rig.female||id!=='gym')
+    if(!fit)return
+    const pattern=women[id]
+    fit(pattern)
+    light[22]=pattern.sleeve
+    light[23]=pattern.stand
+    edge.setHex(pattern.edge).toArray(light,24)
+    return {pos:g.attributes.position.array,norm:g.attributes.normal.array,uv:g.attributes.cut.array}
+  }
+  function pose(feet,fitted,state){
+    palette.update(feet.right,feet.left,fitted,state)
+    weights(fitted,poseWeights)
+    light[10]=openLight(light[0],fitted.grab??0)
+    light[11]=openLight(light[1],fitted.cradle??0)
+    light.set(palette.capWeights.value,12)
+    light[20]=palette.toePoint.value
+    light.set(palette.uniform.value,208)
+    skin.world.set(subject.matrixWorld.elements)
+    for(const lock of locks)lock.world.set(rig.joints.neck.matrixWorld.elements)
+  }
+  return {rig,pose,dress,items:[skin,...locks]}
+}
+
+function apparatus(){
+  const items=data.frame.map(s=>drawable(s))
+  const cloth=items.find(m=>m.mode===2)
+  const wire=items.find(m=>m.instances.length>16)
+  cloth.dynamic=true
+  wire.moving=true
+  const trampoline=assembleTrampoline('game',{
+    createSupports:()=>new Group(),createPads:()=>new Group(),
+    createBed:dimensions=>bindBedMesh(dimensions,(w,h,nx,nz)=>{
+      const g=new BufferGeometry()
+      g.parameters={width:w,height:h,widthSegments:nx,heightSegments:nz}
+      g.setAttribute('position',new BufferAttribute(cloth.pos.slice(),3))
+      g.setAttribute('normal',new BufferAttribute(cloth.norm.slice(),3))
+      g.setIndex(new BufferAttribute(cloth.index,1))
+      return new Mesh(g)
+    })
+  })
+  const {bed,suspension}=trampoline
+  const coils=suspension.children.find(m=>m.isInstancedMesh)
+  if(coils.instanceMatrix.array.length!==wire.instances.length)throw Error('Spring layout changed')
+  let last,version=-1
+  function capture(){
+    // Tension temporarily swaps draw buffers. Keep stable views on the
+    // Swift side and include the transition back to the measured surface.
+    const {position,normal}=bed.geometry.attributes
+    if(position!==last||position.version!==version){
+      cloth.pos.set(position.array)
+      cloth.norm.set(normal.array)
+      wire.instances.set(coils.instanceMatrix.array)
+      cloth.world[16]++
+      last=position
+      version=position.version
+    }
+  }
+  return {items,trampoline,capture}
+}
+
+export function stage(canvas,camera,arenas,id,kit){
+  const cast=makeCast(id),{rig}=cast
+  cast.dress(kit)
+  const {items,trampoline,capture}=apparatus()
+  const fit=bedFit(trampoline.bed)
+  const feet=createFootRoll(rig,trampoline,fit.gap),tension=createTension(trampoline,rig,fit)
+  const contacts=bedContacts(trampoline,rig,fit.section)
+  if(contacts.points.length!==44||contacts.detail.length!==16)throw Error('Bed contact layout changed')
+  const vp=new Matrix4(),focus=new Vector2(),flow=shutter(rig)
+  const {cameraStep,priorEye,olderEye,landmarks,athleteBounds}=flow.uniforms
+  function expose(cam,sample){
+    const height=canvas.pixels??canvas.height,width=Math.round(cam.aspect*height)
+    focusPlane(focus,cam,rig.joints.hip,height)
+    flow.sample(sample,cam,width,height)
+    light[lens]=1/width
+    light[lens+1]=1/height
+    focus.toArray(light,lens+2)
+    cameraStep.value.toArray(light,lens+4)
+    priorEye.value.toArray(light,lens+8)
+    olderEye.value.toArray(light,lens+24)
+    athleteBounds.value.toArray(light,lens+40)
+    for(let i=0;i<20;i++)landmarks.value[i].toArray(light,lens+44+i*4)
+  }
+  const look={
+    track,reach,firstDrop,light(){},prepare(){},contact(){},
+    draw(_,scene,cam,{state,fitted,sample}){
+      try{
+        feet.apply(state,fitted)
+        cast.pose(feet,fitted,state)
+        tension.apply(state)
+        contacts.update()
+        for(let i=0;i<contacts.points.length;i++)contacts.points[i].toArray(light,32+4*i)
+        capture()
+        cam.updateMatrixWorld()
+        cam.position.toArray(light,28)
+        expose(cam,sample)
+        camera.set(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements)
+      }finally{
+        tension.restore()
+        feet.restore()
+      }
+    }
+  }
+  const view=createView(canvas,null,arenas,look)
+  const world=playStage(view,trampoline,new Group(),rig,()=>{})
+  view.scene.updateMatrixWorld(true)
+  globalThis.inspectCast?.(rig.root.parent.position,rig.castSurface)
+  return {render:world.render,dress:cast.dress,items:[...items,...cast.items]}
 }

@@ -1,4 +1,4 @@
-import {Euler,MathUtils,Quaternion,Vector3} from 'three'
+import {BufferAttribute,Euler,MathUtils,Quaternion,Vector3} from 'three'
 import source from '../../pose/assets/pelvis.json' with {type:'json'}
 import {waistSection} from './female.js'
 import {legPoint} from './legs.js'
@@ -12,13 +12,21 @@ export const pelvis={steps,join:.242,count:vertices.length}
 // of each leg. Reverse the winding when mirroring the second half.
 function attach(g,side,start){
   const index=i=>i>=steps?start+i-steps:side===1?i:(steps-i)%steps
-  const triangles=Array.from(g.index.array)
+  const source=g.index.array
+  const Index=g.attributes.position.count>65535?Uint32Array:Uint16Array
+  const triangles=new Index(source.length+6*quads.length)
+  triangles.set(source)
+  let at=source.length
   for(const face of quads){
     const a=index(face[0]),b=index(face[1]),c=index(face[2]),d=index(face[3])
-    if(side===1)triangles.push(a,c,b,a,d,c)
-    else triangles.push(a,b,c,a,c,d)
+    triangles[at++]=a
+    triangles[at++]=side===1?c:b
+    triangles[at++]=side===1?b:c
+    triangles[at++]=a
+    triangles[at++]=side===1?d:c
+    triangles[at++]=side===1?c:d
   }
-  g.setIndex(triangles)
+  g.setIndex(new BufferAttribute(triangles,1))
 }
 
 export function fitPelvis(g,side,thigh,state){

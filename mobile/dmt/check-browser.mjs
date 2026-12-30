@@ -21,14 +21,15 @@ function clock(){
   for(const type of ['pointerdown','pointerup','pointermove','keydown','keyup']){
     window.addEventListener(type,e=>Object.defineProperty(e,'timeStamp',{value:time}),true)
   }
+  window.frameAfter=ms=>{
+    time+=ms
+    const batch=Array.from(queue.values())
+    queue.clear()
+    for(const fn of batch)fn(time)
+  }
   window.renderTick=tick=>{
     const next=800+tick*5/.85
-    do{
-      time=Math.min(next,time+350)
-      const batch=Array.from(queue.values())
-      queue.clear()
-      for(const fn of batch)fn(time)
-    }while(time<next)
+    do{window.frameAfter(Math.min(next-time,350))}while(time<next)
   }
 }
 async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',web=!mobile}={}){
@@ -190,6 +191,29 @@ async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',
       assert.match(skills,{quad:/Quad back tuck/i,rudy:/Quad back tuck/i,full:/Full in triple pike/i,
         split:/Triff half in half out pike/i}[combo])
     }else if(mobile)assert.match(skills,/Half out pike/i)
+    if(!web&&!combo){
+      const frames=await page.evaluate(()=>{
+        const seek=document.getElementById('seek')
+        const step=ms=>{window.frameAfter(ms);return Number(seek.value)}
+        const play=()=>document.getElementById('playback').click()
+        const scrub=i=>{
+          seek.value=i
+          seek.dispatchEvent(new Event('input'))
+          step(16)
+        }
+        document.getElementById('review').click()
+        const opening=[step(16),step(454),step(1000/120)]
+        scrub(705)
+        const paused=step(500)
+        play()
+        const resume=[step(16),step(1000/60)]
+        scrub(seek.max)
+        play()
+        const restart=[step(16),step(518),step(1000/60)]
+        return {opening,paused,resume,restart}
+      })
+      assert.deepEqual(frames,{opening:[0,0,1],paused:705,resume:[705,707],restart:[0,0,2]})
+    }
     if(combo==='quad'){
       assert.ok(await page.locator('#chooseArena .arena-mark svg:last-child').isVisible())
       // Exercise the file fallback even on systems with a native share sheet.

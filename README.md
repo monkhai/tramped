@@ -91,7 +91,7 @@ Double Mini uses the same twist and opening rules with its own takeoff strength,
 
 ## Trampoline for iPhone
 
-Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
+The iPhone build reads the same athlete and competition artwork as the web game from this checkout. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. For the standalone Release app, run `npm run ios:release` in `mobile/` with XcodeGen installed. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
 
 ## Athlete study
 
@@ -99,7 +99,7 @@ Open the [athlete study](web/turntable.html) to inspect either faceless gymnast 
 
 [Inspect the female gymnast](http://127.0.0.1:5280/turntable.html?athlete=female&pose=standing&angle=60) or [compare a seat drop](http://127.0.0.1:5280/turntable.html?pose=seat&angle=45) on the local server. Compare is available on the men’s model, matching the original pose paintings. Drag to orbit, press an arrow key to step one degree or hold Shift to step 45°. Drag vertically to tilt the model with Compare off, or to pan when zoomed in.
 
-The [desktop athletes](web/cast/ORIGIN.md) are two different fits of Meta’s Momentum Human Rig. They have continuous, featureless heads and separate hair. The same dressed surfaces are used in the games and the viewer. [Reproduce the Blender Cycles stills and contact shading](scripts/athlete/cycles/README.md) to check the fit under studio or venue lighting.
+The [web and Metal athletes](web/cast/ORIGIN.md) are two different fits of Meta’s Momentum Human Rig. They have continuous, featureless heads and separate hair. The same dressed surfaces are used in the games and the viewer. [Reproduce the Blender Cycles stills and contact shading](scripts/athlete/cycles/README.md) to check the fit under studio or venue lighting.
 
 ### Earlier studies
 
@@ -121,7 +121,7 @@ npm run build
 
 Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. Each game's `build.mjs` bundles the game and assets into a standalone `index.html`. Free Play ships prebuilt. Run `npm run build` to generate both pages after cloning.
 
-For the hosted site, `npm run build:site` splits the two games into shared, content-hashed files under `dist/game/`. Both games and the pose viewer fetch the selected gymnast's model and textures from the same URLs. The viewer only requests a reference painting when Compare is open. Each standalone page still works offline.
+For the hosted site, `npm run build:site` splits the games and pose viewer into shared, content-hashed files under `dist/game/`. Each page starts fetching the selected gymnast and, for the games, the current room as soon as it reads the page header. The viewer fetches a lossless reference painting only when Compare is visible. The [size guide](web/arenas/size.md) explains which files count toward a cold visit. The standalone games still work offline.
 
 Both games and the pose viewer open in side view. Choose a competition venue to see the audience in the lower stands. The training gym stays empty. For lighter rendering, pause with **Esc** (**H** during a Double Mini replay) and turn on **Reduce GPU use**. This limits the picture to 60 fps and a 1280 × 720 pixel budget. Controls, physics and scoring keep their original timing.
 
@@ -130,6 +130,31 @@ The [desktop rendering notes](design/materials/desktop.md) link the competition 
 The games use the [shared math library](engine/README.md). The browser builds embed WebAssembly and the iPhone app compiles the same C++ directly. No compiler is needed for ordinary web builds. Run `npm run test:wasm` to exercise the browser engine or `npm run check:release` to compare both browser paths against the previous release in Git.
 
 The browser and iOS trampoline games share the [landing and frame interpolation code](proofs/README.md). Run `npm run check:contact` to reproduce the original jitter and measure the correction. Add `-- --sweep` for the 600 release timings.
+
+### Preview performance
+
+Vercel previews and local builds on feature branches show a panel on the left of each game and the athlete viewer. The readings update twice a second during play.
+
+| Reading | What it measures |
+| --- | --- |
+| FPS | Frames drawn per second. A resting game can stop drawing and show zero. |
+| CPU | Average milliseconds spent updating the game and submitting a frame, including any stalls. |
+| GPU | Average milliseconds for sampled drawing commands. A dash means no valid timing is available yet, or the browser lacks GPU timer queries. |
+
+At 60 FPS a new picture is due every 16.7 ms. A GPU reading of 1.7 ms uses about 10% of that time. At 120 FPS the same work uses about 20% of the 8.3 ms interval. CPU and GPU work can overlap. Read each against the interval separately. System GPU utilization includes other apps and the browser compositor.
+
+Add `?perf=0` to a preview URL to hide the panel for a recording. Run `TRAMPED_PREVIEW=0 npm run web` when refreshing the checked-in offline pages. A detached checkout can opt in with `TRAMPED_PREVIEW=1`. Production deployments and builds on `main` omit the panel. The [iOS pack](mobile/README.md#run) uses the same rules.
+
+### Compare two builds
+
+Build the site in each checkout. Set `BASELINE_ROOT` to the other checkout’s absolute path when running the following checks. They use Playwright and Chromium. Set `CHROMIUM_PATH` to select an installed browser.
+
+- `npm run check:load -- --fallbacks` measures cold and repeat loads at 20 Mbps with 30 ms latency. It checks first frames for Home, both sports and the viewer, including games with WebAssembly blocked or missing.
+- `npm run check:play -- --venues` compares frames, triangles and buffer uploads during play. It includes alternate leotards, camera changes and zoom in Nanjing, Tokyo and St Petersburg. Add `--software` to either browser check to use SwiftShader for reproducible pixel comparisons.
+- `npm run check:gpu -- 60 --skills` drives 16 seconds of Trampoline and 9 seconds of Double Mini with active controls. The pass ends before the idle result screen can skew the frame rate. Replace `60` with `120` for a 120 Hz target. Use an idle machine with hardware acceleration and WebGL 2 timer queries. Compare the same renderer, resolution and sample count. The report separates per-frame WebGL uploads (`bytes`) from typed array copies (`setBytes`).
+- `npm run check:site` exercises phone and desktop navigation, preferences and both sports on the current build. `node scripts/check-arenas.mjs` checks all venues, kit changes and recovery after a failed room load.
+
+### Authoring
 
 Run `npm run studio` for the pose editor, `npm run transitions` for the frame editor, and `npm run web` to rebuild Free Play after saving changes. The [trampoline viewer](studies/trampoline/index.html) shows the spring assemblies and moving bed in isolation. Two offline comparison tests require a local recording archive and skip automatically on a clean checkout.
 

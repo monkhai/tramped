@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {indexed} from '../dmt/materials.js'
 import {refreshNormals} from '../../pose/normals.js'
 import {groundDouble,coverContact} from './double-shadow.js'
 import {landingNormals,landingRelief,lightLanding} from './landing-finish.js'
@@ -684,11 +685,16 @@ function fasteners(frame,zinc,steel){
   const a=[bright.geometry],b=[dark.geometry]
   for(const side of sides){
     function disc(list,x,y,z,r,t,count=12){
-      const cylinder=new T.CylinderGeometry(r,r,t,count)
-      const shape=cylinder.rotateX(PI/2).translate(x,y,side*z).toNonIndexed()
-      if(count===6)shape.computeVertexNormals()
-      list.push(shape)
+      const cylinder=new T.CylinderGeometry(r,r,t,count).rotateX(PI/2).translate(x,y,side*z)
+      if(count!==6){
+        list.push(cylinder)
+        return
+      }
+      // Adjacent faces of a hex nut need distinct normals at the same edge.
+      const nut=cylinder.toNonIndexed()
       cylinder.dispose()
+      nut.computeVertexNormals()
+      list.push(indexed(nut))
     }
     for(const {pivotX:x} of feet){
       const y=railLevel(x)-.055

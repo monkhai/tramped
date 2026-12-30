@@ -3,6 +3,9 @@ import XCTest
 
 final class ArenaChecks: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "com.monkhai.tramped.metal")
+    // The iPhone app can run in a centred window on iPad. Element frames
+    // are in screen coordinates, but the app's reported origin stays zero.
+    private var gameWindow: XCUIElement { app.windows.firstMatch }
     private var choose: XCUIElement { app.buttons["chooseArenaSetting"] }
     private var use: XCUIElement { app.buttons["useArena"] }
 
@@ -150,10 +153,10 @@ final class ArenaChecks: XCTestCase {
         start.tap()
         let end = app.buttons["End routine"]
         XCTAssertTrue(end.waitForExistence(timeout: 6))
-        XCTAssertEqual(end.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertEqual(end.frame.midX, gameWindow.frame.midX, accuracy: 1)
         XCTAssertFalse(end.frame.intersects(app.buttons["Home"].frame))
         XCTAssertFalse(end.frame.intersects(app.buttons.matching(NSPredicate(format:"label BEGINSWITH 'Camera zoom,'")).firstMatch.frame))
-        let twist = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.83))
+        let twist = app.staticTexts["½ Twist"]
         // Tap once in each flight. Follow the actual landing counter rather
         // than accumulating the simulator's rendering and input delays.
         for i in 1...10 {
@@ -167,7 +170,7 @@ final class ArenaChecks: XCTestCase {
         }
         let finish = app.descendants(matching: .any)["Routine finished"]
         XCTAssertTrue(finish.waitForExistence(timeout: 5))
-        XCTAssertEqual(finish.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertEqual(finish.frame.midX, gameWindow.frame.midX, accuracy: 1)
         XCTAssertFalse(end.exists)
         XCTAssertEqual(finish.value as? String, "Practice · 10/10")
         XCTAssertFalse(app.staticTexts["PRACTICE SCORE"].exists)
@@ -215,7 +218,7 @@ final class ArenaChecks: XCTestCase {
         let end = app.buttons["End routine"]
         XCTAssertTrue(end.waitForExistence(timeout: 6))
         XCTAssertEqual(end.value as? String, "Practice · 0/10")
-        XCTAssertEqual(end.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertEqual(end.frame.midX, gameWindow.frame.midX, accuracy: 1)
         end.tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
@@ -245,14 +248,40 @@ final class ArenaChecks: XCTestCase {
 
     func testHomeTapAreas() {
         // These taps land just across the diagonal in the disabled panel.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.54)).tap()
+        gameWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.54)).tap()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.81)).tap()
+        gameWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.81)).tap()
         XCTAssertTrue(app.buttons["Play Trampoline"].exists)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.49, dy: 0.18)).tap()
+        gameWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.49, dy: 0.18)).tap()
         XCTAssertTrue(app.buttons["chooseArena"].waitForExistence(timeout: 10))
         app.buttons["Home"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 3))
+    }
+
+    func testGameplayLayoutFollowsRotation() throws {
+        app.buttons["Play Trampoline"].tap()
+        XCTAssertTrue(app.buttons["chooseArena"].waitForExistence(timeout: 15))
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            let labels = ["Pike", "Tuck", "Straight", "Left", "Right", "½ Twist"]
+            let keys = labels.map { app.staticTexts[$0] }
+            let window = gameWindow
+            for key in keys {
+                XCTAssertTrue(key.waitForExistence(timeout: 3))
+                XCTAssertTrue(window.frame.contains(key.frame), key.label)
+                XCTAssertTrue(key.isHittable, key.label)
+            }
+            let points = keys.map(\.frame)
+            XCTAssertLessThan(points[0].midX, points[1].midX)
+            XCTAssertLessThan(points[1].midX, points[3].midX)
+            XCTAssertLessThan(points[3].midX, points[4].midX)
+            XCTAssertLessThan(points[0].midY, points[2].midY)
+            XCTAssertLessThan(points[5].midY, points[3].midY)
+            XCTAssertEqual(points[2].midY, points[5].midY + points[2].height + 8, accuracy: 2)
+        }
+        let frame = try court()
+        capture("Playing after rotation")
+        XCTAssertNotEqual(try court(), frame, "Metal stopped submitting frames after rotation")
     }
 
     // Sample the court and gymnast, excluding labels and the device clock.

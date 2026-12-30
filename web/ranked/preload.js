@@ -1,5 +1,6 @@
 import {leaderboardAvailable,rankedSocket} from './api.js'
-import {readAthlete} from '../home/options.js'
+import {previewUrl} from '../home/options.js'
+import {preload} from '../home/preload.js'
 
 // The same venue still used on Home can stand in for the first frame
 // while the 3D renderer loads. No second full-screen loading page.
@@ -10,17 +11,8 @@ const event = location.pathname.startsWith('/dmt') ? 'dmt' : 'trampoline'
 const requested = params.get('arena')
 const arena = Object.hasOwn(__VENUES__,requested) ? requested : 'gym'
 const view = matchMedia('(orientation:portrait)').matches ? 'portrait' : 'landscape'
-document.documentElement.style.setProperty('--venue-still',`url(/arenas/${arena}-${event}-${view}.webp)`)
-
-// Start only the selected hall and gymnast alongside the renderer.
-for (const href of [...__ART__.shared,...__ART__.rooms[__VENUES__[arena]],...__ART__[readAthlete()]]) {
-  const link = document.createElement('link')
-  link.rel = 'preload'
-  link.as = href.endsWith('.bin') ? 'fetch' : 'image'
-  link.crossOrigin = 'anonymous'
-  link.href = href
-  document.head.append(link)
-}
+document.documentElement.style.setProperty('--venue-still','url('+previewUrl(arena,event,view)+')')
+preload([__ART__.floor,...__ART__.rooms[__VENUES__[arena]]])
 
 // Start the one socket alongside the download for explicit ranked links.
 // Hand the renderer the first message if it arrived before the gym did.

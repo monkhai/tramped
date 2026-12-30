@@ -91,7 +91,7 @@ function sole({ankle}){
 // The two central rows of the measured bed form a broad level shelf.
 // Only lift the loose cloth beyond the fitted soles. The source triangles
 // are still the ones used by placement, toe roll and the contact readout.
-function cavity(bed,rig){
+function cavity(bed,rig,raise){
   const feet=rig?.sides?.map(sole)
   if(!feet?.[0]||!feet[1])return
   const {width,height,widthSegments:nx,heightSegments:nz}=bed.geometry.parameters
@@ -162,6 +162,7 @@ function cavity(bed,rig){
       slope[i]=(.54*Math.max(0,left-x,x-right))**2
       radius[i]=((x-centre)/span)**2
     }
+    if(raise)return raise(points,slope,radius,first,last,rows,reach,side,depth,weight)
     for(let j=nz/2-rows;j<=nz/2+rows;j++){
       const across=((j-nz/2)*dz/reach)**2
       for(let i=first,k=j*row+3*i+1;i<=last;i++,k+=3){
@@ -197,12 +198,12 @@ function normals(p,n,nx,nz,first,last){
   }
 }
 
-export function createTension({bed,suspension},rig){
+export function createTension({bed,suspension},rig,backend={}){
   const coils=suspension.children.find(m=>m.isInstancedMesh)
   const source=bed.geometry,wire=coils.geometry
   const cloth=drawCopy(source),steel=drawCopy(wire)
   const springs=springFit(coils,source)
-  const patch=cavity(bed,rig),imprint=seatImprint(bed,rig?.castSurface)
+  const patch=cavity(bed,rig,backend.lift),imprint=seatImprint(bed,rig?.castSurface,backend.contact)
   // The mesh owns its measured instance buffer at disposal. Give the
   // temporary buffer an owner too, including on WebGL context loss.
   steel.setAttribute('instanceMatrix',springs.draw)
@@ -223,6 +224,16 @@ export function createTension({bed,suspension},rig){
     near[j]=.60*pitch*t*t*(3-2*t)
     far[j]=-near[j]
   }
+  const pull=backend.pull??((source,p)=>{
+    p.set(source)
+    const a=pullHalf(source,p,-row,(rows-1)*row+2,1/pitch,far)
+    const b=pullHalf(source,p,row,(nz-rows+1)*row+2,1/pitch,near)
+    return Math.max(a,b)
+  })
+  const light=backend.light??((p,n,limit)=>{
+    normals(p,n,nx,nz,0,limit)
+    if(limit<nz)normals(p,n,nx,nz,nz-limit,nz)
+  })
   let version=-1,footprint=0,moving=false,active=false,sphere,box
   function restore(){
     if(!active)return
@@ -239,22 +250,15 @@ export function createTension({bed,suspension},rig){
     const sitting=imprint&&state?.surface&&!state.fall&&state.seatWeight>0&&state.clearance<.10
     if(sitting||version!==position.version||fit!==footprint){
       const p=moved.array
-      p.set(position.array)
       // Pull the hem from the original mesh before lifting the centre.
       // Changing toe clearance cannot change any spring attachment.
-      const a=pullHalf(position.array,p,-row,(rows-1)*row+2,1/pitch,far)
-      const b=pullHalf(position.array,p,row,(nz-rows+1)*row+2,1/pitch,near)
+      const peak=pull(position.array,p,rows)
       const pressed=sitting&&imprint.lower(p)
-      moving=pressed||Math.max(a,b)>.00001
+      moving=pressed||peak>.00001
       if(moving){
-        if(fit||pressed){
-          if(fit)patch.lift(p)
-          normals(p,lit.array,nx,nz,0,nz)
-        }else{
-          lit.array.set(normal.array)
-          normals(p,lit.array,nx,nz,0,rows)
-          normals(p,lit.array,nx,nz,nz-rows,nz)
-        }
+        if(fit)patch.lift(p)
+        if(!fit&&!pressed)lit.array.set(normal.array)
+        light(p,lit.array,fit||pressed?nz:rows)
         if(version!==position.version)springs.fit(p)
         moved.needsUpdate=lit.needsUpdate=true
       }

@@ -3,6 +3,16 @@ import {MathUtils,Vector3,Matrix4,Quaternion} from 'three'
 const {smoothstep:ease}=MathUtils
 const v=(x,y,z)=>new Vector3(x,y,z)
 
+// Interpolated frames can have fresh objects for the same held shape.
+// Compare every channel (including optional controls) before reusing a mesh.
+export function samePose(a,b){
+  if(a===b)return true
+  if(!a||!b)return false
+  for(const key in a)if(!(key in b)||a[key]!==b[key])return false
+  for(const key in b)if(!(key in a))return false
+  return true
+}
+
 // The simulation keeps the saved scoring poses. Only the visible rig
 // finishes the reach to the calf and brings the chin toward the knees.
 export function fittedPose(source){
@@ -213,4 +223,26 @@ function seatArms(sides,p){
     elbow.quaternion.slerp(bend,p.sit)
     wrist.quaternion.slerp(palm,p.sit)
   })
+}
+
+// Fit identical movement to a fresh mesh or a rig restored from the bake.
+export function fitMotion(rig,state,feet){
+  const neckHeight=rig.joints.neck.position.y
+  const pose=rig.applyPose
+  rig.applyPose=(p,transformsOnly=false,stride=null)=>{
+    // The run and the landing solve each leg independently. A deeply
+    // bent supporting knee must never trigger the airborne tuck fit.
+    const next=stride?{...p,hold:0,grab:0,cradle:0,reach:0,sit:0}:fittedPose(p)
+    Object.assign(state,next)
+    state.planted=stride?.hipY!==undefined
+    // Flexion brings the base of the skull closer to the shoulders as
+    // the neck curves. A single rigid pivot leaves a gap under the jaw.
+    rig.joints.neck.position.y=neckHeight-.025*next.grab
+    // A loose running fist uses the fitted fingers, leaving both arms free.
+    if(stride?.grip)state.hold=stride.grip
+    pose(next,transformsOnly,0,stride)
+    if(!transformsOnly&&feet)for(const update of feet)update()
+    return next
+  }
+  if(!feet)rig.plantHands=(heightAt,weight)=>state.plantHands(heightAt,weight)
 }

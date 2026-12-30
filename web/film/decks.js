@@ -886,3 +886,5 @@ export function decks(group,entry,plan={}){
     group.add(pads,stands(beds,true))
   }
 }
+
+export {upholstery}

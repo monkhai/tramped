@@ -1,13 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,Matrix4,MeshBasicMaterial,Raycaster,Scene,Vector3} from 'three'
+import {Box3,Frustum,Matrix4,MeshBasicMaterial,Raycaster,Scene,Vector3} from 'three'
 import {bodyMeter} from '../flight.js'
 import {measure} from '../anatomy.js'
 import {castRig} from '../visuals/rig.js'
 import {Pass} from './pass.js'
 import {replay} from './replay.js'
 import {prepareCourse} from '../film/course-start.js'
-import {doubleMini} from './apparatus.js'
+import {apparatus,doubleMini} from './apparatus.js'
+import {createCanvas} from '@napi-rs/canvas'
+import {materials} from './materials.js'
+import {dressDouble} from '../film/double.js'
 import {along,bedLength,bedWidth,corner,end} from './course.js'
 
 const near=(a,b,tolerance=.00001)=>assert.ok(Math.abs(a-b)<tolerance,a+' expected '+b)
@@ -23,6 +26,42 @@ function model(){
   const material=key=>root.children.find(o=>o.material===m[key])
   return {root,update,pads:material('pad'),bed:material('webbing').geometry}
 }
+
+test('the rigid frame keeps shared vertices when batched by material',()=>{
+  const {root,bed}=model()
+  let vertices=0,corners=0
+  for(const mesh of root.children){
+    const g=mesh.geometry
+    if(mesh.isInstancedMesh||g===bed)continue
+    assert.ok(g.index)
+    vertices+=g.attributes.position.count
+    corners+=g.index.count
+  }
+  assert.ok(corners>0&&vertices<corners/3)
+})
+
+test('the desktop fasteners join the indexed rails without losing either metal batch',t=>{
+  const previous=globalThis.document
+  globalThis.document={createElement:()=>createCanvas(1,1)}
+  t.after(()=>{
+    if(previous===undefined)delete globalThis.document
+    else globalThis.document=previous
+  })
+  const scene=new Scene(),kit=materials()
+  const update=apparatus(scene,kit,{early:-4,late:-3},null,true)
+  const frame=scene.getObjectByName('Double Mini Ultimate')
+  const metals=[kit.aluminium,kit.steel].map(m=>frame.children.find(o=>!o.isInstancedMesh&&o.material===m))
+  const count=metals.map(o=>o.geometry.index.count)
+  const finish=dressDouble(scene)
+  update({phase:'ready'})
+  finish()
+  for(const [i,mesh] of metals.entries()){
+    const g=mesh.geometry
+    assert.ok(g.index.count>count[i])
+    assert.equal(g.attributes.position.count,g.attributes.normal.count)
+    assert.ok(g.attributes.position.count<g.index.count)
+  }
+})
 
 test('Ultimate frame, inclined covers and open ends fit the 350 × 190 cm footprint',()=>{
   const {root,pads}=model()
@@ -60,6 +99,27 @@ test('the 292 cm sheet preserves the 285 cm scoring span along the incline',()=>
   near(p.getY(n-1),.70)
   for(let i=1;i<n;i++)near(uv.getX(i)*2.92-.035,along(p.getX(i)))
   near((uv.getX(n-1)-uv.getX(1))*2.92,2.85)
+})
+
+test('the runway view skips the moving sheet and hardware, with fresh bounds on contact and recovery',()=>{
+  const {root,update,bed}=model()
+  const moving=root.children.filter(m=>m.isInstancedMesh||m.geometry===bed)
+  assert.equal(moving.length,4)
+  const view=x=>new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(x-3,x+3,3,-3,-5,5))
+  const approach=view(-16),landing=view(1)
+  const surface={columns:10,rows:4,heights:new Float64Array(40).fill(-.2)}
+  for(const state of [{phase:'bed',surface,plant:.5},{phase:'ready'}]){
+    const previous=moving.map(m=>{
+      assert.ok(m.frustumCulled)
+      assert.ok(!approach.intersectsObject(m))
+      return (m.isInstancedMesh?m:m.geometry).boundingSphere
+    })
+    update(state)
+    for(const [i,m] of moving.entries()){
+      assert.ok(landing.intersectsObject(m))
+      assert.notEqual((m.isInstancedMesh?m:m.geometry).boundingSphere,previous[i])
+    }
+  }
 })
 
 test('preparing the example leaves the live bed, supports and recording intact',()=>{

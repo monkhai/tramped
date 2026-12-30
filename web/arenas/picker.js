@@ -63,7 +63,7 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   const params=new URLSearchParams(location.search)
   // Hosted links carry both choices. Old shared runs stay independent of
   // the venue and leotard saved on the recipient's home screen.
-  let selected=arenaById(params.get('arena')??storage?.getItem(arenaKey)),replace,timer
+  let selected=arenaById(params.get('arena')??storage?.getItem(arenaKey)),replace,timer,finishes
   let prepareRoom,pending
   let leotard=home?arenaById(params.get('leotard')):readLeotard(params,storage),applyPrint
   const showLeotard=wardrobe(dialog.querySelector('#choose-leotard'),entry=>{
@@ -79,7 +79,6 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
     b.className='arena-option'
     const art=entry===gym?stadium:'<canvas width="104" height="80"></canvas><img alt="">'+star
     b.innerHTML=`<i aria-hidden="true">${art}</i><span><b></b><small></small></span>${check}`
-    if(entry!==gym)ticket(b.querySelector('canvas'),entry)
     const title=b.querySelector('b')
     title.textContent=entry.city
     if(entry.year){
@@ -227,6 +226,10 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   }
   prev.onclick=e=>cycle(-1,e)
   next.onclick=e=>cycle(1,e)
+  // The twenty ticket drawings are only visible inside this dialog.
+  choose.addEventListener('click',()=>{
+    for(const entry of championships)ticket(options.get(entry).querySelector('canvas'),entry)
+  },{once:true})
   choose.onclick=e=>{
     if(e.detail)choose.blur()
     onOpen?.()
@@ -259,6 +262,10 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
   })
   return {
     athlete,
+    async prepare(){
+      finishes=await globalThis.trampedCourt
+      delete globalThis.trampedCourt
+    },
     get open(){return dialog.open},
     get current(){return selected},
     get competing(){return selected!==gym},
@@ -281,7 +288,8 @@ export function arenaPicker(sport,refresh,{links:showLinks=true,storage,onOpen}=
       prepareRoom=look?.prepareRoom
       replace=entry=>{
         const floor=entry===gym?null:look?.eventFloor?.(entry)??entry
-        const group=look?look.room(floor,sport):floor?championship(floor,sport):training()
+        const group=look?look.room(floor,sport):floor?championship(floor,sport):training({finishes})
+        finishes=undefined
         install(group,floor)
         look?.venue(group,floor,sport)
         if(room.children.length)disposeRoom(room.children[0])

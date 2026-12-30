@@ -1,6 +1,6 @@
 # Double Mini on iPhone
 
-This review app runs the Double Mini pass offline inside an iOS WebKit view. It uses the browser game's athlete, renderer, saved transitions, input clock and physics. A small native host handles orientation and tap feedback. The app has its own bundle ID and does not replace Tramped on iPhone.
+This review app runs the Double Mini pass offline inside an iOS WebKit view. It shares saved transitions, the input clock and physics with the browser game. The [phone bundle](../../web/home/pages.mjs) uses the earlier gymnast and its own lighting. To check the new competition artwork on an iPhone, open the [web game](../../web/dmt/README.md) on that device. A small native host handles orientation and tap feedback. The app has its own bundle ID and does not replace Tramped on iPhone.
 
 ## Try it
 

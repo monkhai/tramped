@@ -4,7 +4,7 @@ import {triangleHeight} from '../visuals/contact.js'
 // The measured hull has no fingers or trouser folds. On a seat landing,
 // fit the existing display copy of the web to the dressed surface. Work in
 // the central strip, where the material coordinates stay fixed under load.
-export function seatImprint(bed,subject){
+export function seatImprint(bed,subject,bindContact){
   if(!subject?.userData.cast)return
   const mesh=subject.geometry,{position,castIndex,cut}=mesh.attributes
   const {width,height,widthSegments:nx,heightSegments:nz}=bed.geometry.parameters
@@ -31,19 +31,31 @@ export function seatImprint(bed,subject){
       samples.push(i)
     }
   }
-  const {point}=subject.userData.cast
+  const palette=subject.userData.cast
+  const contact=bindContact?.(mesh,samples,palette,radius)
   function lower(a){
     let count=0
     stamp.fill(0)
     local.copy(bed.matrixWorld).invert().multiply(subject.matrixWorld)
-    for(let t=0;t<samples.length;t++){
-      point(mesh,samples[t],p).applyMatrix4(local)
-      if(Math.abs(p.x)>width*.5-radius||Math.abs(p.z)>.39)continue
-      const x=p.x/dx+nx/2,z=p.z/dz+nz/2,i=Math.floor(x),j=Math.floor(z)
-      const u=3*(j*row+i)+1,v=u+3*row
-      const level=triangleHeight(a[u],a[u+3],a[v],a[v+3],x-i,z-j)
-      const depth=Math.min(.055,level-p.y+.001)
-      if(depth<=0)continue
+    // Native play can project the same samples and compact the ones
+    // touching the bed. Both paths stamp the identical cells below.
+    const hits=contact?.(local,a)
+    const n=hits?hits.length/3:samples.length
+    for(let t=0;t<n;t++){
+      let x,z,i,j,depth
+      if(hits){
+        x=hits[3*t];z=hits[3*t+1];depth=hits[3*t+2]
+        i=Math.floor(x);j=Math.floor(z)
+      }else{
+        palette.point(mesh,samples[t],p).applyMatrix4(local)
+        if(Math.abs(p.x)>width*.5-radius||Math.abs(p.z)>.39)continue
+        x=p.x/dx+nx/2;z=p.z/dz+nz/2
+        i=Math.floor(x);j=Math.floor(z)
+        const u=3*(j*row+i)+1,v=u+3*row
+        const level=triangleHeight(a[u],a[u+3],a[v],a[v+3],x-i,z-j)
+        depth=Math.min(.055,level-p.y+.001)
+        if(depth<=0)continue
+      }
       // All four corners follow the deepest sample over their cell.
       // Feather the next ring continuously as the point crosses a row.
       const fx=x-i,fz=z-j

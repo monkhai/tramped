@@ -50,6 +50,16 @@ export function controlClock(run,{send,progress,checking,landed,abort}) {
     send(quarter?[a.tick,key,down,1]:[a.tick,key,down])
   }
   return {
+    // A ranked attempt waits for the first jump. Once started it may see
+    // display callbacks between ticks or after the socket closes while
+    // the last bounce is still moving.
+    get running() {
+      const a = run.attempt
+      if (origin===undefined || !a || run.ending) return false
+      if (!a.result && !run.done) return true
+      if (a.game.outBounce) return !a.game.outBounce.done
+      return (a.game.ended || a.game.phase==='miss') && settled<140
+    },
     at,reset(){},
     // Read only after at(). Inputs or the heartbeat may already have
     // advanced past this display timestamp. Never wrap back to a later

@@ -1,36 +1,13 @@
-import {Uint8BufferAttribute,Vector4,MathUtils} from 'three'
+import {BufferAttribute} from 'three'
 import profile from './shading.json' with {type:'json'}
 import femaleProfile from './female-shading.json' with {type:'json'}
 import {names,stillPose} from './stills.js'
-import {fittedPose} from './positions.js'
+import {poseLight} from './pose-light.js'
 import {surfaceMaterial} from './surface.js'
 import {studioLight} from './studio-light.js'
 import {fitBinding} from './binding.js'
 
-// Each frozen pose carries its own light visibility and registered detail.
-// Interpolate the nearest studies from joint angles. This also works during
-// a scrub, when an athlete changes shape in mid-turn, and on interrupted keys.
-const features={hip:42,knee:52,shoulder:50,spread:32,elbow:55,lumbar:25,hold:.57,sit:.42,ankle:22}
-const keys=Object.keys(features)
-const studies=profile.order.map(name=>{
-  const p=fittedPose(stillPose(name))
-  return keys.map(k=>p[k]??0)
-})
-
-export function weights(p,out=new Float32Array(studies.length)){
-  let total=0
-  for(let i=0;i<out.length;i++){
-    let d=.095
-    for(let j=0;j<keys.length;j++){
-      const key=keys[j]
-      const distance=((p[key]??0)-studies[i][j])/features[key]
-      d+=distance*distance
-    }
-    total+=out[i]=1/(d*d)
-  }
-  for(let i=0;i<out.length;i++)out[i]/=total
-  return out
-}
+export {weights,openLight} from './pose-light.js'
 
 const attributes=`
   attribute vec4 shadeA, shadeB;
@@ -43,25 +20,15 @@ const apply=`
   vColor.rgb *= 1.59375 * (dot(shadeA,shapeA) + dot(shadeB,shapeB) + dot(shadeC,shapeC));
 `
 
-// Contact is much later than the initial fold. Fade the hand shadow
-// in as the palm closes. Below half a byte of influence leave the
-// original pose blend alone, including fully held studies.
-export function openLight(weight,closure){
-  return weight*MathUtils.smoothstep(weight,0.0005,0.002)*
-    (1-MathUtils.smoothstep(closure,.53,1))
-}
-
-export function shadeAthlete(rig,data,texture,fiber){
+export function shadeAthlete(rig,data,texture,fiber,publish){
   const {layout,order,grips}=rig.female?femaleProfile:profile
   const plane=layout.reduce((x,y)=>x+y)
-  const shapeA={value:new Vector4()},shapeB={value:new Vector4()},shapeC={value:new Vector4()}
+  const light=poseLight(rig.female)
   const cloth=rig.root.getObjectsByProperty('isMesh',true)
     .filter(m=>m.material.name.startsWith('Silver'))
   const panel=cloth.reduce((n,m)=>n+m.geometry.attributes.position.count,0)
   const extra=plane*order.length
-  const tuck=order.indexOf('tuck'),pike=order.indexOf('pike')
-  const mixes=new Float32Array(order.length)
-  const material=surfaceMaterial(texture,fiber,rig.female)
+  const material=surfaceMaterial(texture,fiber,rig.female,light.detail)
   rig.applyPose(stillPose('takeoff'))
   fitBinding(rig.root.children.find(m=>m.geometry?.attributes.bindPoint).geometry)
   // This exact inspection stance was used for both material guides.
@@ -75,7 +42,10 @@ export function shadeAthlete(rig,data,texture,fiber){
     if(!mesh.isMesh)return
     const {geometry:g,material:m}=mesh
     const attr=g.attributes
-    if(attr.study){
+    if(m.userData.studySurface&&!attr.study){
+      g.setAttribute('study',attr.position.clone())
+      g.setAttribute('studyNormal',attr.normal.clone())
+    }else if(attr.study){
       attr.study.copyArray(attr.position.array)
       attr.studyNormal.copyArray(attr.normal.array)
     }
@@ -94,7 +64,7 @@ export function shadeAthlete(rig,data,texture,fiber){
         }
         panelOffset+=n
       }
-      g.setAttribute(id,new Uint8BufferAttribute(a,size,true))
+      g.setAttribute(id,new BufferAttribute(a,size,true))
     }
     start+=n
     const cache=m.customProgramCacheKey()
@@ -106,23 +76,12 @@ export function shadeAthlete(rig,data,texture,fiber){
     m.customProgramCacheKey=()=>cache+'-fitted'
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer)
-      Object.assign(shader.uniforms,{shapeA,shapeB,shapeC})
+      Object.assign(shader.uniforms,light.shapes)
       shader.vertexShader=attributes+shader.vertexShader.replace('#include <color_vertex>',apply)
       details?.(shader)
       studioLight(mesh,shader)
     }
   })
   if(start!==plane||panelOffset!==panel)throw Error('Incomplete athlete shading')
-  const pose=rig.applyPose
-  rig.applyPose=(source,transformsOnly,stride)=>{
-    const p=pose(source,transformsOnly,stride)
-    if(!transformsOnly){
-      weights(p,mixes)
-      material.update(mixes,p)
-      shapeA.value.fromArray(mixes)
-      shapeB.value.fromArray(mixes,4)
-      shapeC.value.set(mixes[8],0,openLight(mixes[tuck],p.grab),openLight(mixes[pike],p.cradle))
-    }
-    return p
-  }
+  light.bind(rig,publish)
 }

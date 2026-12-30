@@ -27,6 +27,29 @@ export function readAthlete(search = location.search) {
   return value === 'female' ? 'female' : 'male'
 }
 
+// The site builder versions these two image collections separately.
+export function pictureUrl(file) {
+  return '/assets/' + file + (typeof __ASSETS__ === 'undefined' ? '' : __ASSETS__)
+}
+
+export function posterUrl(pose, athlete) {
+  return pictureUrl(pose + (athlete === 'female' ? '-female' : '') + '.webp')
+}
+
+export function previewUrl(id, sport, view) {
+  return '/arenas/' + id + '-' + sport + '-' + view + '.webp' +
+    (typeof __PREVIEWS__ === 'undefined' ? '' : __PREVIEWS__)
+}
+
+export function viewerOptions(params, athlete, poses) {
+  const pose = params.get('pose')
+  const linked = Object.hasOwn(poses, pose)
+  // Only the men's kit has source paintings. Remember the preference
+  // across an athlete swap without fetching a hidden comparison.
+  const compareArt = params.has('compare') ? params.get('compare') !== '0' : linked && athlete !== 'female'
+  return {name:linked ? pose : 'standing', compareArt, compare:compareArt && athlete !== 'female'}
+}
+
 export function athleteUrl(url, athlete) {
   const next = new URL(url)
   if (athlete === 'female' || readAthlete('') === 'female') next.searchParams.set('athlete', athlete)

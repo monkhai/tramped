@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {createGym,bayWidth} from '../gym.js'
 import {performanceAthlete,lighting} from '../visuals/athlete.js'
+import {samePose} from '../visuals/positions.js'
 import {measure} from '../anatomy.js'
 import {apparatus} from './apparatus.js'
 import {materials,shadowMap,decal,V} from './materials.js'
@@ -14,9 +15,9 @@ import {trackHeight,floor,mat} from './course.js'
 import {courseView,bedPreview} from './camera.js'
 
 const lerp=T.MathUtils.lerp
-function training({daylight}={}){
+function training({daylight,finishes}={}){
   const scene=new T.Group()
-  const gym=createGym({lane:true,daylight})
+  const gym=createGym({lane:true,daylight,finishes})
   gym.position.y=1.15
   scene.add(gym)
   for(const x of [-bayWidth,bayWidth]){
@@ -30,7 +31,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.1,65)
   scene.background=new T.Color(0xf3e8d9)
-  const athlete=performanceAthlete(arenas?.athlete)
+  const athlete=performanceAthlete(arenas?.athlete,{renderer,scene,camera})
   const light=lighting(scene,renderer,false,look?.keyPosition),bedAim=new V(1.4,.5,0)
   const shadowTexture=shadowMap()
   let update
@@ -40,6 +41,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     const bind=look?.double(group,entry)
     update=bind?(g,patch)=>{deform(g,patch);bind()}:deform
   }
+  if(arenas&&!look)await arenas.prepare()
   if(arenas)scene.add(arenas.mount(training,install,look))
   else{
     scene.add(training())
@@ -103,7 +105,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
     person.updateMatrixWorld(true)
     // A held shape only changes the world pivot. Strides and recovery
     // override the paired legs, even when the base pose is unchanged.
-    if(legs!==lastLegs||pose!==lastPose){
+    if(legs!==lastLegs||!samePose(pose,lastPose)){
       // After the feet gather, use the normal overhead hand and shoulder fit.
       rig.applyPose(legs?.pose??pose,false,legs?.placement?.contact?null:legs)
       body=measure(rig,strideState.phase==='run'?undefined:'center')

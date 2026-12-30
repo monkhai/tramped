@@ -1,20 +1,11 @@
 import UIKit
 
-enum Gymnast: String, CaseIterable {
-    case male, female
-
-    static let key = "tramped.athlete.v1"
-    static var current: Self {
-        Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .male
-    }
-}
-
 enum TrampedArtwork {
     private static let bundle = Bundle.main.url(forResource: "TrampedArtwork", withExtension: "bundle")
-        .flatMap(Bundle.init(url:))
+        .flatMap(Bundle.init(url:)) ?? Bundle.main
 
     static func image(_ name: String, type: String = "jpg") -> UIImage? {
-        guard let path = bundle?.path(forResource: name, ofType: type) else { return nil }
+        guard let path = bundle.path(forResource: name, ofType: type) else { return nil }
         return UIImage(contentsOfFile: path)
     }
 

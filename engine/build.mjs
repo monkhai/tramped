@@ -35,7 +35,8 @@ try{
     '-fno-fast-math','-ffreestanding','-nostdlib','-fno-exceptions','-fno-rtti','-mbulk-memory',
     '-Wall','-Wextra','-Werror','-c','engine.cpp','-o',obj]
   execFileSync(cxx,flags,{cwd:root,stdio:'inherit'})
-  const entries=['arenaStep','arenaMass','arenaSupport','arenaMesh','arenaTorso','arenaNormals','arenaBounds']
+  const entries=['arenaStep','arenaMass','arenaSupport','arenaMesh','arenaTorso',
+    'arenaNormalLayout','arenaNormals','arenaBoundNormals','arenaBounds']
   execFileSync(linker(),[obj,'--no-entry','--export-memory','--stack-first','-z','stack-size=131072',
     '--strip-all','--export=__heap_base',...entries.map(n=>'--export='+n),'-o',output],{stdio:'inherit',env:linkEnv})
   // Custom section: id, payload length, name length, name and raw digest.

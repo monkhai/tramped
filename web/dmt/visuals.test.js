@@ -72,8 +72,8 @@ test('The packed normal update matches Three.js on every posed upper-body vertex
     r.applyPose(stillPose(name))
     const copy=mesh.geometry.clone()
     copy.computeVertexNormals()
-    const equal=Buffer.from(copy.attributes.normal.array.buffer)
-      .equals(Buffer.from(mesh.geometry.attributes.normal.array.buffer))
+    const equal=Buffer.copyBytesFrom(copy.attributes.normal.array)
+      .equals(Buffer.copyBytesFrom(mesh.geometry.attributes.normal.array))
     assert.ok(equal,name+' normal data changed')
     copy.dispose()
   }

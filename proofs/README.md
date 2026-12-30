@@ -122,7 +122,7 @@ These are conditional scalar proofs. They do not certify the entire coupled solv
 
 ## Run locally
 
-Use a full clone with revision `d342b22` for release comparisons and `94bf3ac` for the pinned iOS art. Install root dependencies with `npm ci`. The proof dependencies are development-only.
+Use a full clone with revision `d342b22` for release comparisons. The iOS build reads art from the current checkout. Install root dependencies with `npm ci`. The proof dependencies are development-only.
 
 ```sh
 python3 -m venv /tmp/tramped-contact-proof

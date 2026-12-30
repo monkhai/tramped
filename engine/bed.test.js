@@ -10,7 +10,8 @@ import {MiniBed} from '../web/dmt/rebound.js'
 import {Pass} from '../web/dmt/pass.js'
 import {inputClock} from '../web/input-clock.js'
 
-const {step}=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
+const bytes=readFileSync(new URL('./tramped.wasm',import.meta.url))
+const {step,bindBed}=createKernel(bytes)
 const progressive={...loadFit,progressive:true}
 test.beforeEach(()=>setBedKernel(null))
 test.afterEach(()=>setBedKernel(null))
@@ -19,6 +20,28 @@ test('standard, unloading, high bounce, Mount and Spotter match the reference at
   const {fullTicks,miniTicks,values}=checkBedParity(step)
   assert.ok(fullTicks>9000&&miniTicks>3000)
   t.diagnostic(`${values} identical body values over ${fullTicks} Free Play and ${miniTicks} Double Mini ticks`)
+})
+
+test('each spring step uses host Math.hypot for vector and quaternion lengths',()=>{
+  const calls=[0,0,0,0,0]
+  const host=Object.create(Math)
+  host.hypot=(...values)=>{
+    calls[values.length]++
+    return Math.sqrt(values.reduce((sum,x)=>sum+x*x,0))
+  }
+  const wasm=new WebAssembly.Instance(new WebAssembly.Module(bytes),{Math:host}).exports
+  setBedKernel(step)
+  const bed=new SpringBed(progressive),initial=bed.solver.packet
+  const start=wasm.__heap_base.value
+  wasm.memory.grow(Math.ceil(initial.byteLength/65536))
+  const data=new Float64Array(wasm.memory.buffer,start,initial.length)
+  data.set(initial)
+  data[0]=.005
+  wasm.arenaStep(start,data.length)
+  calls.fill(0)
+  wasm.arenaStep(start,data.length)
+  assert.ok(calls[3]>=bed.grid.springs.length)
+  assert.equal(calls[4],bed.grid.nodes.length+1)
 })
 
 test('a second impact on a moving bed preserves angular velocity at a rounding boundary',()=>{
@@ -79,7 +102,7 @@ test('a late release can use the oldest live frame beyond 32 reserved checkpoint
     return g
   }
   const ref=play(false)
-  setBedKernel(step,{historySlots:32})
+  setBedKernel(step,{historySlots:32,bindBed})
   const fast=play(true)
   assert.ok(ref.spin>0)
   for(const key of ['phase','count','angle','spin','v','x','keys','pose'])assert.deepEqual(fast[key],ref[key],key)
@@ -88,8 +111,10 @@ test('a late release can use the oldest live frame beyond 32 reserved checkpoint
 
 test('the leading edge strikes the floor, sleeps, and receives a second plant independently',()=>{
   const ref=new MiniBed()
-  setBedKernel(step)
+  setBedKernel(()=>assert.fail('a bound solver must step in place'),{bindBed})
   const mini=new MiniBed(),full=new SpringBed(progressive)
+  assert.notEqual(mini.solver.packet.buffer,full.solver.packet.buffer)
+  const springs=mini.solver.packet.slice(840)
   let pad=0
   for(const x of [0,1.8]){
     ref.plant(x,-8.2);mini.plant(x,-8.2)
@@ -105,10 +130,11 @@ test('the leading edge strikes the floor, sleeps, and receives a second plant in
     assert.ok(mini.surface.heights.every(y=>y===0))
   }
   assert.ok(pad>0,'the short hurdle must exercise pad impulses')
+  assert.deepEqual(mini.solver.packet.subarray(840),springs)
 })
 
 test('browser checkpoints outlive later frames and restore their own engine and momentum',()=>{
-  setBedKernel(step)
+  setBedKernel(step,{bindBed})
   const bed=new SpringBed(progressive)
   for(let i=0;i<70;i++)bed.advance(.005,0,0,false)
   bed.morph('pike',-1,1)

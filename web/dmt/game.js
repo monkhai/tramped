@@ -1,3 +1,7 @@
+import '../../engine/browser.js'
+import {frameLoop} from '../frames.js'
+import {previewMeter} from '../preview-stats.js'
+import {attr,flipCharge} from '../hud.js'
 import {renderBudget} from '../film/render-budget.js'
 import {cameraZoom} from '../film/zoom.js'
 import {sideMode,frontMode} from './camera.js'
@@ -20,10 +24,13 @@ import {activate,activeKey,onPress,primaryAction} from './action.js'
 import {completedSkills} from './skills.js'
 import {pads} from './pads.js'
 
+const canvas=document.querySelector('canvas')
+const perf=__PREVIEW_STATS__&&previewMeter(canvas)
+const {start:startFrames,invalidate}=frameLoop(canvas)
 const $=id=>document.getElementById(id)
 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const visible=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
-const current=(id,on)=>$(id).setAttribute('aria-pressed',String(on))
+const current=(id,on)=>attr($(id),'aria-pressed',on)
 const meter=bodyMeter(),sound=gymSound(),clips=session(poses,__CLIPS__).clips
 const simKeys=new Set(commands)
 const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
@@ -32,15 +39,15 @@ const keyboard=new Set()
 const controller=pads(send)
 const routine=examplePicker()
 let actionHeld=false
-let game=new LivePass({},meter,clips),review=null,camera=0,dirty=true,previous=null,ready=false
+let game=new LivePass({},meter,clips),review=null,camera=0,previous=null,ready=false
 let render,pausedInputs
 const mountFrames=[]
 // Warm the course with the selected example and reuse it on first playback.
 const initialRoutine=routine.value
 const preview=replay({...game.settings,routine:initialRoutine},meter,null,clips)
-cameraZoom(document.querySelector('canvas'),'dmt',()=>{dirty=true})
-const budget=renderBudget($('reduceGPU'),()=>{dirty=true})
-const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;dirty=true},{onOpen:cancelInputs})
+cameraZoom(canvas,'dmt',invalidate)
+const budget=renderBudget($('reduceGPU'),invalidate)
+const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;invalidate()},{onOpen:cancelInputs})
 // The two hosted routes share a bundle. Pick the same layout as Home
 // so a phone still gets its native share sheet for saved runs.
 const layout=matchMedia('(pointer: coarse)').matches?'touch':'desktop'
@@ -113,19 +120,15 @@ function display(s){
   showSkills(s.steps)
   const action=primaryAction(s)
   text('action',view==='result'?'Run':action??(s.phase==='hurdle'?'Jump':'Auto'))
-  $('primary').setAttribute('aria-label',$('action').textContent)
-  $('primary').setAttribute('aria-disabled',String(!!review||!action&&view!=='result'))
+  attr($('primary'),'aria-label',$('action').textContent)
+  attr($('primary'),'aria-disabled',String(!!review||!action&&view!=='result'))
   const power=s.ended?0:s.hand?s.hand*s.charge:s.armed
   for(const b of buttons){
     const key=b.dataset.key,held=activeKey(s,key)||(key==='Space'&&!review&&actionHeld)
     b.classList.toggle('held',held)
-    b.setAttribute('aria-pressed',String(held))
-    if(key!=='Space')b.setAttribute('aria-disabled',String(!!review||s.ready||s.ended))
-    if(b.dataset.flip){
-      const charge=Math.max(0,power*Number(b.dataset.flip))
-      b.style.setProperty('--charge',charge*100+'%')
-      b.classList.toggle('full-charge',charge>=1)
-    }
+    attr(b,'aria-pressed',held)
+    if(key!=='Space')attr(b,'aria-disabled',!!review||s.ready||s.ended)
+    if(b.dataset.flip)flipCharge(b,power)
   }
   if(s.run&&!review){
     // Zoom the last few metres into a wider timing band.
@@ -149,9 +152,9 @@ function display(s){
     text('leg',dip?dip.action:part)
     text('metrics',dip?dip.motion+'  ·  '+dip.time:info)
     const i=Math.floor(review.i)
-    $('seek').value=i
+    if($('seek').valueAsNumber!==i)$('seek').value=i
     text('play',review.play?'Ⅱ':'▶')
-    $('play').setAttribute('aria-label',review.play?'Pause replay':'Play replay')
+    attr($('play'),'aria-label',review.play?'Pause replay':'Play replay')
     text('speed',review.speed+'×')
     text('source',review.dip?'Watch dip':review.demo?'Example':'Your pass')
     text('time',(s.total/game.timeScale).toFixed(3)+' s · Frame '+i)
@@ -169,7 +172,7 @@ function cancelInputs(){
     game.clearKeys()
     if(game.phase==='run')game.press('Space')
   }
-  dirty=true
+  invalidate()
 }
 function reset(){
   controller.clear()
@@ -180,7 +183,7 @@ function reset(){
   pausedInputs=undefined
   game=clock===practiceClock?new LivePass({},meter,clips):new RankedPass({},meter,clips)
   clock.reset()
-  dirty=true
+  invalidate()
   previous=null
 }
 function switchSound(){
@@ -197,7 +200,7 @@ function switchCamera(){
   const [view]=views[camera]
   text('replayCamera',view)
   $('camera').setAttribute('aria-label','Change camera, current view '+view)
-  dirty=true
+  invalidate()
 }
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
@@ -214,7 +217,7 @@ function startReplay(frames,demo,dip=false){
   $('seek').max=frames.length-1
   previous=null
   clock.reset()
-  dirty=true
+  invalidate()
 }
 // The cold WebGL draw and the first layout of the transport can take
 // longer than many video frames. Present frame zero, then allow the canvas
@@ -229,20 +232,21 @@ function clearReplay(){
 }
 function endReplay(){
   clearReplay()
-  dirty=true
+  invalidate()
   clock.reset()
 }
 function seek(i){
   if(!review)return
   review.play=false
   review.i=clamp(Math.round(i),0,review.frames.length-1)
-  dirty=true
+  invalidate()
 }
 function toggle(){
   if(review.i>=review.frames.length-1)review.i=0
   review.play=!review.play
+  previous=null
   if(review.play&&review.i===0)startReplayClock()
-  dirty=true
+  invalidate()
 }
 function guide(){
   if($('guide').open)return $('guide').close()
@@ -264,7 +268,7 @@ function primary(time){
   if(game.ended){if(ranked?.active)return;reset()}
   if(pressed('Space',activate(game,clock,time))){
     if(game.phase==='hurdle')arenas.earn()
-    dirty=true
+    invalidate()
   }
 }
 function send(key,down,at,twist){
@@ -278,18 +282,18 @@ function send(key,down,at,twist){
     }else if(!pressed(key,clock.press(game,key,at,null,twist)))return false
   }else if(arenas.open||$('guide').open)game.release(key)
   else clock.release(game,key,at)
-  dirty=true
+  invalidate()
 }
 const primaryButton=$('primary')
 onPress(primaryButton,time=>{
   primary(time)
   actionHeld=true
-  dirty=true
+  invalidate()
 })
 for(const event of ['pointerup','pointercancel','lostpointercapture'])
-  primaryButton.addEventListener(event,()=>{actionHeld=false;dirty=true})
+  primaryButton.addEventListener(event,()=>{actionHeld=false;invalidate()})
 primaryButton.addEventListener('click',e=>{
-  if(e.detail===0){actionHeld=false;dirty=true}
+  if(e.detail===0){actionHeld=false;invalidate()}
 })
 for(const b of buttons){
   const key=b.dataset.key
@@ -332,9 +336,9 @@ bind('play',toggle)
 bind('previous',()=>seek(Math.floor(review.i)-1))
 bind('next',()=>seek(Math.floor(review.i)+1))
 bind('closeReplay',endReplay)
-bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;dirty=true})
+bind('speed',()=>{review.speed=review.speed===1?.5:review.speed===.5?.25:1;invalidate()})
 $('seek').addEventListener('input',e=>seek(+e.currentTarget.value))
-$('guide').addEventListener('close',()=>{clock.reset();previous=null;dirty=true})
+$('guide').addEventListener('close',()=>{clock.reset();previous=null;invalidate()})
 addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT'||arenas.open||e.code==='Space'&&e.target.closest?.('.arena-controls'))return
   const key=e.code
@@ -362,13 +366,13 @@ addEventListener('keydown',e=>{
   if(key==='Space'){
     primary(e.timeStamp)
     actionHeld=true
-    dirty=true
+    invalidate()
     return
   }
   if(send(key,true,e.timeStamp,key==='ArrowUp'&&e.shiftKey?.25:undefined)!==false)keyboard.add(key)
 })
 addEventListener('keyup',e=>{
-  if(e.code==='Space'){actionHeld=false;dirty=true}
+  if(e.code==='Space'){actionHeld=false;invalidate()}
   else if(keyboard.delete(e.code))send(e.code,false,e.timeStamp)
 })
 addEventListener('blur',()=>{
@@ -377,30 +381,25 @@ addEventListener('blur',()=>{
   else cancelInputs()
   if(review)review.play=false
   previous=null
-  dirty=true
+  invalidate()
   clock.reset()
 })
 document.addEventListener('visibilitychange',()=>{
   previous=null
   clock.reset()
-  dirty=true
+  invalidate()
 })
-addEventListener('resize',()=>{dirty=true})
-let density=devicePixelRatio
+addEventListener('resize',invalidate)
 function settled(){
   return game.fall?game.fall.settled||game.t>2.6:game.landing&&game.t>=game.landing.duration
 }
-function loop(now){
-  requestAnimationFrame(loop)
-  if(density!==devicePixelRatio){
-    density=devicePixelRatio
-    dirty=true
-  }
+function loop(now,dirty){
   if(arenas.open||$('guide').open||document.hidden||(ranked?.waiting&&!dirty))return
+  if(__PREVIEW_STATS__)perf?.start()
   if(review?.opening){
     previous=now
     if(--review.opening===0)$('transport').removeAttribute('aria-busy')
-    if(!dirty)return
+    if(!dirty)return true
   }
   const dt=previous===null?0:clamp((now-previous)/1000,0,.5)
   previous=now
@@ -417,37 +416,42 @@ function loop(now){
     s=frame(game,false)
   }
   sound.update(s,!review||review.play)
-  if(!budget.due(now,dirty||(review?!review.play:settled())))return
+  if(!budget.due(now,dirty||(review?!review.play:settled())))return true
   // Interpolate only the picture. Frame stepping, score, controls and
   // sound keep the exact tick recorded by the original pass.
   const sample=review||clock===practiceClock?picture(game,s,review):
     game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
-  if(!sample)return
+  if(!sample)return clock.running
+  if(__PREVIEW_STATS__)perf?.draw()
   render(sample,views[camera][1],review?.dip,review?null:mountFrames,{
     source:review?.frames??game,
     time:review?(sample===s?Math.floor(review.i):review.i)*stepFrame:sample.total,
     speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale
   })
   display(s)
-  dirty=false
+  if(__PREVIEW_STATS__)perf?.end()
   ranked?.painted()
+  if(ranked?.waiting)return
+  if(ranked?.active)return clock.running
+  return review?review.play||review.opening:game.phase!=='ready'&&!settled()
 }
 gameLighting(arenas.athlete,{entry:arenas.current}).then(look=>
-  arena(document.querySelector('canvas'),game.window,{embedded:true,arenas,look,preview,budget})
+  arena(canvas,game.window,{embedded:true,arenas,look,preview,budget})
 ).then(draw=>{
   render=draw
   ready=true
   rankedGame('dmt',{
+    invalidate,
     start(next){clock=next;reset();return game},
     leave(){clock=practiceClock;reset()}
   }).then(rankedMode=>{
     ranked=rankedMode
-    pictureOnly(document.querySelector('canvas'),ranked,()=>{dirty=true})
+    pictureOnly(canvas,ranked,invalidate)
     if(!ranked?.pending){
       if(new URLSearchParams(location.search).has('watch')||routine.value==='contact')showReplay(true)
     }
   })
-  requestAnimationFrame(loop)
+  startFrames(loop)
 }).catch(error=>{
   text('loader',/WebGL context/i.test(error?.message)?
     'Could not start WebGL 2. Check hardware acceleration.':'Could not load the gym. Reload to try again.')
