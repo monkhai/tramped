@@ -76,14 +76,16 @@ function compress(frame, target, legs, load) {
   // Follow the slowing sheet until both entries stack at its lowest point.
   const pose = {...frame.pose}
   for (const key in bottom) pose[key] = lerp(target[key], bottom[key], load)
-  if (legs === bottomLegs.visible) {
-    // Open the hips sooner as the knees extend. Take the same angle
-    // out of shoulder flexion to preserve the arm swing in world space.
-    const opening = .55 * load * load * pose.lean
-    pose.lean -= opening
-    pose.shoulder -= opening
-  }
   const bend = smoothstep(load, 0, 1)
+  if (legs === bottomLegs.visible) {
+    // Let the arms lead. Carry the incoming swing through contact, then
+    // ease to full shoulder flexion at 70% of bed travel and hold it.
+    const reach = Math.min(load / .7, 1)
+    const swing = smoothstep(reach, 0, 1) + load * (1 - reach) ** 2
+    pose.shoulder = lerp(target.shoulder, 180, swing)
+    pose.elbow = lerp(target.elbow, 0, swing)
+    pose.lean = lerp(target.lean, bottom.lean, lerp(load, bend, .25))
+  }
   const thigh = lerp(target.hip, legs.hip, bend)
   pose.knee = lerp(target.knee, legs.knee, bend)
   pose.ankle = stance.ankle + thigh - stance.hip + stance.knee - pose.knee

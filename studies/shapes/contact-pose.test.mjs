@@ -124,7 +124,7 @@ for (const athlete of ['male', 'female']) {
     assert.deepEqual(take.frames[0].pose, original.frames[0].pose)
     assert.equal(take.contact, 43)
     assert.equal(take.frames.length, 79)
-    let plant, priorKnee, priorArm, priorReach, lastAir
+    let plant, priorKnee, priorArm, priorReach, lastAir, armsOpen
     for (const [i, frame] of take.frames.entries()) {
       actor.place(frame)
       assert.equal(frame.visualAngle, original.frames[i].visualAngle)
@@ -132,7 +132,7 @@ for (const athlete of ['male', 'female']) {
       const gap = -support(0, -Infinity)
       const arm = Math.atan2(x(elbow) - x(shoulder), y(shoulder) - y(elbow)) * 180 / Math.PI
       if (i >= take.contact - 1) {
-        if (priorArm !== undefined) assert.ok(arm > priorArm && arm - priorArm < 6, 'smooth arm rise at ' + i)
+        if (priorArm !== undefined) assert.ok(arm > priorArm && arm - priorArm < 9, 'smooth arm rise at ' + i)
         priorArm = arm
       }
       if (i < take.contact) {
@@ -151,11 +151,18 @@ for (const athlete of ['male', 'female']) {
       } else {
         assert.ok(frame.pose.knee < priorKnee && frame.pose.knee >= 0, 'knees open throughout compression at ' + i)
         assert.ok(reach <= priorReach && reach >= -1e-6, 'trunk rises without leaning back')
-        if (i === 60) {
-          const lean = Math.atan2(reach, y(shoulder) - y(hip)) * 180 / Math.PI
-          assert.ok(Math.abs(lean / 40 - frame.pose.knee / 22) < .025, 'hip opening keeps up with the knees')
-          assert.ok(Math.abs(arm - 142.5) < .3, 'arm swing keeps its timing')
-        }
+      }
+      if (armsOpen === undefined && frame.pose.shoulder === 180) {
+        armsOpen = i
+        assert.ok(frame.pose.lean + frame.pose.hip > 7, 'the arms finish before the hips')
+        assert.ok(frame.pose.knee > 4, 'the knees are still extending')
+      }
+      if (armsOpen !== undefined) {
+        assert.equal(frame.pose.shoulder, 180)
+        assert.equal(frame.pose.elbow, 0)
+        assert.ok(Math.abs(shoulder.rotation.z - Math.PI) < 1e-6, 'shoulder stays open as the trunk rises')
+      } else if (i > take.contact) {
+        assert.ok(frame.pose.shoulder > take.frames[i - 1].pose.shoulder && frame.pose.shoulder < 180)
       }
       assert.ok(Math.abs(gap) < 1e-6)
       for (const side of rig.sides) {
@@ -165,6 +172,7 @@ for (const athlete of ['male', 'female']) {
       priorReach = reach
       priorKnee = frame.pose.knee
     }
+    assert.equal(armsOpen, 61)
     assert.equal(priorKnee, 0)
     assert.ok(Math.abs(priorReach) < 1e-6 && Math.abs(x(hand) - x(hip)) < .01)
     assert.ok(priorArm >= 178.9 && y(hand) > y(shoulder))
