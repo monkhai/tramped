@@ -58,10 +58,13 @@ test('The loaded transverse strips shorten outside the fixed soles, with the ori
   const a=new Vector3(),dx=new Vector3(),dz=new Vector3(),N=new Vector3()
   for(let j=0,k=0;j<=nz;j++)for(let i=0;i<=nx;i++,k++){
     assert.equal(p.getX(k),position.getX(k))
-    assert.ok(p.getY(k)<=position.getY(k))
-    if(Math.abs(position.getZ(k))<=.40&&Math.abs(position.getX(k))<=.80){
+    // The taut profile can lift slack between nodes as well as lower
+    // the hem. Keep the full sheet between the load and the rest plane.
+    assert.ok(p.getY(k)>=position.getY(centre)&&p.getY(k)<=0)
+    if(!i||!j||i===nx||j===nz)assert.ok(p.getY(k)<position.getY(k))
+    if(Math.abs(position.getZ(k))<=.40)assert.equal(p.getZ(k),position.getZ(k))
+    if(Math.hypot(position.getX(k),position.getZ(k))<=.31){
       assert.equal(p.getY(k),position.getY(k))
-      assert.equal(p.getZ(k),position.getZ(k))
       assert.ok(N.fromBufferAttribute(n,k).distanceTo(a.fromBufferAttribute(normal,k))<2e-6)
     }
     if(j)assert.ok(p.getZ(k)-p.getZ(k-row)>.399*TRAMPOLINE.bedWidth/nz)
@@ -81,6 +84,33 @@ test('The loaded transverse strips shorten outside the fixed soles, with the ori
   assert.equal(p.version,previous)
   restore()
   assert.equal(bed.geometry,source)
+})
+
+test('The long edges and red tapes curve smoothly towards the landing',t=>{
+  const {bed,source,apply,restore,nx,nz,row,load}=apparatus(t)
+  for(const x of [0,-.84,.84])for(const depth of [.3,.4,.8,.95]){
+    apply(load(x,depth))
+    const p=bed.geometry.attributes.position
+    const hit=Math.round(nx*(.5+x/source.parameters.width))
+    for(const j of [0,nz/4,3*nz/4,nz]){
+      const start=j*row
+      // The near pad obscures the bottom in the training footage.
+      // Compare the outer 60% of each half of the binding, allowing
+      // for camera angle and grid spacing. See visuals/free-bed.md.
+      if(j===0||j===nz)for(const end of [0,nx]){
+        const corner=start+end
+        const drop=f=>p.getY(corner)-p.getY(corner+Math.round((hit-end)*f))
+        close(drop(.30)/drop(.60),.41,.06)
+      }
+      for(let i=1,k=start+1;i<nx;i++,k++){
+        if(i!==hit)assert.ok(p.getY(k+Math.sign(hit-i))<p.getY(k),'the tape keeps descending')
+        const bend=p.getY(k-1)-2*p.getY(k)+p.getY(k+1)
+        const pull=p.getZ(k-1)-2*p.getZ(k)+p.getZ(k+1)
+        assert.ok(Math.abs(bend)<.003&&Math.abs(pull)<.001,'no kink at a grid line')
+      }
+    }
+    restore()
+  }
 })
 
 test('A centred landing pulls the middle springs down on all four rails, then releases them',t=>{
@@ -310,7 +340,8 @@ test('The 80 cm cavity narrows around the rolled soles without changing the rig,
   assert.deepEqual(source.attributes.position.array,measured)
   close(rig.heightAt(0,0),-.80)
   assert.deepEqual(frame.surface.heights,new Float64Array(60))
-  for(const [x,yaw,angle] of [[.1,Math.PI,0],[.38,Math.PI/2,0],[.25,Math.PI/4,.12],[.84,0,.07]]){
+  for(const [x,yaw,angle] of [[.1,Math.PI,0],[.38,Math.PI/2,0],[.25,Math.PI/4,.12],[.84,0,.07],
+      [-.84,Math.PI/2,-.12],[.84,-Math.PI/4,.14]]){
     apply(place({...state,x,yaw,angle}))
     checkSoles(app)
   }

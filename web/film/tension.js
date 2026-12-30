@@ -78,22 +78,55 @@ function pullHalf(source,p,row,first,step,gain){
   return peak
 }
 
-// The contact grid fades to zero just outside the bed. Under load the
-// tapes continue to the fixed rails through the springs. Blend the outer
-// cloth towards that straight span in rest coordinates, leaving the
-// contact strip and the small free vibrations after release alone.
-function tensionSpan(source,steps,pitch,gap){
-  const span=gap+steps*pitch
-  const blend=new Float64Array(steps+1),height=new Float64Array(steps+1)
-  for(let i=1;i<=steps;i++){
-    blend[i]=ease(i,0,steps)
-    height[i]=1-i*pitch/span
-  }
-  return (p,start,stride)=>{
-    const y=source[start],load=ease(-y,.08,.24)
+// Round the bottom of a taut tape, then ease its slope towards the rail.
+// The binding sits partway along this curve. The spring spans the rest.
+function roundedDistance(x,radius){
+  return Math.sqrt(x*x+radius*radius)-radius
+}
+
+function tensionSpan(bed,{seatX,seatZ},rows){
+  const {height,widthSegments:nx,heightSegments:nz}=bed.parameters
+  const source=bed.attributes.position.array,row=3*(nx+1)
+  const along=new Float64Array(nx+1),radius=new Float64Array(nx+1),shift=new Float64Array(nx+1)
+  const across=roundedDistance(seatZ,.12),half=height/2,free=rows*height/nz
+  const support=half-free
+  return (p,peak)=>{
+    // Average the loaded centre line, weighting the low points most.
+    // A minimum alone would jump between the two flat support columns.
+    let depth=0,moment=0,mass=0
+    for(let k=row*nz/2;k<row*(nz/2+1);k+=3){
+      const d=Math.max(0,-source[k+1]),w=d*d*d
+      depth=Math.max(depth,d)
+      moment+=source[k]*w
+      mass+=w
+    }
+    const load=ease(depth,.125,.28)
     if(!load)return false
-    for(let i=1,k=start+stride;i<=steps;i++,k+=stride){
-      p[k]+=Math.min(0,y*height[i]-p[k])*blend[i]*load
+    const centre=moment/mass
+    const left=roundedDistance(seatX+centre,.22),right=roundedDistance(seatX-centre,.22)
+    // Share the measured take-up across the loaded tapes. The transverse
+    // ramp below has a maximum slope of 4/3, so cap it at 45% of the
+    // free span to keep at least 40% of each row's original spacing.
+    const pull=ease(depth,.20,.34),take=Math.min(.90*peak,.45*free)
+    for(let i=0;i<=nx;i++){
+      const x=source[3*i]-centre,u=roundedDistance(x,.22)/(x<0?left:right)
+      along[i]=(1-u)/(1+.5*u)
+      shift[i]=take/(1+(x/half)**2)**2
+      radius[i]=x*x
+    }
+    for(let j=0,k=1;j<=nz;j++){
+      // Round the transition around both soles. Past the 28 cm stance,
+      // the tapes cross the short span in half the distance.
+      const z=source[k+1],outside=(2*Math.max(0,Math.abs(z)-.14))**2
+      const t=Math.max(0,1-Math.min(j,nz-j)/rows)
+      const travel=Math.sign(z)*t*t*(2-t)
+      for(let i=0;i<=nx;i++,k+=3){
+        const h=along[i],blend=load*ease(Math.sqrt(radius[i]+outside),support,.95)
+        if(!blend)continue
+        p[k+1]+=pull*(z-travel*shift[i]-p[k+1])
+        const v=roundedDistance(p[k+1],.12)/across
+        p[k]+=blend*(-depth*h*(1-v)/(1+.5*v)-p[k])
+      }
     }
     return true
   }
@@ -246,22 +279,7 @@ export function createTension({bed,suspension},rig,backend={}){
   // Keep the whole contact patch and a margin for both rolled soles.
   // Ease the pull in over three rows outside that fixed strip.
   const pitch=height/nz,row=3*(nx+1),rows=nz/2-Math.ceil(.43/pitch)
-  // Leave the same fraction of each longitudinal tape free of the fit.
-  const cols=Math.round(rows*nx/nz)
-  const side=tensionSpan(position.array,rows,pitch,springs.seatZ-height/2)
-  const end=tensionSpan(position.array,cols,width/nx,springs.seatX-width/2)
-  function lowerHem(p){
-    let ends=false
-    for(let j=0,k=1;j<=nz;j++,k+=row){
-      if(end(p,k+3*cols,-3))ends=true
-      if(end(p,k+3*(nx-cols),3))ends=true
-    }
-    for(let i=0,k=1;i<=nx;i++,k+=3){
-      side(p,k+rows*row,-row)
-      side(p,k+(nz-rows)*row,row)
-    }
-    return ends
-  }
+  const span=tensionSpan(source,springs,rows)
   const near=new Float64Array(rows),far=new Float64Array(rows)
   for(let j=0;j<rows;j++){
     const t=Math.min(1,(j+.5)/3)
@@ -297,13 +315,13 @@ export function createTension({bed,suspension},rig,backend={}){
       // Pull the hem from the original mesh before lifting the centre.
       // Changing toe clearance cannot change any spring attachment.
       const peak=pull(position.array,p,rows)
+      if(fit)patch.lift(p)
+      const loaded=span(p,peak)
+      // Fit hands and clothing against the final surface on seat drops.
       const pressed=sitting&&imprint.lower(p)
-      moving=pressed||peak>.00001
+      moving=loaded||pressed||peak>.00001
       if(moving){
-        if(fit)patch.lift(p)
-        // Limit the lifted cloth last so it rises smoothly to the hooks.
-        // End springs can move even in the middle rows of the mesh.
-        const full=lowerHem(p)||fit||pressed
+        const full=loaded||fit||pressed
         if(!full)lit.array.set(normal.array)
         light(p,lit.array,full?nz:rows)
         if(version!==position.version)springs.fit(p)

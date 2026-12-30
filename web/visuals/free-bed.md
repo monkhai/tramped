@@ -31,6 +31,20 @@ The six training clips have a clearer cross. The earlier silhouette matches betw
 
 The first crest sits roughly 7–9 pixels above the late-flight median (frames 465–509). The second sits about 5–6 pixels above it. A small upward ripple interrupts the trough halfway between. Using the spacing of the central markings as a rough scale gives a first excursion of a few centimetres. Perspective and the pad hiding part of the bed make absolute height less reliable than timing.
 
+## Loaded bed before release
+
+The far binding in those six replays curves gradually from each corner towards the athlete. To compare shapes, measure the drop halfway along a visible stretch and divide by the drop over the whole stretch. This keeps the measurement clear of the athlete and the near pad.
+
+In each 720 × 1280 replay, sample 47, 34 and 20 frames before the first crest above. Trace the top of the white fabric along the left edge from x = 90 to 240 and along the right from x = 600 to 420. At each endpoint and midpoint, take the median of seven adjacent columns. Use the first three consecutive grey values above 128 starting between rows 1057 and 1118. Discard the one obscured span.
+
+| Phase | Visible spans | Median halfway drop |
+| --- | ---: | ---: |
+| Compression | 12 | 41% |
+| Near the bottom | 11 | 38% |
+| Return | 12 | 43% |
+
+The overall median was 41%. Those stretches cover roughly the outer 60% of each half of the bed. The [curve test](../film/tension.test.js) allows for perspective, different landing positions and mesh spacing. The [renderer](../film/tension.js) rounds the loaded tapes towards the fixed rail eyes and leaves the measured contact triangles under the soles in place.
+
 ## In the game
 
 [The model](free-bed.js) combines a broad 7.5 Hz vibration with a smaller 15 Hz ripple that changes sign towards the ends. The 65/35 split, phase, spatial profile and 7 mm per m/s of upward speed are approximations. Exponential damping at 3.4 per second retains about 64% per cycle. The last millimetres fade to zero by 1.2 seconds.
