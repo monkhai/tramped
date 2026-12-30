@@ -23,7 +23,7 @@ await build({
   entryPoints:[fileURLToPath(here('launch.js'))],
   outfile:fileURLToPath(out('games/tramped.js')),bundle:true,format:'iife',minify:true,
   platform:'browser',target:['es2021','safari16'],legalComments:'inline',
-  define:{__PREVIEW_STATS__:String(preview),__FILM_CAST__:'true',__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+  define:{__PREVIEW_STATS__:String(preview),__CONTACT_REVIEW__:'false',__FILM_CAST__:'true',__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
     __CLIPS__:JSON.stringify(await savedClips())},
   ...engineBundle,plugins:[embedArtwork],loader:{...engineBundle.loader,'.webp':'dataurl'}
 })

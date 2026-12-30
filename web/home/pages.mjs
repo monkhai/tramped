@@ -57,7 +57,7 @@ export async function bundleOptions(hosted, phone = false) {
   if (hosted) Object.assign(loader, {'.png':'file', '.webp':'file', '.bin':'file'})
   return {
     bundle:true, platform:'browser', target:['es2021', 'safari16'], minify:true, loader,
-    define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:String(phone),
+    define:{__CLIPS__:JSON.stringify(await savedClips()), __PACKED_LIGHT__:String(phone), __CONTACT_REVIEW__:'false',
       __FILM_CAST__:String(!phone), __GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
       __PREVIEW_STATS__:String(preview)},
     plugins:[embedArtwork, {name:'game-art', setup(b) {
@@ -101,9 +101,11 @@ async function inlineCourt() {
   return launch.outputFiles[0].text.replaceAll('</script', '<\\/script')
 }
 
-export async function standalone(name, destination) {
+export async function standalonePage(name, defines = {}) {
+  const options = await bundleOptions(false, name === 'phone')
+  Object.assign(options.define, defines)
   const bundle = await build({
-    ...await bundleOptions(false, name === 'phone'), entryPoints:[entry(name)], format:'iife', write:false,
+    ...options, entryPoints:[entry(name)], format:'iife', write:false,
     legalComments:'inline'
   })
   const script = bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')
@@ -112,6 +114,11 @@ export async function standalone(name, destination) {
     const launch = await inlineCourt()
     page = page.replace('<title>', () => '<script>' + launch + '</script>\n<title>')
   }
+  return page
+}
+
+export async function standalone(name, destination) {
+  const page = await standalonePage(name)
   await writeFile(destination, page)
   return Buffer.byteLength(page)
 }

@@ -309,6 +309,14 @@ export class SpringFlight extends TwistFlight {
     this.notice=''
   }
   travelSpeed(){
+    if(this.settings.controlledTravel&&this.support==='feet'){
+      // Contact study only. Absorb most of the foot sweep instead of
+      // reflecting the previous jump's horizontal speed. A tilted
+      // landing can still travel, but repeated jumps don't ping-pong.
+      const lean=this.quietContact?0:this.contactTilt
+      const vx=.1*sweepSpeed(this.incomingSpin)-.008*lean-.18*this.contactX+.12*this.incomingVX
+      return .23*Math.tanh(vx/.23)
+    }
     return landingVelocity(this.quietContact?0:this.contactTilt,this.contactX,
       this.settings.strictness,this.support,this.incomingVX,this.incomingSpin)
   }
@@ -319,10 +327,12 @@ export class SpringFlight extends TwistFlight {
     const low=-.33*incoming+.15*this.contactX-.4*sweep+.004*this.contactTilt
     if(this.v<0){
       const load=clamp(1+this.v/Math.max(.01,this.push-this.entrySpeed))
+      if(this.settings.controlledTravel)return incoming*(1-ease(load))
       return incoming+(low-incoming)*load-2*sweep*load*(1-load)
     }
     const travel=Math.max(.01,this.contactHeight-this.contactLow)
     const rise=clamp((this.bodyHeight-this.contactLow)/travel)
+    if(this.settings.controlledTravel)return this.travelSpeed()*ease(rise)
     const level=this.settings.strictness
     const flat=landingVelocity(0,this.contactX,level,'feet',incoming,this.incomingSpin)
     return low+(flat-low)*ease(2*rise)+(this.travelSpeed()-flat)*ease((rise-.35)/.6)

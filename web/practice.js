@@ -32,6 +32,9 @@ const pads=all('[data-key]')
 const flipPads=pads.filter(button=>button.dataset.flip)
 const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
+const demoLabel=$('demo').getAttribute('aria-label')
+let exampleRun=strongHeightRun
+let startPreview=false
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -55,6 +58,7 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     new RecordedFlight(meter,clips)
+  if(__CONTACT_REVIEW__)game.settings.controlledTravel=true
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -70,7 +74,7 @@ function change(next){
   clear()
   run=next
   const demo=Boolean(run.example)
-  const action=demo?'End demo':'Watch height run'
+  const action=demo?'End demo':demoLabel
   $('demo').setAttribute('aria-label',action)
   $('demo').title=action
   $('demo').querySelector('use').setAttribute('href',demo?'#stop-icon':'#play-icon')
@@ -134,7 +138,7 @@ async function download(){
 }
 $('savePaused').onclick=$('saveRun').onclick=download
 $('camera').onclick=camera
-$('demo').onclick=()=>run.example?change(player):startDemo(strongHeightRun)
+$('demo').onclick=()=>run.example?change(player):startDemo(exampleRun)
 
 function chooseMinutes(v){
   selectedMinutes=v
@@ -401,12 +405,18 @@ function advance(seconds){
   }
   // A rebound can be passive, or finish in a different arena if the
   // player opened the picker while the bed was compressed.
-  if(!example&&s.count>before&&s.powered&&run.jumpArena===arenas.current)arenas.earn()
+  if(!__CONTACT_REVIEW__&&!example&&s.count>before&&s.powered&&run.jumpArena===arenas.current)arenas.earn()
   return true
 }
 async function init(){
   displayKeys()
   const look=await gameLighting(arenas.athlete,{entry:arenas.current})
+  if(__CONTACT_REVIEW__){
+    const {installPreview,examples}=await import('../studies/shapes/free-play.js')
+    installPreview(look,arenas.athlete,invalidate)
+    startPreview=Object.hasOwn(examples,demoLink)
+    exampleRun=startPreview?examples[demoLink]:examples.contact
+  }
   const world=await stage(canvas,false,arenas,arenas.athlete,look)
   const perf=__PREVIEW_STATS__&&previewMeter(canvas)
   canvas.dataset.controls='release'
@@ -477,6 +487,7 @@ async function init(){
     ranked=game
     pictureOnly(canvas,ranked,()=>{resize();invalidate()})
     if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
+    if(startPreview)startDemo(exampleRun)
   })
   startFrames(frame,performance.now())
 }

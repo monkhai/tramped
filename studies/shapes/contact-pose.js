@@ -1,9 +1,9 @@
 import {MathUtils} from 'three'
-import {bodyMeter, signed} from '../../web/flight.js'
+import {bodyMeter, poses, signed} from '../../web/flight.js'
 import {castRig} from '../../web/visuals/rig.js'
-import {contactLevel} from '../../web/visuals/contact.js'
+import {contactLevel, springPlacement} from '../../web/visuals/contact.js'
 
-const {lerp, radToDeg, smoothstep} = MathUtils
+const {degToRad, lerp, radToDeg, smoothstep} = MathUtils
 
 // Side view in degrees from vertical. Land with the hips over midfoot
 // and keep both heels and forefeet on the sheet under load.
@@ -39,12 +39,24 @@ const drafts = {
 const bottom = {lean: 0, lumbar: 0, middle: 0, chest: 0, neck: 1, shoulder: 179, spread: 4, elbow: 1}
 // The visible entry drives to straight knees. Aim the thigh over
 // midfoot at each endpoint so extension doesn't move the planted ankle.
+export const flatHip = -4.92
+const straightLegs = {hip: flatHip, knee: 0}
 const bottomLegs = {
   blind: {hip: 8.67, knee: 28},
-  visible: {hip: -4.92, knee: 0}
+  visible: straightLegs
+}
+const approved = {blind: 'v3', visible: 'v1'}
+const facing = frame => Math.cos(frame.yaw) < 0 ? -1 : 1
+export const pitchOf = frame => facing(frame) * radToDeg(signed(frame.visualAngle))
+// The forward exit drives the shoulders down. For a back, turn the body
+// as a unit on the toes and specify just the bend between thigh and pelvis.
+const exits = {
+  forward: {thigh: 6, lean: 36, lumbar: 1, middle: 6, chest: 6, neck: 4, shoulder: 116},
+  backward: {thigh: 7.5, hip: -3.5, lumbar: 0, middle: -1, chest: -1.5, neck: 2, shoulder: 180}
 }
 
 export function validDraft(id, direction, version) {
+  if (id === 'exit') return Object.hasOwn(exits, direction) && version === 'v1'
   return id === 'entry' && Object.hasOwn(drafts, direction) && Object.hasOwn(drafts[direction], version)
 }
 
@@ -123,26 +135,25 @@ function compress(frame, target, legs, load, elapsed) {
   pose.knee = lerp(target.knee, legs.knee, bend)
   pose.ankle = stance.ankle + thigh - stance.hip + stance.knee - pose.knee
   // These are world-space targets. Remove the game's residual tilt.
-  const tilt = radToDeg(signed(frame.visualAngle))
+  const tilt = pitchOf(frame)
   pose.lean += tilt
   pose.hip = thigh - tilt
   return pose
 }
 
-export function contactDraft(take, draft, athlete) {
-  if (!validDraft(take.id, take.direction, draft)) throw RangeError('Unknown contact draft')
+function entryDraft(take, draft, rig) {
   const motion = drafts[take.direction][draft]
   // The earlier blind comparison uses the approved draft's pivot.
   const pivot = motion === drafts.blind.v2 ? drafts.blind.v3 : motion
   const touch = take.frames[take.contact]
-  const pitch = radToDeg(signed(touch.visualAngle))
+  const pitch = pitchOf(touch)
   const sweep = take.frames[0].visualAngle - touch.visualAngle
   const level = contactLevel(touch.hullY)
   const travel = level - contactLevel(take.frames.at(-1).hullY)
   const frames = take.frames.map((frame, i) => {
     const turn = frame.visualAngle - touch.visualAngle
     const sample = profile => i < take.contact
-      ? approach(frame, profile, pitch, radToDeg(turn), 1 - turn / sweep)
+      ? approach(frame, profile, pitch, facing(touch) * radToDeg(turn), 1 - turn / sweep)
       : compress(frame, profile.contact, bottomLegs[take.direction],
         (level - contactLevel(frame.hullY)) / travel, (i - take.contact) * take.step)
     return {...frame, pose: sample(pivot), displayPose: pivot === motion ? undefined : sample(motion)}
@@ -150,7 +161,7 @@ export function contactDraft(take, draft, athlete) {
 
   // Fit the incoming velocity once to retain gravitational acceleration.
   // On contact transfer support to the same point on the moving sheet.
-  const meter = bodyMeter(castRig(athlete))
+  const meter = bodyMeter(rig)
   const {height, ankle, hip} = meter.sole(frames[take.contact].pose, -touch.yaw, touch.visualAngle,
     (rig, center, sole) => ({
       height: sole.height,
@@ -172,4 +183,118 @@ export function contactDraft(take, draft, athlete) {
     }
   })
   return {...take, draft, frames}
+}
+
+// Roll around the toe joint plus the arc of the rounded sock. Fitting
+// both sock meshes gives a pad radius of 19 mm increasing by 5 mm per
+// radian. Integrate from the flat plant so scrubbing is deterministic.
+export const flatPitch = stance.hip - stance.knee - stance.ankle
+export function ankleTravel(toe, roll) {
+  const reach = a => toe.x * Math.cos(a) - toe.y * Math.sin(a)
+  const angle = degToRad(roll)
+  const arc = angle * (.019 + .0025 * angle)
+  return reach(degToRad(flatPitch)) - reach(degToRad(flatPitch) - angle) + arc
+}
+
+// The heel is still rising on the last supported tick. Easing to rest
+// there would stop the turn just as the airborne spin takes over.
+export function backRoll(t) {
+  const u = Math.max(0, (t - .30) / .70)
+  return u * u * (1.9 - .9 * u)
+}
+
+export function approvedEntry(take, rig) {
+  return entryDraft(take, approved[take.direction], rig)
+}
+
+// A player can also initiate a back flip off a plain jump. In that
+// case blend out of the live pose toward the same straight-leg push.
+function upright(frame, rig) {
+  const tilt = pitchOf(frame)
+  const pose = {...poses.takeoff, ...bottom, shoulder: 180, elbow: 0, lean: tilt,
+    hip: straightLegs.hip - tilt, ankle: straightLegs.hip - flatPitch}
+  const dx = bodyMeter(rig).sole(pose, -frame.yaw, frame.visualAngle,
+    rig => rig.joints.ankle.matrixWorld.elements[12] - rig.joints.hip.matrixWorld.elements[12])
+  return {...frame, pose, planted: true, plantX: frame.x + dx}
+}
+
+export function reboundFrames(frames, direction, rig, entry, extension = poses.takeoff.ankle) {
+  const start = entry?.frames.at(-1) ?? upright(frames[0], rig)
+  const lift = frames.length - 1
+  const target = exits[direction]
+  const standing = entry?.direction === 'straight'
+  const legs = {hip: start.pose.hip + pitchOf(start), knee: start.pose.knee}
+  const toe = rig.joints.toe.position
+  const point = extension + flatPitch - target.thigh
+  const travel = ankleTravel(toe, point)
+  return frames.map((frame, i) => {
+    if (!i) return start
+    const t = i / lift
+    // Let the bed start the turn. Keep turning through release, with
+    // the forward arm sweep building speed behind the chest movement.
+    const turn = t * t * (1.6 - .6 * t)
+    const push = smoothstep(t, 0, .68)
+    const pose = {...start.pose}
+    const tilt = pitchOf(frame)
+    for (const key of ['lumbar', 'middle', 'chest', 'neck']) {
+      pose[key] = lerp(start.pose[key], target[key], turn)
+    }
+    if (standing) {
+      const swing = smoothstep(t, 0, .8)
+      for (const key of ['shoulder', 'spread', 'elbow']) pose[key] = lerp(start.pose[key], entry.reach[key], swing)
+    } else {
+      pose.shoulder = lerp(start.pose.shoulder, target.shoulder, t * t)
+      pose.elbow = lerp(start.pose.elbow, 0, push)
+    }
+    pose.knee = lerp(legs.knee, 0, push)
+    // Let the leg follow the ankle over the toes. Driving the thigh
+    // from time alone pulls the hips back before the heel comes up.
+    const roll = point * (direction === 'backward' ? backRoll(t) : smoothstep(t, .36, 1))
+    const advance = ankleTravel(toe, roll)
+    const straight = straightLegs.hip
+    const rotation = (target.thigh - straight) * advance / travel
+    const thigh = lerp(legs.hip, straight, push) + rotation
+    pose.hip = thigh - tilt
+    // Keep the rib cage over the pelvis through the leg drive. The
+    // small residual extension softens as the legs finish pointing.
+    pose.lean = direction === 'backward'
+      ? tilt - rotation + (target.hip - straight) * turn ** 2 + (start.pose.lean - pitchOf(start)) * (1 - push)
+      : tilt + target.lean * turn
+    pose.ankle = thigh - pose.knee - flatPitch + roll
+    // The heel is free to round into the cuff before the toes unload.
+    return {...frame, displayPose: undefined, pose, planted: i < lift, plantX: start.plantX + facing(start) * advance,
+      forefootPoint: smoothstep(pose.ankle, 18, extension)}
+  })
+}
+
+// Fit the live sheet first, then transfer the load to the planted ankle.
+// Share this placement between the scrubbed study and the playable cut.
+export function placeContact(state, rig, support, minY, heightAt, sit) {
+  if (state.approachX !== undefined) state.x = state.approachX
+  if (state.stanceX !== undefined) state.x = state.stanceX
+  if (state.plantX !== undefined) state.x = state.plantX - rig.joints.ankle.matrixWorld.elements[12]
+  const contact = support(state, minY)
+  if (state.plantX !== undefined) return {height: contact.height + (state.planted ? 0 : state.clearance)}
+  if (state.approachY !== undefined) {
+    // The last millimetre of sock clearance can close again as the
+    // sheet rises. Keep that pressure until the toe separates cleanly.
+    const gap = Math.max(0, state.approachY - contact.height)
+    const lift = state.v > 0 ? smoothstep(gap, .001, .003) : 1
+    return {height: contact.height + gap * lift}
+  }
+  // The visible sheet can fall away before the last predicted toe key.
+  // Carry the clearance at the sock rather than dropping with the bed
+  // and then catching up to the flight in a single tick.
+  if (state.stanceX !== undefined && state.phase === 'air') {
+    return {height: Math.max(contact.height, contactLevel(state.hullY) + contact.extent)}
+  }
+  return springPlacement(state, rig.joints, heightAt, sit, contact)
+}
+
+export function contactDraft(take, draft, athlete) {
+  if (!validDraft(take.id, take.direction, draft)) throw RangeError('Unknown contact draft')
+  const rig = castRig(athlete)
+  if (take.id === 'entry') return entryDraft(take, draft, rig)
+  const entry = approvedEntry(take.entry, rig)
+  return {...take, draft, frames: reboundFrames(take.frames, take.direction, rig, entry)}
 }

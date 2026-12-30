@@ -25,7 +25,7 @@ void poseSurface(inout vec3 p,inout vec3 n){
 `
 
 export function createPalette({joints:{hip,lumbar,middle,chest,neck},sides,female}){
-  const bones=[],xAxis=new Vector3(1,0,0)
+  const bones=[],xAxis=new Vector3(1,0,0),zAxis=new Vector3(0,0,1)
   // Bind in pelvis space without posing the live rig. Only the clavicle
   // and neck offsets vary with the display pose.
   function bind(joint,parent,angle=0,offset=joint.position){
@@ -66,7 +66,7 @@ export function createPalette({joints:{hip,lumbar,middle,chest,neck},sides,femal
     foot.p.applyMatrix4(b)
   }
   function update(right,left,pose,state){
-    toePoint.value=pointAmount(pose,state)
+    toePoint.value=Math.max(state?.forefootPoint??0,pointAmount(pose,state))
     shoulderSample(sides[0],capWeights.value,0)
     shoulderSample(sides[1],capWeights.value,4)
     grips[0](pose)
@@ -80,6 +80,13 @@ export function createPalette({joints:{hip,lumbar,middle,chest,neck},sides,femal
       if(bones[i].cup)q.multiply(bones[i].cup)
       // The reach fit can recover a forearm or hand from a matrix.
       if(matchParent&&joint.quaternion.w<0)q.set(-q.x,-q.y,-q.z,-q.w)
+    }
+    // The airborne instep fit moves the toe pad about 11 mm forward.
+    // During a loaded roll, turn it back onto the measuring sock's
+    // contact arc (3 degrees at 217 mm) without moving the shin.
+    if(state?.forefootPoint){
+      real.setFromAxisAngle(zAxis,-3*Math.PI/180*state.forefootPoint)
+      for(const {foot} of legs)foot.q.multiply(real)
     }
     if(right)roll(legs[0],right)
     if(left)roll(legs[1],left)

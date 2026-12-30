@@ -33,7 +33,7 @@ export function entrySide({direction, twist}) {
   return entries[((direction === 'back' ? 1 : 0) + Math.abs(halves)) % 2]
 }
 
-function lowest(frames, from, to) {
+export function lowest(frames, from, to) {
   let bottom = from
   for (let i = from + 1; i < to; i++) if (frames[i].airY < frames[bottom].airY) bottom = i
   return bottom
@@ -120,13 +120,13 @@ export function record(game, id, direction) {
       throw Error('Unexpected landing for ' + label(id, direction))
     }
     const bottom = lowest(frames, contact, frames.length - 1)
-    if (id === 'entry') {
-      // Free Play has no explicit prep event. Use DMT's open approach
-      // window as a cut only, without applying its catch pose.
-      const lead = Math.round(.215 / game.stepSize)
-      return cut(contact - lead, bottom + 1, {contact: lead})
-    }
-    return cut(bottom, frames.length, {lift: frames.length - 1 - bottom})
+    // Keep the actual approach to this rebound. An exit draft can then
+    // pick up the approved entry at the same tick, even after a twist.
+    // DMT's open approach window defines the cut only, not the pose.
+    const lead = Math.round(.215 / game.stepSize)
+    const entry = {...cut(contact - lead, bottom + 1, {contact: lead}), id: 'entry', direction: entrySide(landing)}
+    if (id === 'entry') return entry
+    return cut(bottom, frames.length, {lift: frames.length - 1 - bottom, entry})
   }
 
   const arrow = arrows[direction]

@@ -266,6 +266,58 @@ async function visibleApproach() {
   console.log('Visible entry · continuous playback, Free Play comparison, independent drafts, history and links')
 }
 
+async function exitDraft() {
+  const page = await open()
+  const key = k => page.keyboard.press(k)
+  const speed = role(page, 'combobox', 'Playback speed')
+  // The separate shape transition catalog keeps its own direction.
+  const selected = side => role(page, 'button', side + ' exit').getAttribute('aria-current')
+  const copy = async () => {
+    await role(page, 'button', 'Copy frame link').click()
+    await page.getByText('Frame link copied').waitFor()
+    return page.evaluate(() => window.copied)
+  }
+  const camera = {azimuth: 0, polar: 1.43, zoom: 1.15}
+  const checkCamera = actual => {
+    assert.ok(actual)
+    for (const key of Object.keys(camera)) assert.ok(Math.abs(actual[key] - camera[key]) < 1e-9, key)
+  }
+
+  await page.goto(url + '#exit/forward/v1/0/0.1/0,1.43,1.15')
+  await waitView(page)
+  assert.equal(await selected('Forward'), 'true')
+  assert.equal(await current(page, 'Draft 1'), 'true')
+  assert.equal(await frame(page), 0)
+  await key('t')
+  assert.equal(await frame(page), 38)
+  await key('p')
+  assert.equal(await current(page, 'Free Play'), 'true')
+  assert.equal(await frame(page), 38)
+  await key('p')
+  assert.equal(await current(page, 'Draft 1'), 'true')
+  assert.equal(await frame(page), 38)
+  await key('d')
+  assert.equal(await selected('Backward'), 'true')
+  assert.equal(await current(page, 'Draft 1'), 'true')
+  await key('t')
+  assert.equal(await frame(page), 42)
+  await snap(page, 'draft-backward-exit')
+
+  const link = await copy()
+  const {camera: savedCamera, ...saved} = readPosition(new URL(link).hash)
+  assert.deepEqual(saved, {id: 'exit', direction: 'backward', draft: 'v1', frame: 42, rate: .1})
+  checkCamera(savedCamera)
+  await page.goto(link)
+  await waitView(page)
+  assert.equal(await selected('Backward'), 'true')
+  assert.equal(await current(page, 'Draft 1'), 'true')
+  assert.equal(await frame(page), 42)
+  assert.equal(await speed.inputValue(), '0.1')
+  checkCamera(readPosition(new URL(await copy()).hash).camera)
+  await page.close()
+  console.log('Exit Draft 1 · forward and backward liftoff, Free Play comparison and frame link restoration')
+}
+
 async function desktop() {
   const page = await open()
   const button = name => role(page, 'button', name)
@@ -588,14 +640,103 @@ async function offline() {
   console.log('Offline · old drafts ignored, no WebGL or storage, identical push and distinct flips')
 }
 
+async function contactPreview() {
+  const page = await open()
+  await page.clock.install()
+  await page.goto(new URL('../contact.html?arena=pamplona-2025', url).href)
+  await page.locator('canvas[data-phase=ready]').waitFor()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000))
+
+  const canvas = page.locator('canvas[data-phase]')
+  const phase = () => canvas.evaluate(el => el.dataset.phase)
+  const bounce = () => canvas.evaluate(el => Number(el.dataset.bounce))
+  const skills = page.locator('#skillTally .skill-name')
+  const original = role(page, 'button', 'Original')
+  const contacts = role(page, 'button', 'New contacts')
+  const demo = page.locator('#demo')
+  const rate = page.locator('#rate')
+  // A paused clock cannot supply the animation frames used for click stability checks.
+  const click = button => button.click({force: true})
+  const checkMode = async active => {
+    assert.equal(await original.getAttribute('aria-pressed'), String(!active))
+    assert.equal(await contacts.getAttribute('aria-pressed'), String(active))
+  }
+  await checkMode(true)
+  await click(original)
+  await checkMode(false)
+  await click(contacts)
+  await checkMode(true)
+
+  assert.equal(await demo.getAttribute('aria-label'), 'Watch sequence')
+  await click(demo)
+  assert.equal(await demo.getAttribute('aria-label'), 'End demo')
+  let count = await bounce(), maxTravel = 0
+  for (let elapsed = 0; count < 4 && elapsed < 12_000; elapsed += 100) {
+    await page.clock.fastForward(100)
+    count = await bounce()
+    const x = await canvas.evaluate(el => Number(el.dataset.centerX))
+    maxTravel = Math.max(maxTravel, Math.abs(x))
+  }
+  assert.equal(count, 4, 'The demo reaches its fourth bounce')
+  assert.ok(maxTravel < .15, 'Both connected flips stay near the center')
+  assert.equal(await phase(), 'air')
+  assert.deepEqual(await skills.allTextContents(), ['Front layout', 'Back layout', 'Back layout'])
+  assert.equal(await rate.textContent(), '1×')
+  await click(rate)
+  assert.equal(await rate.textContent(), '0.5×')
+  assert.equal(await rate.getAttribute('aria-pressed'), 'true')
+  await click(rate)
+  assert.equal(await rate.textContent(), '1×')
+  assert.equal(await rate.getAttribute('aria-pressed'), 'false')
+
+  await click(demo)
+  await page.clock.runFor(100)
+  assert.equal(await demo.getAttribute('aria-label'), 'Watch sequence')
+  assert.equal(await rate.isHidden(), true)
+  assert.equal(await skills.count(), 0)
+  assert.equal(await phase(), 'ready')
+  await page.keyboard.down('Space')
+  await page.clock.runFor(100)
+  assert.equal(await phase(), 'air')
+  for (let i = 0; i < 16 && !await bounce(); i++) await page.clock.fastForward(100)
+  await page.keyboard.up('Space')
+  assert.equal(await bounce(), 1)
+  assert.equal(await page.evaluate(() => localStorage.getItem('tramped.badges.v1.pamplona-2025')), null,
+    'Live contact experiments must not award badges in the main game')
+  await page.keyboard.press('r')
+  await page.clock.runFor(100)
+  assert.equal(await phase(), 'ready')
+  assert.equal(await bounce(), 0)
+  await page.close()
+
+  for (const demo of ['over', 'under']) {
+    const pair = await open()
+    await pair.clock.install()
+    await pair.goto(new URL('../contact.html?demo=' + demo, url).href)
+    await pair.locator('#demo[aria-label="End demo"]').waitFor()
+    assert.match(await pair.locator('#mode').textContent(), new RegExp(demo + '-rotated', 'i'))
+    await pair.clock.pauseAt(new Date(await pair.evaluate(() => Date.now()) + 1000))
+    for (let i = 0; i < 72; i++) {
+      await pair.clock.fastForward(100)
+      if (await pair.locator('canvas[data-bounce="3"]').count()) break
+    }
+    assert.deepEqual(await pair.locator('#skillTally .skill-name').allTextContents(), ['Back layout', 'Back layout'])
+    assert.equal(await pair.locator('canvas[data-bounce="3"]').count(), 1)
+    await pair.close()
+  }
+  console.log('Contact preview · near-center sequence, over/under links, motion switch, speed, jump and reset')
+}
+
 try {
   await compareGame()
   await bedStudies()
   await blindApproach()
   await visibleApproach()
+  await exitDraft()
   await desktop()
-  await mobile()
+  if (!process.argv.includes('--desktop')) await mobile()
   await offline()
+  if (process.argv.includes('--play')) await contactPreview()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

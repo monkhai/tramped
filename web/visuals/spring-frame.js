@@ -69,6 +69,14 @@ function geometry(game){
       low=Math.min(low,airY-lerp(flatReach('open',angle),reach,u))
     }else low=lerp(low,airY-reach,seatWeight)
   }
+  // The contact preview rolls over the toes. Rotation already changes
+  // the collision radius while the sock is still on the sheet. Carry
+  // the final loaded radius and speed through that part of the push.
+  const release=game.footRelease
+  if(release&&phase==='air'&&game.t<.08&&game.v>0){
+    const impulse=release.boost*game.t*Math.max(0,1-game.t/.03)**2
+    low=lerp(airY-release.depth-impulse,low,smoothstep(game.t,.04,.08))
+  }
   const landing=phase==='bed'&&support==='front'
   const frontWeight=smoothstep(game.frontReach??(landing?1:-approach),0,1)
   const tilt=game.frontTilt??(landing?signed(flatAngle('front',yaw)-angle):0)
@@ -82,9 +90,10 @@ function geometry(game){
 // Check a landing against the moving bed without advancing the live
 // controller. Keep the actual flight rules but step without drawing or
 // recursively forecasting. Neither forecast runs during a twist.
-function previewFlight(state){
+export function previewFlight(state){
   return Object.assign(Object.create(Object.getPrototypeOf(state)),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
+    predicting:true,contactInputs:null,
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
 }
@@ -140,6 +149,44 @@ function advanceFront(g,dt){
   }
 }
 
+// The contact study matches a live opening on the simulation clock.
+// Keep one descent and the few changes that can affect its rebound.
+// Resets and input clock replays discard later events automatically.
+function recordApproach(g,dt){
+  const bed=g.phase==='bed'&&g.support==='feet'
+  if(!bed){
+    if(g.phase!=='air'||g.v>=0)return
+    if(g.turns.length||g.nextShape!=='open'){
+      if(g.contactInputs?.[0].count===g.count)g.contactStop??=g.total-dt
+      return
+    }
+    // Begin early enough for a full 215 ms approach after a late opening.
+    if(g.airY+.27*g.v-.5*g.gravity*.27**2>1.5)return
+  }
+  if(g.contactInputs?.[0].count===g.count&&g.contactStop==null)return
+  g.contactStop=null
+  g.contactInputs=[previewFlight(g)]
+}
+
+function jumping(g){
+  return g.keys.has('Space')||(g.phase==='bed'&&g.powered)
+}
+
+function recordPush(g){
+  const last=g.contactInputs?.at(-1)
+  if(!last||g.contactStop!=null)return
+  // The solver can start a flip on the rise while the toes are still
+  // on the sheet. Capture simultaneous arrow and shape keys together.
+  const rise=g.phase==='air'&&g.t<.1&&g.flipInput?.time===g.total
+  if(!rise){
+    if(g.count!==last.count||g.phase==='air'&&g.v>=0)return
+    const change=g.phase==='bed'&&(g.armed!==last.armed||g.heldShape!==last.heldShape||
+      g.bedTwists!==last.bedTwists)
+    if(!change&&jumping(g)===jumping(last))return
+  }
+  g.contactInputs=[...g.contactInputs,previewFlight(g)]
+}
+
 // A checkpoint can be retained for a late key release. Never recycle a
 // mutable spring array under a replay. Pose objects are already immutable.
 export class PlayableSpring extends SpringFlight {
@@ -151,16 +198,35 @@ export class PlayableSpring extends SpringFlight {
   reset(){
     super.reset()
     this.outBounce=null
+    this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
     this.previousFrame=null
     this.openingToSeat=false
     this.frontDuration=null
     this.frontTilt=this.frontProgress=this.frontReach=0
     this.dropTarget=this.lastDrop=this.dropView=0
   }
+  takeoff(){
+    const speed=this.v
+    super.takeoff()
+    if(this.settings.controlledTravel){
+      this.footRelease=this.liftoffSupport==='feet'
+        ?{depth:this.airY-this.hullY,boost:Math.max(0,this.v-speed)}:null
+    }
+  }
+  commitFlip(request){
+    const pending=!this.queuedFlip&&!this.flipped
+    super.commitFlip(request)
+    // Keep the accepted edge on the replayable clock. A draw can miss
+    // the entire interval between the release and confirmed liftoff.
+    if(this.settings.controlledTravel&&pending&&(this.queuedFlip||this.flipped)){
+      this.flipInput={request,time:this.total,angle:this.angle,airborne:this.phase==='air'}
+    }
+  }
   startOutBounce(){
     this.outBounce=new OutBounce(this)
   }
   step(dt=this.stepSize){
+    if(this.settings.controlledTravel&&!this.predicting)recordPush(this)
     if(this.phase!=='ready'&&!this.fall){
       const frame=geometry(this)
       frame.surface={...frame.surface,heights:frame.surface.heights.slice()}
@@ -178,10 +244,11 @@ export class PlayableSpring extends SpringFlight {
     const opening=this.nextShape==='open'||this.nextShape==='straight'
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)
+    if(this.settings.controlledTravel&&!this.predicting)recordApproach(this,dt)
   }
 }
 
-function blendPose(a,b,u){
+export function blendPose(a,b,u){
   if(a===b||u===1)return b
   if(u===0)return a
   const pose={}

@@ -19,7 +19,7 @@ export const games = {
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
-  ...Object.keys(games), 'turntable.html', 'rotation.html', 'shapes.html']
+  ...Object.keys(games), 'turntable.html', 'rotation.html', 'shapes.html', 'contact.html']
 
 // Only versioned static resource URLs can survive a deployment.
 export const gameAsset = /^[a-z-]+-[A-Z0-9]{8}\.(js|css|png|webp|bin)$/

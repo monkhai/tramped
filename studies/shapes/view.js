@@ -96,7 +96,7 @@ export function filmstrip(canvas, take, count, athlete) {
 // Look over the near rail at full compression. Once a clip starts in
 // flight, a flatter side view makes it easier to see the fold.
 const takeoffView = {azimuth: .63, polar: Math.PI / 2 - .69, zoom: 1}
-// Entry drafts use a fixed camera so the full descent and bed travel
+// Contact drafts use a fixed camera so the full descent and bed travel
 // remain visible together, including the soles at maximum compression.
 const contactView = {azimuth: 0, polar: Math.PI / 2 - .14, zoom: .74}
 const contactTarget = new Vector3(0, 1.04, 0)

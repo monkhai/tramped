@@ -19,7 +19,7 @@ Entries open at first contact. First play starts 215 ms earlier, using the Doubl
 
 Open [Draft 3 from the start](http://127.0.0.1:5276/shapes.html#entry/blind/v3/0/0.1) and press **Space**. Use **T** for [first contact](http://127.0.0.1:5276/shapes.html#entry/blind/v3/43) and **End** for [maximum compression](http://127.0.0.1:5276/shapes.html#entry/blind/v3/76). Press **P** to compare Draft 2 at the same frame. The side view cuts away the near rail to show both feet. Zoom in to follow the body. **Copy frame link** includes the selected draft.
 
-[The drafts](contact-pose.js) are studio-only proposals. They keep the recorded turn, webbing and clock. In Draft 3 the arms start rising first. The upper back begins to extend on frame 21, 110 ms before contact. The upper arms are 18° forward of vertical at contact. Over the next 165 ms the shoulders come over the hips and the arms finish reaching overhead.
+[The studio drafts](contact-pose.js) keep the recorded turn, webbing and clock. Draft 3 also supplies the reference poses for the contact preview. In Draft 3 the arms start rising first. The upper back begins to extend on frame 21, 110 ms before contact. The upper arms are 18° forward of vertical at contact. Over the next 165 ms the shoulders come over the hips and the arms finish reaching overhead.
 
 The timing and angles are provisional. The approach adjusts the initial vertical speed to meet the bed with both soles flat. From contact onward, bed displacement drives the pose around the planted ankles. The recording and the game are unchanged.
 
@@ -35,11 +35,28 @@ The arms build speed through early compression and ease into line with the torso
 
 These are animation targets for an open single. For the timing, compare the linked landings of [Ivan Litvinovich](https://www.youtube.com/watch?v=MqtDLsPz0FI&t=27s), [Wang Zisai](https://www.youtube.com/watch?v=FuXheyUl8-k&t=34s) and [Yan Langyu](https://www.youtube.com/watch?v=dyvhCZYW1JY&t=51s) in the Paris final. The different camera angles and the trampoline surround limit precise measurements. Jack Kelly describes [the rise of the trunk and arms during compression](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-landing-1/) and [where the next takeoff begins](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-landing-2/).
 
+### Exit drafts
+
+Open [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward/v1/0/0.1) and press **Space**. The first frame is the end of the visible entry. The heels lift as the bed rises. The feet roll onto the toes and finish pointing at [liftoff](http://127.0.0.1:5276/shapes.html#exit/backward/v1/42/0.1). The arms stay by the ears. The set has 2.5° of extension in the upper back and none in the lumbar joints. Most of the backward movement comes from turning the whole body over the feet.
+
+Use **D** to compare the [forward exit](http://127.0.0.1:5276/shapes.html#exit/forward/v1/0/0.1) from the bottom of the blind entry. The arms sweep forward and down through [frame 38](http://127.0.0.1:5276/shapes.html#exit/forward/v1/38/0.1). Use **P** for the original motion at the same frame and **T** for liftoff.
+
+The angles are animation choices. The reference cues come from [Cathy Page on keeping the set balanced over the feet](https://brentwood-trampoline.org/about-trampolining/trampoline-back-somersaults/) and [Jack Kelly on arm timing and travel](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-arm-setting-2/).
+
 ### Free Play inputs
 
 Each example connects two jumps. Hold Space, press the flip arrow at 155 ms and release it at 565 ms. Leave shape and twist keys up. Charge the same arrow on the first descent and release it on rebound. The front single gives a blind entry and the back single a visible entry. An odd number of half twists would swap those classifications. The next flip direction is independent of the entry.
 
 Each exit starts on the lowest frame of its matching recording. The two recordings keep their own incoming angle and bed travel. Free Play applies the same push technique in both directions and starts the next rotation at release. The contact and liftoff markers follow the visible gap between socks and webbing. The game confirms changes of phase over several ticks.
+
+## Play the contact preview
+
+Run `npm run build:site` and `npm run preview`. Open [the practice floor](http://127.0.0.1:5280/contact.html) to play, or start with [front → back → back](http://127.0.0.1:5280/contact.html?demo=contact), [under-rotated back](http://127.0.0.1:5280/contact.html?demo=under) or [over-rotated back](http://127.0.0.1:5280/contact.html?demo=over). These runs use ordinary key presses. **End demo** returns to your own session. Use **1×** to slow a demo to half speed. Switch between **Original** and **New contacts** during playback to compare the motion on the same bounce.
+
+- The contact preview uses the approved entries and the backward exit. The forward exit draft stays in the studio. Airborne shape transitions still use the game's existing clips.
+- [The entry matcher](live-entry.js) uses the last turn, remaining airtime and current chest angle. A gymnast who has already opened can skip the folded keys. A partially open pike continues from its current pose.
+- [The renderer](free-play.js) follows the actual bed to maximum compression and liftoff. The accepted arrow and the facing at touchdown determine the exit. A late input has less time to build a set. The pose blends into the airborne clip while the controller keeps the flight path and spin. In a committed back, the last 2.8° of the toe point ease out over the first 14 ms of flight. The shorter studio recording shows the full point on its last frame.
+- Both comparison modes use the same experimental damping for horizontal travel on feet. It can change off-center landings. Preview run files record this setting for replay. The contact page has no ranked play or badge awards. The ordinary game uses its existing travel rules.
 
 ## Review a position
 
@@ -67,6 +84,7 @@ The viewer is read-only. The address `recordings(saved)(id, direction).frames[in
 ## Build and check
 
 - `npm run build:shapes` creates the self-contained `dist/shapes.html`. Open it offline or use `npm run build:site` and `npm run preview` for the unlisted [site route](http://127.0.0.1:5280/shapes.html).
+- `npm run build:contact` rebuilds just `dist/contact.html`. Open that file directly for offline play. Run `npm run check:shapes -- --desktop --play` after building both pages for desktop checks including the live comparison and three demos.
 - `node --test studies/shapes/*.test.mjs` compares the four bed studies and all 32 transitions with independent keyboard replays. Add `--import ./engine/enable.mjs` before `--test` to use the browser's WebAssembly backend.
 - For browser checks, install Playwright with `npm install --no-save playwright-core` and `npx playwright-core install chromium`. Run `npm run build:shapes` followed by `npm run check:shapes`. This also draws the live game and compares 17 joint transforms and bed depth with the studio for both gymnasts. `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` can point to an existing module and browser. Set `SHAPE_SCREENSHOTS` to a directory for screenshots.
 
