@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {cameraZoom} from './film/zoom.js'
 import {wideView,closeView,frameCamera,frameSpan} from './film/practice-camera.js'
 
-const key='tramped.camera.v1'
+const key='tramped.camera.v2'
 const fields={
   height:['Base height',0,8,.1],
   bias:['Vertical offset',-1,1,.1],
@@ -10,13 +10,13 @@ const fields={
   offset:['Side offset',-3,3,.1],
   lift:['Height follow',0,100,1],
   tilt:['Tilt follow',0,100,1],
-  top:['Top margin',0,30,1],
-  bottom:['Bottom margin',0,30,1]
+  top:['Top margin',0,50,1],
+  bottom:['Bottom margin',-50,50,1]
 }
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
 const $=id=>document.getElementById(id)
 
-function restore(defaults,saved){
+function restore(defaults,saved,legacy){
   const view={...defaults}
   for(const name in view){
     const value=saved?.[name]
@@ -27,28 +27,34 @@ function restore(defaults,saved){
       view[name]=clamp(value,min,max)
     }
   }
+  // Convert the old full-reach allowance once, using the 1× landscape framing.
+  if(legacy){
+    const extra=Math.round(125/frameSpan(view,1,1))
+    for(const name of ['top','bottom']){
+      if(Number.isFinite(saved?.[name]))view[name]=Math.min(50,view[name]+extra)
+    }
+  }
   return view
 }
 
 export function cameraControls(canvas,invalidate){
   const panel=$('cameraPanel'),button=$('camera'),guides=$('cameraGuides')
   const target=$('cameraTarget'),point=new Vector3()
-  function showTarget(camera,x,y,top,bottom){
+  function showTarget(camera,x,y){
     camera.updateMatrixWorld()
     point.set(x,y,0).project(camera)
     target.style.left=(1+point.x)*50+'%'
     target.style.top=(1-point.y)*50+'%'
-    if(!guides.hidden){
-      guides.style.top=top*100+'%'
-      guides.style.bottom=bottom*100+'%'
-    }
   }
   const zoom=cameraZoom(canvas,'trampoline',invalidate)
   const presets=[wideView,closeView]
   const names=['Wide','Close']
-  let saved
-  try{saved=JSON.parse(localStorage.getItem(key))}catch{/* Optional offline. */}
-  const views=presets.map((preset,i)=>restore(preset,saved?.[i]))
+  let saved,legacy
+  try{
+    saved=JSON.parse(localStorage.getItem(key))
+    if(!saved)legacy=JSON.parse(localStorage.getItem('tramped.camera.v1'))
+  }catch{/* Optional offline. */}
+  const views=presets.map((preset,i)=>restore(preset,(saved??legacy)?.[i],!!legacy))
   let index=0,drag
   const sliders={}
   for(const [name,[title,min,max,step]] of Object.entries(fields)){
@@ -79,6 +85,8 @@ export function cameraControls(canvas,invalidate){
     }
     $('cameraMargins').hidden=always
     guides.hidden=panel.hidden||always
+    guides.style.top=view.top+'%'
+    guides.style.bottom=view.bottom+'%'
     target.hidden=panel.hidden
     const total=view.lift+view.tilt
     const lift=total?Math.round(100*view.lift/total):0

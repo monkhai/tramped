@@ -55,15 +55,16 @@ canvas.positioning:active{cursor:grabbing}
 }
 #cameraPanel p{font-size:13px;line-height:1.4;color:var(--fog)}
 #cameraFollow,.camera-actions{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
-#cameraMargins{margin-top:12px}
-#cameraMargins p{margin:0 0 6px}
 #cameraMotion,#cameraMargins{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px
 }
-#cameraMargins p{grid-column:1/-1}
+#cameraMargins{
+  margin-top:12px;grid-template-columns:minmax(0,9fr) minmax(0,11fr);column-gap:12px
+}
+#cameraMargins p{grid-column:1/-1;margin:0 0 6px}
 #cameraPanel :is(#cameraMotion,#cameraMargins) label{font-size:13px}
 #cameraPanel :is(#cameraMotion,#cameraMargins) input{height:32px}
-@media(min-width:681px) and (max-width:1180px),(min-width:501px) and (max-width:680px) and (orientation:landscape){
+@media(min-width:681px) and (max-width:1240px),(min-width:501px) and (max-width:680px) and (orientation:landscape){
   #cameraPanel :is(#cameraMotion,#cameraMargins) label{grid-template-columns:1fr}
   #cameraPanel :is(#cameraMotion,#cameraMargins) input{grid-row:3}
 }

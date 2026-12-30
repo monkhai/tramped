@@ -67,9 +67,9 @@ Taps on the bed queue turns for takeoff. Each airborne twist tap applies to the 
 
 Open the **camera** in the header and choose **Loop jumps** to try the same bounce hands-free. Drag the picture or use the sliders for base height, distance and side offset. **Wide** (14 m) holds the full jump at 1×. **Close** (9 m) gives a tighter view.
 
-The dot marks the gymnast’s center of mass. **At edges** follows as the dot approaches a dashed line. The lines leave room for a full reach in any pose. Increase the top or bottom margin to start following sooner. **Always** follows throughout the bounce.
+The dot marks the gymnast’s center of mass. **At edges** follows as the dot approaches a dashed line. Each margin is a percentage of the picture height measured from its edge. A 10% top margin puts the upper line one tenth of the way down. **Bottom margin** runs from −50% to 50%. At 0% the dot can reach the bottom edge, cropping the gymnast’s legs. At −10% the line sits a tenth of the picture height below the frame. **Always** follows throughout the bounce and ignores both margins.
 
-**Height follow** moves the camera vertically. **Tilt follow** pivots it up or down. Both views start at 100% height and 0% tilt. Try 50% of each to split the movement evenly. Totals above 100% keep the same ratio and cap the movement at 100%. Lower totals let the gymnast travel farther across the picture. Even at 0% for both, the camera will move to keep the gymnast in frame.
+**Height follow** moves the camera vertically. **Tilt follow** pivots it up or down. Both views start at 100% height and 0% tilt. Try 50% of each to split the movement evenly. Totals above 100% keep the same ratio and cap the movement at 100%. Lower totals let the gymnast travel farther across the picture. Even at 0% for both, the camera will catch the dot at the frame edge or at your chosen negative bottom margin.
 
 The browser remembers framing and zoom separately for each view. **Copy settings** copies the active values for comparison. **Reset view** restores that view and its zoom. Press **Esc** to close the panel. [Open with the camera panel shown](http://127.0.0.1:5280/?camera=1).
 

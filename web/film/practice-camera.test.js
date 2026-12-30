@@ -21,8 +21,8 @@ test('Wide holds the full jump and compressed landing at the default zoom',()=>{
         assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({aspect,x,y,z,p}))
       }
     }
-    for(const y of [-.8,1.4,7.17,0]){
-      draw(camera,wideView,y,y===0?{x:1.5,y:-.7}:null)
+    for(const y of [0,1.4,7.17]){
+      draw(camera,wideView,y)
       assert.deepEqual(camera.matrixWorld,pose)
       assert.deepEqual(camera.projectionMatrix,lens)
     }
@@ -46,8 +46,10 @@ test('both distances track vertically with a level lens and no overshoot across 
         assert.deepEqual(camera.projectionMatrix,lens)
         const dy=camera.position.y-prev
         assert.ok(dy>=-1e-10&&dy<=.01+1e-10)
-        if(mode==='always')near(project(0,y).y,0)
-        assert.ok(project(0,y+1.24).y<1&&project(0,y-1.1).y>-1)
+        const screenY=(1-project(0,y).y)/2
+        if(mode==='always')near(screenY,.5)
+        else assert.ok(screenY>=view.top/100-1e-10&&screenY<=1-view.bottom/100+1e-10)
+        if(mode==='always'||zoom<=1)assert.ok(project(0,y+1.24).y<1&&project(0,y-1.1).y>-1)
         prev=camera.position.y
       }
       const shot=camera.matrixWorld.clone()
@@ -72,11 +74,11 @@ test('the two edge margins independently control when the camera leaves its rest
   near(centre(3),3)
   near(centre(4.4),3)
   near(centre(1.6),3)
-  const edge=span*(.5-.25)-1.25
-  near(centre(4.4,{top:25}),4.4-edge)
-  near(centre(1.6,{top:25}),3)
-  near(centre(1.6,{bottom:25}),1.6+edge)
-  near(centre(4.4,{bottom:25}),3)
+  const edge=span*(.5-.4)
+  near(centre(4.4,{top:40}),4.4-edge)
+  near(centre(1.6,{top:40}),3)
+  near(centre(1.6,{bottom:40}),1.6+edge)
+  near(centre(4.4,{bottom:40}),3)
   near(centre(3,{mode:'always',bias:.6}),3.6)
   near(centre(3,{distance:5,top:30,bottom:30}),3)
 })
@@ -89,7 +91,7 @@ test('zoomed Wide holds inside the guides, catches both extremes and returns to 
   for(const y of [7.17,.12]){
     const project=draw(camera,wideView,y)
     assert.ok((camera.position.y-pose.elements[13])*(y-wideView.height)>0)
-    for(const h of [-1.2,1.24])assert.ok(Math.abs(project(0,y+h,.2).y)<1)
+    near((1-project(0,y).y)/2,y>wideView.height?wideView.top/100:1-wideView.bottom/100)
     draw(camera,wideView,3.4)
     assert.deepEqual(camera.matrixWorld,pose)
   }
@@ -111,20 +113,53 @@ test('both distances protect the sides on a narrow screen, including a fall and 
   }
 })
 
-test('extreme tuning keeps a full reach visible at zero margin and maximum zoom',()=>{
+test('continuous tracking keeps a full reach visible at maximum zoom regardless of edge settings',()=>{
   for(const aspect of [.45,1.8]){
     const camera=new PerspectiveCamera(37,aspect,.1,115)
     camera.zoom=2
-    for(const mode of ['always','edges'])for(const bias of [-1,1]){
-      const view={...wideView,mode,top:0,bottom:0,bias,distance:5,height:8,offset:-3}
+    for(const bias of [-1,1]){
+      const view={...wideView,mode:'always',top:0,bottom:-50,bias,distance:5,height:8,offset:-3}
       for(const tilt of [0,50,100])for(const y of [.2,7.17]){
         const project=draw(camera,{...view,tilt,lift:100-tilt},y,null,2)
         for(const h of [-1.2,1.24])for(const z of [-.2,.2]){
           const p=project(2,y+h,z)
-          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({mode,aspect,tilt,y,h,z,p}))
+          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({aspect,tilt,y,h,z,p}))
         }
       }
     }
+  }
+})
+
+test('edge percentages measure from the screen to the dot at every distance, zoom and tilt',()=>{
+  for(const aspect of [.5,1.8])for(const zoom of [.7,1,2])for(const tilt of [0,60,100]){
+    const camera=new PerspectiveCamera(37,aspect,.1,115)
+    camera.zoom=zoom
+    for(const distance of [5,9,14]){
+      const view={...closeView,distance,height:3,lift:100-tilt,tilt}
+      const span=frameSpan(view,aspect,zoom)
+      const high=view.height+span,low=view.height-span-1
+      for(const top of [0,10,50]){
+        const project=draw(camera,{...view,top},high)
+        near((1-project(0,high).y)/2,top/100)
+      }
+      for(const bottom of [-50,-10,0,15,50]){
+        const project=draw(camera,{...view,bottom},low)
+        near((1+project(0,low).y)/2,bottom/100)
+        if(bottom===0)assert.ok(project(0,low-.5).y < -1)
+      }
+    }
+  }
+})
+
+test('negative margins allow the dot below the picture even with minimal follow',()=>{
+  const camera=new PerspectiveCamera(37,16/9,.1,115)
+  camera.zoom=2
+  for(const lift of [0,40,100]){
+    const view={...closeView,height:4,bottom:-10,lift}
+    const project=draw(camera,view,.3)
+    near((1+project(0,.3).y)/2,-.10)
+    const fall=draw(camera,view,3,{x:0,y:-.7})
+    near((1+fall(0,-.7).y)/2,-.10)
   }
 })
 
@@ -173,14 +208,12 @@ test('the target and camera depend on the center of mass, never on the pose or s
   for(const pose of ['straight','pike','tuck']){
     const state={x:.2,airY:5.8,pose,angle:pose==='straight'?0:Math.PI}
     let limits
-    frameCamera(camera,state,view,(_,x,y,top,bottom)=>{limits=[x,y,top,bottom]})
+    frameCamera(camera,state,view,(_,x,y)=>{limits=[x,y]})
     camera.updateMatrixWorld()
     const result=[...camera.matrixWorld.elements,...limits]
     if(reference)assert.deepEqual(result,reference)
     reference=result
     near(limits[0],state.x)
     near(limits[1],state.airY)
-    near(limits[2],.12+1.25/7.2)
-    near(limits[3],.06+1.25/7.2)
   }
 })
