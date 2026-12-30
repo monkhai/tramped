@@ -221,18 +221,15 @@ async function exercise(origin,dmt,baseline,venue){
       return []
     }
     if(venue){
-      // Both independent wardrobe choices and the new foreground equipment
-      // need coverage from the wide, tracking and head-on cameras.
+      // Sample both sports at multiple points in the action and at two zoom levels.
       if(!dmt)await page.keyboard.down('Space')
-      const angles=dmt?4:6
-      for(let i=0;i<angles;i++){
-        if(i)await page.evaluate(()=>document.getElementById('camera').click())
+      for(const sample of dmt?[160,715,930,1450]:[150,500]){
         if(dmt)await page.evaluate(index=>{
           const slider=document.getElementById('seek')
           slider.value=index
           slider.dispatchEvent(new Event('input',{bubbles:true}))
-        },[160,715,930,1450][i])
-        await tick(150,true)
+        },sample)
+        await tick(dmt?150:sample,true)
         await page.evaluate(()=>document.querySelector('.camera-zoom button:last-child').click())
         await tick(40,true)
         await page.evaluate(()=>document.querySelector('.camera-zoom button:nth-child(2)').click())
@@ -287,7 +284,7 @@ async function exercise(origin,dmt,baseline,venue){
       const idle=await tick(1200)
       assert.notEqual(await timer(),before,'clock must advance while resting')
       if(!baseline)assert.equal(idle.triangles,0,'resting scene still draws')
-      await page.keyboard.press('KeyC')
+      await page.keyboard.press('+')
       assert.ok((await tick(20,true)).triangles>0,'camera did not wake')
       if(!baseline)assert.equal((await tick(20)).triangles,0)
       await page.evaluate(()=>document.getElementById('retry').click())

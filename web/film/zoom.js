@@ -1,6 +1,5 @@
-// One magnification per sport. Keep this separate from C's camera
-// presets and from the render resolution, including in picture-only mode.
-export function cameraZoom(canvas,sport,redraw){
+// Keep optical zoom independent of render resolution.
+export function cameraZoom(canvas,sport,redraw,anchor){
   const key='tramped.zoom.'+sport
   const group=document.createElement('div')
   group.className='camera-zoom'
@@ -10,14 +9,12 @@ export function cameraZoom(canvas,sport,redraw){
     <button type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
     <button type="button" title="Reset zoom to 1×" aria-live="polite"></button>
     <button type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>`
-  document.getElementById('camera').after(group)
+  anchor.after(group)
   const [less,reset,more]=group.children
   const min=7,max=20
-  let level=10
-  try{
-    const saved=Number(localStorage.getItem(key))
-    if(Number.isInteger(saved)&&saved>=min&&saved<=max)level=saved
-  }catch{/* Storage is optional offline. */}
+  let saved
+  try{saved=Number(localStorage.getItem(key))}catch{/* Storage is optional offline. */}
+  let level=Number.isInteger(saved)&&saved>=min&&saved<=max?saved:10
   function show(){
     canvas.magnification=level/10
     reset.textContent=canvas.magnification+'×'
@@ -62,4 +59,5 @@ export function cameraZoom(canvas,sport,redraw){
       travel=0
     }
   },{passive:false})
+  return {reset:()=>set(10)}
 }

@@ -9,7 +9,6 @@
 </head>
 <body data-view="loading">
 <svg aria-hidden="true" class="library" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="camera" viewBox="0 0 24 24"><path d="M4 7h4l1.7-3h4.6L16 7h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
   <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 5 2c-1.2.9-2 1.4-2 3m0 3v.1"/></symbol>
   <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4.5q0-2.5 2.4-1.2L21 11q1.7 1 0 2L7.4 20.7Q5 22 5 19.5Z"/></symbol>
   <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4.5" d="M7.5 5v14m9-14v14"/></symbol>
@@ -29,7 +28,6 @@
 <header>
   <div class="brand" aria-label="Tramped Double Mini"><i></i><span>TRAMPED<b>DOUBLE MINI</b></span></div>
   <div class="tools">
-    <button id="view" aria-label="Switch camera"><svg><use href="#camera"/></svg><span id="lens">Follow</span></button>
     <button id="guide" aria-label="How to play"><svg><use href="#help"/></svg></button>
   </div>
 </header>
@@ -37,7 +35,6 @@
 <main id="court">
   <canvas aria-label="Double mini trampoline, approach and landing zone"></canvas>
   <div id="badge" hidden><b id="leg"></b><span id="metric"></span></div>
-  <div id="cameraName" hidden></div>
   <div id="loading">Setting up the gym…</div>
 </main>
 

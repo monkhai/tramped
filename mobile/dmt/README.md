@@ -27,7 +27,7 @@ Choose the **DoubleMini** scheme and an iPhone simulator. Run with ⌘R. For a p
 2. Tap the same button, now **Jump**, as the gymnast crosses the green stripe on the runway. That takes about 3.3 seconds at the 0.85× game speed.
 3. The bed rebounds automatically. For a straight pass, leave the controls alone after Jump.
 
-**Watch pass** starts with a double front pike half-out and a straight dismount. You can also choose a [two-skill example](../../web/dmt/README.md#half-outs-from-the-incline) or **Flat bed · ¼×**. The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The camera button cycles Follow, Side and High.
+**Watch pass** starts with a double front pike half-out and a straight dismount. You can also choose a [two-skill example](../../web/dmt/README.md#half-outs-from-the-incline) or **Flat bed · ¼×**. The Front and Back buttons swap labels after a half-out so each label matches the gymnast’s new facing. Pause the example or a replay, drag to any 5 ms tick and try ½× or ¼×. The Follow camera tracks the gymnast throughout the pass and replay.
 
 For the **triple into quad**, hold Front during the run. Jump on the stripe, hold Pike and release Front as the incline loads. Just after two somersaults, tap ½ Twist with your right thumb and lift your left thumb off Pike. Hold Back on the same side as the original Front button. Release Back as the flat bed loads, hold Tuck and open during the fourth somersault.
 

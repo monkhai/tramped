@@ -1,0 +1,93 @@
+#camera[aria-expanded=true]{color:var(--sun);border-color:var(--sun)}
+@media(min-width:720px){
+  body:not([data-ranked]) #camera{width:108px}
+}
+@media(max-width:719px){#camera span{display:none}}
+body[data-ranked] :is(#camera span,#loopJumps){display:none}
+main:not(.picture-only):has(#cameraPanel:not([hidden])){
+  grid-template-columns:minmax(0,1fr) clamp(264px,24vw,318px);
+  grid-template-areas:"header header" "stage camera" "deck deck"
+}
+main:has(#cameraPanel:not([hidden])):not(.picture-only)>header{grid-area:header}
+main:has(#cameraPanel:not([hidden])):not(.picture-only)>#stage{grid-area:stage}
+main:has(#cameraPanel:not([hidden])):not(.picture-only)>.deck{grid-area:deck}
+/* A zoomed jump can reach the very top of the picture. */
+#playback,#timer{grid-column:1;justify-self:start}
+#timer:not([hidden]) ~ .ranked-slot{margin-top:48px}
+@container (max-width:390px){
+  #playback{padding:3px}
+  #mode{display:none}
+}
+canvas.positioning{touch-action:none;cursor:grab}
+canvas.positioning:active{cursor:grabbing}
+#cameraTarget{
+  position:absolute;z-index:1;width:10px;height:10px;transform:translate(-50%,-50%);
+  background:var(--mint);border:2px solid var(--ink);border-radius:50%;
+  pointer-events:none;box-shadow:0 0 0 1px #fff9
+}
+#cameraGuides{
+  position:absolute;inset-inline:0;pointer-events:none;
+  border-block:1px dashed #ffe09e;filter:drop-shadow(0 1px 1px #14192cbb)
+}
+#cameraPanel{
+  grid-area:camera;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:14px max(18px,env(safe-area-inset-right)) 18px 18px;
+  background:#12253e;border-left:1px solid var(--line)
+}
+.camera-heading,.camera-options,.camera-actions{display:flex;align-items:center;gap:6px}
+.camera-heading{justify-content:space-between;margin-bottom:10px}
+.camera-heading h2{font-size:20px;letter-spacing:-.5px;margin-right:auto}
+#cameraPanel h3{font-size:14px;margin:0 0 10px}
+#cameraPanel button{font-size:14px;min-height:38px;flex:1;padding:6px}
+#cameraPanel #closeCamera{flex:none;border:0;min-height:34px;width:34px}
+.camera-options{padding:4px;background:#09192e;border-radius:24px;margin-bottom:12px}
+.camera-options button{background:none;border-color:transparent;color:var(--fog)}
+.camera-options button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+#cameraPanel label{
+  display:grid;grid-template-columns:1fr auto;align-items:center;
+  font-weight:600;font-size:14px;line-height:20px;margin:5px 0
+}
+#cameraPanel output{font-weight:700;color:var(--mint)}
+#cameraPanel label:has(:disabled){opacity:.6}
+#cameraPanel input:disabled{cursor:default}
+#cameraPanel input{
+  grid-column:1/-1;width:100%;margin:0;height:28px;cursor:pointer;accent-color:var(--sun)
+}
+#cameraPanel p{font-size:13px;line-height:1.4;color:var(--fog)}
+#cameraFollow,.camera-actions{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+#cameraMotion,#cameraMargins{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px
+}
+#cameraMargins{
+  margin-top:12px;grid-template-columns:minmax(0,9fr) minmax(0,11fr);column-gap:12px
+}
+#cameraMargins p{grid-column:1/-1;margin:0 0 6px}
+#cameraPanel :is(#cameraMotion,#cameraMargins) label{font-size:13px}
+#cameraPanel :is(#cameraMotion,#cameraMargins) input{height:32px}
+@media(min-width:681px) and (max-width:1240px),(min-width:501px) and (max-width:680px) and (orientation:landscape){
+  #cameraPanel :is(#cameraMotion,#cameraMargins) label{grid-template-columns:1fr}
+  #cameraPanel :is(#cameraMotion,#cameraMargins) input{grid-row:3}
+}
+#cameraPanel .camera-actions button{min-height:42px;font-size:13px;gap:6px}
+#cameraPanel #loopJumps{flex:none;color:var(--sun);gap:6px;font-size:13px;padding-inline:12px}
+#loopJumps svg{width:14px;height:14px}
+@media(max-height:780px){
+  #cameraPanel{padding-top:6px}
+  #cameraPanel label{margin-block:0}
+  #cameraFollow,.camera-actions{margin-top:10px;padding-top:10px}
+}
+@media(max-width:680px) and (orientation:portrait),(max-width:500px){
+  main:not(.picture-only):has(#cameraPanel:not([hidden])){
+    grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) min(35dvh,310px) auto;
+    grid-template-areas:"header" "stage" "camera" "deck"
+  }
+  #cameraPanel{padding:0 14px 12px;border-left:0;border-top:1px solid var(--line)}
+  .camera-heading{position:sticky;z-index:1;top:0;background:#12253e;padding:6px 0;margin:0}
+  .camera-heading h2{font-size:17px}
+  .camera-options{margin-bottom:6px}
+  #cameraMotion,#cameraMargins{display:block}
+  #cameraPanel label{grid-template-columns:98px 1fr 56px;gap:6px;margin:2px 0;font-size:13px}
+  #cameraPanel input{grid-column:2;grid-row:1;height:34px}
+  #cameraPanel output{text-align:right}
+  #cameraFollow,.camera-actions{margin-top:10px;padding-top:10px}
+}

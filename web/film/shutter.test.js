@@ -141,6 +141,19 @@ test('A locked-on camera follows the athlete while the room moves behind',()=>{
   assert.ok(Math.abs(pan(0,0,24).x/markers[0].z-10/24)<1.e-7)
 })
 
+test('the level follow lens adds no false shutter travel from its vertical offset',()=>{
+  const {frame,camera,markers,pan}=fixture()
+  camera.setViewOffset(16,9,0,2.25,16,9)
+  for(let i=0;i<3;i++){
+    camera.position.y=.04*i
+    camera.updateMatrixWorld()
+    frame(i/120,0)
+    if(!i)continue
+    assert.ok(Math.abs(pan(.2,-.4,10).y-markers[0].w)<1e-8)
+    assert.ok(Math.abs(pan(.2,-.4,20).y-markers[0].w/2)<1e-8)
+  }
+})
+
 test('A translating and tilting camera projects the runway and the stands at their own depths',()=>{
   const {frame,camera,pan}=fixture()
   const cameras=[]

@@ -71,6 +71,8 @@ async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',
     }
     if(mobile)assert.equal(await page.locator(primary).isVisible(),false,'Run must wait for the 3D view')
     await tick(0)
+    assert.equal(await page.locator('#view,#camera,#replayCamera').count(),0)
+    await page.keyboard.press('KeyC')
     assert.ok((await page.locator('canvas').first().getAttribute('aria-label')).toLowerCase().startsWith(athlete+' gymnast'))
     assert.doesNotMatch(await page.locator('body').innerText(),/Spotter/i)
     assert.equal(await actionName(),'Run')
@@ -82,6 +84,7 @@ async function exercise({mobile=false,keyboard=false,combo=false,athlete='male',
     assert.ok(await page.locator('#routine option[value=rudy]').count())
     await press()
     await tick(32)
+    assert.equal(await page.locator('canvas').first().getAttribute('data-view'),'0','Follow during the pass')
     await release()
     if(combo==='quad'){
       // Too early to select a shape. Keep a trace for feedback without
