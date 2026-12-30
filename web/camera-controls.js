@@ -1,5 +1,5 @@
 import {cameraZoom} from './film/zoom.js'
-import {fixedView,followView,frameCamera,frameSpan} from './film/practice-camera.js'
+import {wideView,closeView,frameCamera,frameSpan} from './film/practice-camera.js'
 
 const key='tramped.camera.v1'
 const fields={
@@ -18,7 +18,7 @@ function restore(defaults,saved){
   for(const name in view){
     const value=saved?.[name]
     if(name==='mode'){
-      if(defaults===followView&&value==='always')view.mode=value
+      if(value==='always')view.mode=value
     }else if(Number.isFinite(value)){
       const [,min,max]=fields[name]
       view[name]=clamp(value,min,max)
@@ -30,7 +30,8 @@ function restore(defaults,saved){
 export function cameraControls(canvas,invalidate){
   const panel=$('cameraPanel'),button=$('camera'),guides=$('cameraGuides')
   const zoom=cameraZoom(canvas,'trampoline',invalidate)
-  const presets=[fixedView,followView]
+  const presets=[wideView,closeView]
+  const names=['Wide','Close']
   let saved
   try{saved=JSON.parse(localStorage.getItem(key))}catch{/* Optional offline. */}
   const views=presets.map((preset,i)=>restore(preset,saved?.[i]))
@@ -50,8 +51,8 @@ export function cameraControls(canvas,invalidate){
     $(name==='top'||name==='bottom'?'cameraMargins':'cameraPosition').append(row)
   }
   function show(){
-    const view=views[index],follow=index===1,always=view.mode==='always'
-    const name=follow?'Follow':'Fixed'
+    const view=views[index],always=view.mode==='always'
+    const name=names[index]
     button.setAttribute('aria-label','Camera settings, current view '+name)
     button.querySelector('span').textContent=name
     for(const b of panel.querySelectorAll('[data-camera]')){
@@ -60,9 +61,8 @@ export function cameraControls(canvas,invalidate){
     for(const b of panel.querySelectorAll('[data-follow]')){
       b.setAttribute('aria-pressed',String(b.dataset.follow===view.mode))
     }
-    $('cameraFollow').hidden=!follow
-    $('cameraMargins').hidden=!follow||always
-    guides.hidden=panel.hidden||!follow||always
+    $('cameraMargins').hidden=always
+    guides.hidden=panel.hidden||always
     if(!guides.hidden){
       guides.style.top=view.top+'%'
       guides.style.bottom=view.bottom+'%'
@@ -89,6 +89,7 @@ export function cameraControls(canvas,invalidate){
   function select(next){
     drag=null
     index=next
+    // Retain zoom choices from the original Fixed and Follow views.
     zoom.select(index?'':'.fixed')
     update()
   }
@@ -120,7 +121,7 @@ export function cameraControls(canvas,invalidate){
     const view=views[index]
     const values=Object.entries(sliders).filter(([,input])=>input.offsetHeight)
       .map(([name,input])=>fields[name][0]+' '+input.getAttribute('aria-valuetext'))
-    const mode={fixed:'Fixed',edges:'Follow at edges',always:'Follow always'}[view.mode]
+    const mode=names[index]+(view.mode==='edges'?' at edges':' always')
     const text=[mode,...values,'Zoom '+canvas.magnification+'×'].join(' · ')
     try{
       await navigator.clipboard.writeText(text)
@@ -129,7 +130,7 @@ export function cameraControls(canvas,invalidate){
       copied=setTimeout(()=>{$('copyCamera').textContent='Copy settings'},1600)
     }catch{prompt('Copy your camera settings',text)}
   }
-  for(const b of panel.querySelectorAll('[data-camera]'))b.onclick=()=>select(b.dataset.camera==='Fixed'?0:1)
+  for(const b of panel.querySelectorAll('[data-camera]'))b.onclick=()=>select(names.indexOf(b.dataset.camera))
   for(const b of panel.querySelectorAll('[data-follow]'))b.onclick=()=>{
     drag=null
     update({mode:b.dataset.follow})

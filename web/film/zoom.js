@@ -1,5 +1,5 @@
 // Keep optical zoom independent of render resolution. Trampoline uses
-// separate keys so zooming in on Follow leaves the fixed shot intact.
+// separate keys so zooming in on Close leaves the wide shot intact.
 export function cameraZoom(canvas,sport,redraw){
   const prefix='tramped.zoom.'+sport
   const group=document.createElement('div')

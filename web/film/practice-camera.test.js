@@ -1,19 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
-import {fixedView,followView,frameCamera,frameSpan} from './practice-camera.js'
+import {wideView,closeView,frameCamera,frameSpan} from './practice-camera.js'
 
-function draw(camera,view,airY,fall){
-  frameCamera(camera,{x:1.6,airY,fall},view)
+function draw(camera,view,airY,fall,x=0){
+  frameCamera(camera,{x,airY,fall},view)
   camera.updateMatrixWorld()
   return (x,y,z=0)=>new Vector3(x,y,z).project(camera)
 }
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-10,a+' vs '+b)
 
-test('Fixed holds the bed, floor and full reach without moving through a jump or fall',()=>{
+test('Wide holds the full jump and compressed landing at the default zoom',()=>{
   for(const aspect of [9/16,.8,1,16/9,2.4]){
     const camera=new PerspectiveCamera(37,aspect,.1,115)
-    const project=draw(camera,fixedView,1.66)
+    const project=draw(camera,wideView,1.66)
     const pose=camera.matrixWorld.clone(),lens=camera.projectionMatrix.clone()
     for(const sign of [1,-1]){
       for(const point of [[2.6,.12,1.34],[2,-1.15,1.32],[2,7.17+1.25,.2]]){
@@ -22,17 +22,17 @@ test('Fixed holds the bed, floor and full reach without moving through a jump or
       }
     }
     for(const y of [-.8,1.4,7.17,0]){
-      draw(camera,fixedView,y,y===0?{x:3,y:-.7}:null)
+      draw(camera,wideView,y,y===0?{x:1.5,y:-.7}:null)
       assert.deepEqual(camera.matrixWorld,pose)
       assert.deepEqual(camera.projectionMatrix,lens)
     }
   }
 })
 
-test('Follow translates vertically with a level lens and no overshoot, including across zoom and resize',()=>{
+test('both distances track vertically with a level lens and no overshoot across zoom and resize',()=>{
   for(const aspect of [.58,1.5,2.2])for(const zoom of [.7,1,2]){
-    for(const mode of ['edges','always']){
-      const view={...followView,mode,offset:-.4}
+    for(const preset of [wideView,closeView])for(const mode of ['edges','always']){
+      const view={...preset,mode}
       const camera=new PerspectiveCamera(37,aspect,.1,115)
       camera.zoom=zoom
       draw(camera,view,0)
@@ -51,9 +51,9 @@ test('Follow translates vertically with a level lens and no overshoot, including
         prev=camera.position.y
       }
       const shot=camera.matrixWorld.clone()
-      draw(camera,view,4,{x:3,y:.3})
+      draw(camera,view,4,{x:1.75,y:.3})
       const fall=camera.matrixWorld.clone()
-      draw(camera,view,.3)
+      draw(camera,view,.3,null,1.75)
       assert.deepEqual(camera.matrixWorld,fall)
       draw(camera,view,7.2)
       assert.deepEqual(camera.matrixWorld,shot)
@@ -63,7 +63,7 @@ test('Follow translates vertically with a level lens and no overshoot, including
 
 test('the two edge margins independently control when the camera leaves its resting height',()=>{
   const camera=new PerspectiveCamera(37,1.6,.1,115)
-  const view={...followView,height:3,top:5,bottom:5}
+  const view={...closeView,height:3,top:5,bottom:5}
   const span=frameSpan(view,camera.aspect,1)
   const centre=(y,options={})=>{
     const project=draw(camera,{...view,...options},y)
@@ -79,4 +79,51 @@ test('the two edge margins independently control when the camera leaves its rest
   near(centre(4.4,{bottom:25}),3)
   near(centre(3,{mode:'always',bias:.6}),3.6)
   near(centre(3,{distance:5,top:30,bottom:30}),3)
+})
+
+test('zoomed Wide holds inside the guides, catches both extremes and returns to rest',()=>{
+  const camera=new PerspectiveCamera(37,16/9,.1,115)
+  camera.zoom=2
+  draw(camera,wideView,3.8)
+  const pose=camera.matrixWorld.clone()
+  for(const y of [7.17,.12]){
+    const project=draw(camera,wideView,y)
+    assert.ok((camera.position.y-pose.elements[13])*(y-wideView.height)>0)
+    for(const h of [-1.2,1.24])assert.ok(Math.abs(project(0,y+h,.2).y)<1)
+    draw(camera,wideView,3.4)
+    assert.deepEqual(camera.matrixWorld,pose)
+  }
+})
+
+test('both distances protect the sides on a narrow screen, including a fall and a manual offset',()=>{
+  const camera=new PerspectiveCamera(37,.55,.1,115)
+  for(const preset of [wideView,closeView]){
+    const view={...preset,offset:.5}
+    draw(camera,view,2,null,.9)
+    near(camera.position.x,.5)
+    camera.zoom=2
+    for(const x of [-3,3]){
+      const project=draw(camera,view,2,{x,y:.3})
+      for(const dx of [-1.24,1.24])assert.ok(Math.abs(project(x+dx,.3,.1).x)<1)
+      assert.deepEqual(camera.quaternion.toArray(),[0,0,0,1])
+    }
+    camera.zoom=1
+  }
+})
+
+test('extreme tuning keeps a full reach visible at zero margin and maximum zoom',()=>{
+  for(const aspect of [.45,1.8]){
+    const camera=new PerspectiveCamera(37,aspect,.1,115)
+    camera.zoom=2
+    for(const mode of ['always','edges'])for(const bias of [-1,1]){
+      const view={...wideView,mode,top:0,bottom:0,bias,distance:5,height:8,offset:-3}
+      for(const y of [.2,7.17]){
+        const project=draw(camera,view,y,null,2)
+        for(const h of [-1.2,1.24])for(const z of [-.2,.2]){
+          const p=project(2,y+h,z)
+          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({mode,aspect,y,h,z,p}))
+        }
+      }
+    }
+  }
 })

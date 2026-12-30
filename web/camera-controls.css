@@ -11,10 +11,9 @@ main:not(.picture-only):has(#cameraPanel:not([hidden])){
 main:has(#cameraPanel:not([hidden])):not(.picture-only)>header{grid-area:header}
 main:has(#cameraPanel:not([hidden])):not(.picture-only)>#stage{grid-area:stage}
 main:has(#cameraPanel:not([hidden])):not(.picture-only)>.deck{grid-area:deck}
-/* Keep demo controls out of the flight path on short or narrow screens. */
-@container (max-height:620px) or (max-width:620px){
-  #playback{grid-column:1;justify-self:start}
-}
+/* A zoomed jump can reach the very top of the picture. */
+#playback,#timer{grid-column:1;justify-self:start}
+#timer:not([hidden]) ~ .ranked-slot{margin-top:48px}
 @container (max-width:390px){
   #playback{padding:3px}
   #mode{display:none}
