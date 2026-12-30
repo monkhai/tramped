@@ -1,10 +1,58 @@
 import {key, readOptions, arenaKey, readArena, saveArena,
   athleteKey, readAthlete, athleteUrl, posterUrl} from './options.js'
+import {detectCurrentMobileBrowser, mobileGateContent} from './mobile-gate.js'
 import {arenaById, arenaUrl} from '../arenas/catalog.js'
 import {venueBrowser} from './venues.js'
 import {leaderboard} from './leaderboard.js'
 import {wardrobe,readLeotard,saveLeotard,leotardKey,leotardUrl} from '../arenas/wardrobe.js'
 
+const mobileGate = document.querySelector('#mobile-gate')
+const detectedMobile = document.documentElement.dataset.mobileGate ||
+  (detectCurrentMobileBrowser().mobile ? detectCurrentMobileBrowser().platform : '')
+
+function initMobileGate(platform) {
+  document.documentElement.dataset.mobileGate = platform
+  const athlete = readAthlete()
+  const content = mobileGateContent(platform, {
+    iosUrl: typeof __IOS_APP_URL__ === 'undefined' ? '' : __IOS_APP_URL__,
+    androidUrl: typeof __ANDROID_APP_URL__ === 'undefined' ? '' : __ANDROID_APP_URL__
+  })
+  const heroAthlete = mobileGate.querySelector('.mobile-athlete')
+  heroAthlete.src = posterUrl('tuck', athlete)
+  mobileGate.querySelector('#mobile-gate-eyebrow').textContent = content.eyebrow
+  mobileGate.querySelector('#mobile-gate-heading').textContent = content.heading
+  mobileGate.querySelector('#mobile-gate-body').textContent = content.body
+  const action = mobileGate.querySelector('#mobile-gate-action')
+  const cta = mobileGate.querySelector('#mobile-gate-cta')
+  const desktopCard = mobileGate.querySelector('#mobile-gate-desktop')
+  const noteRow = mobileGate.querySelector('#mobile-gate-note-row')
+  if (content.ctaHref) {
+    cta.href = content.ctaHref
+    cta.querySelector('span').textContent = content.ctaLabel
+    cta.hidden = false
+    action.hidden = false
+    desktopCard.hidden = true
+    mobileGate.querySelector('#mobile-gate-note').textContent = content.desktopNote
+    noteRow.hidden = false
+  } else {
+    cta.removeAttribute('href')
+    cta.hidden = true
+    action.hidden = true
+    mobileGate.querySelector('#mobile-gate-desktop-title').textContent = content.desktopTitle
+    mobileGate.querySelector('#mobile-gate-desktop-body').textContent = content.desktopNote
+    desktopCard.hidden = false
+    noteRow.hidden = true
+  }
+  document.querySelector('header').hidden = true
+  const main = document.querySelector('main')
+  main.hidden = true
+  main.inert = true
+  mobileGate.hidden = false
+}
+
+if (detectedMobile) {
+  initMobileGate(detectedMobile)
+} else {
 const sound = document.querySelector('#sound')
 const soundIcons = document.querySelectorAll('.sound-icon')
 const audio = document.querySelector('#audio')
@@ -159,3 +207,4 @@ updateGames()
 restore()
 document.querySelector('main').inert = false
 leaderboard(() => athlete)
+}

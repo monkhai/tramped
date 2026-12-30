@@ -7,20 +7,7 @@
   <title>Tramped · Choose a game</title>
   <meta name="description" content="Play Trampoline or Double Mini. Link flips and twists in Free Play or time a run, jump and dismount.">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <script>
-    // The original site served Free Play at /. Keep old Trampoline links opening the game.
-    const params = new URLSearchParams(location.search)
-    // Return from the gym onto the board's navy background on first paint.
-    if (['trampoline','dmt'].includes(params.get('board'))) document.documentElement.dataset.boardEntry = ''
-    const oldOptions = ['start', 'feel', 'controls', 'stats', 'bed', 'lift']
-    if (params.has('demo') || oldOptions.some(key => params.has(key))) {
-      for (const key of oldOptions) params.delete(key)
-      const query = params.toString()
-      location.replace('/trampoline.html' + (query ? '?' + query : '') + location.hash)
-    } else {
-      /* POSTERS */
-    }
-  </script>
+  <script>/* POSTERS */</script>
   <link rel="stylesheet" href="/home.css">
 </head>
 <body>
@@ -30,6 +17,9 @@
     <symbol id="muted" viewBox="0 0 24 24"><path d="M3.3 9H6l5.4-4.7v15.4L6 15H3.3Z" fill="currentColor" stroke-width="1.2"/><path d="m15.5 9.5 5 5m0-5-5 5"/></symbol>
     <symbol id="trophy" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-4 0h8"/></symbol>
     <symbol id="gear" viewBox="0 0 24 24"><path d="M10 2.35a1 1 0 0 1 1-.8h2a1 1 0 0 1 1 .8l.35 1.66 1.86.79 1.46-.94a1.1 1.1 0 0 1 1.31.15l1.32 1.32c.38.38.44.9.15 1.32l-.94 1.46.77 1.87 1.7.37c.46.1.8.5.8 1v1.95c0 .48-.34.91-.8 1l-1.7.38-.77 1.82.94 1.48c.27.4.24.94-.15 1.32l-1.32 1.31c-.36.37-.92.42-1.31.16l-1.46-.94-1.86.78-.35 1.67a1 1 0 0 1-1 .8h-2a1 1 0 0 1-1-.8l-.35-1.67-1.86-.78-1.46.94a1.1 1.1 0 0 1-1.31-.16L3.7 18.3a1.1 1.1 0 0 1-.15-1.32l.94-1.48-.77-1.85-1.7-.35a1 1 0 0 1-.8-1v-1.95c0-.5.34-.9.8-1l1.7-.37.77-1.87-.94-1.46a1.1 1.1 0 0 1 .15-1.32L5.02 4a1.1 1.1 0 0 1 1.31-.15l1.46.94 1.86-.79Z" transform="translate(1.2 1) scale(.9)"/><circle cx="12" cy="12" r="3.14"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/></symbol>
+    <symbol id="desktop" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3.5v11.5m-4.5-4.5L12 15l4.5-4.5M4.5 16.5V19a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2.5"/></symbol>
   </svg>
   <header>
     <img class="wordmark" src="/assets/tramped.svg" alt="Tramped" draggable="false">
@@ -63,6 +53,43 @@
       </span>
     </a>
   </main>
+  <section id="mobile-gate" class="mobile-gate" aria-labelledby="mobile-gate-heading" hidden>
+    <div class="mobile-hero">
+      <span class="dots" aria-hidden="true"></span>
+      <img class="lines" src="/assets/orbit.svg" alt="" aria-hidden="true" draggable="false">
+      <div class="mobile-brand">
+        <img class="wordmark" src="/assets/tramped.svg" alt="Tramped" draggable="false">
+      </div>
+      <img class="mobile-athlete" data-pose="tuck" alt="" aria-hidden="true" draggable="false" fetchpriority="high">
+    </div>
+    <div class="mobile-panel">
+      <div class="mobile-card">
+        <p class="mobile-eyebrow">
+          <svg aria-hidden="true"><use href="#phone"/></svg>
+          <span id="mobile-gate-eyebrow">Mobile browser</span>
+        </p>
+        <h1 id="mobile-gate-heading">Coming soon</h1>
+        <p id="mobile-gate-body" class="mobile-body">Tramped isn’t playable in a mobile browser yet. The mobile app is on the way.</p>
+        <div id="mobile-gate-action" class="mobile-action" hidden>
+          <a id="mobile-gate-cta" class="mobile-cta" hidden rel="noopener">
+            <svg aria-hidden="true"><use href="#download"/></svg>
+            <span></span>
+          </a>
+        </div>
+        <div id="mobile-gate-desktop" class="mobile-desktop-card" hidden>
+          <svg aria-hidden="true"><use href="#desktop"/></svg>
+          <div>
+            <strong id="mobile-gate-desktop-title">Play now on desktop</strong>
+            <span id="mobile-gate-desktop-body">Open this page on a computer for Trampoline and Double Mini.</span>
+          </div>
+        </div>
+        <p id="mobile-gate-note-row" class="mobile-desktop-note" hidden>
+          <svg aria-hidden="true"><use href="#desktop"/></svg>
+          <span id="mobile-gate-note">Also playable on desktop browsers</span>
+        </p>
+      </div>
+    </div>
+  </section>
   <template id="leaderboard-template">
   <dialog id="leaderboard" aria-labelledby="leaderboard-title">
     <div class="leaderboard-shell">
