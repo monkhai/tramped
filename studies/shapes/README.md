@@ -23,6 +23,14 @@ Open [Draft 3 from the start](http://127.0.0.1:5276/shapes.html#entry/blind/v3/0
 
 The timing and angles are provisional. The approach adjusts the initial vertical speed to meet the bed with both soles flat. From contact onward, bed displacement drives the pose around the planted ankles. The recording and the game are unchanged.
 
+### Visible entry draft
+
+Open [Draft 1](http://127.0.0.1:5276/shapes.html#entry/visible/v1) to pause at first contact. Press **Space** to play the approach through compression. **P** switches between the draft and Free Play at the same frame. The blind and visible studies remember their own selections.
+
+The feet come under the hips while the chest stays forward. At [frame 43](http://127.0.0.1:5276/shapes.html#entry/visible/v1/43) the torso leans about 40° forward, knee flexion peaks at 22° and the arms reach 26° below horizontal. The studio offsets the approach so the feet land flat on the recorded bed. The knees extend continuously as the bed sinks, the trunk rises and the hands pass shoulder level. At [frame 78](http://127.0.0.1:5276/shapes.html#entry/visible/v1/78), 175 ms later, the arms are overhead and the knees are straight. The next takeoff direction has no effect on this entry.
+
+These are animation targets for an open single. For the timing, compare the linked landings of [Ivan Litvinovich](https://www.youtube.com/watch?v=MqtDLsPz0FI&t=27s), [Wang Zisai](https://www.youtube.com/watch?v=FuXheyUl8-k&t=34s) and [Yan Langyu](https://www.youtube.com/watch?v=dyvhCZYW1JY&t=51s) in the Paris final. The different camera angles and the trampoline surround limit precise measurements. Jack Kelly describes [the rise of the trunk and arms during compression](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-landing-1/) and [where the next takeoff begins](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-landing-2/).
+
 ### Free Play inputs
 
 Each example connects two jumps. Hold Space, press the flip arrow at 155 ms and release it at 565 ms. Leave shape and twist keys up. Charge the same arrow on the first descent and release it on rebound. The front single gives a blind entry and the back single a visible entry. An odd number of half twists would swap those classifications. The next flip direction is independent of the entry.

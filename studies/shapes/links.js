@@ -3,7 +3,7 @@ import {validDraft} from './contact-pose.js'
 
 export const speeds = [.1, .25, .5, 1]
 
-// A blind entry can name a built-in approach before its tick number.
+// An entry can name a built-in approach before its tick number.
 // Links never carry joint angles or timing overrides.
 export function readPosition(hash) {
   const [id, mode, ...path] = hash.slice(1).split('/')

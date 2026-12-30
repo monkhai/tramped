@@ -16,7 +16,7 @@ import {contactDraft} from './contact-pose.js'
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
   ['Jump to first contact or liftoff', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
-  ['Compare blind contact drafts', 'P'], ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
+  ['Compare entry motions', 'P'], ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
 ]
 
 function Shortcuts({dialog}) {
@@ -28,7 +28,7 @@ function Shortcuts({dialog}) {
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
     <p>Free Play entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
-    <p>Press P to compare blind entry drafts at the same frame, from prep through full compression. Select Free Play to return to the recording.</p>
+    <p>Press P to compare the blind entry drafts or switch between the visible entry draft and Free Play at the same frame.</p>
     <p>Forward and Backward remember their own transition. Each take keeps its frame, speed, loop and camera while this tab is open.</p>
   </dialog>
 }
@@ -85,7 +85,10 @@ const choice = {
   backward: <><RotateCcw />Backward</>
 }
 const entryChoice = {blind: <><EyeOff />Blind</>, visible: <><Eye />Visible</>}
-const contactChoices = {game: 'Free Play', v2: 'Draft 2', v3: 'Draft 3'}
+const contactChoices = {
+  blind: {game: 'Free Play', v2: 'Draft 2', v3: 'Draft 3'},
+  visible: {game: 'Free Play', v1: 'Draft 1'}
+}
 const cameras = [undefined, {azimuth: 0, polar: Math.PI / 2, zoom: 1},
   {azimuth: Math.PI / 2, polar: Math.PI / 2, zoom: 1}]
 
@@ -109,6 +112,7 @@ function Studio() {
   const [position, setPosition] = useState(() => library.open(entry))
   const {id, direction, frame, draft, rate, loop, camera} = position
   const study = isStudy(id) ? id + '/' + direction : null
+  const motions = id === 'entry' ? contactChoices[direction] : null
   const catalog = study ? library.lastDirection : direction
   const name = takeName(position)
   const [from, to] = id.split('-')
@@ -133,7 +137,7 @@ function Studio() {
     setPlaying(false)
     setPosition(p => ({...p, draft: next}))
     history.replaceState({shapeStudio: true}, '', '#' + takePath({id, direction, draft: next}))
-    if (focus) setNotice(contactChoices[value])
+    if (focus) setNotice(motions[value])
   }
   function play() {
     if (!playing && (position.fresh || frame === last)) seek(0)
@@ -200,8 +204,8 @@ function Studio() {
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
-    document.title = [name, contactChoices[draft], 'Shape Studio'].filter(Boolean).join(' · ')
-  }, [name, draft])
+    document.title = [name, motions?.[draft], 'Shape Studio'].filter(Boolean).join(' · ')
+  }, [name, motions, draft])
   useEffect(() => { normalizeAddress(entry) }, [entry])
   useEffect(() => {
     function navigate() {
@@ -226,6 +230,7 @@ function Studio() {
         case 'l': setLoop(!loop); break
         case 'p':
           if (!e.repeat && study === 'entry/blind') preview(draft === 'v3' ? 'v2' : 'v3')
+          if (!e.repeat && study === 'entry/visible') preview(draft ? 'game' : 'v1')
           break
         case 'd': {
           const sides = id === 'entry' ? entries : directions
@@ -276,12 +281,12 @@ function Studio() {
                 {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
               </optgroup>
             </select>
-            {study !== 'entry/blind' && <span className="source">Free Play</span>}
+            {!motions && <span className="source">Free Play</span>}
           </div>
           {study ? <Choices label={title(id)} options={id === 'entry' ? entryChoice : choice}
             value={direction} onChange={side => select(side, id)} /> : picker}
-          {study === 'entry/blind' &&
-            <Choices className="contact-poses" label="Blind entry motion" options={contactChoices}
+          {motions &&
+            <Choices className="contact-poses" label={name + ' motion'} options={motions}
               value={draft ?? 'game'} onChange={preview} />}
           <div className="actions">
             <Tool name="Copy frame link" size="sm" hint="Copy a link to this exact frame" onClick={share}>

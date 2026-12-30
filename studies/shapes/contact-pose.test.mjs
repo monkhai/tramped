@@ -14,6 +14,7 @@ import {workspaces} from './workspace.js'
 
 const read = recordings(await savedClips())
 const game = read('entry', 'blind')
+const visible = read('entry', 'visible')
 
 test('the reach follows the incoming swing and the chest opens later, without changing Free Play', () => {
   const before = structuredClone(game)
@@ -111,20 +112,79 @@ for (const athlete of ['male', 'female']) {
   })
 }
 
-test('only blind entry links can select a draft, including after first contact', () => {
+for (const athlete of ['male', 'female']) {
+  test(athlete + ' reaches forward into a visible entry and opens over planted feet', () => {
+    const original = structuredClone(visible)
+    const take = contactDraft(visible, 'v1', athlete)
+    const bed = createTrampoline(), rig = castRig(athlete)
+    const actor = figure(rig, bed), support = soleSupport(rig, bed.bed)
+    const {hip, shoulder, ankle, hand, elbow} = rig.joints
+    const x = joint => joint.matrixWorld.elements[12]
+    const y = joint => joint.matrixWorld.elements[13]
+    assert.deepEqual(take.frames[0].pose, original.frames[0].pose)
+    assert.equal(take.contact, 43)
+    assert.equal(take.frames.length, 79)
+    let plant, priorKnee, priorArm, priorReach, lastAir
+    for (const [i, frame] of take.frames.entries()) {
+      actor.place(frame)
+      assert.equal(frame.visualAngle, original.frames[i].visualAngle)
+      assert.deepEqual(frame.surface, original.frames[i].surface)
+      const gap = -support(0, -Infinity)
+      const arm = Math.atan2(x(elbow) - x(shoulder), y(shoulder) - y(elbow)) * 180 / Math.PI
+      if (i >= take.contact - 1) {
+        if (priorArm !== undefined) assert.ok(arm > priorArm && arm - priorArm < 6, 'smooth arm rise at ' + i)
+        priorArm = arm
+      }
+      if (i < take.contact) {
+        assert.ok(gap > .001, 'airborne at ' + i)
+        lastAir = x(ankle)
+        continue
+      }
+      const reach = x(shoulder) - x(hip)
+      if (i === take.contact) {
+        plant = x(ankle)
+        assert.ok(Math.abs(plant - lastAir) < .01, 'no horizontal snap at contact')
+        assert.equal(frame.pose.knee, 22)
+        assert.ok(reach > .33 && reach < .37, 'chest stays forward')
+        assert.ok(y(hand) < y(shoulder) && x(hand) > x(shoulder))
+        assert.ok(Math.abs(arm - 64) < .01)
+      } else {
+        assert.ok(frame.pose.knee < priorKnee && frame.pose.knee >= 0, 'knees open throughout compression at ' + i)
+        assert.ok(reach <= priorReach && reach >= -1e-6, 'trunk rises without leaning back')
+      }
+      assert.ok(Math.abs(gap) < 1e-6)
+      for (const side of rig.sides) {
+        assert.ok(Math.abs(x(side.ankle) - plant) < 1e-6)
+        checkFoot(side.ankle, bed, x(hip))
+      }
+      priorReach = reach
+      priorKnee = frame.pose.knee
+    }
+    assert.equal(priorKnee, 0)
+    assert.ok(Math.abs(priorReach) < 1e-6 && Math.abs(x(hand) - x(hip)) < .01)
+    assert.ok(priorArm >= 178.9 && y(hand) > y(shoulder))
+    assert.deepEqual(visible, original)
+    bed.dispose()
+  })
+}
+
+test('entry links select only their own drafts, including after first contact', () => {
   const library = workspaces(read)
   const camera = {azimuth: .25, polar: 1.1, zoom: 1.2}
-  for (const draft of ['v2', 'v3']) {
-    const take = library.open(readPosition('#entry/blind/' + draft))
-    assert.equal(take.frame, game.contact)
+  for (const [direction, draft] of [['blind', 'v2'], ['blind', 'v3'], ['visible', 'v1']]) {
+    const take = library.open(readPosition('#entry/' + direction + '/' + draft))
+    assert.equal(take.draft, draft)
+    assert.equal(take.frame, read('entry', direction).contact)
     assert.equal(take.rate, .1)
     const position = {...take, draft, frame: 65, rate: .25, camera, fresh: false}
     const link = frameLink('https://local.test/shapes.html', {...position, athlete: 'female'})
     assert.deepEqual(library.open(readPosition(new URL(link).hash)), position)
   }
   assert.equal(library.open(readPosition('#entry/blind/v3/999')).frame, 76)
+  assert.equal(library.open(readPosition('#entry/visible/v1/999')).frame, 78)
+  assert.equal(readPosition('#entry/visible/43').draft, undefined)
   assert.equal(readPosition('#entry/blind/43').draft, undefined)
-  for (const key of ['entry/visible/v3', 'exit/forward/v3', 'takeoff-pike/backward/v2', 'entry/blind/v1',
+  for (const key of ['entry/visible/v2', 'entry/visible/v3', 'exit/forward/v3', 'takeoff-pike/backward/v2', 'entry/blind/v1',
     'entry/blind/__proto__', 'entry/blind/v3/13/1/0,1,1/extra']) {
     assert.equal(readPosition('#' + key).invalid, true)
   }

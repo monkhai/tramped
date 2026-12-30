@@ -258,12 +258,12 @@ dialog p + p { margin-top: 8px }
   footer { gap: 7px }
 }
 @media (max-width: 650px) and (min-height: 501px), (max-width: 490px) {
-  [data-direction=blind] header { display: grid; height: auto; grid-template-columns: 2fr 3fr }
-  [data-direction=blind] header [data-slot=toggle-group] { grid-column: 1 }
-  [data-direction=blind] header .contact-poses { grid-column: 2; margin: 0 }
-  [data-direction=blind] header [data-slot=toggle-group-item] { padding-inline: 4px }
+  [data-study=entry] header { display: grid; height: auto; grid-template-columns: 2fr 3fr }
+  [data-study=entry] header [data-slot=toggle-group] { grid-column: 1 }
+  [data-study=entry] header .contact-poses { grid-column: 2; margin: 0 }
+  [data-study=entry] header [data-slot=toggle-group-item] { padding-inline: 4px }
 }
 @media (max-width: 400px) {
-  [data-direction=blind] header [data-slot=toggle-group-item] { font-size: 11px; padding-inline: 3px }
-  [data-direction=blind] header [data-slot=toggle-group-item] svg { display: none }
+  [data-study=entry] header [data-slot=toggle-group-item] { font-size: 11px; padding-inline: 3px }
+  [data-study=entry] header [data-slot=toggle-group-item] svg { display: none }
 }

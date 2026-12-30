@@ -32,6 +32,7 @@ export function figure(rig, trampoline) {
     pivot.updateMatrixWorld(true)
     // Preserve the recorded sheet. A draft shifts the body around the
     // fixed ankle as the spine opens and the knees take the load.
+    if (frame.approachX !== undefined) state.x = frame.approachX
     if (frame.plantX !== undefined) state.x = frame.plantX - rig.joints.ankle.matrixWorld.elements[12]
     const {minY} = sockSupport(rig)
     const contact = support(state, minY)
