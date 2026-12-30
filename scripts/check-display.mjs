@@ -211,6 +211,46 @@ async function check(path){
   await page.close()
 }
 
+// At 720p the horizontal rails above the Nanjing seats are about a pixel
+// tall. A 5 mm lift moves them about a tenth of a pixel. Average along the
+// rail to catch a whole line flashing without counting individual edges.
+async function checkRailLighting(){
+  const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1})
+  try{
+    await page.goto(new URL('../web/index.html?arena=nanjing-2026',import.meta.url).href)
+    await page.waitForSelector('canvas[data-phase=ready]')
+    await page.keyboard.press('Backquote')
+    await page.waitForFunction(()=>document.querySelector('#stage canvas').height===720)
+    const jump=await page.evaluate(async()=>{
+      const gl=document.querySelector('#stage canvas').getContext('webgl2')
+      const input=document.querySelector('#camera-height')
+      input.step='any'
+      const width=240,rows=30,pixels=new Uint8Array(width*rows*4)
+      let previous,peak=0
+      for(let i=0;i<32;i++){
+        input.value=2.8+i*.005
+        input.dispatchEvent(new Event('input'))
+        // Read after the redraw, before the browser clears the drawing buffer.
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        gl.readPixels(960,720-225,width,rows,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+        const levels=new Float32Array(rows)
+        for(let y=0,k=0;y<rows;y++)for(let x=0;x<width;x++,k+=4){
+          levels[y]+=(pixels[k]+pixels[k+1]+pixels[k+2])/(3*width)
+        }
+        if(Math.max(...levels)<90)throw Error('Missing Nanjing rail image')
+        if(previous)for(let y=0;y<rows;y++)peak=Math.max(peak,Math.abs(levels[y]-previous[y]))
+        previous=levels
+      }
+      return peak
+    })
+    console.log('Nanjing peak change in rail brightness',jump)
+    assert.ok(jump>0,'Camera sweep did not move the rails')
+    // Allow for different MSAA patterns. The original one-frame flash
+    // changed the row average by over 120 levels on a 0–255 scale.
+    assert.ok(jump<60,'Nanjing rail flashed by '+jump+' display levels')
+  }finally{await page.close()}
+}
+
 // Give shader creation a deliberately slow first interval. It may not
 // consume recorded ticks, even when opened directly from the selector.
 async function checkReplayStart(){
@@ -283,6 +323,7 @@ async function checkReplayStart(){
 }
 
 try{
+  await checkRailLighting()
   await checkReplayStart()
   await check('index.html?arena=birmingham-2023')
   await check('dmt/index.html?arena=tokyo-2019&athlete=female')

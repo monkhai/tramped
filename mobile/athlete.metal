@@ -19,7 +19,8 @@ struct Finish { float4 a,b; };
 struct Vertex {
     float4 clip [[position]];
     float3 position,normal;
-    float4 color;
+    // Keep thin rail highlights inside the triangle on partially covered pixels.
+    float4 color [[centroid_perspective]];
     float2 uv;
     float4 a,b,c;
     float3 local;
