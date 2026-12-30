@@ -1,14 +1,5 @@
 import UIKit
 
-enum Gymnast: String, CaseIterable {
-    case male, female
-
-    static let key = "tramped.athlete.v1"
-    static var current: Self {
-        Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .male
-    }
-}
-
 enum TrampedArtwork {
     private static let bundle = Bundle.main.url(forResource: "TrampedArtwork", withExtension: "bundle")
         .flatMap(Bundle.init(url:)) ?? Bundle.main

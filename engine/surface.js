@@ -25,7 +25,7 @@ function meshPacket(length){
 
 export function bindBed(heightAt,position,normal,hx,hz,nx,nz){
   if(!math?.mesh||hx!==2.13||hz!==1.065)return null
-  const n=position.count,lighting=!!math.normals
+  const n=position.count,lighting=!!(math.bedNormals||math.normals)
   const {data,run}=meshPacket(144+(lighting?Math.ceil(7*n/2)+1:Math.ceil(3*n/2)))
   const points=new Float32Array(data.buffer,data.byteOffset+144*8,n*3)
   data[1]=n

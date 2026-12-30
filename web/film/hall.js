@@ -10,7 +10,7 @@ import {equipmentView,spareTrampolines} from './spare-trampoline.js'
 import {decks} from './decks.js'
 import {ribbon} from './ribbon.js'
 import {court} from './floor.js'
-import {layout} from './competition.js'
+import {layout,fitHall} from './competition.js'
 
 // The bake looks out from a common optical centre into four off-axis
 // frusta. Draw the boundaries in metres, leaving all of the near field
@@ -137,25 +137,7 @@ function texture(image){
   return map
 }
 
-// Fit the straight run behind the floor, keeping each tier at the depth
-// at which the chair backs, front rail and tunnel lips meet the bake.
-// Stretch only the returns behind the active apparatus. Translating the
-// whole room alone would put the Wide camera outside the near wall.
-export function fitHall(wall,plan){
-  const dz=championship.rear-plan.rear
-  wall.position.set(plan.mid,0,dz)
-  wall.scale.x=plan.half/championship.half
-  const stretch=(plan.near-dz)/championship.near
-  if(stretch===1)return
-  wall.traverse(mesh=>{
-    if(!mesh.isMesh)return
-    const p=mesh.geometry.attributes.position
-    for(let i=0;i<p.count;i++){
-      const z=p.getZ(i)
-      if(z>0)p.setZ(i,z*stretch)
-    }
-  })
-}
+export {fitHall}
 
 export function venue(images,background,entry,sport,transmission,reflection){
   const type=roomType(entry)

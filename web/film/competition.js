@@ -266,3 +266,23 @@ function desks(entry,{mini,mid,centre,rear,secondary,jury}){
   if(jury)add(jury.x,jury.z,jury.width,style==='tricolour'?.35:.11,Math.min(9,Math.floor(jury.width)))
   return rows
 }
+
+// Fit the straight run behind the floor, keeping each tier at the depth
+// at which the chair backs, front rail and tunnel lips meet the bake.
+// Stretch only the returns behind the active apparatus. Translating the
+// whole room alone would put the Wide camera outside the near wall.
+export function fitHall(wall,plan){
+  const dz=championship.rear-plan.rear
+  wall.position.set(plan.mid,0,dz)
+  wall.scale.x=plan.half/championship.half
+  const stretch=(plan.near-dz)/championship.near
+  if(stretch===1)return
+  wall.traverse(mesh=>{
+    if(!mesh.isMesh)return
+    const p=mesh.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+      const z=p.getZ(i)
+      if(z>0)p.setZ(i,z*stretch)
+    }
+  })
+}

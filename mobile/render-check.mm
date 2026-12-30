@@ -13,6 +13,8 @@
 #include "../engine/tramped.h"
 extern "C" int arenaDecode(uint8_t*,size_t,const uint8_t*,size_t);
 
+extern "C" double arenaFit(double*,int);
+
 static void require(bool ok,const char* message){
   if(!ok){fprintf(stderr,"%s\n",message);exit(1);}
 }
@@ -26,25 +28,7 @@ static void* bytes(JSValue* v,size_t& n){
   require(p!=nullptr&&n>0,"Invalid buffer");
   return (uint8_t*)p+offset;
 }
-// Swift narrows dynamic indices before drawing. Compare that fast path
-// against the original UInt32 topology on real, already posed meshes.
-static void checkNormals(JSValue* mesh){
-  size_t size;
-  auto input=static_cast<const uint32_t*>(bytes(mesh[@"index"],size));
-  // Copy before looking up the next array in JSCore.
-  std::vector<uint32_t> source(input,input+size/4);
-  std::vector<uint16_t> indices(source.begin(),source.end());
-  require(std::equal(indices.begin(),indices.end(),source.begin()),"Index overflow");
-  int length=int(indices.size());
-  auto p=static_cast<const ArenaPoint*>(bytes(mesh[@"pos"],size));
-  int n=int(size/sizeof(ArenaPoint));
-  std::vector<ArenaPoint> ordinary(n),fast(n);
-  arenaNormals(p,ordinary.data(),source.data(),n,length,4);
-  int layout=arenaNormalLayout(indices.data(),n,length,2);
-  arenaBoundNormals(p,fast.data(),indices.data(),n,length,2,layout);
-  require(!memcmp(ordinary.data(),fast.data(),n*sizeof(ArenaPoint)),"Dynamic normals changed");
-}
-
+static int seatSamples=0;
 static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male",NSString* arena=@"gym"){
   auto vm=[JSContext new];
   vm.exceptionHandler=^(JSContext*,JSValue* ex){
@@ -57,8 +41,11 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
   vm[@"arenaStep"]=call(arenaStep);
   vm[@"arenaSupport"]=call(arenaSupport);
   vm[@"arenaMass"]=call(arenaMass);
-  vm[@"arenaSkin"]=call(arenaSkin);
-  vm[@"arenaSmooth"]=^(JSValue* v){size_t n;auto d=(float*)bytes(v,n);arenaSmooth(d,int(n/4));};
+  vm[@"arenaFit"]=^double(JSValue* v){
+    size_t n;auto d=(double*)bytes(v,n);
+    if(n>=16&&d[0]==4&&d[1]>48)++seatSamples;
+    return arenaFit(d,int(n/8));
+  };
   vm[@"arenaMesh"]=call(arenaMesh);
   vm[@"arenaRead"]=^BOOL(double offset,JSValue* v){
     size_t n;auto p=bytes(v,n);
@@ -73,7 +60,7 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
   };
   [vm evaluateScript:@"globalThis.console={warn(){},log(){},error(){}};"
                      "globalThis.performance={now:()=>Date.now()};"
-                     "globalThis.arenaBake={legs:[],feet:[]};"];
+                     "globalThis.inspectCast=center=>globalThis.center=center;"];
   vm[@"athlete"]=athlete;
   vm[@"initialArena"]=arena;
   [vm evaluateScript:source];
@@ -110,26 +97,36 @@ static std::array<double,5> tick(JSContext* ctx,double t,int* keys,int count,dou
 }
 // Reproject the same torso through both orientations on jump seven.
 // Keep the last world and screen samples separate for each orientation.
-static void checkCamera(JSContext* ctx,JSValue* torso){
-  struct View {double aspect,world=0,screen=0,lens=0;int up=0,down=0;};
+static void checkCamera(JSContext* ctx){
+  struct View {double aspect,world=0,screen=0;int up=0,down=0;};
   View views[]={{1170./1860.},{2.16}};
   for(int i=2740;i<=3130;i+=10)for(auto& view:views)@autoreleasepool{
     tick(ctx,i*5./.732026+.0001,nullptr,0,1,view.aspect);
     size_t n;
-    auto world=(float*)bytes(torso,n);
-    double x=world[12],y=world[13],z=world[14];
+    auto center=ctx[@"center"];
+    double x=[center[@"x"] toDouble],y=[center[@"y"] toDouble],z=[center[@"z"] toDouble];
     auto m=(float*)bytes(ctx[@"viewProjection"],n);
     require(n==16*sizeof(float),"Missing camera transform");
     double screen=(m[1]*x+m[5]*y+m[9]*z+m[13])/(m[3]*x+m[7]*y+m[11]*z+m[15]);
     require(std::abs(screen)<1,"Lost the gymnast during a straight jump");
+    // The web tripod tilts about a fixed eye. Check the projection
+    // analytically in flight, including the small reversal at the apex.
+    const double radius=11.65,eye=2.30;
+    const double lens=2*radius/std::max(5.40,6.72/view.aspect);
+    require(std::abs(std::hypot(m[1],m[5],m[9])-lens)<1.e-5,"Side lens changed");
+    if(y>=2){
+      const double start=.29+.5/.974,end=2.25,u=(y-start)/(end-start);
+      double focus=.87+.974*(y>=end?y-(start+end)/2:(end-start)*u*u*u*(1-.5*u));
+      double expected=lens*(y-focus)*radius/(radius*radius+(focus-eye)*(y-eye));
+      require(std::abs(screen-expected)*550/2<.01,"Side camera diverged from the web track");
+    }
     if(i>2740){
-      require(std::abs(m[5]-view.lens)<1.e-5,"Pitch or lens changed on a straight jump");
       if(std::abs(y-view.world)>.001){
-        require((screen-view.screen)*(y-view.world)>0,"Metal camera overtook the torso");
+        if(view.world<2||y<2)require((screen-view.screen)*(y-view.world)>0,"Metal camera overtook the torso");
         if(y>view.world)view.up++;else view.down++;
       }
     }
-    view.world=y;view.screen=screen;view.lens=m[5];
+    view.world=y;view.screen=screen;
   }
   for(const auto& view:views)require(view.up>=18&&view.down>=18,"Missing part of the jump");
   printf("Metal side camera followed the torso in both orientations through jump 7\n");
@@ -173,23 +170,36 @@ static void checkLanding(JSContext* ctx){
   require(deepest<-.85,"Replay missed the deep landing");
   require(maxBed<.035&&maxTorso<.035,"Discontinuous bed or athlete on the sixth landing");
   require(halfStep>.001,"Metal reused stale geometry between solver ticks");
-  checkCamera(ctx,torso);
+  checkCamera(ctx);
 }
 // After a seat drop the next landing is feet first. Sample either side
 // of the exact tick where the controller confirms this change of support.
-static void checkSeatReturn(JSContext* ctx,int release){
+static void checkSeatReturn(JSContext* ctx,int release,JSContext* ref=nil){
   const double step=5./.732026;
+  const int initialSamples=seatSamples;
   tick(ctx,0,nullptr,0);
+  if(ref)tick(ref,0,nullptr,0);
   auto items=ctx[@"drawList"];
-  JSValue* torso=nil;
-  for(int i=0;i<[items[@"length"] toInt32];++i)
-    if([items[i][@"mode"] toInt32]==3)torso=items[i][@"world"];
-  require(torso!=nil,"Missing Metal torso");
+  JSValue *torso=nil,*bed=nil,*model=nil;
+  for(int i=0;i<[items[@"length"] toInt32];++i){
+    const int mode=[items[i][@"mode"] toInt32];
+    if(mode==3)torso=items[i][@"world"];
+    if(mode==2&&ref){bed=items[i];model=ref[@"drawList"][i];}
+  }
+  require(torso!=nil&&(!ref||(bed&&model)),"Missing Metal torso or bed");
   double previous=0;
+  auto advance=[&](double t,int key){
+    if(ref)tick(ref,t,&key,key?1:0);
+    return tick(ctx,t,&key,key?1:0);
+  };
   auto draw=[&](double at,int key=0){
     const double t=at*step+.0001;
-    while(t-previous>600)tick(ctx,previous+=600,nullptr,0);
-    auto hud=tick(ctx,t,&key,key?1:0);
+    while(t-previous>600)advance(previous+=600,0);
+    auto hud=advance(t,key);
+    if(ref){
+      require(difference(bed[@"pos"],model[@"pos"])<1.e-6,"Seated contact changed the cloth");
+      require(difference(bed[@"norm"],model[@"norm"])<1.e-5,"Seated contact changed the normals");
+    }
     require(!hud[4],"Missed the seat drop");
     previous=t;
     size_t n;
@@ -211,7 +221,10 @@ static void checkSeatReturn(JSContext* ctx,int release){
     printf("Metal pike release at %d, largest 2.5 ms torso step %.5f m\n",release,peak);
     return;
   }
+  for(int i=1313;i<1343;i+=2)draw(i);
   const double seated=draw(1343);
+  for(int i=1344;i<=1378;i+=2)draw(i);
+  require(seatSamples>initialSamples,"Seat test did not reach the batched contact fit");
   double last=draw(1697.999),peak=0;
   require(seated<0&&last>.65,"Expected a seat drop followed by a standing return");
   for(int k=0;k<=10;k++){
@@ -233,8 +246,9 @@ static void checkRooms(JSContext* ctx,NSArray<NSString*>* rooms){
     require([id isEqualToString:@"pamplona-2025"],"Badge awarded for wrong arena");
     awards++;
   };
-  require(rooms.count>=20,"Missing packed arenas");
-  for(NSString* id in [rooms arrayByAddingObject:@"gym"])@autoreleasepool{
+  require(rooms.count==21,"Missing packed arenas");
+  for(NSString* id in rooms)@autoreleasepool{
+    if([id isEqualToString:@"gym"])continue;
     require([[select callWithArguments:@[id]] toBool],"Could not switch arena");
     require(tick(ctx,0,nullptr,0)==initial,"Switching arena changed the simulation");
     const int count=[ctx[@"roomCount"] toInt32];
@@ -244,13 +258,14 @@ static void checkRooms(JSContext* ctx,NSArray<NSString*>* rooms){
     for(int i=0;i<count;i++){
       auto item=objects[i];
       if([item[@"mode"] toInt32]!=9)continue;
-      size_t n;
-      bytes(item[@"texture"],n);
-      require(n>4,"Missing competition artwork");
+      auto image=item[@"image"];
+      require([image[0] toInt32]>0&&[image[1] toInt32]>4,"Missing competition artwork");
       textured=true;
     }
-    require(textured==![id isEqualToString:@"gym"],"Wrong room after switch");
+    require(textured,"Wrong room after switch");
   }
+  require([[select callWithArguments:@[@"gym"]] toBool],"Could not return to training");
+  require([ctx[@"roomCount"] toInt32]==gymCount&&[ctx[@"drawList"][gymCount] isEqualToObject:original],"Gym did not restore");
   [select callWithArguments:@[@"pamplona-2025"]];
   for(int t=20;t<=4000;t+=20)tick(ctx,t,nullptr,0);
   require(awards==0,"Auto-bounce earned a badge");
@@ -282,12 +297,19 @@ static void checkMotion(JSContext* ref,JSContext* fast){
     auto a=tick(ref,t,keys,count);
     auto b=tick(fast,t,keys,count);
     require(a==b,"Rendering changed simulated motion");
+    // Verify the full light and shutter packet before changing the lens.
+    require(difference(ref[@"metalLight"],fast[@"metalLight"])<1.e-5,"Camera exposure or contact shadow changed");
     // A phone can redraw between simulation steps. A cached pose must
     // still accept a camera change and keep the input clock intact.
     if(frame%24==0){
       require(tick(fast,t,keys,0)==b,"Repeat draw advanced motion");
       require(tick(fast,t,keys,0,1.8)==b,"Zoom advanced motion");
       require(difference(ref[@"viewProjection"],fast[@"viewProjection"])>.01,"Zoom was ignored on a repeated step");
+      // Match the reference's eye history as well. Changing lenses clears
+      // travel, even if the camera immediately returns to its first zoom.
+      require(tick(ref,t,keys,0,1.8)==a,"Reference zoom advanced motion");
+      require(difference(ref[@"metalLight"],fast[@"metalLight"])<1.e-5,"Zoom exposure changed");
+      require(tick(ref,t,keys,0)==a,"Reference zoom reset advanced motion");
       require(tick(fast,t,keys,0)==b,"Zoom reset advanced motion");
       require(difference(ref[@"viewProjection"],fast[@"viewProjection"])<1.e-5,"Zoom failed to restore framing");
     }
@@ -296,32 +318,33 @@ static void checkMotion(JSContext* ref,JSContext* fast){
     if(frame%6&&frame!=1)continue;
     checks++;
     auto x=ref[@"drawList"],y=fast[@"drawList"];
-    require([x[@"length"] toInt32]==22&&[y[@"length"] toInt32]==22,"Draw list changed");
+    require([x[@"length"] toInt32]==12&&[y[@"length"] toInt32]==12,"Draw list changed");
     require(difference(ref[@"viewProjection"],fast[@"viewProjection"])<1.e-5,"Projection changed");
     require(difference(ref[@"metalLight"],fast[@"metalLight"])<1.e-5,"Light rig changed");
-    for(int i=0;i<22;i++){
+    for(int i=0;i<12;i++){
       auto left=x[i],right=y[i];
       require([left[@"mode"] toInt32]==[right[@"mode"] toInt32],"Material order changed");
       if(!frame){
         // Frozen material attributes are compared with the original JS
         // inspection pose in check.mjs and verified after decode below.
-        for(NSString* stream in @[@"rgb",@"index",@"texture"]){
+        for(NSString* stream in @[@"rgb",@"index",@"texture",@"param",@"uv",@"extra",@"sculpt",@"roots"]){
+          require([left[stream] isUndefined]==[right[stream] isUndefined],"Missing material attribute");
+          if([left[stream] isUndefined])continue;
           size_t a,b;
           auto p=bytes(left[stream],a);
           NSData* copy=[NSData dataWithBytes:p length:a];
           auto q=bytes(right[stream],b);
           require(a==b&&!memcmp(copy.bytes,q,b),"Material, UV cut or topology changed");
         }
-        if(![left[@"dynamic"] toBool])
-          require(difference(left[@"norm"],right[@"norm"])<1.e-5,"Static normals changed");
+        require([left[@"norm"] isUndefined]==[right[@"norm"] isUndefined],"Missing normals");
       }
       require(difference(left[@"world"],right[@"world"],16)<1.e-5,"Mesh placement changed");
       require(difference(left[@"instances"],right[@"instances"])<1.e-6,"Spring placement changed");
-      if([right[@"dynamic"] toBool])checkNormals(right);
       if(!frame||[left[@"dynamic"] toBool]){
         largest=std::max(largest,difference(left[@"pos"],right[@"pos"]));
         require(largest<1.e-5,"Mesh shape changed");
-        require(difference(left[@"uv"],right[@"uv"])<1.e-6,"Cloth coordinates changed");
+        if(![left[@"norm"] isUndefined])
+          require(difference(left[@"norm"],right[@"norm"])<1.e-5,"Surface normals changed");
       }
     }
   }
@@ -343,8 +366,8 @@ static void checkAthletes(JSContext* ctx){
     const bool female=[id isEqualToString:@"female"];
     require([ctx[@"metalLight"][31] toBool]==female,"Wrong competition kit");
     const int count=[ctx[@"roomCount"] toInt32];
-    auto hair=ctx[@"drawList"][count+9][@"m"][@"name"];
-    require([hair isEqualToObject:female?@"Competition bun":@"Curls"],"Wrong gymnast mesh");
+    auto body=ctx[@"drawList"][count+6];
+    require([body[@"mode"] toInt32]==3&&[body[@"name"] isEqualToObject:[id stringByAppendingString:@" · fitted athlete"]],"Wrong gymnast mesh");
   }
   printf("Gymnast swaps preserve the paused run and competition venue\n");
 }
@@ -353,6 +376,7 @@ static void checkAthletes(JSContext* ctx){
 // of the original bytes taken before any compression. No float tolerance.
 static void checkStreams(NSDictionary* checks,NSData* data){
   require(checks.count>0,"Missing stream references");
+  bool testedFlags=false;
   for(NSString* key in checks)@autoreleasepool{
     NSDictionary* record=checks[key];
     const int size=[record[@"bytes"] intValue];
@@ -363,6 +387,16 @@ static void checkStreams(NSDictionary* checks,NSData* data){
     if(length){
       require(!arenaDecode(out.data(),size,src,length/2),"Accepted truncated mesh or room");
       require(!arenaDecode(out.data(),size-1,src,length),"Accepted short mesh or room buffer");
+      if(!testedFlags){
+        std::vector<Bytef> bad(src,src+length);
+        bad.push_back(0);
+        require(!arenaDecode(out.data(),size,bad.data(),bad.size()),"Accepted trailing compressed data");
+        for(auto flag:{33,128,255}){
+          bad[0]=flag;
+          require(!arenaDecode(out.data(),size,bad.data(),length),"Accepted an invalid stream layout");
+        }
+        testedFlags=true;
+      }
       require(arenaDecode(out.data(),size,src,length),"Bad stream encoding");
       src=out.data();
     }
@@ -401,7 +435,7 @@ int main(){@autoreleasepool{
     require(![[ctx[@"selectArena"] callWithArguments:@[@"pamplona-2025"]] toBool],"Rebuilt the initial venue");
     require([[ctx[@"selectArena"] callWithArguments:@[@"gym"]] toBool],"Could not return to training");
     tick(ctx,0,nullptr,0);
-    require([ctx[@"roomCount"] toInt32]==5,"Training gym did not load on demand");
+    require([ctx[@"roomCount"] toInt32]==3,"Training gym did not load on demand");
   }
   for(NSString* id in @[@"male",@"female"])@autoreleasepool{
     printf("%s gymnast: ",id.UTF8String);
@@ -410,7 +444,10 @@ int main(){@autoreleasepool{
   checkAthletes(context(release,data));
   checkRooms(context(release,data),[cache[@"rooms"] allKeys]);
   checkLanding(context(release,data));
-  for(int keyup:{1280,1295,1312})@autoreleasepool{
+  for(NSString* id in @[@"male",@"female"])@autoreleasepool{
+    checkSeatReturn(context(release,data,id),1312,context(file(@".expo/reference.js"),data,id));
+  }
+  for(int keyup:{1280,1295})@autoreleasepool{
     checkSeatReturn(context(release,data),keyup);
   }
   return 0;

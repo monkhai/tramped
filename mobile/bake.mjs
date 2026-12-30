@@ -1,159 +1,212 @@
-// Build-time only. Record the actual rig, cloth cuts and bind data from the
-// approved web scene. The phone reuses these immutable inputs across poses.
-import {bodyPackets,footPacket} from '../engine/packets.js'
+// Build the live game's geometry once. Keep the original indices, bones,
+// motion correctives, maps and instance transforms. Only the GPU bindings
+// differ between the Three renderer and the native render pass.
 import {createHash} from 'node:crypto'
+import {createCanvas} from '@napi-rs/canvas'
+import {officials} from '../web/film/scenery.js'
+import {printBytes} from './print.mjs'
+import {readFileSync} from 'node:fs'
 import {packStream} from './streams.mjs'
 import {bakeArenas} from './bake-arenas.mjs'
+import {unpackAthlete} from '../web/cast/unpack.js'
+import {capSurface} from '../web/cast/scalp.js'
+import {castRig} from '../web/visuals/rig.js'
+import {dressHair} from '../web/film/groom.js'
+import {dressHardware} from '../web/film/hardware.js'
+import {dressPads} from '../web/film/padding.js'
+import {weaveBed} from '../web/film/webbing.js'
+import {createTrampoline} from '../studies/trampoline/model.js'
+import {splitLighting,extendAtlas} from '../web/film/irradiance.js'
+import {radiance} from '../web/visuals/radiance.js'
+import {shaderSource} from './metal-source.mjs'
 
-export function captureEdits(path,art){
-  if(!path.startsWith(art))return []
-  if(path.endsWith('/pose/athlete.js')){
-    // Keep the pinned skeleton, but build its leg buffers with the same
-    // ring counts, attached pelvis and hinge definitions as the web.
-    const loft=/function loft\([\s\S]*?\n\}/
-    return [[loft,"import {loft} from 'arena-loft'"]]
-  }
-  const records={
-    'web/visuals/feet.js':[['  let previous=-1,lastSqueeze=-1','  arenaBake.feet.push({side,flat,extended,squeeze,rise})\n  let previous=-1,lastSqueeze=-1']],
-    'pose/body.js':[['  const next=new Float32Array(positions.array.length)','  arenaBake.cap=relax\n  const next=new Float32Array(positions.array.length)'],
-      ['  const curl=[0,0]','  Object.assign(arenaBake,{weights,rest,transforms})\n  const curl=[0,0]']]
-  }
-  for(const [file,edits] of Object.entries(records))if(path.endsWith('/'+file))return edits
-  return []
-}
+const read=name=>readFileSync('../web/'+name)
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 
-function attached(m,bones){
-  const relative=m.matrix.clone()
-  let parent=m.parent
-  while(!bones.includes(parent)){
-    if(!parent)throw Error('Unexpected parent for '+m.name)
-    relative.premultiply(parent.matrix)
-    parent=parent.parent
-  }
-  return {parent:bones.indexOf(parent),matrix:relative.toArray(),name:m.name,material:m.material.name}
-}
-
-function packBuffers(start=0){
-  const parts=[],table={},streams=new Map(),checks={}
-  let offset=start
+function packBuffers(){
+  const parts=[],streams=new Map(),images=new Map(),checks={}
+  let offset=32
   function append(bytes){
     const at=offset,pad=(8-bytes.length%8)%8
     parts.push(bytes,Buffer.alloc(pad))
     offset+=bytes.length+pad
     return at
   }
-  // Shared meshes, flags and colour planes recur across rooms. Keep one
-  // independent stream per unique byte sequence for random access on device.
-  // The table stores [offset, elements, type, Brotli length]. Zero means raw.
-  function stream(array){
+  function stream(array,stride){
+    if(array instanceof Float32Array&&!array.every(Number.isFinite))throw Error('Invalid mesh data')
     const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
-    const key=createHash('sha256').update(bytes).digest('hex')
+    const key=hash(bytes)
     if(!streams.has(key)){
-      const packed=packStream(bytes)
+      const packed=packStream(bytes,stride)
       const at=append(packed),length=packed.length<bytes.length?packed.length:0
       streams.set(key,[at,length])
       checks[at]={hash:key,bytes:bytes.length,length}
     }
-    const [offset,length]=streams.get(key)
-    return [offset,array.length,array.constructor.name,length]
+    const [at,length]=streams.get(key)
+    return [at,array.length,array.constructor.name,length]
   }
-  function save(name,array,target=table){
-    if(target[name])throw Error('Duplicate buffer '+name)
-    // 'extra' begins with three uchar4 values stored in the same byte plane.
-    if(!name.endsWith('extra')&&(array instanceof Float64Array||array instanceof Float32Array)&&!array.every(Number.isFinite))
-      throw Error('Invalid numeric data for '+name)
-    target[name]=stream(array)
-    return name
+  // Reuse the encoded plate, not a decoded RGBA bitmap for every venue.
+  function artwork(bytes){
+    const key=hash(bytes)
+    if(!images.has(key))images.set(key,[append(bytes),bytes.byteLength])
+    return images.get(key)
   }
-  // PNGs, swatches and badges are already compressed. Swift can give the
-  // system decoders a slice of the file without copying through JSCore.
-  const artwork=bytes=>[append(bytes),bytes.byteLength]
-  return {parts,table,save,stream,artwork,checks,get size(){return offset}}
+  return {parts,stream,artwork,checks,get size(){return offset}}
 }
 
-function reference(src,athlete){
-  const b={legs:[],feet:[]}
-  // The generated IIFE exports its inputs and draw list onto its own global.
-  const ctx={performance:globalThis.performance,console,athlete}
-  new Function('globalThis','arenaBake',src)(ctx,b)
-  ctx.tick(0,1232/2029,1.2)
-  return {b,ctx}
+function attribute(a){
+  if(a.array instanceof Float32Array&&!a.isInterleavedBufferAttribute)return a.array
+  const result=new Float32Array(a.count*a.itemSize)
+  for(let i=0,k=0;i<a.count;i++)for(let j=0;j<a.itemSize;j++)result[k++]=a.getComponent(i,j)
+  return result
 }
 
-function meshSpec(item,i,bones,save){
-  const {m,mode,dynamic,width,height}=item
-  const mesh={...attached(m,bones),mode,dynamic,width,height}
-  // Live positions and leg UVs come from the first pose. Metal recomputes
-  // dynamic normals before the first draw, just as it does on later frames.
-  if(dynamic)mesh.vertices=item.pos.length/3
-  for(const field of ['pos','norm','rgb','uv','index','extra','texture']){
-    if(dynamic&&(field==='pos'||field==='norm'||(field==='uv'&&mode===4)))continue
-    mesh[field]=save(i+field,item[field])
-  }
-  return mesh
+// Mode is a function constant. The driver removes the other materials
+// and their unused textures from the pipeline for each draw.
+function modeFor({name,material,geometry:{attributes:a}}){
+  if(a.lockDirection)return material.transparent?4:6
+  if(a.stockFinish)return 0
+  if(a.sew)return 5
+  if(a.deckFinish)return 10
+  if(name==='Jumping bed')return 2
+  if(name==='Spare landing beds')return 11
+  if(name==='Championship felt'||name==='Varnished maple')return 7
+  if(material.transparent)return 8
+  if(material.alphaTest)return 9
+  if(material.isMeshBasicMaterial)return 1
+  throw Error('Unknown scene material '+name)
 }
 
-// File ranges are independent of the JS binding layout. Include only the
-// larger streams for the requested gymnast and leave venue choices lazy.
-function warmStreams(athletes,checks){
-  function offsets(table){
-    const found=new Set()
-    for(const [offset] of Object.values(table))found.add(offset)
-    return Array.from(found).flatMap(offset=>{
-      const {length,bytes}=checks[offset]
-      return length && bytes>=32768 ? [[offset,length,bytes]] : []
-    })
+async function collect(asset,root,sources=new WeakMap()){
+  const {stream,artwork}=asset,objects=[]
+  root.updateMatrixWorld(true)
+  const meshes=[]
+  root.traverseVisible(m=>{if(m.isMesh)meshes.push(m)})
+  for(const m of meshes){
+    const {geometry:g,material:mat,name}=m,a=g.attributes,n=a.position.count
+    const mode=modeFor(m),map=mode===5||mode===10?mat.bumpMap:mat.map
+    const spec={name,mode,matrix:m.matrixWorld.toArray(),double:mat.side===2}
+    if(m.instanceColor)throw Error('Unexpected instance colours on '+name)
+    if(m.isInstancedMesh)spec.instances=stream(m.instanceMatrix.array.slice(0,16*m.count))
+    spec.pos=stream(attribute(a.position),-12)
+    spec.index=stream(g.index?new Uint32Array(g.index.array):Uint32Array.from({length:n},(_,i)=>i),-4)
+    if(a.normal&&!mat.isMeshBasicMaterial)spec.norm=stream(attribute(a.normal),-12)
+    if(a.uv)spec.uv=stream(attribute(a.uv),-8)
+    const detail=mat.alphaMap??mat.userData.shaderTextures?.[0]
+    if(detail){
+      const {data,width,height}=detail.image
+      spec.roots=stream(data,-2)
+      spec.rootSize=[width,height]
+    }
+    if(map){
+      const im=map.image
+      if(map.isDataTexture){
+        spec.texture=stream(im.data,-4)
+        spec.width=im.width
+        spec.height=im.height
+        if(im.data.length!==4*im.width*im.height)throw Error('Invalid '+name+' texture')
+      }else{
+        // The officials are identical in every perimeter atlas. Keep one
+        // original rectangle and composite before generating native mipmaps.
+        if(a.courtGloss){
+          const [x,y,w,h]=officials
+          const tile=createCanvas(w,h)
+          tile.getContext('2d').drawImage(im,-x,-y)
+          spec.patch=[...artwork(await printBytes(tile)),x,y]
+          im.getContext('2d').clearRect(x,y,w,h)
+        }
+        spec.image=artwork(sources.get(im)??await printBytes(im))
+        if(!map.flipY)throw Error('Unexpected texture orientation on '+name)
+      }
+    }
+    // A vertex can carry either opacity or per-vertex light. Keep both
+    // distinct from the theatre-wide tint on the background shell.
+    const tint=mat.color.toArray()
+    const rgba=new Float32Array(n*4)
+    for(let i=0;i<n;i++){
+      const c=mat.vertexColors&&a.color
+      for(let j=0;j<3;j++)rgba[4*i+j]=tint[j]*(c?c.getComponent(i,j):1)
+      rgba[4*i+3]=(c?.itemSize===4?c.getW(i):1)*mat.opacity
+    }
+    if(mode===7||name==='Competition hall'){
+      const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+      mat.onBeforeCompile(shader)
+      const u=shader.uniforms
+      if(u.houseLight){
+        spec.param=u.houseLight.value.toArray()
+        spec.gain=tint[0]
+        for(let i=0;i<n;i++)for(let j=0;j<3;j++)rgba[4*i+j]/=tint[j]
+      }
+      if(u.feltMap){
+        const {data,width,height}=u.feltMap.value.image
+        spec.roots=stream(data,-2)
+        spec.rootSize=[width,height]
+      }
+      if(u.floorTone)spec.param=[...u.floorTone.value.toArray(),u.courtReach?.value??0]
+    }
+    spec.rgb=stream(rgba,4)
+    const extras=[a.stockFinish,a.sew,a.finish,a.deckFinish,a.deckCut,a.lockDirection,a.lockEdge,a.courtGloss,a.courtOffset].filter(Boolean)
+    if(extras.length){
+      const extra=new Float32Array(8*n)
+      let cursor=0
+      for(const field of extras){
+        const values=attribute(field)
+        if(field.itemSize+cursor>8)throw Error('Excess attributes on '+name)
+        for(let i=0;i<n;i++)for(let j=0;j<field.itemSize;j++)extra[8*i+cursor+j]=values[field.itemSize*i+j]
+        cursor+=field.itemSize
+      }
+      spec.extra=stream(extra,-32)
+    }
+    objects.push(spec)
   }
-  return Object.fromEntries(Object.entries(athletes).map(([name,athlete])=>[name,offsets(athlete.table)]))
+  return objects
 }
 
-export function bake(src){
-  const male=reference(src,'male'),{b,ctx}=male
-  const asset=packBuffers(32)
-  const {parts,table,save}=asset
-  const meter=b.meter.sides.map(({ankle},i)=>{
-    const m=ankle.getObjectsByProperty('isMesh',true).find(o=>o.material.name==='Rib knit socks')
-    return {...attached(m,[ankle]),pos:save('meter'+i,m.geometry.attributes.position.array)}
-  })
-  // The gym is first, followed by four supports, two suspension meshes,
-  // the pads and the bed. Keep the moving spring instances live. The grid
-  // starts flat so the first tick can deform it for the current pose.
-  const objects=ctx.drawList.slice(0,5).map((item,i)=>meshSpec(item,i,[b.gym],save))
-  const frame=ctx.drawList.slice(5,13)
-  if(frame[6].mode!==5||frame[7].mode!==2||!frame[7].dynamic||
-    frame.slice(0,4).some(item=>item.dynamic||item.instances.length!==16))
-    throw Error('Unexpected trampoline layout')
-  const supports=frame.slice(0,4).map((item,i)=>meshSpec(item,'support'+i,[b.frame],save))
-  const pads=meshSpec(frame[6],'pads',[b.frame],save)
-  const bed=meshSpec(frame[7],'bed',[b.frame],save)
-  bed.pos=save('flatBed',b.flatBed)
-  for(let i=0;i<2;i++){
-    const foot=footPacket(b.feet[i])
-    if(!b.flat[i].every((x,j)=>Object.is(x,foot[8+j])))throw Error('Foot packet has a different neutral pose')
-    save('foot'+i,foot)
+async function actor(asset,id){
+  const rig=castRig(id),g=unpackAthlete(read('cast/'+id+'.bin'),rig.female)
+  rig.root.traverse(o=>{if(o.isMesh)o.visible=false})
+  dressHair(rig,capSurface(g,rig.female))
+  const hair=await collect(asset,rig.root)
+  if(hair.length!==2||hair.some(o=>![4,6].includes(o.mode)))throw Error('Missing groom')
+  for(const m of hair)delete m.matrix // attached to the neck in play
+  const {position,cut,castWeight,castIndex,castRow,shadeA,shadeB,shadeC}=g.attributes
+  const {stream}=asset
+  const body={mode:3,name:id+' · fitted athlete',pos:stream(position.array,-12),
+    uv:stream(cut.array),index:stream(g.index.array,24),rgb:stream(castWeight.array),
+    joints:stream(castIndex.array),rows:stream(castRow.array,-2),sculpt:stream(g.userData.shoulders.image.data,8),
+    shade:[shadeA,shadeB,shadeC].map(a=>stream(a.array,-4))}
+  return {body,hair}
+}
+
+function warmStreams(actor,checks){
+  const table=new Map()
+  for(const mesh of [actor.body,...actor.hair])for(const ref of [...Object.values(mesh),...mesh.shade??[]]){
+    if(!Array.isArray(ref)||typeof ref[2]!=='string')continue
+    const [offset,,,length]=ref,{bytes}=checks[offset]
+    if(length&&bytes>=32768)table.set(offset,[offset,length,bytes])
   }
-  const maps=ctx.artMaps.map(asset.artwork)
-  const shader=asset.artwork(Buffer.from(ctx.arenaSource))
-  // Each fit has a local name table but shares identical streams with
-  // the other athlete. Only the chosen table is read on the phone.
-  function packAthlete({b,ctx}){
-    const rig=b.rig,bones=[rig.root,rig.joints.neck,rig.joints.hip.children[0],...rig.sides.map(v=>v.ankle)]
-    const table={}
-    const store=(key,array)=>save(key,array,table)
-    const {skin,body,bodySlots}=bodyPackets(b)
-    store('skin',skin)
-    store('body',body)
-    for(const [i,leg] of b.legs.entries())store('leg'+i,leg)
-    const objects=ctx.drawList.slice(13).map((item,i)=>meshSpec(item,i,bones,store))
-    if(objects.length!==9||objects.filter(x=>x.dynamic).length!==5)throw Error('Unexpected mesh layout')
-    return {table,objects,bodySlots,calves:rig.sides.map(s=>s.wrist.userData.calf.toArray())}
-  }
-  const athletes={male:packAthlete(male),female:packAthlete(reference(src,'female'))}
-  const {rooms,catalog}=bakeArenas(asset.stream,asset.artwork)
-  const offset=asset.size
-  const hash=createHash('sha256')
-  for(const part of parts)hash.update(part)
-  const signature=hash.digest('hex').slice(0,32)
-  const warm=warmStreams(athletes,asset.checks)
-  return {parts,maps,shader,catalog,warm,checks:asset.checks,cache:{table,objects,supports,pads,bed,meter,athletes,rooms,signature,bytes:offset}}
+  return [...table.values()]
+}
+
+export async function bake(){
+  const asset=packBuffers()
+  const {parts,checks,artwork}=asset
+  const athletes={male:await actor(asset,'male'),female:await actor(asset,'female')}
+  const t=createTrampoline()
+  dressHardware(t)
+  dressPads(t)
+  weaveBed(t)
+  const frame=await collect(asset,t.root)
+  const {rooms,catalog}=await bakeArenas(asset,(...args)=>collect(asset,...args))
+  const {probes,field}=splitLighting(new Uint8Array(read('film/assets/lighting.bin')))
+  const atlas=extendAtlas(await radiance(null,probes),field)
+  if(atlas.width!==198||atlas.height!==284)throw Error('Unexpected light grid')
+  const maps=['cast/textile','visuals/elbow','visuals/womens-arm','visuals/knee'].map(name=>artwork(read(name+'.webp')))
+  const lighting=artwork(Buffer.from(atlas.data.buffer))
+  const shader=artwork(Buffer.from(shaderSource()))
+  const warm=Object.fromEntries(Object.entries(athletes).map(([id,a])=>[id,warmStreams(a,checks)]))
+  const digest=createHash('sha256')
+  for(const part of parts)digest.update(part)
+  const signature=digest.digest('hex').slice(0,32)
+  return {parts,maps,lighting,shader,catalog,warm,checks,cache:{athletes,frame,rooms,signature,bytes:asset.size}}
 }

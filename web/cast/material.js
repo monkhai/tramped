@@ -219,3 +219,6 @@ export function tailor(rig,palette,geometry){
   }
   return {material,light}
 }
+
+// The phone translates the same garment cuts and surface math to Metal.
+export {parameters as castParameters,dress as castDress}

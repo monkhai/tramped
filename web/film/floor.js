@@ -159,3 +159,5 @@ export function court(space,walls,finish,entry,sport,transmission,reflection,pla
   mesh.name=mesh.material.name
   return mesh
 }
+
+export {common as floorCommon,maple}

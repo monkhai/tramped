@@ -448,3 +448,5 @@ export function dressPads({pads}){
   pads.geometry=geometry
   pads.material=material
 }
+
+export {vinyl}

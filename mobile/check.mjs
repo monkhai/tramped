@@ -1,17 +1,36 @@
 import vm from 'node:vm'
 import {execFileSync,spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {brotliDecompressSync,inflateSync} from 'node:zlib'
+import {inflateSync} from 'node:zlib'
+import {unpackStream} from './streams.mjs'
 import {arenas} from '../web/arenas/catalog.js'
-import {displayRig} from '../web/visuals/rig.js'
-import {createKernel} from '../engine/wasm.js'
-import {useEngine} from '../engine/runtime.js'
+import {officials} from '../web/film/scenery.js'
+import {unpackAthlete} from '../web/cast/unpack.js'
+import {fitNeckline} from '../web/cast/neckline.js'
+import {women} from '../web/arenas/finals.js'
+import {shaderSource} from './metal-source.mjs'
 import {createCanvas,loadImage} from '@napi-rs/canvas'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const src=fs.readFileSync('.expo/reference.js','utf8')
-const ctx=vm.createContext({performance:{now:Date.now},arenaBake:{legs:[],feet:[]}})
-vm.runInContext(src,ctx)
+const manifest=fs.readFileSync('game.generated.json','utf8')
+const {catalog,maps,signature,source,sourceBytes,shader,warm,lighting,notices}=JSON.parse(manifest)
+const {rooms,athletes,checks}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
+const binary=fs.readFileSync('game.generated.bin')
+const asset=([offset,count])=>binary.subarray(offset,offset+count)
+function context(athlete){
+  const copy=(data,v)=>{
+    assert.equal(data.byteLength,v.byteLength)
+    new Uint8Array(v.buffer,v.byteOffset,v.byteLength).set(data)
+    return true
+  }
+  const ctx=vm.createContext({performance:{now:Date.now},athlete,
+    arenaRead:(at,v)=>copy(asset([at,v.byteLength]),v),
+    arenaInflate:(at,n,v)=>copy(unpackStream(asset([at,n])),v)})
+  vm.runInContext(src,ctx)
+  return ctx
+}
+const ctx=context('male')
 let ms=0
 function frame(...commands){
   ctx.inputs[0]=commands.length
@@ -26,47 +45,53 @@ function frame(...commands){
   return state
 }
 const first=frame()
-assert.equal(ctx.drawList.length,22)
-const joinery=ctx.drawList.find(o=>o.mode===8)
-assert.equal(joinery.index.length,joinery.pos.length/3)
-assert.ok(joinery.index.every((vertex,i)=>vertex===i),'Metal gym grain needs the original per-corner stream')
+assert.equal(ctx.roomCount,rooms.gym.objects.length)
+assert.equal(ctx.drawList.length,ctx.roomCount+9)
+assert.ok(ctx.artRevision.endsWith(signature.slice(0,10)))
+assert.equal(ctx.drawList[0].name,'Training hall')
+assert.deepEqual(asset(ctx.drawList[0].image),fs.readFileSync('../web/film/assets/gym.webp'))
 const pads=ctx.drawList.find(o=>o.mode===5)
 assert.ok(pads.rgb[2]>pads.rgb[1]&&pads.rgb[1]>pads.rgb[0],'Expected blue frame pads')
 assert.ok(ctx.drawList.find(o=>o.mode===2)?.dynamic,'The woven bed must deform')
 assert.equal(ctx.drawList.find(o=>o.instances.length>16).instances.length,118*16)
 const player=ctx.drawList.filter(o=>[3,4,6].includes(o.mode))
-assert.equal(player.length,9)
-assert.equal(player.find(o=>o.mode===3).pos.length,23675*3)
-assert.equal(player.filter(o=>o.mode===4).length,2)
-assert.ok(ctx.arenaSource.includes('fragment float4 shade'))
-assert.ok(!ctx.arenaSource.includes('// @'))
+assert.deepEqual(Array.from(player,m=>m.mode).sort(),[3,4,6])
+const arenaSource=asset(shader).toString()
+assert.equal(arenaSource,shaderSource())
+assert.match(arenaSource,/fragment float4 shade/)
+assert.doesNotMatch(arenaSource,/@[A-Z]/)
+assert.ok(notices.includes(fs.readFileSync('../web/cast/LICENSE.txt','utf8')))
+assert.equal(asset(lighting).length,198*284*8)
 // The JavaScriptCore tests consume the draw buffers without compiling the
 // shader. Check the assembled source the app passes to makeLibrary as well.
 if(process.platform==='darwin'){
   const metal=['--sdk','iphoneos','metal']
   if(spawnSync('xcrun',[...metal,'--version']).status===0){
     execFileSync('xcrun',[...metal,'-std=ios-metal2.4','-x','metal','-c','-','-o','/dev/null'],
-      {input:ctx.arenaSource})
+      {input:arenaSource})
     console.log('Packed shader compiled for iOS')
   }else console.log('Skipping shader compilation because the iOS Metal toolchain is unavailable')
 }
-assert.ok(ctx.metalLight.length===152&&ctx.metalLight.every(Number.isFinite))
+assert.ok(ctx.metalLight.length===584+124&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
 // Compression changes with the number of painted poses. Check the
 // exact textures passed to Metal and decode them at the expected size.
-const atlases=[['weave',3072,2304],['fiber',1792,1920],['female-fiber',1536,2048]]
-assert.equal(ctx.artMaps.length,atlases.length)
+const atlases=[['cast/textile',2048,512],['visuals/elbow',512,1920],['visuals/womens-arm',416,1728],['visuals/knee',640,2048]]
+assert.equal(maps.length,atlases.length)
 for(const [i,[name,width,height]] of atlases.entries()){
-  const bytes=Buffer.from(ctx.artMaps[i])
-  assert.ok(bytes.equals(fs.readFileSync('../web/visuals/'+name+'.png')),name+' differs from source')
+  const bytes=asset(maps[i])
+  assert.ok(bytes.equals(fs.readFileSync('../web/'+name+'.webp')),name+' differs from source')
   const image=await loadImage(bytes)
   assert.deepEqual([image.width,image.height],[width,height],name+' atlas')
 }
-for(const item of player)assert.equal(item.extra.length,item.pos.length*4)
 for(const o of ctx.drawList){
-  assert.equal(o.pos.length,o.norm.length)
-  assert.equal(o.rgb.length,o.pos.length)
-  assert.ok(o.pos.every(Number.isFinite))
+  const n=o.pos.length/3
+  if(o.norm)assert.equal(o.norm.length,o.pos.length)
+  assert.equal(o.rgb.length,4*n)
+  assert.ok(o.pos.every(Number.isFinite)&&o.index.every(i=>i<n))
+  assert.equal(o.param.length,8)
+  if(o.mode===3)assert.equal(o.extra.length,5*n)
+  if(o.uv)assert.equal(o.uv.length,n*(o.mode===3?4:2))
 }
 frame(1,6)
 for(let i=0;i<10;i++)frame()
@@ -84,7 +109,7 @@ for(let i=0;i<10;i++)frame()
 assert.ok(first[1]<0)
 frame(-2,3)
 frame(-3)
-console.log('22 meshes, stable HUD storage, directional holds, shape swaps, reset and twist passed')
+console.log('Metal meshes, stable HUD storage, directional holds, shape swaps, reset and twist passed')
 // Charge during descent and release a partial rotation to miss the landing.
 for(let i=0;i<330&&!first[4];i++){
   if(i%60===0)frame(1)
@@ -169,15 +194,10 @@ for(const {id} of arenas){
 }
 console.log('All venues include both room orientations and both gymnast cutouts for each sport')
 
-const manifest=fs.readFileSync('game.generated.json','utf8')
-const {catalog,maps,signature,source,sourceBytes,shader,warm}=JSON.parse(manifest)
-const {rooms,athletes,table,checks}=JSON.parse(fs.readFileSync('.expo/cache.json','utf8'))
-const binary=fs.readFileSync('game.generated.bin')
-const asset=([offset,count])=>binary.subarray(offset,offset+count)
 // Verify every stream independently of the Apple decoder.
 for(const [offset,{bytes,length,hash}] of Object.entries(checks)){
   const payload=asset([Number(offset),length||bytes])
-  const unpacked=length?brotliDecompressSync(payload):payload
+  const unpacked=length?unpackStream(payload):payload
   assert.equal(unpacked.length,bytes)
   assert.equal(createHash('sha256').update(unpacked).digest('hex'),hash,'stream at '+offset)
 }
@@ -187,13 +207,14 @@ const program=inflateSync(asset(source))
 assert.equal(program.length,sourceBytes)
 assert.doesNotMatch(program.toString(),/gl_FragColor|texture2D\(|float windowShadow/,
   'Exclude WebGL shaders from the JavaScriptCore program')
-assert.equal(asset(shader).toString(),ctx.arenaSource)
-assert.ok(Buffer.byteLength(manifest)<20_000,'Keep images and game code off the Expo bridge')
+assert.ok(Buffer.byteLength(manifest)-Buffer.byteLength(notices)<20_000,'Keep images and game code off the Expo bridge')
 // The prefetch index must cover only the selected rig, once per file
 // range, even when multiple meshes use the same data.
 for(const name of ['male','female']){
   const wanted=new Set()
-  for(const [offset,n,type,length] of Object.values(athletes[name].table)){
+  const {body,hair}=athletes[name]
+  const records=[body,...hair].flatMap(mesh=>[...Object.values(mesh),...mesh.shade??[]])
+  for(const [offset,n,type,length] of records.filter(a=>Array.isArray(a)&&typeof a[2]==='string')){
     const bytes=n*globalThis[type].BYTES_PER_ELEMENT
     if(length&&bytes>=32768){
       assert.ok(offset>=32&&offset+length<=source[0])
@@ -205,13 +226,32 @@ for(const name of ['male','female']){
   assert.deepEqual(new Set(warm[name].map(row=>JSON.stringify(row))),wanted)
   assert.ok(warm[name].reduce((total,row)=>total+row[2],0)<=20*1024*1024,'Exceeds Metal prefetch budget')
 }
-assert.equal(maps.length,3)
-for(const [i,map] of maps.entries())assert.deepEqual(asset(map),Buffer.from(ctx.artMaps[i]))
 assert.deepEqual(catalog.map(a=>a.id),arenas.map(a=>a.id))
-assert.deepEqual(Object.keys(rooms),arenas.slice(1).map(a=>a.id))
+assert.deepEqual(Object.keys(rooms),arenas.map(a=>a.id))
+const assertLossless=ref=>assert.equal(asset(ref).toString('ascii',12,16),'VP8L')
+let sharedOfficials
 for(const [i,entry] of catalog.entries()){
   assert.equal(entry.winner,arenas[i].winner)
   assert.equal(entry.team,arenas[i].team)
+  assert.equal(entry.winnerFemale,women[entry.id].finalist)
+  assert.equal(entry.teamFemale,women[entry.id].team)
+  assertLossless(entry.femaleFabric)
+  const panels=rooms[entry.id].objects.filter(mesh=>mesh.patch)
+  assert.equal(panels.length,entry.id==='gym'?0:1,entry.id)
+  if(panels.length){
+    const {image,patch}=panels[0]
+    assertLossless(entry.fabric)
+    assertLossless(image)
+    assertLossless(patch)
+    if(!sharedOfficials){
+      sharedOfficials=patch
+      const tile=await loadImage(asset(patch))
+      assert.deepEqual([...patch.slice(2),tile.width,tile.height],officials)
+    }
+    assert.deepEqual(patch,sharedOfficials,'Store only one copy of the officials')
+  }
+  const print=await loadImage(asset(entry.femaleFabric))
+  assert.deepEqual([print.width,print.height],[1536,1024])
   for(const key of ['swatch','femaleSwatch','fabric','art']){
     const swatch=key==='swatch'||key==='femaleSwatch'
     if(!i&&!swatch){
@@ -223,55 +263,47 @@ for(const [i,entry] of catalog.entries()){
     else assert.deepEqual([image.width,image.height],swatch?[512,640]:[256,320])
   }
 }
-const streams=Object.values(rooms).flat().flatMap(mesh=>
-  ['pos','norm','uv','rgb','index','extra','texture'].map(field=>mesh[field]))
-const size=([,n,type,length])=>length||n*globalThis[type].BYTES_PER_ELEMENT
-const unique=new Map(streams.map(s=>[s[0],size(s)]))
-const total=values=>values.reduce((a,b)=>a+b,0)
-const packed=total([...unique.values()])
-// Better compression of the most frequent meshes changes the ratio of
-// compressed sizes. Check sharing and the bytes we ship independently.
-assert.ok(unique.size<streams.length*.16,'Arenas should share repeated streams')
-assert.ok(packed<5*1048576,'Shared venue data exceeds 5 MiB')
-console.log(catalog.length+' leotard previews, '+Object.keys(rooms).length+' competition prints, '+(packed/1048576).toFixed(2)+' MiB shared venue data')
+const streams=Object.values(rooms).flatMap(room=>room.objects).flatMap(mesh=>
+  Object.values(mesh).filter(a=>Array.isArray(a)&&typeof a[2]==='string'))
+const unique=new Map(streams.map(([at,n,type,length])=>[at,length||n*globalThis[type].BYTES_PER_ELEMENT]))
+const packed=[...unique.values()].reduce((a,b)=>a+b,0)
+assert.ok(unique.size<streams.length/3,'Arenas should share repeated streams')
+assert.ok(packed<8.5*1048576,'Geometry for the 21 film sets exceeds 8.5 MiB')
+assert.ok(binary.length+Buffer.byteLength(manifest)<34*1048576,'Offline archive exceeds 34 MiB')
+console.log(catalog.length+' wardrobes, '+(packed/1048576).toFixed(2)+' MiB shared venue geometry')
 
-// The packer uses a pinned skeleton. Compare its actual bind data with
-// the live web rig before any pose can overwrite the packet headers.
-const kernel=createKernel(fs.readFileSync('../engine/tramped.wasm'))
+// Compare the shipping streams to the web source independently of the
+// packer. Include all 4 joint weights, corrective rows and pose lighting.
 for(const name of ['male','female']){
-  const checked=new Set()
-  // The frozen torso cut is measured in the JS inspection pose at bake
-  // time. The native replay uses the C++ skinner, which skips that pass.
-  const reference=name==='male'?ctx:vm.createContext({athlete:name,performance,arenaBake:{legs:[],feet:[]}})
-  if(reference!==ctx){
-    vm.runInContext(src,reference)
-    reference.tick(0,1232/2029,1.2)
+  const mesh=unpackAthlete(fs.readFileSync('../web/cast/'+name+'.bin'),name==='female')
+  const {position,normal,cut,castIndex,castWeight,castRow,shadeA,shadeB,shadeC}=mesh.attributes
+  const {body}=athletes[name]
+  for(const [attr,ref] of [[position,body.pos],[cut,body.uv],[castIndex,body.joints],
+       [castWeight,body.rgb],[castRow,body.rows],[mesh.index,body.index],[mesh.userData.shoulders.image,body.sculpt],
+       ...[shadeA,shadeB,shadeC].map((a,i)=>[a,body.shade[i]])]){
+    const source=attr.array??attr.data
+    const bytes=Buffer.from(source.buffer,source.byteOffset,source.byteLength)
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),checks[ref[0]].hash,name+' source at '+ref[0])
   }
-  for(const [i,mesh] of athletes[name].objects.entries()){
-    const raw=reference.drawList[13+i].extra
-    const [offset]=athletes[name].table[mesh.extra]
-    assert.equal(createHash('sha256').update(raw).digest('hex'),checks[offset].hash,name+' material '+i)
+  const run=context(name)
+  const state=[...run.tick(0,1.2)],surface=run.drawList.find(o=>o.mode===3)
+  if(name==='female')fitNeckline(mesh)(women.gym)
+  const bytes=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength)
+  for(const [from,to] of [[position.array,surface.pos],[normal.array,surface.norm],[cut.array,surface.uv]])
+    assert.ok(bytes(from).equals(bytes(to)),name+' bind surface differs from the web fit')
+  const original=surface.pos.slice()
+  let refitted=0
+  for(const {id} of catalog.slice(1).concat(catalog[0])){
+    run.selectLeotard(id)
+    assert.deepEqual([...run.tick(0,1.2)],state)
+    assert.ok(run.metalLight.every(Number.isFinite))
+    assert.equal(run.metalLight[27],Number(name==='female'||id!=='gym'))
+    if(name==='female'&&surface.pos.some((x,i)=>x!==original[i]))refitted++
   }
-  function compare(key,input){
-    const stream=athletes[name].table[key]??table[key]
-    // The native renderer checks the same digest after decoding the archive.
-    const web=Buffer.from(input.buffer,input.byteOffset,input.byteLength)
-    assert.equal(createHash('sha256').update(web).digest('hex'),checks[stream[0]].hash,name+' '+key+' differs from the web fit')
-    checked.add(key)
-  }
-  let leg=0,foot=0
-  useEngine({...kernel,bindMesh(input,extra,skin,...surface){
-    if(skin){
-      compare('skin',skin)
-      compare('body',input)
-    }else if(input[0]===2)compare('leg'+leg++,input)
-    else if(input[0]===3)compare('foot'+foot++,input)
-    return kernel.bindMesh(input,extra,skin,...surface)
-  }})
-  try{displayRig(name)}finally{useEngine(null)}
-  assert.equal(checked.size,6,name+' must bind both legs, both feet, skin and torso')
+  assert.equal(refitted>0,name==='female')
+  assert.deepEqual(surface.pos,original)
+  console.log(name,position.count,'web vertices, joint indices, cut, corrective and visibility data matched')
 }
-console.log('Both gymnasts match the web skin, torso, leg and foot inputs byte for byte')
 
 // Run the mobile input bridge into the same live verifier used by WebSockets.
 // Keep the virtual refresh at 10 Hz so the server sees genuine clock gaps.

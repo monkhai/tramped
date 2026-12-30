@@ -146,6 +146,8 @@ export function fitSock(mesh,ankle,side,state){
       xyz[i*3+2]+=close*squeeze[i]
     }
     p.needsUpdate=true
+    // The cast uses this hidden sock only to place the visible foot.
+    if(state.contactOnly)return
     refreshNormals(g)
     const n=g.attributes.normal
     for(let i=0;i<p.count;i+=stride){

@@ -66,7 +66,7 @@ export function displayRig(athlete,{deferStudy=false,capture}={}){
 // pose hierarchy and fitted contact patches, without deforming another
 // full set of torso, leg and hand vertices behind the visible surface.
 export function castRig(athlete){
-  const state={female:athlete==='female'},feet=[]
+  const state={female:athlete==='female',contactOnly:true},feet=[]
   const rig=createAthlete({
     contactsOnly:true,arms:fitArms,
     sock(mesh,ankle,side){

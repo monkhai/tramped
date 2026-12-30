@@ -14,7 +14,9 @@ const baseline = BASELINE_ROOT && await import(pathToFileURL(resolve(BASELINE_RO
 if (SITE_SCREENSHOTS) await mkdir(SITE_SCREENSHOTS, {recursive:true})
 const browser = await chromium.launch({executablePath:CHROMIUM_PATH,
   args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist',
-      ...process.argv.includes('--software')?['--use-angle=swiftshader']:[]]})
+      // SwiftShader selects WebGL only. Keep CSS and filtered posters on
+      // one raster path too, including the first page of a cold browser.
+      ...process.argv.includes('--software')?['--use-angle=swiftshader','--disable-gpu-rasterization']:[]]})
 const servers = []
 async function serve(create) {
   const server = create({site:true}).listen(0, '127.0.0.1')

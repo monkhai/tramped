@@ -1,54 +1,5 @@
 import SwiftUI
 
-final class NativeArena: Decodable, Identifiable {
-    let id: String
-    let city: String
-    let year: Int?
-    let venue: String
-    let series: String?
-    let winner: String?
-    let team: String?
-    let swatch: Data
-    let femaleSwatch: Data
-    let fabric: Data?
-    private let art: Data?
-
-    var leotardName: String { winner == nil ? "Tramped" : title }
-
-    var title: String {
-        year.map { "\(city) \($0)" } ?? city
-    }
-
-    private(set) lazy var badge: UIImage? = {
-        art.flatMap { UIImage(data: $0) }
-    }()
-
-    // Keep small strip icons. Only the selected design needs a full image.
-    private static func thumbnail(_ data: Data) -> UIImage? {
-        guard let image = UIImage(data: data) else { return nil }
-        return image.preparingThumbnail(of: CGSize(width: 144, height: 180)) ?? image
-    }
-    private lazy var original = Self.thumbnail(swatch)
-    private lazy var fitted = Self.thumbnail(femaleSwatch)
-
-    func garment(_ athlete: Gymnast, fullSize: Bool) -> UIImage? {
-        let female = athlete == .female
-        if fullSize { return UIImage(data: female ? femaleSwatch : swatch) }
-        return female ? fitted : original
-    }
-
-    static let leotardKey = "tramped.leotard.v1"
-    static let selectionKey = "tramped.arena.v1"
-
-    static func badgeKey(_ id: String) -> String {
-        "tramped.badges.v1." + id
-    }
-
-    var earned: Bool {
-        UserDefaults.standard.string(forKey: Self.badgeKey(id)) == "1"
-    }
-}
-
 struct NativeArenaSettings: View {
     let arenas: [NativeArena]
     let choose: (NativeArena) -> Void
@@ -592,7 +543,7 @@ private struct LeotardPicker: View {
                         .font(.system(compact ? .title2 : .largeTitle, weight: .black).italic())
                         .tracking(-0.6).textCase(.uppercase)
                         .accessibilityAddTraits(.isHeader)
-                    Text(preview.winner.map { $0 + " · " + (preview.team ?? "") } ?? "Original leotard")
+                    Text(preview.winner(for: athlete).map { $0 + " · " + (preview.team(for: athlete) ?? "") } ?? "Original leotard")
                         .font(.headline)
                 }
                 .lineLimit(1)
@@ -640,7 +591,7 @@ private struct LeotardPicker: View {
                             }
                         }
                         .id(i)
-                        .accessibilityLabel(entry.leotardName + (entry.winner.map { ", " + $0 } ?? ""))
+                        .accessibilityLabel(entry.leotardName + (entry.winner(for: athlete).map { ", " + $0 } ?? ""))
                         .accessibilityAddTraits(i == index ? .isSelected : [])
                     }
                 }

@@ -165,7 +165,7 @@ export function restingShadow(bed){
   }
 }
 
-export function bedShadow({bed,heightAt},rig,competition,transmission){
+export function bedContacts({bed,heightAt},rig,bindSection){
   // The small shadow camera follows the athlete and crops the bed in
   // flight. Receiving it as well would draw a second, hard contact.
   bed.receiveShadow=false
@@ -186,19 +186,22 @@ export function bedShadow({bed,heightAt},rig,competition,transmission){
   // the visible surface independently of the toe and wrist pivots.
   function section(mesh,inside,r,axis=false){
     const p=mesh.geometry.attributes.position,indices=[],palette=mesh.userData.cast
-    for(let i=0;i<p.count;i++)if(inside(i))indices.push(3*i)
+    for(let i=0;i<p.count;i++)if(inside(i))indices.push(i)
     if(indices.length<2)throw new Error('Expected a fitted body cross-section')
     const count=Math.min(limit,indices.length)
     const samples=Array.from({length:count},(_,i)=>indices[Math.round(i*(indices.length-1)/(count-1))])
+    const sampleCast=palette&&bindSection?.(mesh.geometry,samples,palette)
     const point=new Vector4()
     updates.push(()=>{
+      const posed=sampleCast?.()
       const m=local.multiplyMatrices(toBed,mesh.matrixWorld).elements
       const a=mesh.geometry.attributes.position.array
       let x=0,y=0,z=0,low=Infinity
       for(let i=0;i<count;i++){
         const k=samples[i]
-        if(palette)palette.point(mesh.geometry,k/3,vertexPoint)
-        else vertexPoint.fromArray(a,k)
+        if(posed)vertexPoint.fromArray(posed,3*i)
+        else if(palette)palette.point(mesh.geometry,k,vertexPoint)
+        else vertexPoint.fromArray(a,3*k)
         const {x:u,y:v,z:w}=vertexPoint
         const px=m[0]*u+m[4]*v+m[8]*w+m[12]
         const py=m[1]*u+m[5]*v+m[9]*w+m[13]
@@ -271,6 +274,16 @@ export function bedShadow({bed,heightAt},rig,competition,transmission){
   }
   body.push(...thighs,...shoulders)
   const points=detail.concat(body)
+  function update(){
+    toBed.copy(bed.matrixWorld).invert()
+    for(let i=0;i<updates.length;i++)updates[i]()
+  }
+  return {points,detail,body,update}
+}
+
+export function bedShadow(trampoline,rig,competition,transmission){
+  const {bed}=trampoline
+  const {points,detail,body,update}=bedContacts(trampoline,rig)
   transmission.bind(body)
   const declarations=`#define BED_POINTS ${points.length}\n#define BED_DETAIL ${detail.length}\n`+shared
   const mat=bed.material,compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
@@ -289,8 +302,9 @@ export function bedShadow({bed,heightAt},rig,competition,transmission){
   }
   mat.needsUpdate=true
   return ()=>{
-    toBed.copy(bed.matrixWorld).invert()
-    for(let i=0;i<updates.length;i++)updates[i]()
+    update()
     transmission.update()
   }
 }
+
+export {shared as bedGeometry,vertex as bedVertex,fragment as bedFragment}

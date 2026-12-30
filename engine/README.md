@@ -14,7 +14,7 @@ The three browser games and the iPhone app use one C++17 library. A spring step 
 
 Run `npm ci` and `npm run build` at the repository root. The checked-in `tramped.wasm` is embedded in each game and works when opening the HTML from disk. The ordinary web build needs no compiler. It checks the source stamp before bundling. Browsers that lack WebAssembly or block compilation can use the JavaScript implementation. Custom bed configurations outside the supported spring layouts also keep the JavaScript solver.
 
-For iOS, follow the [Metal build instructions](../mobile/README.md). CocoaPods compiles [engine.cpp](engine.cpp) through a small include in the Arena module. Its JavaScriptCore bridge operates on the same buffers directly. The Metal renderer uses the pinned athlete artwork and the current trampoline and gym.
+For iOS, follow the [Metal build instructions](../mobile/README.md). CocoaPods compiles [engine.cpp](engine.cpp) through a small include in the Arena module. Its JavaScriptCore bridge operates on the same buffers directly. The [Metal renderer](../mobile/README.md#graphics) builds its athletes, apparatus and venues from the current web assets.
 
 ## Change or reuse the library
 

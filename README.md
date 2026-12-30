@@ -91,7 +91,7 @@ Double Mini uses the same twist and opening rules with its own takeoff strength,
 
 ## Trampoline for iPhone
 
-Use a full Git clone so the mobile build can read its pinned athlete artwork. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. For the standalone Release app, run `npm run ios:release` in `mobile/` with XcodeGen installed. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
+The iPhone build reads the same athlete and competition artwork as the web game from this checkout. On a Mac, install the root dependencies with `npm ci`, then run `cd mobile`, `npm ci` and `npm test`. For the standalone Release app, run `npm run ios:release` in `mobile/` with XcodeGen installed. The [iOS guide](mobile/README.md) covers Xcode signing, device installation, touch controls and performance checks.
 
 ## Athlete study
 
@@ -99,7 +99,7 @@ Open the [athlete study](web/turntable.html) to inspect either faceless gymnast 
 
 [Inspect the female gymnast](http://127.0.0.1:5280/turntable.html?athlete=female&pose=standing&angle=60) or [compare a seat drop](http://127.0.0.1:5280/turntable.html?pose=seat&angle=45) on the local server. Compare is available on the men’s model, matching the original pose paintings. Drag to orbit, press an arrow key to step one degree or hold Shift to step 45°. Drag vertically to tilt the model with Compare off, or to pan when zoomed in.
 
-The [desktop athletes](web/cast/ORIGIN.md) are two different fits of Meta’s Momentum Human Rig. They have continuous, featureless heads and separate hair. The same dressed surfaces are used in the games and the viewer. [Reproduce the Blender Cycles stills and contact shading](scripts/athlete/cycles/README.md) to check the fit under studio or venue lighting.
+The [web and Metal athletes](web/cast/ORIGIN.md) are two different fits of Meta’s Momentum Human Rig. They have continuous, featureless heads and separate hair. The same dressed surfaces are used in the games and the viewer. [Reproduce the Blender Cycles stills and contact shading](scripts/athlete/cycles/README.md) to check the fit under studio or venue lighting.
 
 ### Earlier studies
 

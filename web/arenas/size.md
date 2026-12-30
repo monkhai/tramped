@@ -25,7 +25,7 @@ Run `TRAMPED_PREVIEW=0 npm run web`, `npm run dmt` and `npm run build:site` befo
 
 ## iOS game data
 
-The native player uses its own [pinned mobile artwork](../../mobile/graphics-source.mjs). On the same Mac, the archive and index totalled 30.0 MB, down from 40.3 MB for the binary, game script and venue catalogue at `d533c76`. The comparison excludes the app executable, preview images and system libraries. The mobile tests restore each mesh stream and compare it byte for byte with the original input.
+The [native Metal player](../../mobile/README.md#graphics) packs both web athletes, all 21 venues and their wardrobes. With lossless WebP artwork the archive and index totalled 35.0 MB, including the game program. The earlier binary, script and venue catalogue at `d533c76` totalled 40.3 MB with the earlier models. These totals exclude the app executable, preview images and system libraries. The mobile tests check every decoded stream against the original bytes.
 
 ## Original collection
 

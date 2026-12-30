@@ -1,276 +1,480 @@
 #include <metal_stdlib>
 using namespace metal;
-// Compile out unrelated materials, texture reads and vertex attributes.
-// Each draw has exactly one surface type, including the transparent bed.
+
+// Local to a draw. The same pipeline can draw the live frame and a row
+// of folded platforms, without expanding instances into separate meshes.
 constant int mode [[function_constant(0)]];
-constant bool hasPoint = mode!=1 && mode!=9;
-constant bool hasNormal = mode==0 || (mode>=2 && mode<=6);
-constant bool hasUV = mode==1 || mode==2 || (mode>=4 && mode<=7) || mode==9;
-constant bool hasBind = mode>=2 && mode<=5;
-constant bool hasDetail = mode==3 || mode==4 || mode==6;
-struct Extra { uint4 light; float4 bind; float4 detail; };
-struct Light {
-    float4 weights[3], shape, study[3], eye, limbs[30];
+struct Frame {
+    float4 shape[3], caps[2];
+    float4 fit;          // instep, room, sleeve length, collar stand
+    float4 ink;          // edge ink, printed kit
+    float4 eye;          // camera position, fitted women's cut
+    float4 contacts[44];
+    float4 bones[94];    // 47 real/dual quaternion pairs, XYZW
 };
-struct Varying {
+struct Plate { float4 color, flags; };
+struct Binding { uchar4 joint, a, b, c; int row; };
+struct Finish { float4 a,b; };
+struct Vertex {
     float4 clip [[position]];
-    float3 rgb;
-    float3 point [[function_constant(hasPoint)]];
-    float3 normal [[function_constant(hasNormal)]];
-    float2 uv [[function_constant(hasUV)]];
-    float4 bind [[function_constant(hasBind)]];
-    float4 detail [[function_constant(hasDetail)]];
+    float3 position,normal;
+    float4 color;
+    float2 uv;
+    float4 a,b,c;
+    float3 local;
 };
-float3 safeUnit(float3 n){ return n * rsqrt(max(dot(n,n),1.e-20f)); }
-
-inline float bedLight(float3 position,constant float4* limbs) {
-    float soft=// @CONTACT
-    return (1.-soft)*(1.-nearContact);
+struct Banks { float3 key, sun, rim, fill, sky, ground; };
+inline Banks lights(float room){
+    const Banks gym=@GYM;
+    const Banks eventLights=@EVENT;
+    return room>0 ? eventLights : gym;
 }
 
-vertex Varying project(uint i [[vertex_id]],uint j [[instance_id]],
-    device const packed_float3* pos [[buffer(0)]],device const packed_float3* norms [[buffer(1)]],
-    device const packed_float3* rgb [[buffer(2)]],device const float2* uv [[buffer(3)]],
-    device const float4x4* instances [[buffer(4)]],constant float4x4& model [[buffer(5)]],
-    constant float4x4& vp [[buffer(6)]],device const Extra* data [[buffer(7)]],
-    constant Light& light [[buffer(9)]]) {
-    float4x4 m=model;
-    if(mode==0)m=model*instances[j];
-    float4 world=m*float4(float3(pos[i]),1);
-    float4 clip=vp*world;
-    clip.z=(clip.w+clip.z)*.5;
-    Varying o;
-    o.clip=clip;
-    o.rgb=float3(rgb[i]);
-    if(hasPoint)o.point=world.xyz;
-    if(hasNormal)o.normal=safeUnit((m*float4(float3(norms[i]),0)).xyz);
-    if(hasUV)o.uv=uv[i];
-    if(mode==2){
-        o.bind=float4(float3(pos[i]),bedLight(float3(pos[i]),light.limbs));
-    }else if(mode>=3&&mode<=6){
-        Extra a=data[i];
-        if(hasBind)o.bind=a.bind;
-        if(hasDetail)o.detail=a.detail;
-        if(mode!=5){
-            float ao=0;
-            for(int k=0;k<3;k++)ao+=dot(float4(as_type<uchar4>(a.light[k])),light.weights[k]);
-            o.rgb*=ao*(1.59375/255.);
-        }
-    }
-    return o;
+constexpr sampler linearMap(filter::linear,mip_filter::linear,address::clamp_to_edge);
+constexpr sampler repeated(filter::linear,mip_filter::linear,address::repeat);
+constexpr sampler detailMap(filter::linear,mip_filter::linear,s_address::repeat,t_address::clamp_to_edge,max_anisotropy(4));
+constexpr sampler roomMap(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(4));
+constant float PI2=6.28318530718,RECIPROCAL_PI=.31830988618;
+float pow2(float x){return x*x;}
+float mod(float x,float y){return x-y*floor(x/y);}
+float2 flip(float2 st){return float2(st.x,1-st.y);}
+float4 roomLod(texture2d<float> map,float2 p,float l){
+    return map.sample(roomMap,flip(p),level(l));
 }
+float4 roomGrad(texture2d<float> map,float2 p,float2 x,float2 y){
+    return map.sample(roomMap,flip(p),gradient2d(x*float2(1,-1),y*float2(1,-1)));
+}
+float4 repeatGrad(texture2d<float> map,float2 p,float2 x,float2 y){
+    return map.sample(repeated,p,gradient2d(x,y));
+}
+float4 textureGrad(texture2d<float> map,float2 p,float2 x,float2 y){
+    return map.sample(detailMap,p,gradient2d(x,y));
+}
+float4 textureLod(texture2d<float> map,float2 p,float l){
+    return map.sample(detailMap,p,level(l));
+}
+float4 panelGrad(texture2d<float> map,float2 p,float2 x,float2 y){
+    return map.sample(roomMap,p,gradient2d(x,y));
+}
+bool2 lessThan(float2 a,float2 b){return a<b;}
+@RESPONSE
 
-float stroke(float p,float w){
-    float a=max(.00004,.55*fwidth(p)),r=max(w,a);
-    return w/r*(1.-smoothstep(r-a,r+a,abs(p)));
-}
-float dash(float d){
-    return mix(.65,smoothstep(-.77,-.13,sin(720.*d)),1.-smoothstep(.0024,.006,fwidth(d)));
-}
-float seam(float p,float w){return stroke(p,w);}
-float rib(float phase){return cos(phase)*(1.-smoothstep(1.4,3.7,fwidth(phase)));}
-float threadWave(float phase){return cos(phase)*(1.-smoothstep(1.1,3.1,fwidth(phase)));}
-float edge(float x,float w){return 1.-smoothstep(-w,w,x);}
-float roundedMin(float a,float b,float k){
-    float t=max(k-abs(a-b),0.);
-    return min(a,b)-t*t*.25/k;
-}
-float noiseAt(float2 p){
-    float3 q=fract(p.xyx*float3(.1031,.103,.0973));
-    q+=dot(q,q.yzx+33.33);
-    return fract((q.x+q.y)*q.z);
-}
-constexpr sampler repeated(address::repeat,filter::linear,mip_filter::linear,max_anisotropy(4));
-constexpr sampler atlas(address::clamp_to_edge,filter::linear,mip_filter::linear);
-float studyAt(texture2d<float> weave,float2 px,constant Light& light){
-    float2 st=px/float2(3072.,2304.);
-    float detail=0.;
-    for(int i=0;i<3;i++){
-        float3 map=light.study[i].xyz;
-        detail+=(weave.sample(atlas,st+map.xy).r-.50196)*map.z;
+#define BED_POINTS 44
+#define BED_DETAIL 16
+struct Shadow {
+    float4 bedCast,bedReceiver,bedFacing;
+    float3 bedKey,bedFill;
+    float bedCompetition;
+    constant float4 *bedPoints;
+    @SHADOW
+    float3 incident(float3 outgoingLight){
+        @CONTACT
+        return outgoingLight;
     }
-    return detail*.69863;
-}
-float grainAt(texture2d<float> fiber,float2 p){
-    return (fiber.sample(atlas,p/float2(1792.,1920.)).r-.50196)*.54839;
-}
+};
 
-// The standing atlas contains front, profile and rear views. The
-// deformed normal lights the surface, the original normal selects it.
-float fittedStudy(texture2d<float> fiber,float3 p,float lateral,float front){
-    float scale=1024./1.30,row=(.99-p.y)*scale;
-    float col=mix(1280.+p.z*scale,256.-p.z*scale,front);
-    float2 size=float2(1536.,2048.);
-    float face=fiber.sample(atlas,float2(col,row)/size).r;
-    float profile=fiber.sample(atlas,float2(768.+p.x*scale,row)/size).r;
-    return (mix(face,profile,lateral)-.50196)*.54839;
+inline float3 chartPoint(float3 p,float2 origin,float angle){
+    float2 v=p.yz-origin;
+    float c=cos(angle),s=sin(angle);
+    return float3(p.x,origin+float2(c*v.x-s*v.y,s*v.x+c*v.y));
 }
-
-// @WAIST
-// @EMBOSS
-float3 warmSkin(float3 c){
-    float3 light=float3(.374,.174,mix(-.018,.108,smoothstep(.061,.165,c.b)));
-    float shadows=1.-smoothstep(.10,.73,c.g);
-    return c+c*max(float3(0.),1.-c)*(light+float3(.251,.247,.238)*shadows);
+inline float3 sampleCap(const device short4 *data,float4 k){
+    int i=2*int(k.x);
+    return float3(data[i].xyz)*k.y+float3(data[i+2].xyz)*k.z+float3(data[12].xyz)*k.w;
 }
-float3 studio(float3 c,float3 n,float3 V,float roughness,float occ,float skin){
-    const float3 window=normalize(float3(-.583,.752,.58));
-    const float3 bounce=normalize(float3(.89,.38,.23));
-    const float3 back=normalize(float3(-.82,.52,-.49));
-    const float3 key=normalize(float3(3.3,4.4,2.8));
-    const float3 rim=normalize(float3(-3.,4.,-3.));
-    float lamp=pow(max(0.,.21+.79*dot(n,window)),1.65);
-    float bouncePower=pow(max(0.,.19+.81*dot(n,bounce)),1.4);
-    float edgeLight=max(0.,dot(n,back));
-    float3 sky=mix(float3(1.,.827,.715),float3(1.,.96,.92),.5+.5*n.y)*.668;
-    float3 sun=float3(.589,.538,.49)*saturate(dot(n,key))+float3(.35,.31,.279)*saturate(dot(n,rim));
-    float3 fill=(.128+.514*lamp)*float3(1.,1.,1.018)+.224*bouncePower*float3(.94,.977,1.)
-        +.30*edgeLight*edgeLight*float3(1.,.93,.796);
-    float3 R=reflect(-V,n);
-    float shine=(1.-roughness)*(1.-roughness);
-    float spec=.346*pow(saturate(dot(R,window)),3.4+22.*shine)
-        +.72*pow(saturate(dot(R,back)),5.+17.*shine)
-        +.24*pow(saturate(dot(R,bounce)),5.+16.*shine);
-    float3 hi=float3(1.,.966,.935)*spec*shine*occ;
-    float3 result=c*(sun*.66+sky*.46+fill*(.72+.28*occ))+hi;
-    if(skin>0.){
-        float a=dot(n,normalize(float3(-.66,.31,.73))),b=dot(n,normalize(float3(.74,.18,.61)));
-        float3 ambient=.27*pow(saturate(.45+.55*a),2.)*float3(1.,.935,.855)
-            +.124*pow(saturate(.28+.72*b),3.)*float3(1.,.964,.902);
-        float3 d=n-normalize(float3(-.732,.247,.68)),e=n-normalize(float3(.576,.333,.758));
-        float card=.144*exp(-dot(d*d,float3(54,6,30)))+.142*exp(-dot(e*e,float3(59,7,33)));
-        float3 tone=c*(sun*.295+sky*.277+(fill*.825+ambient*.87)*(.72+.28*occ))
-            +hi*.76+float3(1.,.931,.887)*card*occ;
-        result=mix(result,warmSkin(tone),skin);
-    }
-    return result;
-}
-
-fragment float4 shade(Varying in [[stage_in]],texture2d<float> tex [[texture(0)]],
-    texture2d<float> fabricDetails [[texture(1)]],texture2d<float> fiber [[texture(2)]],
-    constant Light& light [[buffer(1)]], constant float4& padTint [[buffer(2)]]) {
-    const float3 cameraPosition=light.eye.xyz,roomPoint=hasPoint?in.point:float3(0);
-    const bool female=light.eye.w>.5;
-    const float3 vViewPosition=cameraPosition-roomPoint,geometryViewDir=safeUnit(vViewPosition);
-    float3 normal=hasNormal?safeUnit(in.normal):float3(0);
-    float4 diffuseColor=float4(in.rgb,1);
-    // @REPEAT
-    if(mode==1 || mode==2 || mode==6 || mode==7)
-        diffuseColor*=tex.sample(repeated,in.uv*(mode==2?bedRepeat:float2(1)));
-    float3 outgoingLight=diffuseColor.rgb;
-    if(mode==1)return float4(outgoingLight,1);
-    if(mode==9){
-        constexpr sampler canvas(filter::linear,mip_filter::linear,address::clamp_to_edge);
-        float4 art=tex.sample(canvas,in.uv);
-        if(art.a<.4)discard_fragment();
-        return float4(outgoingLight*art.rgb,1);
-    }
-    if(mode==7){
-        // @FLOOR
-        return float4(outgoingLight,1);
-    }
-    if(mode==8){
-        // @WOOD
-        return float4(outgoingLight,1);
-    }
-    if(mode==2){
-        float2 bedRest=in.bind.xz;
-        // @BED
-        float occlusion=in.bind.w;
-        float3 reflection=mix(float3(.76,.84,.99),float3(1.),occlusion)*occlusion;
-        float3 bed=diffuseColor.rgb*reflection*float3(1.36,1.38,1.41);
-        float opacity=diffuseColor.a;
-        float grazing=1.-abs(dot(normal,geometryViewDir));
-        opacity+=opacity*(1.-opacity)*.64*grazing;
-        return float4(bed,opacity);
-    }
-    if(mode==5){
-        float3 casing=in.bind.xyz;
-        if(padTint.a>0. && casing.y>0.)diffuseColor.rgb=padTint.rgb;
-        float2 cutUV=in.uv;
-        // @CUSHION
-        outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,.58,.7,0.);
-        // @GLOSS
-        return float4(outgoingLight,1);
-    }
-    // Both parts of the suit use a one-pixel placeholder for the home kit.
-    bool hasPrint=tex.get_width()>1;
-    if(mode==3){
-        float3 rest=in.bind.xyz;
-        float limb=in.bind.w,overheadReach=light.shape.x,hemDistance=in.detail.x;
-        float4 raised=float4(0.,in.detail.zw,in.detail.y);
-        float patternIndex=hasPrint?2.:0.;
-        // @DYES
-        // @KIT
-        float triceps=clamp(1.-abs(h-.37)/.107,0.,1.);
-        float armTurn=.5+atan2(x+.006+.010*triceps,az-.186+.015*triceps)/6.2831853;
-        float2 armUV=float2(z>0.?444.:608.,4.)+float2(armTurn,saturate((.575-h)/.636))*float2(156.,408.);
-        float2 coreUV=float2(444.,420.)+float2(.5+atan2(z,x)/6.2831853,saturate((.702-h)/.65))*float2(320.,344.);
-        float mask=smoothstep(.32,.62,limb)*smoothstep(-.062,.012,h)*(1.-smoothstep(.521,.575,h));
-        float detail=studyAt(fabricDetails,armUV+.5,light)*mask
-             +studyAt(fabricDetails,coreUV+.5,light)*(1.-smoothstep(.12,.31,limb))*.42;
-        if(female){
-            float3 fit=in.detail.xyz;
-            float lateral=smoothstep(.27,.93,in.detail.w*sign(fit.z))*smoothstep(.28,.77,limb);
-            float photo=fittedStudy(fiber,fit,lateral,step(0.,x));
-            normal=emboss(roomPoint,normal,.00132*photo+.001*stones+kitRelief);
-            diffuseColor.rgb*=exp(clamp(1.26*photo,-.22,.215));
+inline void deform(thread float3 &p,thread float3 &n,Binding skin,float4 weight,
+                   const device short4 *samples,constant Frame &frame){
+    if(skin.row!=0){
+        const device short4 *data=samples+16*(abs(skin.row)-1);
+        if(skin.row<0){
+            p+=float3(data[14].xyz)*(frame.fit.x/12000.);
+            n+=float3(data[15].xyz)*(frame.fit.x/63.);
         }else{
-            float grainBody=grainAt(fiber,float2(868.+x*766.496,766.496*(.914-h)));
-            diffuseColor.rgb*=exp(clamp(detail,-.17,.15)*mix(1.34,1.035,fabric)+grainBody*.42);
+            float4 key=frame.caps[p.z>0?0:1];
+            p+=sampleCap(data,key)/12000.;
+            n=normalize(n+sampleCap(data+1,key)/63.);
         }
-        outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,mix(.53,female?.59:.78,fabric),saturate(in.rgb.r),1.-fabric);
-        float lit=smoothstep(.013,.043,dot(outgoingLight,float3(.25,.65,.10)));
-        float3 reflected=outgoingLight*float3(1.11,.96,.858)+lit*(.009+outgoingLight*float3(.127,.183,.286));
-        outgoingLight=mix(outgoingLight,reflected,fabric*(1.-max(ink,binding)));
-        if(female){
-            // @BODICE
-        }
-        return float4(outgoingLight,1);
     }
-    if(mode==4){
-        float2 clothUV=in.uv,jointFold=light.shape.yz;
-        float3 fit=in.detail.xyz;
-        float legSign=in.bind.w;
-        if(female){
-            float legSkin,legRelief;
-            float3 hipDye;
-            // @LEOTARD
-            normal=emboss(roomPoint,normal,legRelief);
-            outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,
-                mix(.68,.55,legSkin),saturate(in.rgb.r),legSkin);
-            // @HIP
-            return float4(outgoingLight,1);
-        }
-        // @WEAVE
-        float relief=studyAt(fabricDetails,in.bind.xy,light);
-        float fil=grainAt(fiber,float2(1010.+fit.x*903.8,1080.-908.*fit.y));
-        diffuseColor.rgb*=exp(clamp(relief+.45*fil,-.35,.27));
-        outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,.61,saturate(in.rgb.r/.54),0.);
-        float rim=1.-saturate(dot(normal,geometryViewDir));
-        outgoingLight*=.901-.156*rim;
-        outgoingLight+=diffuseColor.rgb*.16*rim*rim;
-        return float4(outgoingLight*float3(1.06,1.019,.993)*1.126,1);
+    float4 r=0,d=0;
+    for(int j=0;j<4;j++){
+        int k=2*skin.joint[j];
+        r+=weight[j]*frame.bones[k];
+        d+=weight[j]*frame.bones[k+1];
     }
-    if(mode==6){
-        if(in.detail.w<0.){
-            float2 strands=in.uv;
-            float3 p=in.detail.xyz;
-            if(strands.y>1.)p=(p-float3(-.088,.286,0.))*1.19+float3(-.086,.305,0.);
-            float3 axis=safeUnit(p-(strands.y>1.?float3(-.086,.305,0.):float3(.014,.177,0.)));
-            float detail=fittedStudy(fiber,p+float3(0.,.59,0.),smoothstep(.27,.93,abs(axis.z)),step(0.,axis.x));
-            outgoingLight=studio(diffuseColor.rgb,normal,geometryViewDir,.57,saturate(in.rgb.r/.214),0.);
-            // @HAIR
-            return float4(outgoingLight,1);
+    float scale=2./max(dot(r,r),1.e-12);
+    float3 u=cross(r.xyz,p)+d.xyz;
+    p+=scale*(r.w*u+cross(r.xyz,u)-d.w*r.xyz);
+    float3 v=cross(r.xyz,n);
+    n=normalize(n+scale*(r.w*v+cross(r.xyz,v)));
+}
+
+vertex Vertex project(uint id [[vertex_id]],uint instance [[instance_id]],
+    const device packed_float3 *position [[buffer(0)]],
+    const device packed_float3 *normals [[buffer(1)]],
+    const device void *colors [[buffer(2)]],
+    const device float2 *uv [[buffer(3)]],
+    const device float4x4 *instances [[buffer(4)]],
+    constant float4x4 &model [[buffer(5)]],constant float4x4 &projection [[buffer(6)]],
+    const device void *extras [[buffer(7)]],const device short4 *samples [[buffer(8)]],
+    constant Frame &frame [[buffer(9)]],constant Plate &plate [[buffer(10)]]){
+    Vertex v={};
+    float3 p=position[id],n=float3(0,1,0);
+    float4x4 world=model*instances[instance];
+    float3x3 rotation=float3x3(world[0].xyz,world[1].xyz,world[2].xyz);
+    if(mode==0||mode==2||mode==3||mode==4||mode==5||mode==6||mode==10||mode==11)n=normals[id];
+    v.local=p;
+    if(mode==3){
+        Binding skin=((const device Binding*)extras)[id];
+        float4 w=float4(((const device ushort4*)colors)[id])/65535.;
+        float side=p.z<0?-1.:1.;
+        v.a=((const device float4*)uv)[id];
+        v.b.xyz=chartPoint(p,float2(.53,.188*side),.62831853072*side);
+        v.c.xyz=chartPoint(p,float2(0.,.078*side),.12217304764*side);
+        v.b.w=(dot(float4(skin.a),frame.shape[0])+dot(float4(skin.b),frame.shape[1])
+             +dot(float4(skin.c),frame.shape[2]))/160.;
+        v.c.w=dot(float2(skin.c.zw),max(float2(0),frame.shape[0].xy-frame.shape[2].zw))/160.;
+        deform(p,n,skin,w,samples,frame);
+    }else{
+        v.color=((const device float4*)colors)[id];
+        if(plate.flags.w>0)v.uv=uv[id];
+        if(mode==0||mode==4||mode==5||mode==6||mode==10||(mode==9&&plate.flags.z>0)){
+            Finish finish=((const device Finish*)extras)[id];
+            v.a=finish.a;v.b=finish.b;
         }
-        float skin=in.detail.w;
-        float3 c=studio(diffuseColor.rgb,normal,geometryViewDir,.61,saturate(in.rgb.r/.69),skin);
-        if(in.detail.z>0.)c+=c*max(float3(0.),1.-c)*float3(.49,.45,.53);
-        return float4(c,1);
+        if(mode==4||mode==6)v.a.xyz=normalize(rotation*v.a.xyz);
+        if(mode==2){
+            Banks bank=lights(frame.fit.y);
+            Shadow s;
+            s.bedKey=bank.key;s.bedFill=bank.rim;
+            s.bedCompetition=step(.5,frame.fit.y);
+            s.bedPoints=frame.contacts;
+            s.bedVisibility(p,n);
+            v.a=s.bedCast;v.b=s.bedReceiver;v.c=s.bedFacing;
+        }
     }
-    float k=max(0.,dot(normal,normalize(float3(3.5,8,2.4))));
-    float r=max(0.,dot(normal,normalize(float3(-3,4,-3))));
-    float glint=pow(saturate(dot(reflect(-geometryViewDir,normal),normalize(float3(-.53,.67,.55)))),18.);
-    diffuseColor.rgb*=float3(.67,.61,.56)+.08*normal.y+float3(.52,.49,.45)*k+.28*r;
-    return float4(diffuseColor.rgb+.19*glint,1);
+    float4 P=world*float4(p,1.);
+    // The current side camera faces down -Z. Its court offset is zero.
+    if(mode==9&&v.a.w>0){
+        float3 ray=reflect(normalize(P.xyz-frame.eye.xyz),v.a.xyz);
+        float lamps=1.-smoothstep(.025,.18,abs(ray.y-.24));
+        float roof=smoothstep(.5,.88,ray.y);
+        v.color.rgb+=float3(.72,.84,1.)*v.a.w*(lamps+.7*roof);
+    }
+    v.position=P.xyz;
+    float3 inv=float3(dot(rotation[0],rotation[0]),dot(rotation[1],rotation[1]),dot(rotation[2],rotation[2]));
+    v.normal=normalize(rotation*(n/max(inv,float3(1.e-12))));
+    v.clip=projection*P;
+    v.clip.z=.5*(v.clip.z+v.clip.w);
+    return v;
+}
+
+// The maps contain physical data, not display RGB. The film shaders
+// generate the cloth boundaries, skin, embroidery and weave in metres.
+struct Surface {
+    float3 color,normal,axis;
+    float roughness,metalness,opacity,skin,crystals,warp;
+};
+struct Environment {
+    texture2d<float> lightAtlas;
+    float2 roomOrigin;
+    float probeSize;
+    @PROBE
+};
+
+struct Male {
+    texture2d<float> panelMap,complexion,textile,legDetail;
+    float3 vRest,vArm,vLeg,vViewPosition,edgeInk;
+    float4 vCut;
+    float vPoseVisibility,sleeveLength,collarStand;
+    bool hasPrint;
+    @CAST
+    void apply(Vertex v,constant Frame &frame,thread Surface &surface){
+        vRest=v.local;vArm=v.b.xyz;vLeg=v.c.xyz;vCut=v.a;
+        vViewPosition=frame.eye.xyz-v.position;
+        vPoseVisibility=v.b.w;
+        edgeInk=frame.ink.xyz;hasPrint=frame.ink.w>0;
+        sleeveLength=frame.fit.z;collarStand=frame.fit.w;
+        float4 diffuseColor=float4(1);
+        float3 normal=surface.normal;
+        float roughnessFactor=.5;
+        crystalArea=0;
+        @DRESS
+        surface.color=diffuseColor.rgb;
+        surface.normal=normal;
+        surface.roughness=roughnessFactor;
+        surface.skin=castSkin;
+        surface.crystals=crystalArea;
+        surface.axis=threadAxis;
+        surface.warp=warpHighlight;
+    }
+};
+// @FEMALE
+
+struct Nylon {
+    texture2d<float> map;
+    float2 vMapUv;
+    float3 vViewPosition;
+    float3x3 normalMatrix;
+    @WEAVE
+};
+
+struct Court {
+    texture2d<float> map,enclosure,feltMap;
+    float3 floorTone,cameraPosition,courtWorld;
+    float courtReach;
+    @FLOOR
+    float3 get(float2 uv,bool event){
+        float4 paper=event?@CARPET:@COURT;
+        float4 patch=event?@MEET:@FRAME;
+        float2 p=courtWorld.xz;
+        float3 indirect=map.sample(roomMap,flip(paper.xy+paper.zw*uv)).rgb;
+        float3 colour=event?carpet(indirect,p):boards(indirect,p,normalize(courtWorld-cameraPosition));
+        float2 base=clamp(.5+float2(.10,-.125)*(p-float2(0,.5)),0.,1.);
+        return colour*map.sample(roomMap,flip(patch.xy+patch.zw*base)).rgb;
+    }
+};
+
+#define TRAMPED_HALL
+@HELPERS
+float2 coverSlope(float3 p,float h){
+    float2 slope=float2(dfdx(h),dfdy(h))/max(float2(length(dfdx(p)),length(dfdy(p))),float2(.00001));
+    return slope*rsqrt(1.+25.*dot(slope,slope));
+}
+float3 perturbNormalArb(float3 p,float3 n,float2 slope,float face){
+    float3 x=normalize(dfdx(p)),y=normalize(dfdy(p));
+    float3 r=cross(y,n),s=cross(n,x);
+    float det=dot(x,r);
+    return normalize(max(abs(det),.0001)*n-sign(det)*(r*slope.x+s*slope.y));
+}
+
+void vinyl(Vertex v,float3 vViewPosition,texture2d<float> bumpMap,thread Surface &surface){
+    float2 padUV=v.uv;
+    float3 padSeam=v.a.xyz,padFinish=float3(v.a.w,2.*v.b.x,v.b.y);
+    bool endPiece=padSeam.y>2.5;
+    float2 side=endPiece?v.local.zx:v.local.xz;
+    float inward=(endPiece?2.6:1.525)-abs(side.y)+min(0.,v.local.y-(endPiece?.051:.075));
+    float3 padFold=float3(side.x*sign(side.y),inward,v.local.y);
+    float4 diffuseColor=float4(surface.color,1.);
+    float roughnessFactor=.398,faceDirection=1.;
+    float3 normal=surface.normal;
+    @PAD
+    surface.color=diffuseColor.rgb;
+    surface.normal=normal;
+    surface.roughness=roughnessFactor;
+}
+void deck(Vertex v,float3 vViewPosition,texture2d<float> bumpMap,texture2d<float> deckLabel,thread Surface &surface){
+    float2 vBumpMapUv=v.uv;
+    float4 deckSurface=v.a,edgeCut=v.b;
+    float3 deckPoint=v.local;
+    float4 diffuseColor=float4(surface.color,1.);
+    float roughnessFactor=.49,faceDirection=1.;
+    float3 normal=surface.normal;
+    @DECK
+    surface.color=diffuseColor.rgb*light;
+    surface.normal=normal;
+    surface.roughness=roughnessFactor;
+}
+float4 groom(Vertex v,float3 vViewPosition,texture2d<float> map,texture2d<float> alphaMap,
+             bool gl_FrontFacing,bool swept,thread Surface &surface){
+    float2 vMapUv=v.uv;
+    float4 vLock=v.a;
+    float2 vEdge=v.b.xy;
+    float4 diffuseColor=v.color;
+    float3 normal=surface.normal;
+    float roughnessFactor=.80;
+    @HAIR
+    surface.color=diffuseColor.rgb;surface.opacity=diffuseColor.a;
+    surface.normal=normal;surface.roughness=roughnessFactor;
+    return float4(strandAxis,lockVisibility);
+}
+
+// Evaluate direct light from a bank of luminaires. The joint-space
+// visibility bake acts on the skin and cloth, never the room or equipment.
+float3 illuminate(Surface s,float3 L,float3 radiance,float extent,float3 V,float3 smoothN,float3 F0,float4 locks){
+    float3 n=s.normal;
+    float nl=dot(n,L);
+    float3 width=extent+s.skin*float3(.22,.09,.05);
+    float3 cosine=nl+(dot(smoothN,L)-nl)*s.skin*float3(.68,.40,.27);
+    float3 edge=max(width-abs(cosine),float3(0.));
+    float3 diffuse=(max(cosine,float3(0.))+.25*edge*edge/width)/(1.+width*width/3.);
+    float3 h=L+V;
+    float h2=dot(h,h),w2=extent*extent;
+    float3 H=h*rsqrt(max(h2,w2));
+    float nh=saturate(dot(n,H)),vh=saturate(.5*sqrt(h2+.5*w2)),nl0=saturate(nl);
+    float a2=min(1.,powr(s.roughness,4.)+w2/(h2+w2));
+    float3 reflection=F0+(1.-F0)*powr(1.-vh,5.);
+    float nv=sqrt(mix(powr(saturate(dot(n,V)),2.),1.,.5*w2));
+    float d=nh*nh*(a2-1.)+1.;
+    float ggx=RECIPROCAL_PI*a2*.5/max(.00001,d*d*(
+        nl0*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl0*nl0*(1.-a2)+a2)));
+    float u=dot(s.axis,H),w=dot(cross(n,s.axis),H);
+    ggx*=1.+s.warp*(w*w-u*u)/max(.001,a2+w*w+u*u);
+    float3 spec=reflection*(nl0*ggx);
+    if(mode==6||mode==4){
+        float tilt=dot(locks.xyz,H)+.13;
+        spec=locks.w*(.026*exp(-23.*tilt*tilt)+.014*exp(-5.*tilt*tilt))*max(0.,nl+.24);
+    }
+    return radiance*(diffuse*s.color*RECIPROCAL_PI*(1.-F0)*(1.-s.metalness)+spec);
+}
+
+float3 finishSurface(Vertex v,Surface s,float3 V,Banks bank,Environment env,float4 locks){
+    float3 n=s.normal;
+    float4 lamps=1;
+    float competition=step(.5,env.roomOrigin.x);
+    float3 hemisphere=mix(bank.ground,bank.sky,n.y*.5+.5)*RECIPROCAL_PI;
+    float3 indirect=hemisphere;
+    float ao=1.,gain=1.;
+    if(mode==3||mode==4||mode==6){
+        float3 bounce=env.roomBounce(n,v.position.xy,lamps);
+        indirect=mix(hemisphere,bounce,.64+s.skin*(.06+.08*competition));
+        if(mode==3){
+            ao=clamp(v.b.w,.14,1.);
+            gain=1./mix(1.,ao,(.52-.12*s.skin)*(1.-smoothstep(.09,.64,v.c.w)));
+            float cool=smoothstep(.025,.29,bounce.b-bounce.r);
+            indirect*=1.+s.skin*(float3(.045,.025,.015)+(1.-ao)*float3(.21,.08,.03)+cool*float3(.27,.075,-.09));
+        }
+    }
+    float3 F0=mix(float3(.04),s.color,s.metalness);
+    if(mode==3)F0=F0*mix(.58,.70,s.skin)+.036*s.crystals;
+    float3 key=bank.key*lamps.xzx,rim=bank.rim*lamps.ywy;
+    float3 direct=illuminate(s,normalize(key),bank.sun*length(key),mix(.55,.30,competition),V,v.normal,F0,locks)
+                 +illuminate(s,normalize(rim),bank.fill*length(rim),mix(.34,.30,competition),V,v.normal,F0,locks);
+    float3 outColor=direct*gain+indirect*s.color*(1.-s.metalness)*(1.-F0);
+    if(mode!=2&&mode!=11){
+        float3 r=reflect(-V,n);
+        float3 reflection=env.hallLight(r,1.);
+        if(mode==0||mode==5||mode==10)reflection=mix(env.hallLight(r,0.),reflection,smoothstep(.28,.58,s.roughness));
+        float3 fresnel=F0+(1.-F0)*powr(1.-saturate(dot(V,n)),5.)*(1.-s.roughness);
+        outColor+=reflection*fresnel*ao;
+    }
+    return outColor;
+}
+
+fragment float4 shade(Vertex v [[stage_in]],bool front [[front_facing]],
+    constant Frame &frame [[buffer(1)]],constant float4 &pad [[buffer(2)]],constant Plate &plate [[buffer(3)]],
+    texture2d<float> map [[texture(0)]],texture2d<float> textile [[texture(1)]],
+    texture2d<float> detail [[texture(2)]],texture2d<float> leg [[texture(3)]],
+    texture2d<float> atlas [[texture(4)]],texture2d<float> enclosure [[texture(5)]],
+    texture2d<float> second [[texture(6)]]){
+    float4 color=v.color;
+    if(mode==1||mode==9){
+        float4 tex=plate.flags.y>0?map.sample(roomMap,flip(v.uv)):float4(1.);
+        if(mode==9&&tex.a<.44)discard_fragment();
+        color.rgb*=tex.rgb;
+        if(plate.flags.x>0){
+            float3 lit=tex.rgb*plate.flags.x;
+            float3 lum=float3(.2126,.7152,.0722);
+            float blue=smoothstep(.003,.031,lit.b-2.1*lit.r-.75*lit.g);
+            float energy=dot(lit,lum);
+            float3 bank=mix(lit,energy*plate.color.xyz,plate.color.w);
+            color.rgb=bank+.75*blue*(energy*v.color.rgb-dot(v.color.rgb,lum)*bank);
+        }
+    }else if(mode==7){
+        Court court;
+        court.map=map;court.enclosure=enclosure;court.feltMap=second;
+        court.floorTone=plate.color.xyz;court.courtReach=plate.color.w;
+        court.cameraPosition=frame.eye.xyz;court.courtWorld=v.position;
+        color.rgb=court.get(v.uv,frame.fit.y>0);
+    }else if(mode!=8){
+        float3 view=frame.eye.xyz-v.position;
+        Surface surface={v.color.rgb,normalize(v.normal),float3(0),.65,0.,v.color.a,0.,0.,0.};
+        float4 locks=0;
+        if(mode==3){
+            surface.opacity=1.;
+            if(frame.eye.w>0){
+                Female cloth;
+                cloth.panelMap=map;cloth.complexion=detail;cloth.textile=textile;cloth.legDetail=leg;
+                cloth.apply(v,frame,surface);
+            }else{
+                Male cloth;
+                cloth.panelMap=map;cloth.complexion=detail;cloth.textile=textile;cloth.legDetail=leg;
+                cloth.apply(v,frame,surface);
+            }
+        }else if(mode==4||mode==6){
+            locks=groom(v,view,map,second,front,frame.eye.w>0,surface);
+        }else if(mode==2||mode==11){
+            Nylon nylon;
+            nylon.map=map;nylon.vMapUv=v.uv;nylon.vViewPosition=view;nylon.normalMatrix=float3x3(1.);
+            float4 web=float4(1.);
+            surface.roughness=.86;
+            if(!front)surface.normal=-surface.normal;
+            nylon.webSurface(web,surface.normal,surface.roughness,front?1.:-1.);
+            surface.color=web.rgb;surface.opacity=web.a;
+        }else if(mode==5){
+            if(pad.w>0&&v.a.y>0)surface.color=pad.xyz;
+            vinyl(v,view,map,surface);
+        }else if(mode==10){
+            if(plate.flags.z>0)deck(v,view,map,second,surface);
+            else{
+                surface.roughness=v.a.y;surface.metalness=v.a.z;
+                surface.color*=v.a.x;
+            }
+        }else if(mode==0){
+            surface.roughness=v.a.x;surface.metalness=v.a.y;
+            surface.color*=v.a.z;
+            if(!front)surface.normal=-surface.normal;
+        }
+        Environment env={atlas,float2(frame.fit.y,1.15),64.};
+        float3 result=finishSurface(v,surface,normalize(view),lights(frame.fit.y),env,locks);
+        if(mode==2){
+            Shadow s;
+            s.bedCast=v.a;s.bedReceiver=v.b;s.bedFacing=v.c;
+            s.bedPoints=frame.contacts;
+            result=s.incident(result);
+        }
+        color=float4(result,surface.opacity);
+    }
+    // Opaque scenery carries reciprocal depth. A fully covered cast
+    // sample has zero alpha. The other surfaces retain their coverage.
+    if(mode==3||mode==6)color.a=0.;
+    else if(mode!=2&&mode!=4&&mode!=8&&mode!=11)color.a=min(1.12,.90+v.clip.w);
+    return color;
+}
+
+// The sensor follows the web shader's bottom-left pixel convention.
+// Only texture access crosses into Metal's top-left framebuffer space.
+struct Exposure {
+    float2 pitch,focus;
+    float4 cameraStep;
+    float4x4 priorEye,olderEye;
+    float4 athleteBounds,landmarks[20];
+};
+struct Ray {
+    float4 clip [[position]];
+    float2 at;
+    float3 priorRay,olderRay;
+};
+vertex Ray throughLens(uint id [[vertex_id]],constant Exposure &sensor [[buffer(0)]]){
+    Ray v;
+    v.at=float2((id<<1)&2,id&2);
+    v.clip=float4(v.at*2.-1.,0.,1.);
+    float4 ray=float4(v.clip.xy*sensor.cameraStep.zw,-1.,0.);
+    v.priorRay=(sensor.priorEye*ray).xyw;
+    v.olderRay=(sensor.olderEye*ray).xyw;
+    return v;
+}
+
+constexpr sampler lensMap(filter::linear,address::clamp_to_edge);
+@OPTICS
+struct Camera {
+    texture2d<float> frame;
+    constant Exposure *sensor;
+    float2 pitch,focus,at;
+    float3 priorRay,olderRay;
+    float4 gl_FragCoord,gl_FragColor;
+    @SENSOR
+};
+fragment float4 photograph(Ray v [[stage_in]],texture2d<float> frame [[texture(0)]],
+                           constant Exposure &sensor [[buffer(0)]]){
+    Camera c;
+    c.frame=frame;
+    c.sensor=&sensor;
+    c.pitch=sensor.pitch;
+    c.focus=sensor.focus;
+    c.at=v.at;
+    c.priorRay=v.priorRay;
+    c.olderRay=v.olderRay;
+    c.gl_FragCoord=float4(v.clip.x,float(frame.get_height())-v.clip.y,0.,1.);
+    c.capture(frame.read(uint2(v.clip.xy)));
+    return c.gl_FragColor;
 }
