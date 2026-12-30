@@ -105,6 +105,8 @@ export function playStage(view,trampoline,gym,rig,aim){
     const ordinary=!surface||!sample?sourcePose:state.firstDrop?
       look.firstDrop(sourcePose,sample.time):look.reach(sourcePose,state)
     const draft=surface&&sample&&look.previewContact?.(game,state,ordinary)
+    // A matched foot can finish unfolding ahead of the collision pose.
+    if(draft&&state.supportLevel!=null)Object.assign(state,fitSurface(state))
     const pose=draft?.pose??ordinary
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.

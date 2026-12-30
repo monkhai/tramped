@@ -50,7 +50,7 @@ function playback(t, athlete = 'male') {
       const draft = review(game, frame, ordinary)
       if (draft) frame.frontWeight = frame.seatWeight = 0
       else frame.displayPose = ordinary
-      const {position} = actor.place(frame, draft?.place)
+      const {position, fitted} = actor.place(frame, draft?.place)
       const pose = draft?.pose ?? ordinary
       const facing = Math.sign(Math.cos(frame.yaw))
       game.buffer = 0
@@ -60,7 +60,7 @@ function playback(t, athlete = 'male') {
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
         leg: facing * angle(ankle, hip), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
         fold: pose.hip + pose.lean, shoulder: pose.shoulder, knee: pose.knee, ankle: pose.ankle,
-        planted: !!frame.planted, draft: !!draft, point: frame.forefootPoint ?? 0})
+        fittedShoulder: fitted.shoulder, planted: !!frame.planted, draft: !!draft, point: frame.forefootPoint ?? 0})
     }
     return {game, frames}
   }
@@ -126,9 +126,30 @@ test('late tuck, pike and layout openings skip the low chest keys on doubles', t
   }
 })
 
+test('a late tuck release carries the grip and falling speed through the first loaded frames', t => {
+  const play = playback(t)
+  for (const arrow of ['ArrowRight', 'ArrowLeft']) {
+    const input = somersault(arrow, 100, 'KeyS', 425)
+    const {frames} = play(input, 458, i => i >= 425, 0, true)
+    const touch = frames.findIndex(f => f.planted)
+    assert.ok(touch > 10 && frames[touch - 1].gap > .001)
+    for (let j = 1; j < frames.length; j++) {
+      const a = frames[j - 1], b = frames[j]
+      assert.ok(Math.abs(b.fittedShoulder - a.fittedShoulder) < 8, 'grip snaps on ' + b.i)
+      if (j >= touch) assert.ok(Math.abs(b.gap) < .0001, 'unloaded foot on ' + b.i)
+      if (j > 1) assert.ok(Math.abs(b.y - 2 * a.y + frames[j - 2].y) < .008, 'impact skips on ' + b.i)
+    }
+    // The sole can hit the sheet and lift back off between whole ticks.
+    const edge = frames[touch - 1].i
+    const mid = play(input, edge, i => i === edge, .375).frames[0]
+    const expected = .625 * frames[touch - 1].y + .375 * frames[touch].y
+    assert.ok(Math.abs(mid.y - expected) < .002, 'foot catches between ticks on ' + arrow)
+  }
+})
+
 test('a front opens into the next blind key without a second swing of the chest or arms', t => {
   const play = playback(t)
-  for (const [charge, shape, release] of [[64, 'KeyD', 396], [70, 'KeyD', 392], [89, 'KeyD', 360],
+  for (const [charge, shape, release] of [[64, 'KeyD', 396], [70, 'KeyD', 390], [70, 'KeyD', 392], [89, 'KeyD', 360],
     [82, 'KeyF', 421], [100, 'KeyF', 381], [100, 'KeyS', 422]]) {
     const input = somersault('ArrowRight', charge, shape, release)
     const {frames} = play(input, 485, i => i >= 350)

@@ -126,7 +126,7 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
     // Catch that motion at release, while the legs are still moving.
     const opening = direction === 'blind' ? frames[0] : frames[first]
     if (openingFold(opening.pose, direction)) first = 0
-    entry = matchEntry({direction, contact: touch - first, frames: frames.slice(first, low + 1)}, tracks[direction], rig)
+    entry = matchEntry({direction, step, contact: touch - first, frames: frames.slice(first, low + 1)}, tracks[direction], rig)
   }
   if (!entry && low > touch && (!count || landing?.flip < .05) &&
       Math.abs(pitchOf(frames[touch])) < 12 && frames[touch].pose.knee < 3) {
@@ -186,9 +186,13 @@ function sample(frames, index) {
 function incoming(plan, frame, pose, step) {
   const {entry, start} = plan
   if (!entry || frame.time < start) return
-  const {frames, contact} = entry
+  const {frames, contact, levels} = entry
   const i = (frame.time - start) / step
   const next = sample(frames, i)
+  const load = i - contact + 1
+  if (levels && load >= 0 && load < levels.length - 1) {
+    frame.supportLevel = lerp(levels[Math.floor(load)], levels[Math.ceil(load)], load % 1)
+  }
   if (i < contact - 1e-7) {
     frame.approachY = frame.airY + entry.correction * smoothstep(i, 0, contact)
     // Both somersault entries already include the live approach.

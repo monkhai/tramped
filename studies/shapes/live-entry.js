@@ -131,15 +131,18 @@ function liftChest(rig, matched, contact, sign) {
     matched[i].pose.lean += sign * (angle - chest[i])
     chest[i] = angle
   })
-  if (chest[0] <= 0 && chest[0] < chest[contact]) {
-    // Keep settling through compression. The foot stays fixed and
-    // both the first supported frame and the exit pose stay intact.
+  const past = chest[0] <= 0 && chest[0] < chest[contact]
+  const settle = past ? 1 : 1 - smoothstep(Math.abs(chest[contact]), 2, 5)
+  if (settle) {
+    // When the chest is already upright, balancing over the ankle
+    // can carry it past the finish and back. Settle in one motion.
     const end = matched.length - 1
     const finish = sign * chestAngle(rig, matched[end])
     for (let i = contact + 1; i < end; i++) {
       const target = lerp(chest[contact], finish, smoothstep(i, contact, end))
-      matched[i].pose.lean += sign * target - chestAngle(rig, matched[i])
-      if (i === contact + 1) chest[i] = target
+      const current = sign * chestAngle(rig, matched[i])
+      matched[i].pose.lean += sign * settle * (target - current)
+      if (i === contact + 1) chest[i] = lerp(current, target, settle)
     }
   }
   // On a nearly upright return the feet can overtake the rising chest
@@ -153,8 +156,13 @@ function liftChest(rig, matched, contact, sign) {
     const {dx, dy, torso} = leg[i]
     const across = torso * Math.sin(degToRad(chest[i] - angle)) / Math.hypot(dx, dy)
     const turn = sign * (radToDeg(Math.atan2(dx, dy) + Math.asin(clamp(across, -1, 1))) - angle)
-    matched[i].pose.hip += turn
-    matched[i].pose.ankle += turn * smoothstep(i / contact, .65, 1)
+    // The grip fit depends on thigh pitch. Preserve the arm path as
+    // the hands leave the shins, even on a last-moment tuck release.
+    const pose = matched[i].pose
+    const shoulder = fittedPose(pose).shoulder
+    pose.hip += turn
+    pose.ankle += turn * smoothstep(i / contact, .65, 1)
+    pose.shoulder += shoulder - fittedPose(pose).shoulder
   })
 }
 
@@ -233,6 +241,34 @@ export function standingEntry(source, contact, rig, reach, priorPlant) {
     if (i > contact || priorPlant !== undefined) balanceAt(frames[i], meter, facing, 0)
   }
   return {direction: 'straight', frames, contact, correction, blend: contact, reach}
+}
+
+// The collision shape can still be unfolding when the matched feet land.
+// Join the descending centre to the loaded stroke with the velocity at
+// each end. Subtract the posed sole height to get the visible sheet level.
+function loadSheet(frames, contact, step, meter) {
+  const touch = frames[contact], last = frames[contact - 1]
+  const span = Math.min(Math.round(.08 / step), frames.length - contact - 2)
+  const samples = frames.slice(contact, contact + span + 2)
+  const soles = samples.map(frame => foot(meter, frame).height)
+  const y = samples.map((frame, i) => contactLevel(frame.hullY) + soles[i])
+  if (span < 2) return {correction: y[0] - touch.airY}
+  const incoming = touch.airY - last.airY
+  const outgoing = y[span + 1] - y[span]
+  // Keep a few millimetres under the sock on the last airborne key.
+  // Let the cloth start moving between keys as the gap closes.
+  const lastSole = foot(meter, last).height
+  const start = clamp(lastSole + .004 + incoming, y[0], soles[0])
+  const correction = start - touch.airY
+  const gap = last.airY + correction * smoothstep(contact - 1, 0, contact) - lastSole
+  const levels = [clamp(gap - .001, 0, last.hullY)]
+  for (let i = 0; i <= span; i++) {
+    const t = i / span
+    const height = lerp(start, y[span], smoothstep(t, 0, 1)) +
+      i * (1 - t) ** 2 * incoming - (span - i) * t ** 2 * outgoing
+    levels.push(Math.min(0, height - soles[i]))
+  }
+  return {correction, levels}
 }
 
 export function matchEntry(take, track, rig) {
@@ -322,8 +358,7 @@ export function matchEntry(take, track, rig) {
   approachPose(matched, frames, contact, blend, take.direction)
   // Pin the ankle exactly where this approach puts it. There must be no
   // airborne translation to the centre of a different recorded stance.
-  const {height, dx} = foot(meter, matched[contact])
-  const correction = level + height - touch.airY
+  const {dx} = foot(meter, matched[contact])
   const plantX = touch.x + dx
   const end = matched.at(-1)
   // Keep some travel through the stance, with zero extra lateral speed
@@ -335,7 +370,7 @@ export function matchEntry(take, track, rig) {
     if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1))
   }
   liftChest(rig, matched, contact, sign)
-  return {...take, frames: matched, correction}
+  return {...take, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
 }
 
 // The planted foot fixes one end of the rebound. The solver's horizontal

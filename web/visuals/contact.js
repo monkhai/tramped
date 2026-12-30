@@ -45,7 +45,7 @@ export function contactSheet(trampoline,frameHeight){
     const {x,hullY,surface:{columns,rows,heights}}=state
     if(columns!==surface.columns||rows!==surface.rows||heights.length!==surface.heights.length)
       throw new TypeError('Expected the 10 × 6 trampoline grid')
-    const level=contactLevel(hullY)
+    const level=state.supportLevel??contactLevel(hullY)
     let depth=0
     for(let j=0,k=0;j<rows;j++)for(let i=0;i<columns;i++,k++){
       // Same material coordinates as the 4.2 × 2 m Hermite grid. Keep
