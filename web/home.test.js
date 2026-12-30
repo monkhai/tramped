@@ -9,6 +9,7 @@ import sharp from 'sharp'
 import {gameServer} from './serve.mjs'
 import {gameAsset, games, homeFiles, hostedGame, siteFiles, previews} from './home/site.mjs'
 import {athleteKey, readAthlete, athleteUrl, viewerOptions} from './home/options.js'
+import {detectMobileBrowser, mobileGateContent, safeDownloadUrl} from './home/mobile-gate.js'
 import {arenas} from './arenas/catalog.js'
 import {packMesh} from './home/pages.mjs'
 import {readMesh} from './home/mesh.js'
@@ -279,4 +280,82 @@ test('the leaderboard flag controls discovery, reads, writes and live admission'
   assert.equal((await request('/api/leaderboard')).status,400)
   assert.equal((await request('/api/ios')).status,400)
   assert.equal((await request('/api/ranked')).status,426)
+})
+
+test('mobile browser detection separates phones and tablets from narrow or touch desktop browsers', () => {
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    platform: 'MacIntel', maxTouchPoints: 0, coarsePointer: false, noHover: false
+  }), {mobile: false, platform: 'desktop'})
+
+  // Touchscreen desktop laptops keep a fine primary pointer and hover support.
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    platform: 'Win32', maxTouchPoints: 10, coarsePointer: false, noHover: false
+  }), {mobile: false, platform: 'desktop'})
+
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
+  }), {mobile: true, platform: 'ios'})
+
+  // iPadOS Safari defaults to a Macintosh user agent with multi-touch support.
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.2 Safari/605.1.15',
+    platform: 'MacIntel', maxTouchPoints: 5, coarsePointer: true, noHover: true
+  }), {mobile: true, platform: 'ios'})
+
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'
+  }), {mobile: true, platform: 'android'})
+
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0', userAgentData: {mobile: true}
+  }), {mobile: true, platform: 'other'})
+
+  assert.deepEqual(detectMobileBrowser({
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', coarsePointer: true, noHover: true
+  }), {mobile: true, platform: 'other'})
+})
+
+test('mobile gate defaults to coming soon and renders sanitized download links when configured', () => {
+  assert.equal(safeDownloadUrl(''), null)
+  assert.equal(safeDownloadUrl('   '), null)
+  assert.equal(safeDownloadUrl('http://apps.apple.com/app/tramped'), null)
+  assert.equal(safeDownloadUrl('javascript:alert(1)'), null)
+  assert.equal(safeDownloadUrl(' https://apps.apple.com/app/tramped/id123 '), 'https://apps.apple.com/app/tramped/id123')
+
+  for (const platform of ['ios', 'android', 'other']) {
+    const fallback = mobileGateContent(platform)
+    assert.equal(fallback.comingSoon, true)
+    assert.equal(fallback.ctaHref, null)
+    assert.equal(fallback.eyebrow, 'Mobile browser')
+    assert.equal(fallback.heading, 'Coming soon')
+    assert.match(fallback.body, /mobile browser/i)
+  }
+
+  const appStore = mobileGateContent('ios', {iosUrl: 'https://apps.apple.com/app/tramped/id123456789'})
+  assert.equal(appStore.comingSoon, false)
+  assert.equal(appStore.ctaLabel, 'Download on the App Store')
+  assert.equal(appStore.ctaHref, 'https://apps.apple.com/app/tramped/id123456789')
+
+  const testFlight = mobileGateContent('ios', {iosUrl: 'https://testflight.apple.com/join/abc123'})
+  assert.equal(testFlight.comingSoon, false)
+  assert.equal(testFlight.ctaLabel, 'Download on TestFlight')
+
+  const customIos = mobileGateContent('ios', {iosUrl: 'https://tramped.app/download'})
+  assert.equal(customIos.comingSoon, false)
+  assert.equal(customIos.ctaLabel, 'Download for iPhone')
+
+  // An iOS link does not show a broken App Store button on Android.
+  const androidWithoutLink = mobileGateContent('android', {iosUrl: 'https://apps.apple.com/app/tramped/id123456789'})
+  assert.equal(androidWithoutLink.comingSoon, true)
+  assert.equal(androidWithoutLink.ctaHref, null)
+
+  const playStore = mobileGateContent('android', {androidUrl: 'https://play.google.com/store/apps/details?id=com.tramped'})
+  assert.equal(playStore.comingSoon, false)
+  assert.equal(playStore.ctaLabel, 'Get it on Google Play')
+
+  const unsafe = mobileGateContent('ios', {iosUrl: 'javascript:alert(1)'})
+  assert.equal(unsafe.comingSoon, true)
+  assert.equal(unsafe.ctaHref, null)
 })

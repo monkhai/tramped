@@ -735,6 +735,92 @@ async function exercise(mobile) {
   }
 }
 
+async function checkMobileGate() {
+  const portraitSizes = [[320,480],[320,568],[360,640],[375,667],[393,852],[768,1024]]
+  const insetSizes = [[360,631,34],[375,633,34],[393,712,34]]
+  const landscapeSizes = [[480,320],[568,320],[667,375],[852,393],[1024,768]]
+  const checkFits = async (page, width, height, bottom = 0) => {
+    await page.setViewportSize({width, height})
+    const ok = await page.evaluate(inset => {
+      document.documentElement.style.setProperty('--bottom', inset ? inset + 'px' : '')
+      const gate = document.querySelector('#mobile-gate')
+      const card = gate.querySelector('.mobile-card')
+      const box = card.getBoundingClientRect()
+      const cta = gate.querySelector('#mobile-gate-action:not([hidden]) #mobile-gate-cta:not([hidden])')
+      const ctaOk = !cta || cta.getBoundingClientRect().height >= 44
+      return !gate.hidden &&
+        gate.scrollHeight <= gate.clientHeight &&
+        gate.scrollWidth <= gate.clientWidth &&
+        box.top >= 0 && box.left >= 0 &&
+        box.right <= innerWidth + 0.5 &&
+        box.bottom <= innerHeight - (inset || 0) + 0.5 &&
+        ctaOk
+    }, bottom)
+    assert.ok(ok, 'Mobile gate must fit inside ' + width + '×' + height + (bottom ? ' (inset ' + bottom + ')' : ''))
+  }
+
+  for (const [label, userAgent] of [
+    ['ios', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'],
+    ['android', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36']
+  ]) {
+    const page = await browser.newPage({
+      viewport:{width:393,height:852}, hasTouch:true, isMobile:true, userAgent, locale:'en-US'
+    })
+    page.on('pageerror', e => errors.push(e.message))
+    page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), new URL(r.url()).pathname]) })
+    try {
+      await page.goto(origin + '/')
+      const gate = page.locator('#mobile-gate')
+      await gate.waitFor({state:'visible'})
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.mobileGate), label)
+      assert.equal(await page.locator('main').isVisible(), false)
+      assert.equal(await page.locator('header').isVisible(), false)
+      assert.equal(await page.locator('canvas').count(), 0)
+      assert.match(await page.locator('#mobile-gate-eyebrow').textContent(), /Mobile browser/i)
+      assert.match(await page.locator('#mobile-gate-body').textContent(), /mobile browser/i)
+      await gate.locator('.mobile-athlete').evaluate(img => img.decode())
+      const images = await page.evaluate(() => performance.getEntriesByType('resource')
+        .map(r => new URL(r.name).pathname).filter(p => p.endsWith('.webp')))
+      assert.deepEqual(images, ['/assets/tuck.webp'], 'Mobile gate only downloads the tuck hero image')
+      await snap(page, 'mobile-' + label + '-portrait')
+      for (const [width, height, bottom] of [...insetSizes, ...portraitSizes, ...landscapeSizes]) {
+        await checkFits(page, width, height, bottom ?? 0)
+        if (label === 'ios' && width === 852) await snap(page, 'mobile-ios-landscape')
+      }
+      if (label === 'ios') {
+        await page.setViewportSize({width:393, height:852})
+        for (const path of ['/trampoline.html', '/dmt/', '/?demo=seat', '/?board=trampoline']) {
+          await page.goto(origin + path)
+          await page.waitForURL(url => new URL(url).pathname === '/')
+          await gate.waitFor({state:'visible'})
+          assert.equal(await page.locator('canvas').count(), 0, path + ' must not start WebGL on mobile')
+          assert.equal(await page.locator('#leaderboard[open]').count(), 0)
+        }
+      }
+    } finally {
+      await page.close()
+    }
+  }
+
+  // Narrow desktop windows are still desktop browsers and must stay playable.
+  const narrow = await browser.newPage({viewport:{width:393,height:852}, hasTouch:false, isMobile:false})
+  narrow.on('pageerror', e => errors.push(e.message))
+  try {
+    await narrow.goto(origin + '/')
+    await narrow.waitForSelector('.poster')
+    assert.equal(await narrow.locator('#mobile-gate').isVisible(), false)
+    assert.ok(await narrow.getByRole('link', {name:'Play Trampoline'}).isVisible())
+    assert.ok(await narrow.getByRole('link', {name:'Play Double Mini'}).isVisible())
+    await narrow.locator('.poster .athlete').evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    await snap(narrow, 'narrow-desktop-home')
+    await narrow.goto(origin + '/trampoline.html')
+    await narrow.waitForSelector('#stage canvas[data-phase=ready]')
+  } finally {
+    await narrow.close()
+  }
+  console.log('Mobile gate (iOS, Android, direct game links) and narrow desktop browser OK')
+}
+
 try {
   if (server) {
     server.listen(0, '127.0.0.1')
@@ -742,9 +828,8 @@ try {
   }
   origin = process.env.PREVIEW_URL ? new URL(process.env.PREVIEW_URL).origin : 'http://127.0.0.1:' + server.address().port
   await checkHiddenLeaderboard()
-  await checkLeaderboard(true)
+  await checkMobileGate()
   await checkLeaderboard(false)
-  await exercise(true)
   await exercise(false)
   assert.deepEqual(errors, [])
 } finally {

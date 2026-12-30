@@ -7,6 +7,7 @@ import {arenas} from '../arenas/catalog.js'
 import {interiors,roomType} from '../film/format.js'
 import registration from '../visuals/registration.json' with {type:'json'}
 import {gameAsset, games, homeFiles, hostedGame, previews} from './site.mjs'
+import {safeDownloadUrl} from './mobile-gate.js'
 import {bundleOptions, entry, pageHTML, preview} from './pages.mjs'
 
 const source = path => new URL(path, import.meta.url)
@@ -45,7 +46,12 @@ const [assets, rooms] = await Promise.all([
   copyImages(homeFiles.filter(file => file.startsWith('assets/')), '', ''),
   copyImages(previews, 'arenas/', 'arenas/')
 ])
-const media = {__ASSETS__:JSON.stringify(assets), __PREVIEWS__:JSON.stringify(rooms)}
+const media = {
+  __ASSETS__:JSON.stringify(assets),
+  __PREVIEWS__:JSON.stringify(rooms),
+  __IOS_APP_URL__:JSON.stringify(safeDownloadUrl(process.env.TRAMPED_IOS_APP_URL) ?? ''),
+  __ANDROID_APP_URL__:JSON.stringify(safeDownloadUrl(process.env.TRAMPED_ANDROID_APP_URL) ?? '')
+}
 const icons = text => text.replace(/\/assets\/[a-z-]+\.svg/g, file => file+assets)
 const version = bytes => createHash('sha256').update(bytes).digest('hex').slice(0,16)
 async function styles(path, parts) {
