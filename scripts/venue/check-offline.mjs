@@ -53,7 +53,10 @@ try{
   }
   async function openArenas(){
     await page.waitForFunction(()=>document.querySelector('canvas[data-phase],body[data-view=ready]'))
-    assert.match(await page.locator('#camera').getAttribute('aria-label'),/view Side$/)
+    if(new URL(page.url()).pathname.endsWith('/dmt/index.html')){
+      assert.equal(await page.locator('#camera,#replayCamera').count(),0)
+      assert.equal(await page.locator('#stage canvas').getAttribute('data-view'),'0')
+    }else assert.match(await page.locator('#camera').getAttribute('aria-label'),/view Wide$/)
     await page.click('#chooseArena')
   }
   // Check the actual fitted kit, both game paths, and both ways back.

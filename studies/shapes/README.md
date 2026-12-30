@@ -8,18 +8,18 @@ Pick a study above the transition list. On a phone, tap the title. Press **D** t
 
 | Study | First frame | First contact | Last frame |
 | --- | --- | --- | --- |
-| [Blind entry](http://127.0.0.1:5276/shapes.html#entry/blind) | Prep start | 43 | 76 · Full compression |
-| [Visible entry](http://127.0.0.1:5276/shapes.html#entry/visible) | Prep start | 43 | 78 · Full compression |
-| [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) | Full compression | — | 38 · Liftoff |
-| [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward) | Full compression | — | 42 · Liftoff |
+| [Blind entry](http://127.0.0.1:5276/shapes.html#entry/blind) | Prep start | 43 | 75 · Full compression |
+| [Visible entry](http://127.0.0.1:5276/shapes.html#entry/visible) | Prep start | 43 | 77 · Full compression |
+| [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) | Full compression | — | 35 · Liftoff |
+| [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward) | Full compression | — | 38 · Liftoff |
 
 Entries open at first contact. First play starts 215 ms earlier, using the Double Mini open approach window to choose the cut. Free Play has no separate prep event. Select **Free Play** to see the recorded descent and compression.
 
 ### Blind entry drafts
 
-Open [Draft 3 from the start](http://127.0.0.1:5276/shapes.html#entry/blind/v3/0/0.1) and press **Space**. Use **T** for [first contact](http://127.0.0.1:5276/shapes.html#entry/blind/v3/43) and **End** for [maximum compression](http://127.0.0.1:5276/shapes.html#entry/blind/v3/76). Press **P** to compare Draft 2 at the same frame. The side view cuts away the near rail to show both feet. Zoom in to follow the body. **Copy frame link** includes the selected draft.
+Open [Draft 3 from the start](http://127.0.0.1:5276/shapes.html#entry/blind/v3/0/0.1) and press **Space**. Use **T** for [first contact](http://127.0.0.1:5276/shapes.html#entry/blind/v3/43) and **End** for [maximum compression](http://127.0.0.1:5276/shapes.html#entry/blind/v3/75). Press **P** to compare Draft 2 at the same frame. The side view cuts away the near rail to show both feet. Zoom in to follow the body. **Copy frame link** includes the selected draft.
 
-[The studio drafts](contact-pose.js) keep the recorded turn, webbing and clock. Draft 3 also supplies the reference poses for the contact preview. In Draft 3 the arms start rising first. The upper back begins to extend on frame 21, 110 ms before contact. The upper arms are 18° forward of vertical at contact. Over the next 165 ms the shoulders come over the hips and the arms finish reaching overhead.
+[The studio drafts](contact-pose.js) keep the recorded turn, webbing and clock. Draft 3 also supplies the reference poses for the contact preview. In Draft 3 the arms start rising first. The upper back begins to extend on frame 21, 110 ms before contact. The upper arms are 18° forward of vertical at contact. Over the next 160 ms the shoulders come over the hips and the arms finish reaching overhead.
 
 The timing and angles are provisional. The approach adjusts the initial vertical speed to meet the bed with both soles flat. From contact onward, bed displacement drives the pose around the planted ankles. The recording and the game are unchanged.
 
@@ -31,15 +31,15 @@ The gymnast folds to 49° at the hips on [frame 35](http://127.0.0.1:5276/shapes
 
 Rotation continues around the planted ankles as the bed sinks. The hips travel about 3 cm behind midfoot before settling back over the center of the feet. The knees straighten continuously. The next takeoff direction has no effect on this entry.
 
-The arms build speed through early compression and ease into line with the torso. At [frame 65](http://127.0.0.1:5276/shapes.html#entry/visible/v1/65), 110 ms after contact, the shoulders reach 180° with straight elbows and about 8° of hip flexion left. The arms stay open for the remaining 65 ms to [maximum compression](http://127.0.0.1:5276/shapes.html#entry/visible/v1/78).
+The arms build speed through early compression and ease into line with the torso. At [frame 65](http://127.0.0.1:5276/shapes.html#entry/visible/v1/65), 110 ms after contact, the shoulders reach 180° with straight elbows and about 8° of hip flexion left. The arms stay open for the remaining 60 ms to [maximum compression](http://127.0.0.1:5276/shapes.html#entry/visible/v1/77).
 
 These are animation targets for an open single. For the timing, compare the linked landings of [Ivan Litvinovich](https://www.youtube.com/watch?v=MqtDLsPz0FI&t=27s), [Wang Zisai](https://www.youtube.com/watch?v=FuXheyUl8-k&t=34s) and [Yan Langyu](https://www.youtube.com/watch?v=dyvhCZYW1JY&t=51s) in the Paris final. The different camera angles and the trampoline surround limit precise measurements. Jack Kelly describes [the rise of the trunk and arms during compression](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-landing-1/) and [where the next takeoff begins](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-landing-2/).
 
 ### Exit drafts
 
-Open [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward/v1/0/0.1) and press **Space**. The first frame is the end of the visible entry. The heels lift as the bed rises. The feet roll onto the toes and finish pointing at [liftoff](http://127.0.0.1:5276/shapes.html#exit/backward/v1/42/0.1). The arms stay by the ears. The set has 2.5° of extension in the upper back and none in the lumbar joints. Most of the backward movement comes from turning the whole body over the feet.
+Open [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward/v1/0/0.1) and press **Space**. The first frame is the end of the visible entry. The heels lift as the bed rises. The feet roll onto the toes and finish pointing at [liftoff](http://127.0.0.1:5276/shapes.html#exit/backward/v1/38/0.1). The arms stay by the ears. The set has 2.5° of extension in the upper back and none in the lumbar joints. Most of the backward movement comes from turning the whole body over the feet.
 
-Use **D** to compare the [forward exit](http://127.0.0.1:5276/shapes.html#exit/forward/v1/0/0.1) from the bottom of the blind entry. The arms sweep forward and down through [frame 38](http://127.0.0.1:5276/shapes.html#exit/forward/v1/38/0.1). Use **P** for the original motion at the same frame and **T** for liftoff.
+Use **D** to compare the [forward exit](http://127.0.0.1:5276/shapes.html#exit/forward/v1/0/0.1) from the bottom of the blind entry. The arms sweep forward and down through [frame 35](http://127.0.0.1:5276/shapes.html#exit/forward/v1/35/0.1). Use **P** for the original motion at the same frame and **T** for liftoff.
 
 The angles are animation choices. The reference cues come from [Cathy Page on keeping the set balanced over the feet](https://brentwood-trampoline.org/about-trampolining/trampoline-back-somersaults/) and [Jack Kelly on arm timing and travel](https://brentwood-trampoline.org/about-trampolining/jack-kellys-back-to-basics-articles/jack-kelly-on-arm-setting-2/).
 

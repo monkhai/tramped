@@ -3,7 +3,7 @@ import {mat,smooth} from './course.js'
 import {followHeight,zoomFollow} from '../visuals/camera.js'
 
 const {lerp}=MathUtils
-export const sideMode=1,frontMode=3
+export const followMode=0,sideMode=1,frontMode=3
 
 // Desktop Side and Front open on the runner. Keep the apparatus
 // overview for the other angles and the embedded course.
@@ -87,7 +87,7 @@ export function courseView(camera,g,mode,x,y,competing,bounds,detail=false,topIn
     const span=crop/(1-topInset)
     // Ease the close-up towards the body as the lens widens. Otherwise
     // the zoom can briefly reverse the apparent direction of travel.
-    const study=detail&&(mode===0||side)
+    const study=detail&&(mode===followMode||side)
     const track=detail ? (study?.85:.7)*(1-crop/full)*smooth((y-1.6)/.7) : 0
     const target=lerp(focus,y,track)+span*topInset*.5
     if(high||study){
@@ -96,7 +96,6 @@ export function courseView(camera,g,mode,x,y,competing,bounds,detail=false,topIn
       // Swing back around the target instead of climbing through the rafters.
       const pitch=9.01-target
       const back=study?4.5:Math.sqrt(6.62**2+7.98**2-pitch**2)
-      // Side is the desktop default, even when studying the loaded bed.
       const offset=side?0:1.34
       if(study)distance=Math.hypot(offset,pitch,back)
       camera.position.set(aim-offset,target+pitch,back)

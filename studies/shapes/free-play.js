@@ -99,16 +99,18 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   const time = previous?.time ?? game.total
   const prefix = Math.round((game.total - time) / step)
   const frames = previous ? previous.frames.slice(0, prefix) : []
-  let touch = previous?.touch ?? (game.phase === 'bed' ? 0 : undefined)
+  let touch = previous?.touch < prefix ? previous.touch : undefined
   // A new push can compress the sheet twice. Budget a full forecast
   // after the input, excluding frames already shown to the player.
   while ((frames.length - prefix) * step < .95) {
     sim.step()
     if (sim.phase === 'miss' || (sim.phase === 'bed' && sim.support !== 'feet')) return
     frames.push(sim.previousFrame)
-    if (touch == null && sim.clearance <= 0) touch = frames.length
+    // Use the displayed foot crossing, on the same clock as the studio.
+    // The collision grid can be above the quiet sheet on a return.
+    if (touch == null && sim.previousFrame.hullY <= 0) touch = frames.length - 1
     // On a very low bounce the sheet can follow the feet to the apex.
-    if (sim.count > count && (sim.clearance > 0 || sim.v <= 0)) break
+    if (sim.count > count && (sim.previousFrame.hullY > 0 || sim.v <= 0)) break
   }
   if (touch == null || sim.count === count) return
   const low = lowest(frames, touch, frames.length - 1)
@@ -263,7 +265,9 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   // Use a single clock through changes of inertia. Keep an uncommitted
   // bounce vertical long enough for a late input to initiate the turn.
   const launchWeight = plan.airborne ? 0 : setWeight(run, lift)
-  const fade = plan.coast ? 1 - smoothstep(age, 0, .2) : 1 - smoothstep(age, .17 * (1 - launchWeight), .54)
+  // Keep the last toe alignment through the initial rise. A late release
+  // can otherwise lose a little of its turn just before the impulse.
+  const fade = plan.coast ? 1 - smoothstep(age, .04, .2) : 1 - smoothstep(age, .17 * (1 - launchWeight), .54)
   const settle = 1 - (plan.air ?? 1) * smoothstep(age, 0, .18)
   if (!fade && !settle && age >= .31 && !plan.coast) return
   const pose = {...ordinary}
@@ -374,6 +378,11 @@ function followCoast(run, frame, ordinary, pose, rig, step) {
   const touch = entry.frames[entry.contact].pose
   const next = {...pose}
   for (const key of ['hip', 'lean', 'ankle']) next[key] = lerp(from[key], touch[key], u)
+  // On a low return the controller can switch to its support pose while
+  // the feet are still clear. Finish the short arm swing on the cloth.
+  if (entry.frames[entry.contact].phase === 'bed') {
+    for (const key of ['shoulder', 'spread', 'elbow']) next[key] = lerp(entry.frames[0].pose[key], touch[key], u)
+  }
   frame.visualAngle = lerp(air.visualAngle, frame.visualAngle, u)
   frame.approachY = lerp(air.approachY ?? frame.airY, frame.airY + entry.correction, u)
   return next

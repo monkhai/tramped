@@ -379,6 +379,12 @@ function batch(map,transparent=false){
     // is zero everywhere except the officials. The assembly never turns
     // relative to the room, so the camera's right vector is in court axes.
     if(!transparent)material.onBeforeCompile=shader=>{
+      // At a grazing angle a rail can cover an MSAA sample but miss the
+      // pixel centre. Extrapolating its lighting there flashes whole rows
+      // white. Interpolate the colour inside the covered part of the pixel.
+      const colour='centroid varying vec3 vColor;'
+      shader.vertexShader=shader.vertexShader.replace('#include <color_pars_vertex>',colour)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_pars_fragment>',colour)
       // A strip of overhead light moves across the vinyl and the steel
       // when the camera changes. Evaluate once per vertex, borrowing the
       // existing colour interpolation and leaving the atlas sample alone.

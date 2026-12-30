@@ -47,6 +47,8 @@ Old `/dmt/touch.html` links redirect to `/dmt/` with their settings. Old Trampol
 
 [The site builder](../../web/home/build.mjs) uses the existing offline bundles and adds a return link to the hosted copies. The standalone games, `npm run play`, native iPhone builds and Power Tumbling keep their own entry points.
 
+Mobile browsers (detected by device and pointer signals rather than viewport width, so narrow desktop windows stay playable) see a mobile screen instead of the browser games and are redirected from `/trampoline.html` and `/dmt/` back to `/`. By default it shows **Coming soon** and directs visitors to play on desktop. Set `TRAMPED_IOS_APP_URL` and/or `TRAMPED_ANDROID_APP_URL` (HTTPS URLs) before running `npm run build:site` to render a store download link for that platform.
+
 ## Reproduce the poster artwork
 
 The orange panel uses [Watch pass](../../web/dmt/replay.js) from the merged [run and two-foot entry](../../web/dmt/entry.js). The [exporter](../../web/home/render-entry.js) samples the actual hurdle **520 ms after takeoff**. With the current 5 ms simulation step that is replay index 660, 18 steps or 90 ms before first bed contact. The pose comes from `stride`, and `entryAnchor` places the athlete relative to the inclined bed. Both are rendered in one transparent frame so resizing the page preserves the gap under the feet. Camera, lighting and framing are specific to the poster. There are no pose overrides.

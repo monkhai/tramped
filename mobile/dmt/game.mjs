@@ -5,6 +5,7 @@ import {attr} from '../../web/hud.js'
 import {arenaPicker} from '../../web/arenas/picker.js'
 import {activate,activeKey,chargeLabel,onPress,primaryAction} from '../../web/dmt/action.js'
 import {arena} from '../../web/dmt/arena.js'
+import {followMode} from '../../web/dmt/camera.js'
 import {LivePass,picture} from '../../web/dmt/presentation.js'
 import {frame,replay,replayIndex} from '../../web/dmt/replay.js'
 import {clamp} from '../../web/dmt/course.js'
@@ -31,9 +32,9 @@ const {start:startFrames,invalidate}=frameLoop(canvas)
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const url=new URLSearchParams(location.search)
 const routine=examplePicker()
-let game=new LivePass({},meter,clips),camera=0,draw=null,review=null
+let game=new LivePass({},meter,clips),draw=null,review=null
 const controller=pads(send)
-let previous=null,lastFeedback='',cameraTimer
+let previous=null,lastFeedback=''
 const clock=inputClock(dt=>game.advance(Math.min(.5,dt)),()=>game)
 const hosted=!!document.querySelector('.games-link')
 if(!hosted)document.body.classList.add('offline')
@@ -53,7 +54,6 @@ const arenas=arenaPicker('dmt',()=>{
 })
 const haptic=kind=>window.webkit?.messageHandlers?.feedback?.postMessage(kind)
 const pressed=runSaver('touch',()=>review?.demo?null:game,()=>arenas.current.id)
-const views=['Follow','Side','High']
 function reset(){
   controller.clear()
   review=null
@@ -122,17 +122,6 @@ function leave(){
   invalidate()
   clock.reset()
 }
-function switchCamera(){
-  camera=(camera+1)%3
-  text('lens',views[camera])
-  attr($('view'),'aria-label','Camera, '+views[camera])
-  text('cameraName',views[camera])
-  show('cameraName',true)
-  clearTimeout(cameraTimer)
-  cameraTimer=setTimeout(()=>show('cameraName',false),1000)
-  invalidate()
-}
-
 function display(s){
   const done=s.ended&&s.t>=(s.result.readyAt??.32)
   const view=review?(review.demo?'demo':'replay'):s.ready?'ready':done?'result':'live'
@@ -230,7 +219,6 @@ $('seek').addEventListener('input',e=>{
   review.i=Number(e.currentTarget.value)
   invalidate()
 })
-bind('view',switchCamera)
 for(const id of ['restart','again'])bind(id,()=>reset())
 bind('guide',()=>{help.showModal();clock.reset();previous=null})
 for(const id of ['dismiss','understood'])bind(id,()=>help.close())
@@ -239,10 +227,9 @@ addEventListener('keydown',e=>{
   if(e.target.tagName==='SELECT')return
   if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey||e.metaKey||arenas.open||help.open||!draw)return
   if(e.code==='Space'&&e.target.tagName==='BUTTON')return
-  if(!controls.includes(e.code)&&!['Space','KeyC','KeyR','KeyV','Escape'].includes(e.code))return
+  if(!controls.includes(e.code)&&!['Space','KeyR','KeyV','Escape'].includes(e.code))return
   e.preventDefault()
   if(e.repeat)return
-  if(e.code==='KeyC')return switchCamera()
   if(e.code==='KeyR')return reset()
   if(review){
     if(e.code==='Space')playback()
@@ -283,7 +270,7 @@ function loop(now,dirty){
   }
   previous=now
   if(__PREVIEW_STATS__)perf?.draw()
-  draw(picture(game,s,review),camera,review?.dip)
+  draw(picture(game,s,review),followMode)
   display(s)
   if(__PREVIEW_STATS__)perf?.end()
   return review?review.play:game.phase!=='ready'

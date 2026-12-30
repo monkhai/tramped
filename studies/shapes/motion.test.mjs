@@ -95,8 +95,8 @@ test('entry depends on the incoming flip and half-twist parity, independent of f
 // Two real, untwisted singles. The fixed keyboard replay runs through
 // both parts of each bounce without consulting the recorder's cut points.
 for (const [arrival, exit, arrow, first, low, release, end] of [
-  ['blind', 'forward', 'ArrowRight', 396, 472, 476, 510],
-  ['visible', 'backward', 'ArrowLeft', 395, 473, 477, 515]
+  ['blind', 'forward', 'ArrowRight', 397, 472, 476, 507],
+  ['visible', 'backward', 'ArrowLeft', 396, 473, 477, 511]
 ]) {
   test(arrival + ' entry and ' + exit + ' exit share the exact bottom of a connected bounce', () => {
     const game = createPracticeFlight(meter, clips)
@@ -122,7 +122,8 @@ for (const [arrival, exit, arrow, first, low, release, end] of [
     assert.notEqual(a.frames.at(-1).pose, b.frames[0].pose)
     assert.equal(b.frames[0].airY, Math.min(...ticks.slice(first).map(f => f.airY)))
     assert.equal(b.frames.at(-1).phase, 'air')
-    assert.equal(Math.sign(b.frames.at(-1).spin), exit === 'forward' ? -1 : 1)
+    // At toe-off the picture samples the tick just before the impulse.
+    assert.equal(Math.sign(game.spin), exit === 'forward' ? -1 : 1)
   })
 }
 

@@ -13,6 +13,7 @@ import {dismountContact} from '../film/dismount-contact.js'
 import {launchHeight} from './approach.js'
 import {trackHeight,floor,mat} from './course.js'
 import {courseView,bedPreview} from './camera.js'
+import {attr} from '../hud.js'
 
 const lerp=T.MathUtils.lerp
 function training({daylight,finishes}={}){
@@ -77,6 +78,7 @@ export async function arena(canvas,window,{embedded=false,arenas,look,preview,bu
       prevRatio=devicePixelRatio
       prevReduced=reduced
     }
+    attr(canvas,'data-view',mode)
     camera.zoom=look?(canvas.magnification??1):1
     // Only the embedded phone layout places the timing bar over the canvas.
     const inset=!look&&embedded&&innerWidth>=560&&innerWidth>innerHeight?Math.min(.23,74/height):0

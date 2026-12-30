@@ -20,7 +20,7 @@ test('the reach follows the incoming swing and the chest opens later, without ch
   const before = structuredClone(game)
   const draft = contactDraft(game, 'v3', 'male')
   assert.equal(draft.contact, 43)
-  assert.equal(draft.frames.length, 77)
+  assert.equal(draft.frames.length, 76)
   for (const [i, frame] of draft.frames.entries()) {
     assert.equal(frame.visualAngle, game.frames[i].visualAngle)
     assert.deepEqual(frame.surface, game.frames[i].surface)
@@ -32,7 +32,7 @@ test('the reach follows the incoming swing and the chest opens later, without ch
   assert.ok(pose(21).chest < 0)
   assert.ok(pose(28).shoulder < 110 && pose(28).chest < 0)
   assert.ok(pose(33).ankle > pose(43).ankle)
-  assert.ok(pose(43).shoulder < pose(60).shoulder && pose(60).shoulder < pose(76).shoulder)
+  assert.ok(pose(43).shoulder < pose(60).shoulder && pose(60).shoulder < draft.frames.at(-1).pose.shoulder)
   const {lumbar, middle, chest} = pose(draft.contact)
   assert.ok(lumbar < 0 && lumbar >= -2, 'only slight lower back extension')
   assert.ok(chest < middle && middle < lumbar && middle + chest < -20, 'extension through the upper back')
@@ -123,7 +123,7 @@ for (const athlete of ['male', 'female']) {
     const y = joint => joint.matrixWorld.elements[13]
     assert.deepEqual(take.frames[0].pose, original.frames[0].pose)
     assert.equal(take.contact, 43)
-    assert.equal(take.frames.length, 79)
+    assert.equal(take.frames.length, 78)
     const midfoot = take.frames[take.contact].x
     let priorTilt = Infinity, priorHip = 0
     let plant, priorKnee, priorArm, priorSpeed, priorOpening, lastAir, armsOpen
@@ -179,7 +179,7 @@ for (const athlete of ['male', 'female']) {
       }
       const setback = midfoot - x(hip)
       assert.ok(setback > -.001 && setback < .035, 'hips stay over the feet')
-      if (i === take.contact || i === 78) assert.ok(Math.abs(setback) < .001)
+      if (i === take.contact || i === take.frames.length - 1) assert.ok(Math.abs(setback) < .001)
       if (i === 52) assert.ok(setback > .02, 'rotate over planted ankles during compression')
       if (armsOpen === undefined && frame.pose.shoulder === 180) {
         armsOpen = i
@@ -221,8 +221,8 @@ test('entry links select only their own drafts, including after first contact', 
     const link = frameLink('https://local.test/shapes.html', {...position, athlete: 'female'})
     assert.deepEqual(library.open(readPosition(new URL(link).hash)), position)
   }
-  assert.equal(library.open(readPosition('#entry/blind/v3/999')).frame, 76)
-  assert.equal(library.open(readPosition('#entry/visible/v1/999')).frame, 78)
+  assert.equal(library.open(readPosition('#entry/blind/v3/999')).frame, 75)
+  assert.equal(library.open(readPosition('#entry/visible/v1/999')).frame, 77)
   assert.equal(readPosition('#entry/visible/43').draft, undefined)
   assert.equal(readPosition('#entry/blind/43').draft, undefined)
   for (const key of ['entry/visible/v2', 'entry/visible/v3', 'exit/forward/v3', 'takeoff-pike/backward/v2', 'entry/blind/v1',

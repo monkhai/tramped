@@ -22,34 +22,41 @@ function springFit(coils,bed){
   const a=source.array,b=draw.array
   const {width,height,widthSegments:nx,heightSegments:nz}=bed.parameters
   const row=3*(nx+1),hooks=[]
+  let seatX=0,seatZ=0
   for(let k=0;k<a.length;k+=16){
+    // The rail eyes are at local x = .2, inside the steel tubes.
+    seatX=Math.max(seatX,Math.abs(a[k+12]+.2*a[k]))
+    seatZ=Math.max(seatZ,Math.abs(a[k+14]+.2*a[k+2]))
     const x=a[k+12]*nx/width+nx/2,z=a[k+14]*nz/height+nz/2
     const i=Math.floor(x),j=Math.floor(z)
     const radius=Math.hypot(a[k+8],a[k+10])
-    hooks.push({l:j*row+3*i+2,u:x-i,v:z-j,radius})
+    hooks.push({l:j*row+3*i+1,u:x-i,v:z-j,radius})
   }
   function fit(p){
     b.set(a)
     for(let k=0,h=0;k<a.length;k+=16,h++){
       const {l,u,v,radius}=hooks[h],r=l+row
-      const z=triangleHeight(p[l],p[l+3],p[r],p[r+3],u,v)
+      const y=triangleHeight(p[l],p[l+3],p[r],p[r+3],u,v)
+      const z=triangleHeight(p[l+1],p[l+4],p[r+1],p[r+4],u,v)
       // The original local x interval [0, .2] still spans both eyes.
       // Keep the rail seat fixed, the winding count and corner gauges
       // intact, and rebuild an orthogonal basis for the steel normals.
-      const dx=a[k],dy=a[k+1],dz=a[k+2]+5*(a[k+14]-z)
+      const dx=a[k],dy=a[k+1]+5*(a[k+13]-y),dz=a[k+2]+5*(a[k+14]-z)
       const horizontal=dx*dx+dz*dz
       const side=radius/Math.sqrt(horizontal),up=side/Math.sqrt(horizontal+dy*dy)
+      b[k+1]=dy
       b[k+2]=dz
       b[k+4]=-dx*dy*up
       b[k+5]=horizontal*up
       b[k+6]=-dz*dy*up
       b[k+8]=-dz*side
       b[k+10]=dx*side
+      b[k+13]=y
       b[k+14]=z
     }
     draw.needsUpdate=true
   }
-  return {source,draw,fit}
+  return {source,draw,fit,seatX,seatZ}
 }
 
 // Take up the extra length of each transverse tape from the protected
@@ -69,6 +76,60 @@ function pullHalf(source,p,row,first,step,gain){
     }
   }
   return peak
+}
+
+// Round the bottom of a taut tape, then ease its slope towards the rail.
+// The binding sits partway along this curve. The spring spans the rest.
+function roundedDistance(x,radius){
+  return Math.sqrt(x*x+radius*radius)-radius
+}
+
+function tensionSpan(bed,{seatX,seatZ},rows){
+  const {height,widthSegments:nx,heightSegments:nz}=bed.parameters
+  const source=bed.attributes.position.array,row=3*(nx+1)
+  const along=new Float64Array(nx+1),radius=new Float64Array(nx+1),shift=new Float64Array(nx+1)
+  const across=roundedDistance(seatZ,.12),half=height/2,free=rows*height/nz
+  const support=half-free
+  return (p,peak)=>{
+    // Average the loaded centre line, weighting the low points most.
+    // A minimum alone would jump between the two flat support columns.
+    let depth=0,moment=0,mass=0
+    for(let k=row*nz/2;k<row*(nz/2+1);k+=3){
+      const d=Math.max(0,-source[k+1]),w=d*d*d
+      depth=Math.max(depth,d)
+      moment+=source[k]*w
+      mass+=w
+    }
+    const load=ease(depth,.125,.28)
+    if(!load)return false
+    const centre=moment/mass
+    const left=roundedDistance(seatX+centre,.22),right=roundedDistance(seatX-centre,.22)
+    // Share the measured take-up across the loaded tapes. The transverse
+    // ramp below has a maximum slope of 4/3, so cap it at 45% of the
+    // free span to keep at least 40% of each row's original spacing.
+    const pull=ease(depth,.20,.34),take=Math.min(.90*peak,.45*free)
+    for(let i=0;i<=nx;i++){
+      const x=source[3*i]-centre,u=roundedDistance(x,.22)/(x<0?left:right)
+      along[i]=(1-u)/(1+.5*u)
+      shift[i]=take/(1+(x/half)**2)**2
+      radius[i]=x*x
+    }
+    for(let j=0,k=1;j<=nz;j++){
+      // Round the transition around both soles. Past the 28 cm stance,
+      // the tapes cross the short span in half the distance.
+      const z=source[k+1],outside=(2*Math.max(0,Math.abs(z)-.14))**2
+      const t=Math.max(0,1-Math.min(j,nz-j)/rows)
+      const travel=Math.sign(z)*t*t*(2-t)
+      for(let i=0;i<=nx;i++,k+=3){
+        const h=along[i],blend=load*ease(Math.sqrt(radius[i]+outside),support,.95)
+        if(!blend)continue
+        p[k+1]+=pull*(z-travel*shift[i]-p[k+1])
+        const v=roundedDistance(p[k+1],.12)/across
+        p[k]+=blend*(-depth*h*(1-v)/(1+.5*v)-p[k])
+      }
+    }
+    return true
+  }
 }
 
 // The fitted sock can rotate onto the toe or the side of the ball. Keep
@@ -218,6 +279,7 @@ export function createTension({bed,suspension},rig,backend={}){
   // Keep the whole contact patch and a margin for both rolled soles.
   // Ease the pull in over three rows outside that fixed strip.
   const pitch=height/nz,row=3*(nx+1),rows=nz/2-Math.ceil(.43/pitch)
+  const span=tensionSpan(source,springs,rows)
   const near=new Float64Array(rows),far=new Float64Array(rows)
   for(let j=0;j<rows;j++){
     const t=Math.min(1,(j+.5)/3)
@@ -253,12 +315,15 @@ export function createTension({bed,suspension},rig,backend={}){
       // Pull the hem from the original mesh before lifting the centre.
       // Changing toe clearance cannot change any spring attachment.
       const peak=pull(position.array,p,rows)
+      if(fit)patch.lift(p)
+      const loaded=span(p,peak)
+      // Fit hands and clothing against the final surface on seat drops.
       const pressed=sitting&&imprint.lower(p)
-      moving=pressed||peak>.00001
+      moving=loaded||pressed||peak>.00001
       if(moving){
-        if(fit)patch.lift(p)
-        if(!fit&&!pressed)lit.array.set(normal.array)
-        light(p,lit.array,fit||pressed?nz:rows)
+        const full=loaded||fit||pressed
+        if(!full)lit.array.set(normal.array)
+        light(p,lit.array,full?nz:rows)
         if(version!==position.version)springs.fit(p)
         moved.needsUpdate=lit.needsUpdate=true
       }

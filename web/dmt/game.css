@@ -44,7 +44,6 @@ body[data-view=load] .deck{visibility:hidden}
 #sound[aria-pressed=true]{background:var(--sun);color:var(--ink)}
 @media(max-width:600px){
   #description .keys{display:none}
-  #replayCamera{display:none}
   #transport .row{gap:4px}
 }
 

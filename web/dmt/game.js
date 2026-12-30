@@ -4,7 +4,7 @@ import {previewMeter} from '../preview-stats.js'
 import {attr,flipCharge} from '../hud.js'
 import {renderBudget} from '../film/render-budget.js'
 import {cameraZoom} from '../film/zoom.js'
-import {sideMode,frontMode} from './camera.js'
+import {followMode} from './camera.js'
 import {rankedGame} from '../ranked/game.js'
 import {arenaPicker} from '../arenas/picker.js'
 import {gameLighting} from '../visuals/game-light.js'
@@ -33,19 +33,19 @@ const visible=(id,on)=>{if($(id).hidden===!!on)$(id).hidden=!on}
 const current=(id,on)=>attr($(id),'aria-pressed',on)
 const meter=bodyMeter(),sound=gymSound(),clips=session(poses,__CLIPS__).clips
 const simKeys=new Set(commands)
-const shortcuts=new Set(['KeyA','KeyH','KeyC','KeyR','KeyP','KeyV','Escape','Slash'])
+const shortcuts=new Set(['KeyA','KeyH','KeyR','KeyP','KeyV','Escape','Slash'])
 const buttons=[...document.querySelectorAll('.pads button')]
 const keyboard=new Set()
 const controller=pads(send)
 const routine=examplePicker()
 let actionHeld=false
-let game=new LivePass({},meter,clips),review=null,camera=0,previous=null,ready=false
+let game=new LivePass({},meter,clips),review=null,previous=null,ready=false
 let render,pausedInputs
 const mountFrames=[]
 // Warm the course with the selected example and reuse it on first playback.
 const initialRoutine=routine.value
 const preview=replay({...game.settings,routine:initialRoutine},meter,null,clips)
-cameraZoom(canvas,'dmt',invalidate)
+cameraZoom(canvas,'dmt.follow',invalidate,$('watch'))
 const budget=renderBudget($('reduceGPU'),invalidate)
 const arenas=arenaPicker('dmt',()=>{clock.reset();previous=null;invalidate()},{onOpen:cancelInputs})
 // The two hosted routes share a bundle. Pick the same layout as Home
@@ -194,14 +194,6 @@ function switchSound(){
     $('sound').title='Audio unavailable'
   }
 }
-const views=[['Side',sideMode],['Follow',0],['High',2],['Front',frontMode]]
-function switchCamera(){
-  camera=(camera+1)%views.length
-  const [view]=views[camera]
-  text('replayCamera',view)
-  $('camera').setAttribute('aria-label','Change camera, current view '+view)
-  invalidate()
-}
 function showReplay(demo){
   if(!ready||!demo&&!game.ended)return
   cancelInputs()
@@ -323,9 +315,7 @@ for(const b of buttons){
     if(key==='ArrowUp')controller.up('assist:'+key,e.timeStamp)
   }
 }
-bind('camera',switchCamera)
 bind('sound',switchSound)
-bind('replayCamera',switchCamera)
 bind('help',guide)
 bind('resume',guide)
 bind('watch',()=>review?endReplay():showReplay(true))
@@ -352,7 +342,6 @@ addEventListener('keydown',e=>{
   if(review&&['ArrowLeft','ArrowRight'].includes(key))return seek(Math.floor(review.i)+(key==='ArrowLeft'?-1:1))
   if(e.repeat)return
   if(key==='KeyR')return reset()
-  if(key==='KeyC')return switchCamera()
   if(key==='KeyA')return switchSound()
   if(key==='KeyH'||key==='Slash'||key==='Escape'&&!review)return guide()
   if(review){
@@ -423,7 +412,7 @@ function loop(now,dirty){
     game.picture(s,ranked.waiting?null:clock.pictureFraction(now),dirty)
   if(!sample)return clock.running
   if(__PREVIEW_STATS__)perf?.draw()
-  render(sample,views[camera][1],review?.dip,review?null:mountFrames,{
+  render(sample,followMode,false,review?null:mountFrames,{
     source:review?.frames??game,
     time:review?(sample===s?Math.floor(review.i):review.i)*stepFrame:sample.total,
     speed:review?(review.play?review.speed*game.timeScale:0):game.timeScale

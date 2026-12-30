@@ -125,7 +125,7 @@ function compress(frame, target, legs, load, elapsed) {
     pose.elbow = lerp(target.elbow, 0, swing)
     // The linear part carries the slow opening through contact. Most of
     // the rise comes later, leaving the hips bent when the arms finish.
-    const rise = lerp(load ** 2.4, load, .33)
+    const rise = lerp(load ** 3, load, .33)
     // Carry the turn around the planted ankles. Rotate the thigh and
     // trunk together, preserving hip flexion and settling over midfoot.
     const turn = 12 * load * (1 - load) ** 1.6

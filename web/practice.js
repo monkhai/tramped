@@ -3,8 +3,7 @@ import {frameLoop} from './frames.js'
 import {previewMeter} from './preview-stats.js'
 import {attr,flipCharge} from './hud.js'
 import {renderBudget} from './film/render-budget.js'
-import {cameraZoom} from './film/zoom.js'
-import {frontAzimuth} from './film/camera.js'
+import {cameraControls} from './camera-controls.js'
 import {rankedGame} from './ranked/game.js'
 import {arenaPicker} from './arenas/picker.js'
 import {gameLighting} from './visuals/game-light.js'
@@ -45,12 +44,10 @@ const arenas=arenaPicker('trampoline',()=>{
   if(run!==player)run.game.setSafetyPlatforms(arenas.competing)
   invalidate()
 })
-let view=0,capturing=null,selectedMinutes=0,ready=false
-cameraZoom(canvas,'trampoline',invalidate)
-const cameras=[
-  ['Side',0,1],['Angled right',.55,1],['Angled left',-.55,1],
-  ['Close',.49,1.92],['Wide',0,.9],['Front',frontAzimuth,1],
-]
+let capturing=null,selectedMinutes=0,ready=false
+const camera=cameraControls(canvas,invalidate)
+const jumpLoop={...strongHeightRun,label:'Jump loop',seconds:Infinity,
+  input(game){if(game.phase==='ready')game.press('Space')}}
 const physical=new Map(),pointers=new Map()
 const maps=[$('play'),$('keys')]
 
@@ -78,6 +75,9 @@ function change(next){
   $('demo').setAttribute('aria-label',action)
   $('demo').title=action
   $('demo').querySelector('use').setAttribute('href',demo?'#stop-icon':'#play-icon')
+  const looping=run.example===jumpLoop
+  $('loopJumps').querySelector('span').textContent=looping?'Stop loop':'Loop jumps'
+  $('loopJumps').querySelector('use').setAttribute('href',looping?'#stop-icon':'#play-icon')
   $('playback').hidden=!demo
   $('mode').textContent=run.example?.label??''
   $('rate').textContent='1×'
@@ -106,10 +106,10 @@ function recenter(retry=false){
   run.board.recenter()
   clock.reset()
 }
-function camera(){
-  view=(view+1)%cameras.length
-  $('camera').setAttribute('aria-label','Change camera, current view '+cameras[view][0])
-  invalidate()
+$('loopJumps').onclick=()=>{
+  if(!ready||ranked?.active||ranked?.open)return
+  if(run.example===jumpLoop)change(player)
+  else startDemo(jumpLoop)
 }
 $('rate').onclick=()=>{
   if(!run.example)return
@@ -124,7 +124,7 @@ $('retry').onclick=()=>recenter(true)
 let pausedRun=null
 function snapshot(){
   if(run!==player)return null
-  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view,ended:run.board.ended})
+  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view:0,ended:run.board.ended})
 }
 async function download(){
   this.blur()
@@ -137,7 +137,6 @@ async function download(){
   }
 }
 $('savePaused').onclick=$('saveRun').onclick=download
-$('camera').onclick=camera
 $('demo').onclick=()=>run.example?change(player):startDemo(exampleRun)
 
 function chooseMinutes(v){
@@ -212,7 +211,7 @@ function displayKeys(){
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
     label(map.ArrowLeft)+' and '+label(map.KeyS)+' for a tucked Cody from your stomach (450°) or a back pullover (270°). '+
     'For a seat drop, hold '+label(map.KeyD)+' through an upright landing.'
-  $('camera').title='Camera ('+label(map.KeyC)+')'
+  $('camera').title='Camera settings ('+label(map.KeyC)+')'
   $('reset').title='Recenter ('+label(map.KeyR)+')'
 }
 function saveKeys(next,message){
@@ -234,7 +233,7 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
 function press(action,timestamp,twist){
-  if(action==='KeyC'){camera();return}
+  if(action==='KeyC'){camera.setOpen(!camera.open);return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
   if(action==='ArrowUp'&&!run.board.ended&&run.game.phase!=='miss'){
@@ -280,9 +279,11 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
-  if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom,#saveRun'))return
+  if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom,#camera,#cameraPanel,#saveRun'))return
+  if(e.target.matches?.('#cameraPanel input')&&e.code.startsWith('Arrow'))return
   if(e.code==='Escape'){
     e.preventDefault()
+    if(!e.repeat&&camera.open&&!menu.open){camera.setOpen(false);return}
     if(!e.repeat)capturing?setCapture(null):menu.open?closeMenu():openMenu()
     return
   }
@@ -377,7 +378,7 @@ function display(stats){
   attr(canvas,'data-twist',Math.round(s.twist*360))
   attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')
   attr(canvas,'data-preparing',s.preparing?s.turns[0].shape:'')
-  attr(canvas,'data-view',view)
+  attr(canvas,'data-view',0)
 }
 function advance(seconds){
   const {game:s,board,example}=run
@@ -445,9 +446,8 @@ async function init(){
       pending=false
       const picture=rankedView?rankedView(ranked.waiting?null:clock.pictureFraction(now),updated):run.game
       if(picture){
-        const [,azimuth,zoom]=cameras[view]
         if(__PREVIEW_STATS__)perf?.draw()
-        display(world.render(picture,azimuth,zoom))
+        display(world.render(picture))
         if(__PREVIEW_STATS__)perf?.end()
         ranked?.painted()
       }
@@ -462,6 +462,7 @@ async function init(){
   }
   $('loader').hidden=true
   ready=true
+  if(new URLSearchParams(location.search).get('camera')==='1')camera.setOpen(true)
   rankedGame('trampoline',{
     invalidate,
     start(next){

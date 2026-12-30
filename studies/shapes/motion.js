@@ -106,15 +106,13 @@ export function record(game, id, direction) {
     until(() => game.count === 1 && game.stage === 'fall')
     capture = true
     game.press(arrow)
-    // The solver confirms a landing over several ticks. The first frame
-    // showing contact is the sample after the collision gap closes.
-    until(() => game.clearance <= 0)
-    const contact = frames.length
+    // The released sheet settles before this return, while the collision
+    // grid can still be ringing. Mark the sampled foot crossing the cloth.
+    until(() => frames.at(-1)?.hullY <= 0)
+    const contact = frames.length - 1
     until(() => game.stage === 'rebound')
     game.release(arrow)
-    // The fitted sheet unloads just ahead of the collision surface. The
-    // first positive gap tick already displays daylight under the toes.
-    until(() => game.count === 2 && game.clearance > 0)
+    until(() => game.count === 2 && frames.at(-1).hullY > 0)
     const landing = game.lastLanding
     if (landing?.to !== 'feet' || (id === 'entry' && entrySide(landing) !== direction)) {
       throw Error('Unexpected landing for ' + label(id, direction))
