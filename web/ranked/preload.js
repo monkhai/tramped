@@ -1,7 +1,11 @@
 import {leaderboardAvailable,rankedSocket} from './api.js'
+import {isMobileBrowser} from '../home/mobile-gate.js'
 import {previewUrl} from '../home/options.js'
 import {preload} from '../home/preload.js'
 
+if (isMobileBrowser()) {
+  location.replace('/')
+} else {
 // The same venue still used on Home can stand in for the first frame
 // while the 3D renderer loads. No second full-screen loading page.
 const params = new URLSearchParams(location.search)
@@ -36,3 +40,4 @@ leaderboardAvailable().then(enabled => {
     return pending
   }
 })
+}

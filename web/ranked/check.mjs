@@ -239,7 +239,7 @@ async function cancelAndRestart(touch,tap) {
 }
 
 async function touchControls() {
-  const touch = await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true})
+  const touch = await browser.newPage({viewport:{width:844,height:390},isMobile:false,hasTouch:true})
   countReservations(touch)
   touch.on('pageerror',error=>errors.push(error.message))
   const tap = name => touch.getByRole('button',{name,exact:true}).tap()
