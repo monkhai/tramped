@@ -76,6 +76,13 @@ function compress(frame, target, legs, load) {
   // Follow the slowing sheet until both entries stack at its lowest point.
   const pose = {...frame.pose}
   for (const key in bottom) pose[key] = lerp(target[key], bottom[key], load)
+  if (legs === bottomLegs.visible) {
+    // Open the hips sooner as the knees extend. Take the same angle
+    // out of shoulder flexion to preserve the arm swing in world space.
+    const opening = .55 * load * load * pose.lean
+    pose.lean -= opening
+    pose.shoulder -= opening
+  }
   const bend = smoothstep(load, 0, 1)
   const thigh = lerp(target.hip, legs.hip, bend)
   pose.knee = lerp(target.knee, legs.knee, bend)

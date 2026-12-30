@@ -151,6 +151,11 @@ for (const athlete of ['male', 'female']) {
       } else {
         assert.ok(frame.pose.knee < priorKnee && frame.pose.knee >= 0, 'knees open throughout compression at ' + i)
         assert.ok(reach <= priorReach && reach >= -1e-6, 'trunk rises without leaning back')
+        if (i === 60) {
+          const lean = Math.atan2(reach, y(shoulder) - y(hip)) * 180 / Math.PI
+          assert.ok(Math.abs(lean / 40 - frame.pose.knee / 22) < .025, 'hip opening keeps up with the knees')
+          assert.ok(Math.abs(arm - 142.5) < .3, 'arm swing keeps its timing')
+        }
       }
       assert.ok(Math.abs(gap) < 1e-6)
       for (const side of rig.sides) {
