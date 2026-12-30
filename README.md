@@ -69,6 +69,10 @@ Taps on the bed queue turns for takeoff. Each airborne twist tap applies to the 
 
 The **Seat drop** demo shows an upright pike landing. Hold D into contact, then release it to return to feet. The athlete extends the wrists, turns both palms down beside the hips and points the fingers toward the toes. The hand contact follows the webbing visually without adding another jump impulse. [Play the demo](http://127.0.0.1:5280/?demo=seat) or [watch the close-up](design/renders/motion/seat.mp4).
 
+### Bed rebound
+
+Select **Wide** and hold **Space** to watch the red cross after takeoff. The [unloaded bed](web/visuals/free-bed.md) vibrates about once every 130 ms of simulation time. The rebound starts where the gymnast pushed off and fades as they rise.
+
 ### Twists and opening
 
 Trampoline uses the same [flight controller](web/twist-flight.js) in Free Play, ranked routines and the iPhone game. Older links with tuning parameters open the regular game.

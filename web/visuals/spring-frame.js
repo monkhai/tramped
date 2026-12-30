@@ -8,6 +8,7 @@ import {armReach,backPose,feetPose,flatApproach} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
 import {OutBounce} from './out-bounce.js'
+import {freeBed} from './free-bed.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
 
@@ -152,6 +153,7 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.outBounce=null
     this.previousFrame=null
+    this.bedRelease=null
     this.openingToSeat=false
     this.frontDuration=null
     this.frontTilt=this.frontProgress=this.frontReach=0
@@ -166,12 +168,19 @@ export class PlayableSpring extends SpringFlight {
       frame.surface={...frame.surface,heights:frame.surface.heights.slice()}
       this.previousFrame=frame
     }
-    const wasPike=this.nextShape==='pike'
+    const wasPike=this.nextShape==='pike',low=this.hullY
     this.lastDrop=this.dropView
     if(this.outBounce?.bottom)this.outBounce.settle(this,dt)
     else{
       super.step(dt)
       this.outBounce?.guide(this)
+    }
+    // Support confirmation can precede or follow the sheet crossing rest.
+    // Capture that crossing once per stroke, even on a skipped display frame.
+    if(this.stroke&&low<=0&&this.hullY>0&&this.v>0&&
+       (!this.bedRelease||this.bedRelease.time<this.stroke.time)){
+      const u=-low/(this.hullY-low)
+      this.bedRelease={time:this.total-dt*(1-u),x:lerp(this.previousFrame.x,this.x,u),speed:this.v}
     }
     advanceView(this,dt)
     advanceFront(this,dt)
@@ -209,6 +218,7 @@ export function springFrame(game){
     const heights=new Float64Array(b.length)
     for(let i=0;i<b.length;i++)heights[i]=lerp(a[i],b[i],u)
     frame.surface={...frame.surface,heights}
+    if(!frame.planted)freeBed(frame,game.support,game.bedRelease,game.total-game.stepSize*(1-u))
   }
   const {support,action,activeShape,nextShape,turns,liftoffSupport,curve}=game
   return Object.assign(frame,{support,action,activeShape,nextShape,turns,liftoffSupport,curve,cameraDrop:game.cameraDrop})
