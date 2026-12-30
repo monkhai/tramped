@@ -20,6 +20,11 @@ main:has(#cameraPanel:not([hidden])):not(.picture-only)>.deck{grid-area:deck}
 }
 canvas.positioning{touch-action:none;cursor:grab}
 canvas.positioning:active{cursor:grabbing}
+#cameraTarget{
+  position:absolute;z-index:1;width:10px;height:10px;transform:translate(-50%,-50%);
+  background:var(--mint);border:2px solid var(--ink);border-radius:50%;
+  pointer-events:none;box-shadow:0 0 0 1px #fff9
+}
 #cameraGuides{
   position:absolute;inset-inline:0;pointer-events:none;
   border-block:1px dashed #ffe09e;filter:drop-shadow(0 1px 1px #14192cbb)
@@ -43,12 +48,25 @@ canvas.positioning:active{cursor:grabbing}
   font-weight:600;font-size:14px;line-height:20px;margin:5px 0
 }
 #cameraPanel output{font-weight:700;color:var(--mint)}
+#cameraPanel label:has(:disabled){opacity:.6}
+#cameraPanel input:disabled{cursor:default}
 #cameraPanel input{
   grid-column:1/-1;width:100%;margin:0;height:28px;cursor:pointer;accent-color:var(--sun)
 }
 #cameraPanel p{font-size:13px;line-height:1.4;color:var(--fog)}
 #cameraFollow,.camera-actions{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
-#cameraMargins p{margin:0 0 10px}
+#cameraMargins{margin-top:12px}
+#cameraMargins p{margin:0 0 6px}
+#cameraMotion,#cameraMargins{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px
+}
+#cameraMargins p{grid-column:1/-1}
+#cameraPanel :is(#cameraMotion,#cameraMargins) label{font-size:13px}
+#cameraPanel :is(#cameraMotion,#cameraMargins) input{height:32px}
+@media(min-width:681px) and (max-width:1180px),(min-width:501px) and (max-width:680px) and (orientation:landscape){
+  #cameraPanel :is(#cameraMotion,#cameraMargins) label{grid-template-columns:1fr}
+  #cameraPanel :is(#cameraMotion,#cameraMargins) input{grid-row:3}
+}
 #cameraPanel .camera-actions button{min-height:42px;font-size:13px;gap:6px}
 #cameraPanel #loopJumps{flex:none;color:var(--sun);gap:6px;font-size:13px;padding-inline:12px}
 #loopJumps svg{width:14px;height:14px}
@@ -66,6 +84,7 @@ canvas.positioning:active{cursor:grabbing}
   .camera-heading{position:sticky;z-index:1;top:0;background:#12253e;padding:6px 0;margin:0}
   .camera-heading h2{font-size:17px}
   .camera-options{margin-bottom:6px}
+  #cameraMotion,#cameraMargins{display:block}
   #cameraPanel label{grid-template-columns:98px 1fr 56px;gap:6px;margin:2px 0;font-size:13px}
   #cameraPanel input{grid-column:2;grid-row:1;height:34px}
   #cameraPanel output{text-align:right}

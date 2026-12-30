@@ -1,12 +1,15 @@
+import {Vector3} from 'three'
 import {cameraZoom} from './film/zoom.js'
 import {wideView,closeView,frameCamera,frameSpan} from './film/practice-camera.js'
 
 const key='tramped.camera.v1'
 const fields={
-  height:['Height',0,8,.1],
+  height:['Base height',0,8,.1],
   bias:['Vertical offset',-1,1,.1],
   distance:['Distance',5,15,.1],
   offset:['Side offset',-3,3,.1],
+  lift:['Height follow',0,100,1],
+  tilt:['Tilt follow',0,100,1],
   top:['Top margin',0,30,1],
   bottom:['Bottom margin',0,30,1]
 }
@@ -29,6 +32,17 @@ function restore(defaults,saved){
 
 export function cameraControls(canvas,invalidate){
   const panel=$('cameraPanel'),button=$('camera'),guides=$('cameraGuides')
+  const target=$('cameraTarget'),point=new Vector3()
+  function showTarget(camera,x,y,top,bottom){
+    camera.updateMatrixWorld()
+    point.set(x,y,0).project(camera)
+    target.style.left=(1+point.x)*50+'%'
+    target.style.top=(1-point.y)*50+'%'
+    if(!guides.hidden){
+      guides.style.top=top*100+'%'
+      guides.style.bottom=bottom*100+'%'
+    }
+  }
   const zoom=cameraZoom(canvas,'trampoline',invalidate)
   const presets=[wideView,closeView]
   const names=['Wide','Close']
@@ -48,7 +62,9 @@ export function cameraControls(canvas,invalidate){
     // After dragging a slider, return the arrow keys to the game.
     input.onpointerup=()=>input.blur()
     sliders[name]=input
-    $(name==='top'||name==='bottom'?'cameraMargins':'cameraPosition').append(row)
+    const group=name==='lift'||name==='tilt'?'cameraMotion':
+      name==='top'||name==='bottom'?'cameraMargins':'cameraPosition'
+    $(group).append(row)
   }
   function show(){
     const view=views[index],always=view.mode==='always'
@@ -63,25 +79,26 @@ export function cameraControls(canvas,invalidate){
     }
     $('cameraMargins').hidden=always
     guides.hidden=panel.hidden||always
-    if(!guides.hidden){
-      guides.style.top=view.top+'%'
-      guides.style.bottom=view.bottom+'%'
-    }
+    target.hidden=panel.hidden
+    const total=view.lift+view.tilt
+    const lift=total?Math.round(100*view.lift/total):0
+    $('cameraMix').textContent=total>100?'Combined move · '+lift+'% height, '+(100-lift)+'% tilt':
+      total===0?'Only the edge safeguard is active.':'Height moves the camera. Tilt pivots it.'
+    sliders.height.disabled=always&&view.lift===100&&!view.tilt
     for(const [field,input] of Object.entries(sliders)){
       const row=input.parentElement
-      row.hidden=field==='bias'?!always:field==='height'&&always
+      row.hidden=field==='bias'&&!always
       if(!(field in view)||row.hidden)continue
       input.value=view[field]
       const value=input.step==='1'?view[field]+'%':view[field].toFixed(1)+' m'
       row.querySelector('output').textContent=value
       input.setAttribute('aria-valuetext',value)
     }
-    $('cameraHint').textContent=always?'Drag to move the gymnast in the frame.':'Drag the picture to move the camera.'
   }
   function update(values){
     const view=views[index]={...views[index],...values}
     // A changed setting is a cut for motion blur, even on an idle frame.
-    canvas.frameCamera=(camera,state)=>frameCamera(camera,state,view)
+    canvas.frameCamera=(camera,state)=>frameCamera(camera,state,view,panel.hidden?null:showTarget)
     show()
     if(values)try{localStorage.setItem(key,JSON.stringify(views))}catch{/* This page only. */}
     invalidate()
@@ -95,6 +112,7 @@ export function cameraControls(canvas,invalidate){
   }
   function setOpen(on){
     panel.hidden=!on
+    invalidate()
     button.setAttribute('aria-expanded',String(on))
     canvas.classList.toggle('positioning',on)
     drag=null

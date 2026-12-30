@@ -29,6 +29,7 @@
 </header>
 <section id="stage" class="practice-stage" aria-label="Practice hall">
   <canvas aria-label="3D gymnast on the trampoline"></canvas>
+  <div id="cameraTarget" aria-hidden="true" hidden></div>
   <div id="cameraGuides" aria-hidden="true" hidden></div>
   <div class="stage-status">
     <div class="stage-pill" id="timer" hidden>
@@ -61,15 +62,17 @@
     <button data-camera="Close" aria-pressed="false">Close</button>
   </div>
   <div id="cameraPosition"></div>
-  <p id="cameraHint"></p>
+  <p id="cameraHint">Drag to reframe. The dot shows the center of mass.</p>
   <div id="cameraFollow">
     <h3>Vertical movement</h3>
     <div class="camera-options" role="group" aria-label="Vertical movement">
       <button data-follow="edges">At edges</button>
       <button data-follow="always">Always</button>
     </div>
+    <div id="cameraMotion"></div>
+    <p id="cameraMix"></p>
     <div id="cameraMargins">
-      <p>Larger margins start the camera sooner. It returns to the set height between jumps.</p>
+      <p>The lines mark limits for the center of mass, with room for a full reach.</p>
     </div>
   </div>
   <div class="camera-actions">

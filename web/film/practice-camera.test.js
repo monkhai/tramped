@@ -117,13 +117,70 @@ test('extreme tuning keeps a full reach visible at zero margin and maximum zoom'
     camera.zoom=2
     for(const mode of ['always','edges'])for(const bias of [-1,1]){
       const view={...wideView,mode,top:0,bottom:0,bias,distance:5,height:8,offset:-3}
-      for(const y of [.2,7.17]){
-        const project=draw(camera,view,y,null,2)
+      for(const tilt of [0,50,100])for(const y of [.2,7.17]){
+        const project=draw(camera,{...view,tilt,lift:100-tilt},y,null,2)
         for(const h of [-1.2,1.24])for(const z of [-.2,.2]){
           const p=project(2,y+h,z)
-          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({mode,aspect,y,h,z,p}))
+          assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1,JSON.stringify({mode,aspect,tilt,y,h,z,p}))
         }
       }
     }
+  }
+})
+
+test('tilt pivots at the base height, lift translates, and mixing preserves the target pixel',()=>{
+  const camera=new PerspectiveCamera(37,16/9,.1,115)
+  for(const mode of ['edges','always']){
+    const view={...closeView,mode,height:3}
+    draw(camera,view,3)
+    const base=camera.position.y
+    for(const y of [.25,6.4]){
+      const target=draw(camera,view,y)(0,y).y
+      const raised=camera.position.y
+      assert.ok(Math.abs(raised-base)>.25)
+      for(const [lift,tilt] of [[0,100],[25,75],[50,50],[100,100]]){
+        const project=draw(camera,{...view,lift,tilt},y)
+        near(camera.position.y,base+(raised-base)*lift/(tilt+lift))
+        near(project(0,y).y,target)
+        assert.ok(camera.rotation.x*(y-3)>0)
+        near(camera.rotation.y,0)
+        near(camera.rotation.z,0)
+      }
+    }
+  }
+})
+
+test('partial tracking can stay still or move less, with a final safeguard at the edge',()=>{
+  const camera=new PerspectiveCamera(37,16/9,.1,115)
+  const view={...closeView,mode:'always',height:2,lift:0,tilt:0}
+  draw(camera,view,2)
+  const base=camera.position.y
+  draw(camera,view,3)
+  near(camera.position.y,base)
+  near(camera.rotation.x,0)
+  draw(camera,{...view,lift:30},3)
+  near(camera.position.y,base+.3)
+  const project=draw(camera,view,7.17)
+  assert.ok(camera.position.y>base)
+  assert.ok(project(0,7.17+1.25).y<1)
+  near(camera.rotation.x,0)
+})
+
+test('the target and camera depend on the center of mass, never on the pose or spin',()=>{
+  const camera=new PerspectiveCamera(37,16/9,.1,115)
+  const view={...closeView,lift:40,tilt:60}
+  let reference
+  for(const pose of ['straight','pike','tuck']){
+    const state={x:.2,airY:5.8,pose,angle:pose==='straight'?0:Math.PI}
+    let limits
+    frameCamera(camera,state,view,(_,x,y,top,bottom)=>{limits=[x,y,top,bottom]})
+    camera.updateMatrixWorld()
+    const result=[...camera.matrixWorld.elements,...limits]
+    if(reference)assert.deepEqual(result,reference)
+    reference=result
+    near(limits[0],state.x)
+    near(limits[1],state.airY)
+    near(limits[2],.12+1.25/7.2)
+    near(limits[3],.06+1.25/7.2)
   }
 })

@@ -65,7 +65,11 @@ Recenter starts the live skill tally again at 1. Pause shows all attempts in the
 
 Taps on the bed queue turns for takeoff. Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
-Open the **camera** in the header and choose **Loop jumps** to try the same bounce hands-free. Drag the picture or use the sliders for height, distance and side offset. **Wide** (14 m) holds the full jump at the default 1×. **Close** (9 m) gives a tighter view. Both keep the lens level and move just enough to catch the gymnast at the frame edges, even when zoomed in. Choose **At edges** and adjust the dashed lines to leave space above and below a full reach, or **Always** to follow the gymnast throughout the bounce. A larger margin starts the movement sooner.
+Open the **camera** in the header and choose **Loop jumps** to try the same bounce hands-free. Drag the picture or use the sliders for base height, distance and side offset. **Wide** (14 m) holds the full jump at 1×. **Close** (9 m) gives a tighter view.
+
+The dot marks the gymnast’s center of mass. **At edges** follows as the dot approaches a dashed line. The lines leave room for a full reach in any pose. Increase the top or bottom margin to start following sooner. **Always** follows throughout the bounce.
+
+**Height follow** moves the camera vertically. **Tilt follow** pivots it up or down. Both views start at 100% height and 0% tilt. Try 50% of each to split the movement evenly. Totals above 100% keep the same ratio and cap the movement at 100%. Lower totals let the gymnast travel farther across the picture. Even at 0% for both, the camera will move to keep the gymnast in frame.
 
 The browser remembers framing and zoom separately for each view. **Copy settings** copies the active values for comparison. **Reset view** restores that view and its zoom. Press **Esc** to close the panel. [Open with the camera panel shown](http://127.0.0.1:5280/?camera=1).
 
