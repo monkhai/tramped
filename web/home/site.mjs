@@ -14,12 +14,15 @@ export const previews = arenas.flatMap(({id}) => ['trampoline','dmt'].flatMap(sp
   ['portrait','landscape','athlete','female'].map(view => id + '-' + sport + '-' + view + '.webp')))
 
 export const games = {
-  'trampoline.html': '../index.html',
-  'dmt/index.html': '../dmt/index.html'
+  'trampoline.html': 'trampoline',
+  'dmt/index.html': 'dmt'
 }
 
 export const siteFiles = ['index.html', ...homeFiles, ...previews.map(name => 'arenas/' + name),
   ...Object.keys(games), 'turntable.html', 'rotation.html', 'shapes.html']
+
+// Only versioned static resource URLs can survive a deployment.
+export const gameAsset = /^[a-z-]+-[A-Z0-9]{8}\.(js|css|png|webp|bin)$/
 
 // Standalone games have no enclosing site. Replace only their header brand
 // in the hosted copy, leaving controls, IDs and bundled game code untouched.
@@ -27,7 +30,7 @@ export function hostedGame(page, route) {
   const event = route === 'trampoline.html' ? 'trampoline'
     : 'mini'
   const brand = /<div class="brand"[^>]*>[^\n]*?<\/div>/
-  if (!brand.test(page) || !page.includes('</style>')) {
+  if (!brand.test(page) || !page.includes('</head>')) {
     throw Error('Missing game header in ' + route)
   }
   const home = `<a class="games-link ${event}" href="/" aria-label="Back to games" title="Back to games">
@@ -38,7 +41,7 @@ export function hostedGame(page, route) {
     </picture>
     ${event === 'trampoline' ? '' : '<span>Double Mini</span>'}
   </a>`
-  return page.replace(brand, home).replace('</style>', `</style>
-<link rel="stylesheet" href="/return.css">
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">`)
+  return page.replace(brand, home).replace('</head>', `<link rel="stylesheet" href="/return.css">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+</head>`)
 }

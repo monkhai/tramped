@@ -735,3 +735,5 @@ export function dressHair(rig,scalp){
   neck.add(hair)
   return hair
 }
+
+export {pigment,strands,comb}

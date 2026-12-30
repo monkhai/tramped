@@ -23,6 +23,11 @@ void arenaMesh(double* data, int count);
 void arenaTorso(const double* skin, int skinCount, double* body, int bodyCount);
 void arenaNormals(const ArenaPoint* positions, ArenaPoint* normals, const void* indices,
                   int vertices, int indexCount, int indexBytes);
+// Repeated updates can share a layout for the same immutable index array.
+// A return value of zero selects the ordinary indexed path.
+int arenaNormalLayout(const void* indices, int vertices, int indexCount, int indexBytes);
+void arenaBoundNormals(const ArenaPoint* positions, ArenaPoint* normals, const void* indices,
+                       int vertices, int indexCount, int indexBytes, int layout);
 void arenaBounds(const ArenaPoint* positions, int vertices, double* centerAndRadius);
 
 // Separate passes retained by the native reference renderer.

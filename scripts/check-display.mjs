@@ -74,6 +74,9 @@ async function check(path){
   const cdp=await page.context().newCDPSession(page)
   for(const dpr of [2,1]){
     await cdp.send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:dpr,mobile:false})
+    // Chrome's device override may change only the reported ratio, with
+    // no media query or resize event. Wake the stationary page on focus.
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
     await page.waitForFunction(({width,dpr})=>{
       const gl=document.querySelector('#stage > canvas').getContext('webgl2')
       return dpr===2?gl.drawingBufferWidth>width:gl.drawingBufferWidth===width

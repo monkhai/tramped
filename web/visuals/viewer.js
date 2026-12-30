@@ -1,6 +1,8 @@
 import {names,turntable} from './turntable.js'
+import {watchDisplay} from '../frames.js'
+import {previewMeter} from '../preview-stats.js'
 import {appearance} from './appearance.js'
-import {readAthlete,athleteUrl} from '../home/options.js'
+import {readAthlete,athleteUrl,viewerOptions} from '../home/options.js'
 import {arenas,arenaById,gym} from '../arenas/catalog.js'
 import {leotardName,leotardUrl} from '../arenas/wardrobe.js'
 import {degrees,angles} from './stills.js'
@@ -19,6 +21,7 @@ const order=['standing','takeoff','straight','tuck','pike','twist','seat','front
 const tall=['standing','takeoff','straight','twist']
 const el=id=>document.getElementById(id)
 const canvas=el('model'),reference=el('painting'),range=el('bearing')
+const perf=__PREVIEW_STATS__&&previewMeter(canvas)
 const params=new URLSearchParams(location.search)
 let athlete=readAthlete()
 const gameLink=document.querySelector('.brand')
@@ -30,12 +33,7 @@ for(const entry of arenas){
 }
 kit.value=arenaById(params.get('leotard')).id
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x))
-const linkedPose=Object.hasOwn(names,params.get('pose'))
-let name=linkedPose?params.get('pose'):'standing'
-// The nine source paintings are all of the men's kit. A copied link or
-// an athlete switch must never pair them with the women's wardrobe.
-let compareArt=params.has('compare')?params.get('compare')!=='0':linkedPose&&athlete!=='female'
-let compare=compareArt&&athlete!=='female'
+let {name,compare,compareArt}=viewerOptions(params,athlete,names)
 let angle=degrees(Number(params.get('angle'))||0),pitch=0,zoom=1,offset=0
 let playing=false,start=0,origin=0,drag=null,queued=false,view
 let previous=''
@@ -83,7 +81,10 @@ function paint(bearing){
 function draw(){
   queued=false
   if(!view)return
+  if(__PREVIEW_STATS__)perf?.start()
+  resolutionChanged()
   const [w,h]=size(canvas)
+  if(__PREVIEW_STATS__)perf?.draw()
   view.draw(name,angle,w,h,{pitch,zoom,offset})
   const closest=nearest()
   if(compare)paint(closest)
@@ -97,6 +98,7 @@ function draw(){
   const title=athlete==='female'?'Female gymnast':'Male gymnast'
   canvas.setAttribute('aria-label',title+'. '+names[name]+' at '+angle+' degrees. Drag or use arrow keys to orbit.')
   el('loading').hidden=true
+  if(__PREVIEW_STATS__)perf?.end()
   if(playing)request()
 }
 function request(){
@@ -122,9 +124,10 @@ function layout(){
   compare=compareArt&&athlete!=='female'
   el('compare').hidden=athlete==='female'
   if(compare&&!images[name]){
-    const img=images[name]=new Image()
+    const warm=globalThis.trampedPainting
+    const img=images[name]=warm?.getAttribute('src')===art[name]?warm:new Image()
     img.onload=request
-    img.src=art[name]
+    if(img!==warm)img.src=art[name]
   }
   el('views').classList.toggle('tall',tall.includes(name))
   el('views').classList.toggle('single',!compare)
@@ -236,10 +239,10 @@ addEventListener('keydown',e=>{
   }
 })
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+const resolutionChanged=watchDisplay(canvas,request)
 const sizes=new ResizeObserver(request)
 sizes.observe(canvas);sizes.observe(reference)
 choose(name)
-canvas.addEventListener('webglcontextrestored',request)
 turntable(canvas,true,athlete,appearance).then(v=>{
   view=v
   if(kit.value!==gym.id)view.dress(arenaById(kit.value))

@@ -1,11 +1,12 @@
-import {Euler,MathUtils,Float32BufferAttribute,Vector4} from 'three'
+import {Euler,MathUtils,BufferAttribute,Vector4} from 'three'
+import {panelFields} from './panel-fields.js'
 import {cutPattern} from './drape.js'
-import {fitLegs,legSurface} from './legs.js'
+import {legSurface} from './legs.js'
 import {fitPelvis} from './pelvis.js'
 import {math} from '../../engine/runtime.js'
-import {legPacket,updateLeg} from '../../engine/packets.js'
+import {bindGeometry} from './buffers.js'
+import {legPacket,legStorage,updateLeg} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
-const bell=(v,w)=>Math.exp(-v*v/(w*w))
 const turn=Math.PI*2
 // The height coefficients travel with the material into the shader.
 // Interpolate them along the thigh so folds can run across both joints.
@@ -23,27 +24,30 @@ function gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,pull)
   for(let r=0;r<rows.length;r++){
     const d=rows[r][0]-.445
     if(d<.05||d>.35)continue
-    const axis=.057-.016*s(d,0,.43),x=[],z=[]
+    const axis=.057-.016*s(d,0,.43),x=new Float64Array(stride),z=new Float64Array(stride)
     for(let j=0;j<stride;j++){
       const i=r*stride+j,fold=(folded?heights.getW(i):heights.getY(i))+pull[i]
-      x.push(fixedX[i]+fold*cos[j]+.021)
-      z.push(softInside(side*(fixedZ[i]+fold*sin[j]))-axis)
+      x[j]=fixedX[i]+fold*cos[j]+.021
+      z[j]=softInside(side*(fixedZ[i]+fold*sin[j]))-axis
     }
-    const radii=new Float32Array(stride)
-    for(let j=0;j<stride;j++){
-      const f=cos[j],u=sin[j]
-      let result=0
-      for(let i=1;i<stride;i++){
-        const a=x[i-1],b=z[i-1],dx=x[i]-a,dz=z[i]-b
-        const det=f*dz-u*dx
-        if(Math.abs(det)<1e-10)continue
-        const t=(u*a-f*b)/det
-        if(t<0||t>1)continue
-        result=Math.max(result,(a*dz-b*dx)/det)
-      }
-      radii[j]=result
+    rings.push({d,axis,x,z,radii:new Float32Array(stride).fill(-1)})
+  }
+  // The palm covers a small arc on each ring. Cast only the rays used by
+  // its vertices, keeping the original Float32 rounding before interpolation.
+  function ray({x,z,radii},j){
+    if(radii[j]>=0)return radii[j]
+    const f=cos[j],u=sin[j]
+    let result=0
+    for(let i=1;i<stride;i++){
+      const a=x[i-1],b=z[i-1],dx=x[i]-a,dz=z[i]-b
+      const det=f*dz-u*dx
+      if(Math.abs(det)<1e-10)continue
+      const t=(u*a-f*b)/det
+      if(t<0||t>1)continue
+      result=Math.max(result,(a*dz-b*dx)/det)
     }
-    rings.push({d,axis,radii})
+    radii[j]=result
+    return radii[j]
   }
   return (d,a,pad)=>{
     const f=Math.cos(a),u=Math.sin(a)
@@ -51,7 +55,7 @@ function gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,pull)
     const j=Math.min(stride-2,Math.floor(phase))
     let r=1
     while(r+1<rings.length&&d>rings[r].d)r++
-    const hit=({radii})=>lerp(radii[j],radii[j+1],phase-j)
+    const hit=ring=>lerp(ray(ring,j),ray(ring,j+1),phase-j)
     const left=rings[r-1],right=rings[r]
     const t=MathUtils.clamp((d-left.d)/(right.d-left.d),0,1)
     const radius=lerp(hit(left),hit(right),t)+pad
@@ -100,89 +104,32 @@ const threads=`
 `
 
 export function fitLeg(thigh,knee,ankle,side,state){
-  return (g,rows,stride,material,px,pz,hinges)=>{
+  const drape=state.female?null:cutPattern(side)
+  const fit=(g,rows,stride,material,px,pz,hinges)=>{
     material.userData.threads=state.female?legSurface():threads
     material.userData.leotard=state.female
     if(state.female)material.bumpMap=null
-    const drape=state.female?null:cutPattern(side)
     if(drape)material.userData.drape=drape.map
     material.roughness=.61
     material.bumpScale=.00013
     const {uv,color,position}=g.attributes
     const n=uv.count
-    const tucked=new Float32Array(n),piked=new Float32Array(n)
-    const cut=new Float32BufferAttribute(new Float32Array(3*n),3)
-    const heights=new Float32BufferAttribute(new Float32Array(4*n),4)
+    const {tucked,piked,cut:points,heights:folds,skin,occlusion,seat,bend,pressure,
+      hipEnd,kneeStart,kneeEnd,fixedX,fixedZ,sin,cos}=panelFields(rows,stride,side,n,px,pz,drape)
+    const cut=new BufferAttribute(points,3),heights=new BufferAttribute(folds,4)
     const hipMix=new Vector4(),kneeMix=new Vector4(),rowMix=new Vector4()
     Object.assign(material.userData,{hipMix,kneeMix})
     g.setAttribute('cutHeight',heights)
     g.setAttribute('cutPoint',cut)
-    const seat=new Float32Array(n),bend=new Float32Array(n),pressure=new Float32Array(n)
-    const fixedX=px.slice(),fixedZ=pz.slice()
-    const sin=new Float32Array(stride),cos=new Float32Array(stride)
-    for(let j=0;j<stride;j++){
-      cos[j]=Math.cos(turn*j/(stride-1));sin[j]=Math.sin(turn*j/(stride-1))
+    if(occlusion)for(let i=0;i<n;i++){
+      const ao=occlusion[i]
+      color.setXYZ(i,color.getX(i)*1.135*ao,color.getY(i)*1.171*ao,color.getZ(i)*1.204*ao)
     }
-    for(let r=0;r<rows.length;r++){
-      const [d,,,,,fan]=rows[r]
-      const spread=fan!==undefined?fan-.5:0
-      const hip=d===0?spread:Math.sign(d)*.5*(1-s(Math.abs(d),0,d<0?.096:.215))
-      const cap=d===.445?spread:Math.sign(d-.445)*.5*(1-s(Math.abs(d-.445),0,.179))
-      for(let j=0;j<stride;j++){
-        const i=r*stride+j,u=side*sin[j],f=cos[j]
-        const flank=s(u,.21,.89),back=Math.max(0,-f),front=Math.max(0,f)
-        seat[i]=.128*hip*(.54+.46*back)
-        bend[i]=.151*cap*(.36+.64*front)
-        const t=d+seat[i]+bend[i],a=j/(stride-1)
-        cut.setXYZ(i,d,t,s(d,.175,.315))
-        // Compress the inner knee and the outside of the thigh as the
-        // calf and forearm meet them in the final part of a tuck.
-        const pinch=.014*bell(t-.402,.049)*s(-f,.0,.36)*s(u,.27,.79)
-        const armPress=.0074*bell(d-.177,.068)*bell(f-.16,.74)*flank
-        pressure[i]=pinch+armPress+.014*bell(t-.402,.046)*s(-f,.0,.53)*(1-s(t,.41,.446))*(1-.52*s(u,.27,.79))
-        if(!drape)continue
-        const {offset,pikePull,tuckPull}=drape
-        const axis=.078-.021*s(d,.12,.445)-.016*s(d,.445,.875)
-        const cuff=s(d,.705,.849)*(1-s(d,.856,.899))
-        const seam=.00083*bell(f,.064)*flank*s(d,-.096,-.081)*(1-s(d,.818,.838))
-        const waist=s(d,-.106,-.073)*(1-s(d,.055,.204))
-        const tuck=.0031*waist*flank
-        // The hip hinge needs several coincident rings to open when
-        // folded. Round the base profile across those rings or an
-        // artificial horizontal crease catches light across the seat.
-        const rear=px[r*stride+(stride-1)/2]
-        const curve=.129-2.85*(d-.005)**2
-        const smoothSeat=back*(rear+curve)*s(d,-.096,-.058)*(1-s(d,.072,.142))
-        const z0=side*pz[i],cover=s(d,-.097,-.06)*(1-s(d,.088,.165))*back
-        const glute=cover*(.015*bell(z0-.063,.049)*bell(d-.022,.074)
-          -.007*bell(z0,.026)*bell(d-.014,.062)-.0038*bell(d-.115,.031))
-        // Subtle relief in the satin over the quadriceps, kneecap
-        // and calf. Let the fabric hang away from the ankle ribbon.
-        const quad=front*(.0057*bell(d-.185,.116)*bell(u-.21,.43)
-          +.0069*bell(d-.356,.062)*bell(u+.44,.34))
-        const calf=back*bell(d-.582,.071)*(.0038+.0043*bell(u+.31,.39))
-        const outerThigh=.0056*bell(d-.193,.106)*flank-.0026*bell(d-.364,.051)*flank
-        const lower=.0083*bell(d-.746,.070)*s(d,.577,.713)*(1-s(d,.775,.838))
-        const contour=seam+quad+calf+outerThigh+lower*(.31+.69*flank)
-        // Pull the hidden cap inside the knit where it exits the cuff.
-        const inset=1-.18*s(d,.858,.865)
-        fixedX[i]=(lerp(px[i],px[i]*.77-.008,cuff)+contour*f-smoothSeat-glute)*inset
-        fixedZ[i]=side*axis+(pz[i]-side*axis)*(1-.02*cuff)*inset+contour*sin[j]+tuck*side
-        // Give the silhouette the broad component of the folds. Preserve
-        // the full-resolution map for the normals and the shadowed troughs.
-        const slack=.76-.28*s(d,.56,.68)*(1-s(d,.732,.824))+.13*bell(d-.768,.082)
-        tucked[i]=tuckPull(a,d)
-        piked[i]=pikePull(a,d)
-        heights.setXYZW(i,offset(a,d,0)*slack,offset(a,d,1)*slack,offset(a,t,2)*slack,offset(a,t,3)*slack)
-        const z=side*pz[i],inside=s(d,.055,.18)
-        const ao=1-.39*inside*(1-s(z,-.004,.014))-.026*bell(d+.088,.006)
-        color.setXYZ(i,color.getX(i)*1.135*ao,color.getY(i)*1.171*ao,color.getZ(i)*1.204*ao)
-      }
-    }
-    if(state.female)fitLegs(rows,stride,side,fixedX,fixedZ,tucked,piked,color,cos,sin)
+    if(skin)for(let i=0;i<skin.length;i++)color.setXYZ(i,skin[i],skin[i],skin[i])
     const joint=state.female?fitPelvis(g,side,thigh,state):null
     const packet=()=>legPacket({side,heights:heights.array,fixedX,fixedZ,tucked,piked,
       pressure,seat,bend,cut:cut.array,sin,cos,skin:joint?.skin},hinges)
+    state.capture?.legs.push(packet())
     const base=color.array.slice()
     state.shins??={}
     const profile=folded=>gripSurface(rows,stride,fixedX,fixedZ,heights,cos,sin,side,folded,folded?tucked:piked)
@@ -221,18 +168,21 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     const hipRotation=new Euler(),kneeRotation=new Euler()
     let previousLean,previousSit,lastTuck,lastPike
+    let uvFrom,uvTo,recolor
     if(math?.bindMesh&&hinges){
-      const job=math.bindMesh(packet(),7*n)
-      const xyz=job.floats(0,3*n),tex=job.floats(3*n,2*n),rgb=job.floats(11*n,3*n)
-      job.floats(8*n,3*n).set(base)
+      const job=bindGeometry(g,packet(),legStorage(n,true))
+      uv.array=job.floats(3*n,2*n)
+      color.array=job.floats(8*n,3*n)
+      job.floats(5*n,3*n).set(base)
       job.data[22]=1
       finish.bend=()=>{
         updateLeg(job.data,thigh,knee,ankle,state,true)
         job.run()
-        position.array.set(xyz)
-        uv.array.set(tex)
-        color.array.set(rgb)
-        uv.needsUpdate=color.needsUpdate=true
+        if(uvFrom<uvTo){
+          uv.addUpdateRange(uvFrom,uvTo-uvFrom)
+          uv.needsUpdate=true
+        }
+        if(recolor)color.needsUpdate=true
       }
     }
     finish.beforeBend=()=>{
@@ -250,6 +200,18 @@ export function fitLeg(thigh,knee,ankle,side,state){
       const a=thigh.rotation.z,b=-knee.rotation.z
       const hip=s(a,.12,1.78),kneeFlex=s(b,.18,2.38)
       const tight=s(b,2.13,2.61)
+      if(finish.bend){
+        // In the kernel only the seat and knee rings change UVs. A stride
+        // can turn the whole leg without moving either fold. Initialize all
+        // coordinates once, including the fixed part of the pelvis.
+        const first=lastHip<0,movedHip=hip!==lastHip,movedKnee=kneeFlex!==s(lastKnee,.18,2.38)
+        uvFrom=movedHip?0:2*kneeStart
+        uvTo=2*(first?n:movedKnee?kneeEnd:movedHip?hipEnd:0)
+        // Only the trousers carry the four drape weights. Both fits have
+        // the pressure and grip fields used in a deep tuck or pike.
+        recolor=first||!samePull||tight!==s(lastKnee,2.13,2.61)||
+          (drape&&(movedHip||b!==lastKnee||pointed!==lastPoint))
+      }
       if(samePull&&hip===lastHip&&b===lastKnee&&pointed===lastPoint)return
       weights(hipMix,pointed,s(a,.12,1.32),s(a,1.36,1.78))
       weights(kneeMix,pointed,s(b,.18,1.55),s(b,1.6,2.59))
@@ -294,4 +256,6 @@ export function fitLeg(thigh,knee,ankle,side,state){
     }
     return finish
   }
+  fit.bare=state.female
+  return fit
 }

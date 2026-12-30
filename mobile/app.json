@@ -12,6 +12,7 @@
       },
       "supportsTablet": false,
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true,
         "UIStatusBarHidden": true,
         "NSLocalNetworkUsageDescription": "Load the development build from your Mac for Fast Refresh.",
         "UISupportedInterfaceOrientations": [

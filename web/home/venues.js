@@ -1,9 +1,10 @@
+import {previewUrl} from './options.js'
 import {arenas, gym} from '../arenas/catalog.js'
 import {badge} from '../arenas/art.js'
 import {badgeBook} from '../arenas/badges.js'
 
 const title = arena => arena === gym ? arena.city : arena.city + ' ' + arena.year
-const picture = (arena, sport, view) => '/arenas/' + [arena.id, sport, view].join('-') + '.webp'
+const picture = (arena, sport, view) => previewUrl(arena.id, sport, view)
 
 // A tour through all the full-size <img> sources can leave hundreds of MiB
 // in the browser's decoded image cache. Give each visible room a canvas with

@@ -5,7 +5,10 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import png from 'pngjs'
-import {withRelease,root,tunedRelease} from './release.mjs'
+import {PerspectiveCamera,Vector3} from 'three'
+import {track} from '../web/film/camera.js'
+import {frame,visitPass} from '../web/dmt/replay.js'
+import {withRelease,root,tunedRelease,galleryRelease} from './release.mjs'
 
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright-core')
 const frames={
@@ -20,7 +23,8 @@ function clock(){
   window.requestAnimationFrame=fn=>{pending.set(++issued,fn);return issued}
   window.cancelAnimationFrame=id=>pending.delete(id)
   Object.defineProperty(performance,'now',{value:()=>time})
-  window.readyToDraw=()=>pending.size>0
+  // Trampoline can render synchronously and sleep until the first input.
+  window.readyToDraw=()=>pending.size>0||!!document.querySelector('#stage canvas[data-phase=ready]')
   window.draw=ms=>{
     const callbacks=Array.from(pending.values())
     pending.clear()
@@ -29,19 +33,18 @@ function clock(){
   }
 }
 
-async function capture(browser,directory,game,samples,fallback=false,{query='',athlete='male'}={}){
+async function capture(browser,directory,game,samples,fallback=false,{athlete='male'}={}){
   const page=await browser.newPage({viewport:{width:900,height:550},deviceScaleFactor:1})
   const errors=[],images=[]
   page.on('pageerror',e=>errors.push(e.message))
   try{
     await page.addInitScript(clock)
-    // Compare the new spring contact poses with the JS physics fallback
-    // in the same renderer. The archive still has the old contact pop.
+    // Exercise both solvers with the same art and camera.
     if(fallback)await page.addInitScript(()=>{window.WebAssembly=undefined})
     const free=game==='trampoline'
     const path=join(directory,'web',free?'':game,'index.html')
     const url=pathToFileURL(path)
-    url.search=query
+    url.searchParams.set('perf','0')
     if(free)url.searchParams.set('demo','seat')
     if(athlete==='female')url.searchParams.set('athlete',athlete)
     await page.goto(url.href)
@@ -117,16 +120,28 @@ async function contactSamples(browser,directory,mode='bed'){
       return [landing,...[1697.999,1698,1698.25,1698.5,1698.75,1699].map(sample)]
     },mode)
     if(mode==='camera'){
+      const camera=new PerspectiveCamera(37,900/550,.1,115)
       let rising=0,falling=0
       for(const [i,{bounce,phase,y,screen,lens}] of values.entries()){
         assert.equal(bounce,'7')
         assert.equal(phase,'air')
         assert.ok(Number.isFinite(screen)&&Math.abs(screen)<1)
         assert.equal(lens,values[0].lens,'Zoom changed during an ordinary bounce')
+        // Away from contact the centre is the flight height. The new
+        // fixed tripod tilts up, which brings the projected centre back
+        // a fraction of a pixel near the apex, even as the body rises.
+        if(y>=2){
+          track(camera,{x:0,airY:y},0,1,false)
+          camera.updateMatrixWorld()
+          const expected=new Vector3(0,y,0).project(camera).y
+          assert.ok(Math.abs(screen-expected)*550/2<.01,'Unexpected camera projection near step '+(2740+10*i))
+        }
         if(!i)continue
         const prev=values[i-1],dy=y-prev.y
         if(Math.abs(dy)<.001)continue
-        assert.ok((screen-prev.screen)*dy>0,'Camera overtook the body near step '+(2740+10*i))
+        // Near the bed the sole correction can move the centre away
+        // from airY. Check screen direction through takeoff and return.
+        if(y<2||prev.y<2)assert.ok((screen-prev.screen)*dy>0,'Camera overtook the body near step '+(2740+10*i))
         if(dy>0)rising++
         else falling++
       }
@@ -182,11 +197,35 @@ function trackCamera(){
   }
 }
 
+// The approved mount predates the new athlete and venues. Compare every
+// input to the renderer through tick 977, when the two example schedules
+// still agree. The first different layout release is at tick 978.
+async function checkMount(directory){
+  const saved=await import(pathToFileURL(join(directory,'web/dmt/replay.js')))
+  const {trialSettings}=await import(pathToFileURL(join(directory,'web/dmt/pass.js')))
+  const options={spotter:false,routine:'quad'},before=[]
+  saved.visitPass({...trialSettings,...options},undefined,undefined,undefined,(game,i)=>{
+    const picture=structuredClone(saved.frame(game))
+    delete picture.worlds // The old opt-in bed is now standard.
+    before.push(picture)
+    return i<977
+  })
+  let compared=0
+  visitPass(options,undefined,undefined,undefined,(game,i)=>{
+    assert.deepEqual(frame(game),before[i],'Double Mini differs from the approved flight at '+i)
+    compared++
+    return i<977
+  })
+  assert.equal(compared,978)
+  console.log('dmt · '+compared+' identical replay states vs the archived mount')
+}
+
+await withRelease(checkMount,['engine/*.js'],tunedRelease)
 await withRelease(async directory=>{
-  // The last opt-in build has the same rig, materials and venue.
+  // The release already includes a standalone Trampoline page.
   for(const game of ['dmt','tumbling'])
     execFileSync(process.execPath,['web/'+game+'/build.mjs'],{cwd:directory,stdio:'inherit'})
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--ignore-gpu-blocklist']})
   try{
     const a=await withRelease(path=>contactSamples(browser,path),['web/index.html'])
     const b=await contactSamples(browser,root)
@@ -199,7 +238,7 @@ await withRelease(async directory=>{
     await contactSamples(browser,root,'seat')
     console.log('Seat drop · continuous return to feet across step 1698')
     await contactSamples(browser,root,'camera')
-    console.log('Side camera · one lens, matching world and screen motion through jump 7')
+    console.log('Side camera · one lens, gallery projection and contact motion through jump 7')
     // Compare the approach, hurdle and first block at each solver tick sampled.
     const run=[120,284,354,520,567,596,620,650,674,678,680,692,704,709]
     const wasmRun=await capture(browser,root,'dmt',run)
@@ -216,23 +255,18 @@ await withRelease(async directory=>{
     console.log('dmt Worlds · '+worlds.length+' identical frames vs JS fallback')
     for(const [game,samples] of Object.entries(frames)){
       const spring=game!=='tumbling'
-      const a=await capture(browser,spring?root:directory,game,samples,spring)
+      const a=await capture(browser,directory,game,samples)
       const b=await capture(browser,root,game,samples)
       for(let i=0;i<samples.length;i++){
         assert.equal(a[i].width,b[i].width)
         assert.equal(a[i].height,b[i].height)
         assert.ok(a[i].data.equals(b[i].data),game+' image changed at '+samples[i])
       }
-      console.log(game+' · '+samples.length+' identical frames vs '+(spring?'JS fallback':'archived game'))
-      if(game==='dmt'){
-        // The old example releases layout at tick 978. After this point
-        // the new opening and its landing are compared across engines above.
-        const beforeOpening=samples.filter(t=>t<978)
-        const trial=await capture(browser,directory,game,beforeOpening,false,{query:'?bed=worlds&lab=twist&routine=quad'})
-        beforeOpening.forEach((t,i)=>assert.ok(trial[i].data.equals(b[i].data),'Double Mini differs from the approved flight at '+t))
-        console.log('dmt · '+beforeOpening.length+' identical frames vs the archived flight through the mount twist')
-      }
+      console.log(game+' · '+samples.length+' identical frames vs archived game')
       if(spring){
+        const fallback=await capture(browser,root,game,samples,true)
+        samples.forEach((t,i)=>assert.ok(fallback[i].data.equals(b[i].data),game+' differs between Wasm and JS at '+t))
+        console.log(game+' · '+samples.length+' identical frames vs JS fallback')
         // Sample the new mesh at the same instants, including a landing.
         const ticks=samples.filter((_,i)=>i%3===0)
         const wasm=await capture(browser,root,game,ticks,false,{athlete:'female'})
@@ -245,5 +279,6 @@ await withRelease(async directory=>{
       }
     }
   }finally{await browser.close()}
-},['engine','web/*.css','web/*/build.mjs','web/*/template.html',
-  'web/visuals/*.png','web/visuals/*.bin','transition/saved-clips.mjs','design/transitions/*.json'],tunedRelease)
+},['engine','web/index.html','web/*.css','web/*/build.mjs','web/*/template.html',
+  'web/visuals/*.png','web/visuals/*.bin','web/visuals/*.webp','web/cast','web/film/assets',
+  'scripts/venue/embed.mjs','transition/saved-clips.mjs','design/transitions/*.json'],galleryRelease)

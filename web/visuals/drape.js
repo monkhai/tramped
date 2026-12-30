@@ -1,4 +1,5 @@
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping,MathUtils} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
+import {smoothstep as s,clamp,lerp} from 'three/src/math/MathUtils.js'
 import {reliefField} from './relief.js'
 
 // The trousers are cut around each leg, with a shared centre seam above
@@ -7,7 +8,6 @@ import {reliefField} from './relief.js'
 // The horizontal creases run up into the seams where the cloth is held.
 // These are short, tapered tucks, with long clear panels between groups.
 const width=512,height=1024,origin=128
-const {smoothstep:s,clamp,lerp}=MathUtils
 
 function waistband({along},side,bent){
   // Irregularly spaced pairs emerge below the elastic and relax in the
@@ -243,8 +243,8 @@ function shin({across,along},side,bent){
 // under the calf. In tuck it starts across the front of the shin. Bake
 // the broad folds at mesh resolution. Both the hand fit and the actual
 // trouser vertices use these same displacements, in metres.
+const start=384,step=2,rows=226,columns=72
 function handPull(side,round){
-  const start=384,step=2,rows=226,columns=72
   const {field,across,along}=reliefField(width,512,-start)
   const j=side*3
   if(round){
@@ -282,6 +282,10 @@ function handPull(side,round){
       result[i*columns+k]=gain*clamp(.88*fold-print,-4.4,3.5)/1000
     }
   }
+  return result
+}
+
+function grip(side,result){
   return (turn,depth)=>{
     const y=(depth*1000-start)/step
     if(y<0||y>=rows-1)return 0
@@ -294,39 +298,52 @@ function handPull(side,round){
 // A single RGBA texture on each side carries four displacements, each
 // spanning ±8 mm. Use one pair of coordinates for the open and extended
 // cuts, and a second for the partially and fully compressed ones.
-function pattern(side){
-  const data=new Uint8Array(width*height*4)
+function sewPanel(side){
+  const data=new Uint8Array(width*height*4).fill(128)
   const cuts=[
     [openHip,openKnee,shin],
     [extendedHip,extendedKnee,stretchedShin],
     [halfHip,halfKnee,stretchedShin],
     [closedHip,closedKnee,shin]
   ]
+  // Reuse one 2 MiB field for all four cuts on this side.
+  const panel=reliefField(width,height,origin)
+  const edge=Float64Array.from({length:width},(_,col)=>s(Math.min(col,256-col),0,10))
   for(const [channel,[hip,knee,leg]] of cuts.entries()){
-    const panel=reliefField(width,height,origin)
+    if(channel)panel.field.fill(0)
     waistband(panel,side,channel>=2)
     hip(panel,side)
     knee(panel,side)
     leg(panel,side,channel===3)
     for(let row=0;row<height;row++){
       const d=row-origin,w=s(d,-98,-89)*(1-s(d,822,838))
+      if(!w)continue
+      const gain=channel===0?.93+.04*s(d,490,690):channel===1?.56+.28*s(d,540,710):channel===2?.84:1
+      // Fade folds into the join above the fork to keep the seam smooth.
+      const seam=s(d,16,135)
       for(let col=0;col<width;col++){
-        const i=row*width+col
-        // The two trouser halves join above the fork. End each fold
-        // without a step in height or normal across that join.
-        const span=Math.min(1,Math.max(s(d,16,135),s(Math.min(col,256-col),0,10)))
-        const value=panel.field[i]*(channel===0?.93+.04*s(d,490,690):channel===1?.56+.28*s(d,540,710):channel===2?.84:1)
-        data[4*i+channel]=128+Math.round(clamp(value*16*w*span,-127,127))
+        const i=row*width+col,h=panel.field[i]
+        if(!h)continue
+        const span=Math.max(seam,edge[col])
+        data[4*i+channel]=128+Math.round(clamp(h*gain*16*w*span,-127,127))
       }
     }
   }
-  const map=new DataTexture(data,width,height)
+  return {data,pike:handPull(side,false),tuck:handPull(side,true)}
+}
+
+function pattern(side,panel){
+  const map=new DataTexture(panel.data,width,height)
   map.wrapS=RepeatWrapping
   map.generateMipmaps=true
   map.minFilter=LinearMipmapLinearFilter
   map.magFilter=LinearFilter
   map.anisotropy=4
   map.needsUpdate=true
+  return {map,...sampling(side,panel)}
+}
+
+function sampling(side,{data,pike,tuck}){
   // Filter across the sampling footprint of the 72 longitudinal panels.
   // The shader restores the finer troughs between these vertices.
   function sample(x,y,channel){
@@ -342,11 +359,11 @@ function pattern(side){
     const at=(a,b)=>sample(x+a,y+b,channel)
     return (.38*at(0,0)+.18*(at(-3,0)+at(3,0))+.13*(at(0,-2)+at(0,2)))/16000
   }
-  return {map,offset,pikePull:handPull(side,false),tuckPull:handPull(side,true)}
+  return {offset,pikePull:grip(side,pike),tuckPull:grip(side,tuck)}
 }
 
 const panels=new Map()
 export function cutPattern(side){
-  if(!panels.has(side))panels.set(side,pattern(side))
+  if(!panels.has(side))panels.set(side,pattern(side,sewPanel(side)))
   return panels.get(side)
 }

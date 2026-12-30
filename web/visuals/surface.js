@@ -1,4 +1,4 @@
-import {Float32BufferAttribute,Vector2,Vector3,MathUtils} from 'three'
+import {Float32BufferAttribute} from 'three'
 import {chart} from './charts.js'
 import {raiseSkin,reliefNormals} from './skin.js'
 import {pleats,raiseCloth,cutVertex,cutValue} from './folds.js'
@@ -64,40 +64,13 @@ const leg=`
   outgoingLight+=diffuseColor.rgb*.16*edgeSheen*edgeSheen;
 `
 
-export function selectDetails(weights,studies){
-  // As two candidate poses trade third place, taper that contribution
-  // continuously through zero, instead of swapping whole wrinkle maps.
-  let i=-1,j=-1,k=-1,fourth=0
-  for(let t=0;t<weights.length;t++){
-    if(k>=0&&weights[t]<=weights[k]){fourth=Math.max(fourth,weights[t]);continue}
-    if(k>=0)fourth=weights[k]
-    if(i<0||weights[t]>weights[i]){k=j;j=i;i=t}
-    else if(j<0||weights[t]>weights[j]){k=j;j=t}
-    else k=t
-  }
-  const q=Math.max(.24,weights[i]+weights[j]+weights[k]-3*fourth)
-  studies[0].set(i%4/4,Math.floor(i/4)/3,(weights[i]-fourth)/q)
-  studies[1].set(j%4/4,Math.floor(j/4)/3,(weights[j]-fourth)/q)
-  studies[2].set(k%4/4,Math.floor(k/4)/3,(weights[k]-fourth)/q)
-}
+export {selectDetails} from './pose-light.js'
 
 // All detail remains attached to the same triangle in the original bind
 // pose, even under a freely moving camera. The three most relevant maps
 // change as the arm, hip and knee angles change.
-export function surfaceMaterial(texture,fiber,female){
-  const studies=[0,1,2].map(()=>new Vector3())
-  const fold=new Vector2()
-  const uniforms={fabricDetails:{value:texture},fiber:{value:fiber},jointFold:{value:fold},
-    overheadReach:{value:0},elbowBend:{value:0},
-    studyA:{value:studies[0]},studyB:{value:studies[1]},studyC:{value:studies[2]}}
-  const update=(weights,pose)=>{
-    uniforms.overheadReach.value=pose.reach??0
-    uniforms.elbowBend.value=MathUtils.smoothstep(pose.elbow,23,99)
-    const radians=Math.PI/180
-    fold.set(MathUtils.smoothstep((pose.hip+(pose.lean??0))*radians,.12,1.78),
-      MathUtils.smoothstep(pose.knee*radians,.18,2.38))
-    selectDetails(weights,studies)
-  }
+export function surfaceMaterial(texture,fiber,female,detailsByPose){
+  const uniforms={fabricDetails:{value:texture},fiber:{value:fiber},...detailsByPose}
   const prepare=m=>{
     const {geometry:g}=m
     const skin=Boolean(g.attributes.bindPoint)
@@ -147,5 +120,5 @@ export function surfaceMaterial(texture,fiber,female){
         .replace('#include <opaque_fragment>',finish+'\n#include <opaque_fragment>')
     }
   }
-  return {prepare,update}
+  return {prepare}
 }

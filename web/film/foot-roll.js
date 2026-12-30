@@ -238,8 +238,7 @@ function foot(side,bed,gap){
 
 // Call restore before any pose/support work. After the final person matrix
 // update, apply to the interpolated display frame before sampling shadows.
-export function createFootRoll(rig,{bed}){
-  const gap=separation(bed)
+export function createFootRoll(rig,{bed},gap=separation(bed)){
   const [right,left]=rig.sides.map(side=>foot(side,bed,gap))
   const {width,height}=bed.geometry.parameters
   const toBed=new Matrix4(),body=new Matrix4()

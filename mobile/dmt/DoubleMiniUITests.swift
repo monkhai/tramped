@@ -59,7 +59,7 @@ final class DoubleMiniUITests: XCTestCase {
         let current = arena.label
         arena.tap()
         web.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose leotard, current leotard")).firstMatch.tap()
-        control("Nanjing 2026, Ivan Litvinovich").tap()
+        control("Nanjing 2026, Ivan Litvinovich · BLR").tap()
         control("Use Nanjing 2026 leotard").tap()
         _ = control("Run")
         app.terminate()

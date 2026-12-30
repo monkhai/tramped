@@ -19,7 +19,7 @@ export const response=/* glsl */`
 // Resolve radiance once, after transparent nylon and hair have been
 // composited in linear light. Alpha labels the gymnast on this internal
 // target, including partial coverage along the MSAA silhouette.
-const resolve=/* glsl */`
+export const resolve=/* glsl */`
   ${response}
   uniform sampler2D frame;
   uniform vec2 pitch,focus;

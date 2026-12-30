@@ -1,3 +1,5 @@
+import {Box3,Frustum,Matrix4,Quaternion,Sphere} from 'three'
+
 // Orthographic shadow-camera dimensions in metres. The light follows
 // the athlete, so these also hold during a tumble and at the apex.
 export const lightWidth=2.90,near=.25,far=11
@@ -95,3 +97,77 @@ export const windowShadow=`
     #define getShadow windowShadow
   #endif
 `
+
+export function prepareRenderer(scene,renderer,shadow){
+  // All materials are installed by the first draw. Queue the programs
+  // together so the driver can link the next one during texture uploads.
+  // Restore the scene hook immediately, including for nested renders.
+  const {onBeforeRender,onAfterRender}=scene
+  scene.onBeforeRender=function(view,world,camera){
+    this.onBeforeRender=onBeforeRender
+    onBeforeRender?.apply(this,arguments)
+    renderer.compile(scene,camera)
+  }
+
+  // Tile-based GPUs can discard depth instead of writing it out to memory.
+  // Three stores this shadow in the colour texture, which must survive even
+  // on a frame that reuses the map. Only discard the temporary depth test.
+  const gl=renderer.getContext()
+  const screen=[gl.DEPTH],light=[gl.DEPTH_ATTACHMENT]
+  const setTarget=renderer.setRenderTarget
+  // The last opportunity is just before Three unbinds the shadow target.
+  renderer.setRenderTarget=function(next,face,level){
+    const map=shadow.map
+    if(map?.depthBuffer&&!map.depthTexture&&next!==map&&this.getRenderTarget()===map)
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER,light)
+    return setTarget.call(this,next,face,level)
+  }
+  scene.onAfterRender=function(){
+    onAfterRender?.apply(this,arguments)
+    if(renderer.autoClear&&renderer.autoClearDepth&&renderer.getRenderTarget()===null)
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER,screen)
+  }
+}
+
+// The gym and grandstands have baked lighting. When the entire apparatus
+// is below the picture, only the gymnast can receive the moving shadow.
+// Check the current sheet, spring instances and all camera angles, including
+// the wide view, before excluding the apparatus from both render passes.
+export function flightShadow(key,renderer){
+  const bounds=new Box3(),view=new Frustum(),clip=new Matrix4()
+  const sphere=new Sphere(),rotation=new Quaternion()
+  let isolated=false
+  function above(mesh){
+    if(!mesh.isMesh)return
+    const g=mesh.geometry
+    if(!g.boundingSphere)g.computeBoundingSphere()
+    sphere.copy(g.boundingSphere).applyMatrix4(mesh.matrixWorld)
+    // The key shines down. Allow more than the widest filter tap (45 mm)
+    // plus a texel and normal bias in case the two surfaces are close.
+    if(sphere.center.y-sphere.radius<=bounds.max.y+.1)isolated=false
+  }
+  return (camera,apparatus,person,changed)=>{
+    const previous=isolated
+    isolated=false
+    if(person.position.y>2){
+      camera.updateMatrixWorld()
+      view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      bounds.setFromObject(apparatus).expandByScalar(.001)
+      if(!view.intersectsBox(bounds)){
+        isolated=true
+        person.traverseVisible(above)
+      }
+    }
+    apparatus.visible=!isolated
+    // A translation of both subject and light leaves every light-space
+    // vertex unchanged. Move the sampling matrix with them on a cache hit.
+    const reuse=isolated&&previous&&!changed&&rotation.equals(person.quaternion)&&key.shadow.map
+    rotation.copy(person.quaternion)
+    renderer.shadowMap.autoUpdate=!reuse
+    if(reuse){
+      key.updateMatrixWorld()
+      key.target.updateMatrixWorld()
+      key.shadow.updateMatrices(key)
+    }
+  }
+}

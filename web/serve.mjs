@@ -1,7 +1,7 @@
 import {createServer} from 'node:http'
 import {readFile,access} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
-import {siteFiles} from './home/site.mjs'
+import {gameAsset,siteFiles} from './home/site.mjs'
 import {liveDatabase} from '../server/db.js'
 import {handler} from '../server/handler.js'
 import {iosHandler} from '../server/ios.js'
@@ -43,16 +43,18 @@ export function gameServer({site=false,db=site?liveDatabase():null,
       return response.end()
     }
     if(path==='/favicon.ico')return end(204)
-    const gameAsset=site && /^\/game\/[a-z-]+-[A-Z0-9]{8}\.(js|png|bin|webp)$/.test(path)
-    const target=gameAsset ? new URL('../dist'+path,import.meta.url) : files.get(path)
+    const hashed=site && path.startsWith('/game/') && gameAsset.test(path.slice(6))
+    const versioned=site && /^\/(?:assets\/|arenas\/|(?:home|return)\.css$)/.test(path) &&
+      /\?v=[a-f0-9]{16}$/.test(request.url)
+    const target=hashed?new URL('../dist'+path,import.meta.url):files.get(path)
     if(!target)return end(404)
     try{
       const page=await readFile(target)
       response.writeHead(200,{'Content-Type':mime[path.split('.').at(-1)]??'text/html; charset=utf-8',
-        'Cache-Control':gameAsset?'public, max-age=31536000, immutable':'no-store',
+        'Cache-Control':hashed||versioned?'public, max-age=31536000, immutable':'no-store',
         'X-Content-Type-Options':'nosniff','Content-Length':page.length})
       response.end(request.method==='HEAD'?undefined:page)
-    }catch{end(503)}
+    }catch{end(hashed?404:503)}
   })
   if(site)attachLive(server,db,enabled)
   return server

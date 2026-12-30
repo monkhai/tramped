@@ -1,8 +1,9 @@
-import {readFileSync} from 'node:fs'
+import {readFileSync,realpathSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {withRelease,root,release,tunedRelease} from './release.mjs'
+import {verifyWasm} from './source.mjs'
 import {useEngine} from './runtime.js'
 import {createKernel} from './wasm.js'
 import {compareBeds} from './bed-check.js'
@@ -26,23 +27,33 @@ function archivedLanding(landing){
   return fields
 }
 
-function simulate(a,b,backend){
+function comparePicture(x,y,view){
+  const frame=springFrame(y)
+  if(!view)return
+  const original=view.springFrame(x)
+  // During a fall the renderer receives the controller itself.
+  if(frame===y)assert.equal(original,x)
+  else assert.deepEqual(frame,original)
+}
+
+function simulate(a,b,backend,view){
+  const Reference=view?.PlayableSpring??a.spring.SpringFlight
   useEngine(backend)
   let count=0
   function compare(x,y){
     // Exercise the path used by Free Play, including its read-only
     // between-tick sampling, before comparing every gameplay field.
-    if(y instanceof PlayableSpring)springFrame(y)
+    comparePicture(x,y,view)
     for(const name of fields)if(!Object.is(x[name],y[name]))
       assert.deepEqual(y[name],x[name],'different '+name+' at step '+count)
     for(const name of ['pendingLanding','lastLanding'])if(!Object.is(x[name],y[name]))
-      assert.deepEqual(archivedLanding(y[name]),x[name],'different '+name+' at step '+count)
+      assert.deepEqual(view?y[name]:archivedLanding(y[name]),x[name],'different '+name+' at step '+count)
     assert.deepEqual(y.turns,x.turns,'different turns at step '+count)
     compareBeds(x.dynamics,y.dynamics,count++)
   }
   for(const key of ['springDemo','tripleTuck','strongTripleTuck','seatDrop']){
     const demo=a.demo[key]
-    const x=new a.spring.SpringFlight(demo.settings),y=new PlayableSpring(demo.settings)
+    const x=new Reference(demo.settings),y=new PlayableSpring(demo.settings)
     assert.equal(!!y.dynamics.solver,!!backend)
     const ticks=Math.ceil(demo.seconds/a.timing.releaseTick)
     assert.ok(ticks>0)
@@ -55,7 +66,7 @@ function simulate(a,b,backend){
   // The releases arrive out of order. At 480 Hz the 100 ms replay window
   // includes more than the 32 preallocated iPhone checkpoint slots.
   function run(g){
-    const Controller=g===a?g.spring.SpringFlight:PlayableSpring
+    const Controller=g===a?Reference:PlayableSpring
     const s=new Controller({...g.spring.springDefaults,...g.spring.maxStats,
       progressive:true,unload:true,recover:true})
     const c=g.clock.inputClock(t=>s.advance(t),()=>s)
@@ -78,10 +89,10 @@ function simulate(a,b,backend){
       compare(x.s,y.s)
     }
   }
-  console.log((backend?'WebAssembly':'JavaScript')+' matched '+release.slice(0,7)+' across '+count+
+  console.log((backend?'WebAssembly':'JavaScript')+' matched '+(view?baseline:release.slice(0,7))+' across '+count+
     ' game states, including delayed releases at nine display rates.')
 }
-function compareTuned(a,b,CoastTrial,TimedFlight,backend){
+function compareTuned(a,b,CoastTrial,ReferencePass,backend,view){
   useEngine(backend)
   let count=0
   function check(x,y){
@@ -95,21 +106,10 @@ function compareTuned(a,b,CoastTrial,TimedFlight,backend){
     assert.equal(!!y.dynamics.solver,!!backend)
     for(let i=0;i<Math.ceil(demo.seconds/a.timing.releaseTick);i++){
       demo.input(x);demo.input(y);x.step();y.step()
-      springFrame(y)
+      comparePicture(x,y,view)
       check(x,y)
     }
     assert.ok(x.lastLanding?.ok,key)
-  }
-  // Use the archived trial's apparatus and twist clock with the original
-  // main controller's opening. The trial's separate coast brake is gone.
-  class ReferencePass extends a.dmt.TrialPass {
-    openWrap(){
-      if(this.wrapExit==='open')return
-      this.spin/=this.wrapGain
-      this.brake=null
-      TimedFlight.prototype.changeSpin.call(this,'twist','open')
-      this.wrapExit='open'
-    }
   }
   for(const routine of ['quad','rudy','split','full','spotter']){
     const options={routine,spotter:routine==='spotter'}
@@ -120,13 +120,14 @@ function compareTuned(a,b,CoastTrial,TimedFlight,backend){
       // Play the updated example controls against both controllers.
       b.dReplay.example(x);b.dReplay.example(y);x.step();y.step()
       check(x,y)
-      const {worlds,...recorded}=a.dReplay.frame(x)
+      const recorded=a.dReplay.frame(x)
+      if(!view)delete recorded.worlds
       assert.deepEqual(b.dReplay.frame(y),recorded,routine+' frame '+i)
     }
     assert.deepEqual(y.inputs,x.inputs)
     assert.ok(x.outcome?.ok,routine)
   }
-  console.log((backend?'WebAssembly':'JavaScript')+' matched the tuned flights with the original opening across '+count+' game states.')
+  console.log((backend?'WebAssembly':'JavaScript')+' matched High Bounce, twists and Double Mini across '+count+' game states.')
 }
 
 // Tumbling's frame format changed between the two releases. Its inputs
@@ -142,16 +143,43 @@ function compareTumbling(a,b){
 }
 const current=await load(root)
 const backend=createKernel(readFileSync(new URL('./tramped.wasm',import.meta.url)))
-await withRelease(async path=>{
+// A recent checkout exercises both the new controller and the interpolated
+// picture, without the historical conversions needed by the two archives.
+const baseline=process.env.BASELINE_ROOT
+if(baseline){
+  verifyWasm()
+  const path=realpathSync(baseline)
+  assert.notEqual(path,realpathSync(root),'Choose an independent checkout')
   const reference=await load(path)
-  for(const api of [backend,null])simulate(reference,current,api)
-})
-await withRelease(async path=>{
-  const reference=await load(path)
-  const {CoastTrial}=await import(pathToFileURL(join(path,'web/twist-trial.js')))
-  const {TimedFlight}=await import(pathToFileURL(join(path,'web/timed-flight.js')))
+  const view=await import(pathToFileURL(join(path,'web/visuals/spring-frame.js')))
   for(const api of [backend,null]){
-    compareTuned(reference,current,CoastTrial,TimedFlight,api)
+    simulate(reference,current,api,view)
+    compareTuned(reference,current,view.PlayableSpring,reference.dmt.Pass,api,view)
     compareTumbling(reference,current)
   }
-},['engine/*.js'],tunedRelease)
+}else{
+  await withRelease(async path=>{
+    const reference=await load(path)
+    for(const api of [backend,null])simulate(reference,current,api)
+  })
+  await withRelease(async path=>{
+    const reference=await load(path)
+    const {CoastTrial}=await import(pathToFileURL(join(path,'web/twist-trial.js')))
+    const {TimedFlight}=await import(pathToFileURL(join(path,'web/timed-flight.js')))
+    // Use the archived trial's apparatus and twist clock with the original
+    // main controller's opening. The trial's separate coast brake is gone.
+    class ReferencePass extends reference.dmt.TrialPass {
+      openWrap(){
+        if(this.wrapExit==='open')return
+        this.spin/=this.wrapGain
+        this.brake=null
+        TimedFlight.prototype.changeSpin.call(this,'twist','open')
+        this.wrapExit='open'
+      }
+    }
+    for(const api of [backend,null]){
+      compareTuned(reference,current,CoastTrial,ReferencePass,api)
+      compareTumbling(reference,current)
+    }
+  },['engine/*.js'],tunedRelease)
+}

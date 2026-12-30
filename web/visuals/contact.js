@@ -1,4 +1,5 @@
 import {MathUtils} from 'three'
+import {bindSoleSheet} from '../../engine/surface.js'
 import {poses} from '../flight.js'
 import {drops} from '../drops.js'
 import {feetBend,seatPose} from '../spring-flight.js'
@@ -82,6 +83,8 @@ export function soleSupport(rig,bed){
     if(m.isMesh&&m.material.name==='Rib knit socks')socks.push(m)
   })
   if(socks.length!==2)throw new Error('Expected both sock meshes')
+  const native=bindSoleSheet(socks,bed)
+  if(native)return native
   return (x,other)=>{
     let lift=other
     for(const sock of socks){

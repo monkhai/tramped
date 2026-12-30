@@ -1,5 +1,6 @@
 import {MathUtils,Color} from 'three'
-import {refreshBounds,refreshNormals} from '../../pose/normals.js'
+import {refreshNormals,refreshBounds} from '../../pose/normals.js'
+import {bindGeometry} from './buffers.js'
 import {math} from '../../engine/runtime.js'
 import {footPacket} from '../../engine/packets.js'
 const {smoothstep:s,lerp}=MathUtils
@@ -59,7 +60,7 @@ function toeBox(z,d){
 export function fitSock(mesh,ankle,side,state){
   const {geometry:g,material}=mesh
   const {position:p,uv,color}=g.attributes
-  const xyz=p.array,flat=xyz.slice(),extended=xyz.slice(),loaded=xyz.slice()
+  const flat=p.array.slice(),extended=p.array.slice(),loaded=p.array.slice()
   const squeeze=new Float32Array(p.count),rise=squeeze.slice()
   const knit=new Color(0xe5e2ef)
   let t0,profile
@@ -96,8 +97,8 @@ export function fitSock(mesh,ankle,side,state){
     rise[i]=.0048*s(u,-.3,.72)*s(d,.113,.198)*s(contactLine,.012,.061)+.0061*s(d,.177,.213)
     // When standing, lift only the top of the knit over the digits.
     // Preserve the loaded sole and the ankle used for contact.
-    const restPad=toeBox(side*flat[i*3+2],t+.006)
     const ball=s(t,.124,.160)*(1-s(t,.20,.209))
+    const restPad=ball?toeBox(side*flat[i*3+2],t+.006):0
     flat[i*3]-=.0033*restPad*ball*top+.0018*bell(t-.156,.014)*top
     flat[i*3+1]+=.0033*(restPad-.38)*ball*s(t,.131,.199)
     flat[i*3+2]=side*(inner(.041+side*flat[i*3+2])-.041)
@@ -121,8 +122,8 @@ export function fitSock(mesh,ankle,side,state){
       -.075*seam(x-.025-.023*cos(phi),.0014)*sole;
   `
   const stride=p.count/pointCount(uv)
-  const job=math?.bindMesh?.(footPacket({flat,extended,squeeze,rise}),2*p.count)
-  const points=job?.floats(0,xyz.length)
+  const job=math?.bindMesh&&bindGeometry(g,footPacket({flat,extended,squeeze,rise}),2*p.count)
+  const xyz=p.array
   let previous=-1,lastSqueeze=-1,wasPlanted=false
   return ()=>{
     const k=s(-ankle.rotation.z,9*radians,73*radians)
@@ -137,7 +138,6 @@ export function fitSock(mesh,ankle,side,state){
     else if(job){
       job.data[2]=k;job.data[3]=close
       job.run()
-      xyz.set(points)
     }
     else for(let i=0;i<xyz.length;i++)xyz[i]=flat[i]+(extended[i]-flat[i])*k
     if(close&&(!job||planted))for(let i=0;i<p.count;i++){
@@ -146,6 +146,8 @@ export function fitSock(mesh,ankle,side,state){
       xyz[i*3+2]+=close*squeeze[i]
     }
     p.needsUpdate=true
+    // The cast uses this hidden sock only to place the visible foot.
+    if(state.contactOnly)return
     refreshNormals(g)
     const n=g.attributes.normal
     for(let i=0;i<p.count;i+=stride){

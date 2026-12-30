@@ -32,7 +32,7 @@ function loom(){
   return map
 }
 
-const weave=/* glsl */`
+export const weave=/* glsl */`
   uniform mat3 normalMatrix;
   const vec2 bedSize=vec2(${TRAMPOLINE.bedLength},${TRAMPOLINE.bedWidth});
 

@@ -8,6 +8,9 @@ import {engineBundle} from '../../engine/bundle.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {embedArtwork} from '../../scripts/venue/embed.mjs'
 
+import {previewStats} from '../../scripts/preview.mjs'
+
+const preview=previewStats()
 const here=name=>new URL(name,import.meta.url)
 const out=name=>here('Tramped/'+name)
 const read=name=>readFile(here(name),'utf8')
@@ -20,7 +23,7 @@ await build({
   entryPoints:[fileURLToPath(here('launch.js'))],
   outfile:fileURLToPath(out('games/tramped.js')),bundle:true,format:'iife',minify:true,
   platform:'browser',target:['es2021','safari16'],legalComments:'inline',
-  define:{__FILM_CAST__:'true',__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
+  define:{__PREVIEW_STATS__:String(preview),__FILM_CAST__:'true',__GAME_REVISION__:JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA||null),
     __CLIPS__:JSON.stringify(await savedClips())},
   ...engineBundle,plugins:[embedArtwork],loader:{...engineBundle.loader,'.webp':'dataurl'}
 })
@@ -37,6 +40,7 @@ async function page(id,path,source,styles,script){
   await writeFile(out(path),html)
 }
 const shared=['../arenas/picker.css','../arenas/wardrobe.css']
+if(preview)shared.push('../preview-stats.css')
 await page('start','Start.html','start.html',['start.css'],'games/tramped.js')
 await page('trampoline','games/index.html','../template.html',['../hud.css',...shared],'tramped.js')
 await page('dmt','games/dmt/index.html','../dmt/template.html',['../hud.css','../dmt/game.css',...shared,'../dmt/examples.css'],'../tramped.js')

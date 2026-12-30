@@ -26,7 +26,6 @@ function hardware(root,m){
     const mesh=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,8),material,count)
     mesh.name=name
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    mesh.frustumCulled=false
     mesh.receiveShadow=true
     root.add(mesh)
     return mesh
@@ -69,7 +68,12 @@ function hardware(root,m){
         span(cords,index++,base,next,.0057)
       }
     }
-    for(const mesh of [wire,sleeve,cords])mesh.instanceMatrix.needsUpdate=true
+    // The approach starts well outside the bed's view. Let Three cull the
+    // whole batch there and refresh its bounds on every deformation.
+    for(const mesh of [wire,sleeve,cords]){
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.boundingSphere=null
+    }
   }
 }
 
@@ -114,7 +118,6 @@ function sheet(root,m,lighting){
   cloth.userData.footContact=true
   const obj=geometry(root,geom,cloth,false)
   obj.name='Continuous open-ended 6 mm webbing'
-  obj.frustumCulled=false
   const n=p.count,S=new Float32Array(n),X=new Float32Array(n),Z=new Float32Array(n)
   for(let i=0;i<n;i++){
     // Keep the 114 scoring intervals and add a hem outside each end marker.
@@ -145,6 +148,7 @@ function sheet(root,m,lighting){
     }
     updateHardware(profile,p)
     colors.needsUpdate=p.needsUpdate=true
+    geom.boundingSphere=null
     refreshNormals(geom)
   }
 }
@@ -264,6 +268,7 @@ function cushions(root,m,entry){
       pos.setY(i,base[i]-(active?depression*Math.exp(-15*(dx*dx+z*z)):0))
     }
     pos.needsUpdate=true
+    cover.boundingSphere=null
     refreshNormals(cover)
   }
 }

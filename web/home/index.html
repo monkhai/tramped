@@ -17,6 +17,8 @@
       for (const key of oldOptions) params.delete(key)
       const query = params.toString()
       location.replace('/trampoline.html' + (query ? '?' + query : '') + location.hash)
+    } else {
+      /* POSTERS */
     }
   </script>
   <link rel="stylesheet" href="/home.css">

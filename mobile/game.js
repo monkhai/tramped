@@ -1,6 +1,7 @@
-import {surface,lighting} from './surface.js'
+import {bindMesh} from './bed-fit.js'
+import {venueItems,stage} from './native-rig.js'
 import {useEngine} from '../engine/runtime.js'
-import {stage} from '../web/scene'
+import {createAthlete} from '../pose/athlete.js'
 import {bodyMeter,poses} from '../web/flight'
 import {Attempt,trampolineSettings} from '../web/ranked/rules.js'
 import {controlClock} from '../web/ranked/clock.js'
@@ -8,9 +9,7 @@ import {PlayableSpring} from '../web/visuals/spring-frame'
 import {session} from '../transition/session'
 import {Score} from '../web/score'
 import {advanceSession,inputClock} from '../web/input-clock'
-import {Color,Group,Matrix4} from 'three'
 import {arenaById,gym} from '../web/arenas/catalog.js'
-import {createArenaRoom} from 'arena-rooms'
 
 // On restart reuse the native buffers. The comparison build runs the web bed.
 if(globalThis.arenaStep)useEngine({
@@ -21,6 +20,8 @@ if(globalThis.arenaStep)useEngine({
   },
   mass:__PACKED__?globalThis.arenaMass:null,
   mesh:__PACKED__?globalThis.arenaMesh:null,
+  bindMesh:__PACKED__?bindMesh:null,
+  bedNormals:true,
   bindSoles:true
 },{historySlots:32})
 class MobileFlight extends PlayableSpring {
@@ -28,7 +29,8 @@ class MobileFlight extends PlayableSpring {
     return this.dynamics?.solver?.restart(options)??super.createDynamics(options)
   }
 }
-const game=new MobileFlight(trampolineSettings,bodyMeter(),session(poses,__CLIPS__).clips)
+const meterRig=createAthlete({contactsOnly:true})
+const game=new MobileFlight(trampolineSettings,bodyMeter(meterRig),session(poses,__CLIPS__).clips)
 const run={game,board:new Score({minutes:0,storage:null}),started:true,elapsed:0}
 let selectedArena=gym,directedBounce=false
 const practiceClock=inputClock(dt=>{
@@ -93,90 +95,38 @@ function control(code,on,time){
   if(game.phase!=='miss')clock.press(game,code)
 }
 
-const meshes=[],vp=new Matrix4(),unit=new Float32Array(new Matrix4().elements)
-function collect(m,items){
-  if(!m.isMesh)return
-  if(m.readyMesh){items.push(m.readyMesh);return}
-  const a=m.geometry.attributes,mat=m.material,n=a.position.count
-  const rgb=new Float32Array(n*3),color=mat.color
-  for(let i=0;i<n;i++){
-    const c=a.color
-    rgb[3*i]=color.r*(c&&mat.vertexColors?c.getX(i):1)
-    rgb[3*i+1]=color.g*(c&&mat.vertexColors?c.getY(i):1)
-    rgb[3*i+2]=color.b*(c&&mat.vertexColors?c.getZ(i):1)
-  }
-  if(!a.normal)m.geometry.computeVertexNormals()
-  const index=m.geometry.index?new Uint32Array(m.geometry.index.array):Uint32Array.from({length:n},(_,i)=>i)
-  items.push({m,...surface(m),pos:a.position.array,norm:a.normal.array,rgb,
-    uv:a.uv?.array??new Float32Array(n*2),index,
-    instances:m.instanceMatrix?.array??unit,world:new Float32Array(17)})
-}
-const arenaRoom=new Group()
-let training,roomDirty=false,roomCount=0
-const padColor=new Color(),arenaPad=globalThis.arenaPad=new Float32Array(4)
-const venues={
-  get competing(){return selectedArena!==gym},
-  mount(createGym){
-    training=createGym
-    if(!arenaRoom.children.length)arenaRoom.add(training())
-    return arenaRoom
-  }
-}
+const camera=new Float32Array(16)
+const canvas={magnification:1,width:844,height:390}
+const venues={get competing(){return selectedArena!==gym}}
+let athlete=globalThis.athlete==='female'?'female':'male'
+let kit=arenaById(globalThis.initialLeotard)
+let world=stage(canvas,camera,venues,athlete,kit.id)
+const meshes=[...world.items]
+globalThis.roomCount=0
 globalThis.selectArena=id=>{
   const entry=arenaById(id)
-  if(!__PACKED__||entry===selectedArena)return false
-  const room=entry===gym?training():createArenaRoom(entry.id)
-  arenaRoom.clear().add(room)
+  if(entry===selectedArena&&globalThis.roomCount)return false
+  const items=venueItems(entry.id)
+  meshes.splice(0,globalThis.roomCount,...items)
+  globalThis.roomCount=items.length
   selectedArena=entry
   game.setSafetyPlatforms(entry!==gym)
-  arenaPad[3]=Number(entry!==gym)
-  if(entry!==gym)padColor.set(entry.pad).toArray(arenaPad)
-  roomDirty=true
   needsPose=true
   directedBounce=false
   return true
 }
-const camera=new Float32Array(16)
-const canvas={magnification:1,width:844,height:390,renderer:{render(scene,cam){
-  // stage.render has already updated the person after the landing pass.
-  // The room and trampoline frame stay fixed after their first traversal.
-  const first=!meshes.length
-  if(first||!__PACKED__)scene.updateMatrixWorld()
-  cam.updateMatrixWorld()
-  camera.set(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements)
-  if(!__PACKED__){
-    if(first)scene.traverseVisible(m=>collect(m,meshes))
-  }else if(first||roomDirty){
-    const room=[]
-    arenaRoom.updateMatrixWorld(true)
-    arenaRoom.traverseVisible(m=>collect(m,room))
-    for(const item of room)item.world.set(item.m.matrixWorld.elements)
-    if(first){
-      meshes.push(...room)
-      for(const child of scene.children)if(child!==arenaRoom)child.traverseVisible(m=>collect(m,meshes))
-    }else meshes.splice(0,roomCount,...room)
-    roomCount=room.length
-    globalThis.roomCount=roomCount
-    roomDirty=false
-  }
-  cam.position.toArray(lighting,28)
-  for(const item of meshes){
-    if(__PACKED__&&!first&&!item.dynamic&&item.mode!==6)continue
-    item.world.set(item.m.matrixWorld.elements)
-    item.world[16]=item.m.geometry.attributes.position.version
-  }
-}}}
-let athlete=globalThis.athlete==='female'?'female':'male'
-lighting[31]=Number(athlete==='female')
-let world=stage(canvas,false,__PACKED__?venues:undefined,athlete)
-// Rebuild only the display scene. Keep the current venue, solver, score
-// and input clock alive when resuming a paused run in a different kit.
+globalThis.selectArena(globalThis.initialArena)
+// Changes to the costume, gymnast or venue never restart the solver.
+globalThis.selectLeotard=id=>{
+  kit=arenaById(id)
+  needsPose=true
+  return world.dress(kit.id)
+}
 globalThis.selectAthlete=id=>{
-  if(!__PACKED__||id===athlete||(id!=='male'&&id!=='female'))return false
+  if(id===athlete||(id!=='male'&&id!=='female'))return false
   athlete=id
-  lighting[31]=Number(id==='female')
-  meshes.length=0
-  world=stage(canvas,false,venues,id)
+  world=stage(canvas,camera,venues,id,kit.id)
+  meshes.splice(globalThis.roomCount,meshes.length,...world.items)
   needsPose=true
   return true
 }
@@ -212,7 +162,7 @@ function stress(now){
   if(rotating!==flip){control(codes[0],flip,now);rotating=flip}
 }
 const costs=globalThis.traceCosts?globalThis.frameCosts=new Float64Array(7):null
-globalThis.tick=(now,aspect,magnification=1)=>{
+globalThis.tick=(now,aspect,magnification=1,height=390)=>{
   if(costs)costs[0]=Date.now()
   if(benchmark){
     for(let i=0;i<inputs[0];i++)if(Math.abs(inputs[1+i*2])<9){
@@ -230,6 +180,8 @@ globalThis.tick=(now,aspect,magnification=1)=>{
     if(!ranked&&command>=1&&command<=6&&game.phase!=='miss')directedBounce=true
   }
   inputs[0]=0
+  if(canvas.pixels!==height)needsPose=true
+  canvas.pixels=height
   canvas.width=aspect*390
   clock.at(now)
   if(costs)costs[2]=Date.now()
@@ -245,7 +197,9 @@ globalThis.tick=(now,aspect,magnification=1)=>{
   const result=game.phase==='bed'?(game.pendingLanding??game.lastLanding):null
   hud[0]=game.phase==='bed'?-game.depth:game.h
   hud[1]=p;hud[2]=result?.flip??(game.angle-game.startAngle)/(2*Math.PI)
-  hud[3]=result?.twist??game.twist;hud[4]=Number(game.phase==='miss')
+  hud[3]=result?.twist??game.twist
+  // Keep drawing the fall through its final pose, then sleep until Restart.
+  hud[4]=game.phase!=='miss'?0:game.fall?.settled&&!benchmark&&!ranked?2:1
   if(costs){
     costs[3]=Date.now()
     costs[4]=game.phase==='miss'?-1:game.phase==='bed'?1:0

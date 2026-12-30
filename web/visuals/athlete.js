@@ -6,15 +6,25 @@ import femaleShading from './female-shading.bin'
 import texture from './weave.png'
 import fiber from './fiber.png'
 import femaleFiber from './female-fiber.png'
-import {lightWidth,near,far} from './window-shadow.js'
+import {lightWidth,near,far,flightShadow,prepareRenderer} from './window-shadow.js'
+import {unzlibSync} from 'three/addons/libs/fflate.module.js'
 
-// Original study tools can supply bytes or a path to the light field.
+// The reference renderer and the Metal bake use the original byte arrays.
+// Published pages carry a deflated stream, inline offline or cached by URL.
 async function lightData(source){
   if(typeof source==='function')return source()
-  if(typeof source!=='string')return source
-  const response=await fetch(source)
-  if(!response.ok)throw Error('Could not load gymnast lighting')
-  return new Uint8Array(await response.arrayBuffer())
+  const packed=typeof __PACKED_LIGHT__!=='undefined'&&__PACKED_LIGHT__
+  let data
+  if(typeof source==='string'){
+    const response=await fetch(source)
+    if(!response.ok)throw Error('Could not load gymnast lighting')
+    if(packed&&response.body&&typeof DecompressionStream!=='undefined'){
+      const bytes=response.body.pipeThrough(new DecompressionStream('deflate'))
+      data=new Uint8Array(await new Response(bytes).arrayBuffer())
+    }else source=new Uint8Array(await response.arrayBuffer())
+  }
+  if(!packed)return source
+  return data??unzlibSync(source)
 }
 
 // The game and turntable use the same surface over the measuring rig.
@@ -23,24 +33,41 @@ async function lightData(source){
 export const performanceAthlete=typeof __FILM_CAST__!=='undefined'&&__FILM_CAST__?
   async athlete=>castRig(athlete):studyAthlete
 
-async function studyAthlete(athlete){
+async function studyAthlete(athlete,view){
   const female=athlete==='female'
-  const loader=new T.TextureLoader()
-  const art=Promise.all([lightData(female?femaleShading:shading),
-    loader.loadAsync(texture),loader.loadAsync(female?femaleFiber:fiber)])
-  const rig=displayRig(athlete)
-  const [data,...maps]=await art
-  for(const map of maps){
+  const sources=[texture,female?femaleFiber:fiber]
+  const maps=sources.map(()=>{
+    const map=new T.Texture()
+    map.format=T.RedFormat
     map.flipY=false
     map.anisotropy=4
-  }
-  shadeAthlete(rig,data,...maps)
+    return map
+  })
+  // Compile the study materials while the images decode.
+  const images=sources.map(async (url,i)=>{
+    const map=maps[i]
+    map.image=await new T.ImageLoader().loadAsync(url)
+    map.needsUpdate=true
+    view?.renderer.initTexture(map)
+  })
+  const light=lightData(female?femaleShading:shading)
+  const ready=Promise.all([light,displayRig(athlete,{deferStudy:true})]).then(([data,rig])=>{
+    shadeAthlete(rig,data,...maps)
+    if(view){
+      const {renderer,camera,scene}=view
+      renderer.compile(rig.root,camera,scene)
+    }
+    return rig
+  })
+  const [rig]=await Promise.all([ready,...images])
   return rig
 }
 
-export function lighting(scene,renderer,exporting,offset=new T.Vector3(3.3,4.4,2.8)){
+export function lighting(scene,renderer,exporting,offset){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
+  // A restored context has no cached depth, even if the pose hasn't moved.
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{renderer.shadowMap.needsUpdate=true})
   const key=new T.DirectionalLight(0xfff5ed,1.85)
   key.castShadow=true
   key.shadow.mapSize.setScalar(exporting?2048:1024)
@@ -52,8 +79,12 @@ export function lighting(scene,renderer,exporting,offset=new T.Vector3(3.3,4.4,2
   rim.position.set(-3,4,-3)
   const fill=new T.HemisphereLight(0xfffaf6,0xffebe4,2.1)
   scene.add(key,key.target,rim,fill)
-  return position=>{
+  const flight=!offset&&!exporting&&flightShadow(key,renderer)
+  if(flight)prepareRenderer(scene,renderer,key.shadow)
+  offset??=new T.Vector3(3.3,4.4,2.8)
+  return (position,camera,apparatus,person,changed)=>{
     key.target.position.copy(position)
     key.position.copy(position).add(offset)
+    if(camera&&flight)flight(camera,apparatus,person,changed)
   }
 }

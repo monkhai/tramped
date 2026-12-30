@@ -1,66 +1,98 @@
+// Compile the game's own shader snippets into the native material library.
+// Keep authoring the patterns, fabric boundaries and contact shadows once.
 import {readFileSync} from 'node:fs'
-import {graphics,wardrobe} from './graphics-source.mjs'
-import {legSurface} from '../web/visuals/legs.js'
-import {hairFinish} from '../web/visuals/bun.js'
-import {printDye,hipPrint} from '../web/arenas/fabric.js'
+import {Color} from 'three'
+import {castParameters,castDress} from '../web/cast/material.js'
+import {weave} from '../web/film/webbing.js'
+import {bedGeometry,bedVertex,bedFragment} from '../web/film/bed-shadow.js'
+import {floorCommon,maple} from '../web/film/floor.js'
+import {felt} from '../web/film/felt.js'
+import {floorAtlas,chart} from '../web/film/format.js'
+import {gymLights,eventLights} from '../web/film/banks.js'
+import {vinyl} from '../web/film/padding.js'
+import {upholstery} from '../web/film/decks.js'
+import {pigment,strands,comb} from '../web/film/groom.js'
+import {response,resolve} from '../web/film/sensor.js'
+import {probeShader} from '../web/visuals/radiance.js'
+import {irradiance} from '../web/film/irradiance.js'
 
-// Reuse the game's material expressions for markings, dye boundaries,
-// shadows and room light. Only the rasterizer and BRDF are Metal-specific.
-const [{createGym},{createTrampoline},{makeKit,homeKit},{skinSurface,reliefNormals},{Color},
-  {competitionKit,bodiceFinish,hipFinish},{teamFabric,singletPrint}]=await Promise.all([
-  import('../web/gym.js'),import('../studies/trampoline/model.js'),
-  import(graphics+'/pose/leotard.js'),import(graphics+'/web/visuals/skin.js'),import('three'),
-  import(wardrobe+'/web/visuals/female.js'),import(wardrobe+'/web/visuals/team-kit.js')
-])
-const room=createGym(),tramp=createTrampoline()
-const {mat}=makeKit()
-const kit=competitionKit(skinSurface,'female')
-mat.userData.surface={...kit,waist:kit.waist+singletPrint('!female&&!hasPrint'),
-  detail:printDye('tex.sample(atlas,panelUV)','female')}
-function pass(material,token){
-  const marker='#include <'+token+'>'
-  const shader={vertexShader:'',fragmentShader:'//START\n'+marker+'\n//END',uniforms:{}}
-  material.onBeforeCompile(shader)
-  const text=shader.fragmentShader.split('//START')[1].split('//END')[0].replace(marker,'').trim()
-  if(!text)throw Error('Missing '+token+' in '+material.name)
-  return text
-}
-function region(path,start,end){
-  const text=readFileSync(graphics+'/'+path,'utf8')
-  const i=text.indexOf(start)
-  const j=text.indexOf(end,i+start.length)
-  if(i<0||j<0)throw Error('Stale material extraction from '+path)
-  return text.slice(i+start.length,j)
-}
-const pad=tramp.pads.material
-const dye=k=>'hasPrint?float3(1.):float3('+new Color(homeKit[k]).toArray().map(n=>n.toFixed(8)).join(',')+')'
-const pieces={
-  KIT:pass(mat,'map_fragment'),
-  DYES:'const float3 clothColor='+dye('body')+',panelColor='+dye('accent')+',bindingColor='+dye('binding')+';',
-  FLOOR:pass(room.getObjectByName('Maple court').material,'opaque_fragment').replace('roomEye','cameraPosition'),
-  WOOD:pass(room.getObjectByName('Seats, mats, doors and joinery').material,'opaque_fragment'),
-  REPEAT:'const float2 bedRepeat=float2('+tramp.bed.material.map.repeat.toArray().join(',')+');',
-  BED:pass(tramp.bed.material,'map_fragment'),
-  CUSHION:pass(pad,'color_fragment'),
-  GLOSS:pass(pad,'opaque_fragment').replace('inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix)','reflect(-geometryViewDir,normal)'),
-  WAIST:teamFabric,BODICE:bodiceFinish,HIP:hipFinish,
-  EMBOSS:reliefNormals,HAIR:hairFinish,
-  LEOTARD:legSurface(hipPrint('tex.sample(atlas,panelUV)')),
-  WEAVE:region('web/visuals/trousers.js','const threads=`','`'),
-  CONTACT:region('web/visuals/contact-light.js','float soft=','bodyLight=(1.-soft)*(1.-nearContact);').replace('${joints.length}','30'),
-}
 function msl(src){
-  return src.replaceAll('texture2D(fiber,','fiber.sample(atlas,')
-    .replace(/\bvec([234])\b/g,'float$1').replace(/\batan\(/g,'atan2(')
-    .replace(/\bdFdx\b/g,'dfdx').replace(/\bdFdy\b/g,'dfdy').replace(/\binversesqrt\b/g,'rsqrt')
-    .replace(/\bthread\b/g,'threadWave').replace(/\bmetal\b/g,'metalReflection')
-    .replace(/\bmesh\b/g,'stitchGrid').replace(/\bkernel\b/g,'clothKernel')
+  return src.replace(/^\s*(varying|uniform)\s+[^;]*;/gm,'')
+    .replace(/\bvec([234])\b/g,'float$1').replace(/\bmat3\b/g,'float3x3')
+    .replace(/\bsampler2D\b/g,'texture2d<float>').replace(/\batan\(/g,'atan2(')
+    .replace(/\binversesqrt\b/g,'rsqrt').replace(/\bdFdx\b/g,'dfdx').replace(/\bdFdy\b/g,'dfdy')
+    .replace(/\b(thread|metal|mesh|kernel|half|vertex|fragment|constant|device)\b/g,'m_$1')
+    .replace(/\b(inout|out) (float[234]?) /g,'thread $2 &')
+    .replace(/textureSize\(lightAtlas,0\)/g,'198.,284.')
+    .replace(/texture2D\((\w+),/g,'$1.sample(linearMap,')
+    .replace(/\b(textile|bumpMap)\.sample\(linearMap,/g,'$1.sample(repeated,')
+    .replace(/textureGrad\(feltMap,/g,'repeatGrad(feltMap,')
+    .replace(/textureLod\(enclosure,/g,'roomLod(enclosure,')
+    .replace(/textureGrad\(map,/g,'roomGrad(map,')
+    .replace(/textureGrad\(panelMap,/g,'panelGrad(panelMap,')
 }
+// Keep the same tracking, shutter taps and response as the web game.
+// The output target is BGRA8. Apply the display curve before dithering.
+function sensor(){
+  const constants=[]
+  const body=resolve.replace(response,'')
+    .replace('void main()', 'void capture(vec4 centreSample)')
+    .replace('texelFetch(frame,ivec2(gl_FragCoord.xy),0)','centreSample')
+    .replace('textureLod(frame,uv,0.)','frame.sample(lensMap,flip(uv),level(0.))')
+    .replace('mix(movement,nearest.zw,bvec2(d<best))','select(movement,nearest.zw,d<best)')
+    .replace('any(greaterThan(p,athleteBounds.zw))','any(p>athleteBounds.zw)')
+    .replace(/\b(landmarks|cameraStep|priorEye|olderEye|athleteBounds)\b/g,'sensor->$1')
+    .replace(/\bconst (?:float|int) [^;]+;/g,s=>{constants.push(s);return ''})
+    .replace('#include <colorspace_fragment>',[
+      'vec3 rgb=gl_FragColor.rgb;',
+      'gl_FragColor.rgb=select(12.92*rgb,1.055*powr(rgb,vec3(1./2.4))-.055,rgb>.0031308);'
+    ].join('\n'))
+  return {body,globals:constants.join('\n').replace(/\bconst /g,'constant ')}
+}
+
+function fabric(factory){
+  const mat=factory()
+  const template=['color_fragment','roughnessmap_fragment','normal_fragment_maps'].map(key=>'#include <'+key+'>').join('\n')
+  const shader={uniforms:{},vertexShader:'',fragmentShader:'// MARK\n'+template}
+  mat.onBeforeCompile(shader)
+  const [helpers,code]=shader.fragmentShader.split('// MARK')
+  mat.dispose()
+  if(!code?.includes('roughnessFactor'))throw Error('Missing material '+mat.name)
+  return {helpers,code:code.replace(/#include <\w+>/g,'')}
+}
+
+function lights(banks){
+  const colour=(c,k=1)=>'float3('+new Color(c).multiplyScalar(k).toArray().join(',')+')'
+  const lamp=b=>['normalize(float3('+b.offset+'))',colour(b.colour,b.intensity)]
+  return '{'+[...lamp(banks.key),...lamp(banks.rim),colour(banks.sky,banks.ambient),colour(banks.ground,banks.ambient)].join(',')+'}'
+}
+
 export function shaderSource(){
+  const pads=fabric(vinyl),deck=fabric(upholstery)
+  const chartFor=k=>'float4('+chart(floorAtlas,k).join(',')+')'
+  const lens=sensor()
+  const pieces={
+    RESPONSE:response,SENSOR:lens.body,OPTICS:lens.globals,
+    GYM:lights(gymLights),EVENT:lights(eventLights),
+    PROBE:probeShader+irradiance,
+    CAST:castParameters,DRESS:castDress,
+    SHADOW:bedGeometry+bedVertex.replaceAll('*mat3(modelMatrix)',''),
+    CONTACT:bedFragment.replace('#include <opaque_fragment>',''),
+    WEAVE:weave.replace('const vec2 bedSize','vec2 bedSize'),
+    HAIR:(pigment+strands+comb).replace('#ifdef GROOM_FINE\n    float span','if(mode==4){\n    float span')
+      .replace('#endif\n  float tuft','}\n  float tuft')
+      .replace('#ifdef GROOM_FINE\n    if(!gl_FrontFacing)normal=-normal;\n  #endif','if(mode==4&&!gl_FrontFacing)normal=-normal;')
+      .replace(/#ifdef GROOM_SWEPT[\s\S]*?#endif/,'float drift=(swept?.24:.41)*combSample.a; float tilt=swept?.32*fibre.y+.079*fibre.z:.51*fibre.y+.16*fibre.z;')
+      .replace('texture2D(map,','map.sample(repeated,'),
+    PAD:pads.code,DECK:deck.code,HELPERS:pads.helpers+deck.helpers,
+    FLOOR:floorCommon+maple+felt,
+    COURT:chartFor('court'),CARPET:chartFor('carpet'),FRAME:chartFor('frame'),MEET:chartFor('event')
+  }
   const src=readFileSync('athlete.metal','utf8')
-  return src.replace(/\/\/ @([A-Z]+)/g,(_,key)=>{
-    if(!(key in pieces))throw Error('Unknown material '+key)
-    return msl(pieces[key])
+  const fitted=src.slice(src.indexOf('struct Male {'),src.indexOf('// @FEMALE')).replace('struct Male','struct Female')
+  return src.replace('// @FEMALE','#define FEMALE_CAST\n'+fitted+'#undef FEMALE_CAST\n').replace(/@([A-Z]+)/g,(_,key)=>{
+    if(!pieces[key])throw Error('Unknown material '+key)
+    return key==='OPTICS'?pieces[key]:msl(pieces[key])
   })
 }
 if(import.meta.main)process.stdout.write(shaderSource())

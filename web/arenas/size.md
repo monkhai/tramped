@@ -10,18 +10,22 @@ The following sizes are from a local desktop build, rounded to 0.1 MB (1,000,000
 
 | Page | Cold hosted assets | Offline file |
 | --- | ---: | ---: |
-| Trampoline, Pamplona 2025, woman | 5.5 MB | 15.2 MB |
-| Trampoline, Birmingham 2023, woman | 6.3 MB | 15.2 MB |
-| Trampoline, training gym, man | 7.2 MB | 15.2 MB |
-| Double Mini, Tokyo 2019, woman | 6.4 MB | 15.2 MB |
-| Pose viewer, woman | 4.1 MB | 25.0 MB |
-| Pose viewer, man, Compare off | 4.4 MB | 25.0 MB |
+| Trampoline, Pamplona 2025, woman | 6.0 MB | 15.3 MB |
+| Trampoline, Birmingham 2023, woman | 6.0 MB | 15.3 MB |
+| Trampoline, training gym, man | 6.3 MB | 15.3 MB |
+| Double Mini, Tokyo 2019, woman | 6.2 MB | 15.3 MB |
+| Pose viewer, woman | 3.9 MB | 17.6 MB |
+| Pose viewer, man, Compare off | 4.1 MB | 17.6 MB |
 
-Run `npm run web`, `npm run dmt` and `node web/home/build.mjs` before measuring. The [site tests](../home.test.js) check that the same body URLs appear in both games and the viewer. The [browser checks](../home/check.mjs) verify the initial study loads only the selected athlete's files.
+Run `TRAMPED_PREVIEW=0 npm run web`, `npm run dmt` and `npm run build:site` before measuring. The [site tests](../home.test.js) check that both games and the viewer share body URLs. The [browser checks](../home/check.mjs) verify the initial study loads only the selected athlete's files. Run `npm run check:load -- --fallbacks` for network transfers and repeat visits, which also include HTTP overhead.
 
 ## Both games in one folder
 
-`npm run offline` bundles the desktop wardrobe and both games into a single shared script in `web/offline/Tramped/games`. Each HTML file loads only its own entry point. The script is 15.3 MB uncompressed. The entire folder is about 10.8 MB as a ZIP. Keep its directory structure when extracting it so the games and the wardrobe can link to one another.
+`npm run offline` bundles the desktop wardrobe and both games into a single shared script in `web/offline/Tramped/games`. Each HTML file loads only its own entry point. The script is 15.7 MB uncompressed. The entire folder is about 11.1 MB as a ZIP. Keep its directory structure when extracting it so the games and the wardrobe can link to one another.
+
+## iOS game data
+
+The [native Metal player](../../mobile/README.md#graphics) packs both web athletes, all 21 venues and their wardrobes. With lossless WebP artwork the archive and index totalled 35.0 MB, including the game program. The earlier binary, script and venue catalogue at `d533c76` totalled 40.3 MB with the earlier models. These totals exclude the app executable, preview images and system libraries. The mobile tests check every decoded stream against the original bytes.
 
 ## Original collection
 
@@ -71,7 +75,7 @@ The unsigned Release app on an iPhone 17e simulator running iOS 27 had a largest
 
 ### Reproduce
 
-1. Run `npm run build:site` and `npm --prefix mobile test` with dependencies installed. Compare `mobile/game.generated.{bin,js}`, `mobile/arenas.generated.js` and the sum of the files under `mobile/modules/arena/ios/ArenaPreviews/`. For example, `node -p "require('node:zlib').gzipSync(require('node:fs').readFileSync('dist/trampoline.html')).length"` prints the compressed HTML size.
+1. Run `npm run build:site` and `npm --prefix mobile test` with dependencies installed. Compare `mobile/game.generated.{bin,json}` and the sum of the files under `mobile/modules/arena/ios/ArenaPreviews/`. For example, `node -p "require('node:zlib').gzipSync(require('node:fs').readFileSync('dist/trampoline.html')).length"` prints the compressed HTML size.
 2. With [Chromium available](../../README.md#develop), run `npm run check:site` and `node scripts/check-arenas.mjs` for navigation, preview loading, controls and rendering. Regenerate changed art with `node mobile/arena-preview.mjs` before building the site.
 3. Run `node scripts/profile-arenas.mjs` for two tours of the Settings previews and two full tours of all 21 venues and leotards per game. It samples the same training scene after garbage collection, checks that live WebGL counts return to the same values, and prints JavaScript heap and backing storage separately. Double Mini uses a paused replay so the athlete stays visible. Set `CHROMIUM_PATH` for a local Chromium executable and optionally `ARENA_RSS=1` on macOS or Linux to sample resident memory of the isolated browser's processes.
 

@@ -12,6 +12,6 @@ Pod::Spec.new do |s|
   s.source_files='*.{swift,cpp}'
   s.resource_bundles={'TrampedArtwork'=>['ArenaPreviews/*.webp','HomePosters/*.jpg']}
   s.frameworks='JavaScriptCore','MetalKit','DeviceCheck','CryptoKit'
-  s.libraries='z'
+  s.libraries='z','compression'
   s.swift_version='5.9'
 end
