@@ -551,14 +551,11 @@ final class ArenaView: UIView, MTKViewDelegate {
         let current=generation
         worker.async { [weak self,engine] in
             let benchmark=engine.verify && ProcessInfo.processInfo.arguments.contains("--bench-render")
-            engine.load(game,athlete:athlete,arena:initial?.id)
+            engine.load(game,athlete:athlete,arena:initial?.id,kit:initialLeotard)
             if benchmark {
-                engine.selectLeotard(initialLeotard)
                 engine.runBenchmark()
-                engine.load(game,athlete:athlete,arena:initial?.id,allowProfile:false)
+                engine.load(game,athlete:athlete,arena:initial?.id,kit:initialLeotard,allowProfile:false)
             }
-            if let id=initial?.id {engine.selectArena(id)}
-            engine.selectLeotard(initialLeotard)
             DispatchQueue.main.async {
                 guard let self=self,self.generation==current else{return}
                 self.started=true

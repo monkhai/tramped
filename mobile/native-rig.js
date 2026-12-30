@@ -101,18 +101,45 @@ export function venueItems(id){
   return items
 }
 
+// Keep positions, normals and indices in a single typed array for native
+// builds. A kit change refits the mesh in place. The JS reference uses
+// Three's indexed normal calculation on the same geometry.
+class CastGeometry extends BufferGeometry {
+  constructor(skin){
+    super()
+    if(__PACKED__&&globalThis.arenaCastNormals){
+      const n=skin.pos.length
+      this.stream=new Uint8Array(8*n+4*skin.index.length)
+      const pos=new Float32Array(this.stream.buffer,0,n)
+      const norm=new Float32Array(this.stream.buffer,4*n,n)
+      const index=new Uint32Array(this.stream.buffer,8*n)
+      pos.set(skin.pos)
+      index.set(skin.index)
+      skin.pos=pos
+      skin.index=index
+      this.setAttribute('normal',new BufferAttribute(norm,3))
+    }
+    this.setAttribute('position',new BufferAttribute(skin.pos,3))
+    this.setIndex(new BufferAttribute(skin.index,1))
+  }
+  computeVertexNormals(){
+    if(!this.stream)return super.computeVertexNormals()
+    if(!globalThis.arenaCastNormals(this.stream,this.attributes.position.count))
+      throw Error('Invalid cast geometry')
+    this.attributes.normal.needsUpdate=true
+  }
+}
+
 function makeCast(id){
   const {body,hair}=data.athletes[id]
   const rig=castRig(id),palette=createPalette(rig)
   const skin=drawable(body),locks=hair.map(o=>drawable(o))
   const joints=unpack(body.joints),rows=unpack(body.rows)
-  const g=new BufferGeometry()
-  g.setAttribute('position',new BufferAttribute(skin.pos,3))
+  const g=new CastGeometry(skin)
   g.setAttribute('cut',new BufferAttribute(skin.uv,4))
   g.setAttribute('castWeight',new BufferAttribute(skin.rgb,4,true))
   g.setAttribute('castIndex',new BufferAttribute(joints,4))
   g.setAttribute('castRow',new BufferAttribute(rows,1))
-  g.setIndex(new BufferAttribute(skin.index,1))
   // The web loader constructs this field from the same positions and
   // topology. Recreate it once before the neckline takes its bind copy.
   g.computeVertexNormals()

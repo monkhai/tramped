@@ -15,6 +15,8 @@ private func massProperties(_ p:UnsafeMutableRawPointer,_ n:Int32)
 private func fitBed(_ p:UnsafeMutableRawPointer,_ n:Int32)->Double
 @_silgen_name("arenaMesh")
 private func renderMesh(_ p:UnsafeMutableRawPointer,_ n:Int32)
+@_silgen_name("arenaCastNormals")
+private func castNormals(_ p:UnsafeMutableRawPointer,_ size:Int,_ vertices:Int)->Int32
 @_silgen_name("arenaDecode")
 private func decodeStream(_ p:UnsafeMutableRawPointer,_ n:Int,_ source:UnsafeRawPointer,_ length:Int)->Int32
 
@@ -502,7 +504,16 @@ final class Simulation {
     let gpu:MTLDevice
     let samples:Int
     let queue:MTLCommandQueue
-    private var pipelines=[MTLRenderPipelineState]()
+    private struct Pipelines {
+        let surfaces:[MTLRenderPipelineState]
+        let femaleBody:MTLRenderPipelineState
+        let camera:MTLRenderPipelineState
+
+        func surface(_ mode:Int,for athlete:Gymnast)->MTLRenderPipelineState {
+            mode==3 && athlete == .female ? femaleBody:surfaces[mode]
+        }
+    }
+    private var pipelines:Pipelines?
     let depth:MTLDepthStencilState
     var context:JSContext!
     private var meshes=[Mesh]()
@@ -538,11 +549,11 @@ final class Simulation {
     // the scene and textures concurrently. Only the compiler queue touches
     // this cache, and a changed shader on Fast Refresh gets a fresh library.
     private let compiler=DispatchQueue(label:"Tramped.materials",qos:.userInitiated)
-    private var compiled:(source:Data,states:[MTLRenderPipelineState])?
+    private var compiled:(source:Data,states:Pipelines)?
     func prepareMaterials(_ source:Data){
         compiler.async { [self] in _=try? materials(source) }
     }
-    private func materials(_ source:Data) throws -> [MTLRenderPipelineState] {
+    private func materials(_ source:Data) throws -> Pipelines {
         if let compiled,compiled.source==source {return compiled.states}
         guard let shader=String(data:source,encoding:.utf8) else{throw CocoaError(.fileReadCorruptFile)}
         let lib=try gpu.makeLibrary(source:shader,options:nil)
@@ -554,37 +565,42 @@ final class Simulation {
         spec.depthAttachmentPixelFormat = .depth32Float
         spec.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
         spec.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        var materials=[MTLRenderPipelineState]()
         let values=MTLFunctionConstantValues()
         spec.colorAttachments[0].sourceAlphaBlendFactor = .one
         spec.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        for mode in 0..<materialCount {
+        // Specialize the cloth shader once per body. Its two fabric models
+        // need different maps and pattern calculations on every covered pixel.
+        func surface(_ mode:Int,female:Bool=false) throws -> MTLRenderPipelineState {
             var id=Int32(mode)
             values.setConstantValue(&id,type:.int,index:0)
             spec.vertexFunction=try lib.makeFunction(name:"project",constantValues:values)
+            var fitted=female
+            values.setConstantValue(&fitted,type:.bool,index:1)
             spec.fragmentFunction=try lib.makeFunction(name:"shade",constantValues:values)
             spec.colorAttachments[0].isBlendingEnabled=blended.contains(mode)
             // Wisps soften the cast mask, while nylon and floor decals
             // blend into the room without labelling themselves as limbs.
             spec.colorAttachments[0].sourceAlphaBlendFactor = mode==4 ? .zero:.one
-            materials.append(try gpu.makeRenderPipelineState(descriptor:spec))
+            return try gpu.makeRenderPipelineState(descriptor:spec)
         }
         let photo=MTLRenderPipelineDescriptor()
         photo.vertexFunction=lib.makeFunction(name:"throughLens")
         photo.fragmentFunction=lib.makeFunction(name:"photograph")
         photo.colorAttachments[0].pixelFormat = .bgra8Unorm
-        materials.append(try gpu.makeRenderPipelineState(descriptor:photo))
+        let surfaces=try (0..<materialCount).map {try surface($0)}
+        let femaleBody=try surface(3,female:true)
+        let materials=try Pipelines(surfaces:surfaces,femaleBody:femaleBody,camera:gpu.makeRenderPipelineState(descriptor:photo))
         compiled=(source,materials)
         return materials
     }
-    func load(_ game:GameArchive,athlete:Gymnast,arena:String?,allowProfile:Bool=true){
+    func load(_ game:GameArchive,athlete:Gymnast,arena:String?,kit:NativeArena?=nil,allowProfile:Bool=true){
         let begin=CACurrentMediaTime()
         previous?.waitUntilCompleted()
         previous=nil
         var prepared = PreparedStream.start(gpu,game,athlete)
         defer { prepared.removeAll() }
         gymnast=athlete
-        outfit=game.index.catalog[0]
+        outfit=kit ?? game.index.catalog[0]
         artMaps=game.index.maps
         let knees=Texture(gpu,artMaps[3])
         let weave=Texture(gpu,artMaps[0]),detail=Texture(gpu,artMaps[athlete == .female ? 2:1])
@@ -660,6 +676,12 @@ final class Simulation {
         context.setObject(edge,forKeyedSubscript:"arenaRanked" as NSString)
         let mesh: @convention(block) (JSValue) -> Void = { v in bytes(v){ p,n in renderMesh(p,Int32(n/8)) } }
         context.setObject(read,forKeyedSubscript:"arenaRead" as NSString)
+        let normals: @convention(block) (JSValue,Int) -> Bool = { stream,vertices in
+            var ok=false
+            bytes(stream){p,n in ok=castNormals(p,n,vertices)==1}
+            return ok
+        }
+        context.setObject(normals,forKeyedSubscript:"arenaCastNormals" as NSString)
         let fit: @convention(block) (JSValue) -> Double = { v in
             var result=Double.nan
             bytes(v){p,n in result=fitBed(p,Int32(n/8))}
@@ -674,6 +696,7 @@ final class Simulation {
         let trace=verify && ProcessInfo.processInfo.arguments.contains("--trace-frames")
         if trace {context.evaluateScript("globalThis.traceCosts=true")}
         context.setObject(athlete.rawValue,forKeyedSubscript:"athlete" as NSString)
+        context.setObject(outfit.id,forKeyedSubscript:"initialLeotard" as NSString)
         if let arena {context.setObject(arena,forKeyedSubscript:"initialArena" as NSString)}
         #if SCENE_CHECK
         context.evaluateScript("globalThis.inspectCast=(_,surface)=>globalThis.subject=surface")
@@ -758,6 +781,7 @@ final class Simulation {
     private var tickTotal=0.0,encodeTotal=0.0,syncTotal=0.0
     private func render(_ cmd:MTLCommandBuffer,_ pass:MTLRenderPassDescriptor,
                         _ mask:Int = allMaterials,_ update:Bool = true){
+        guard let pipelines else {error="Missing Metal materials";return}
         var projection=matrix_identity_float4x4
         bytes(vp){p,_ in projection=p.loadUnaligned(as:simd_float4x4.self)}
         if update {
@@ -789,7 +813,7 @@ final class Simulation {
             guard mask & (1 << m.mode) != 0,m.visible(projection) else{return}
             if material != m.mode {
                 material=m.mode
-                encoder.setRenderPipelineState(pipelines[material])
+                encoder.setRenderPipelineState(pipelines.surface(material,for:gymnast))
             }
             m.draw(encoder,leotard ?? fabric)
         }
@@ -801,7 +825,7 @@ final class Simulation {
         encoder.endEncoding()
         pass.colorAttachments[0].loadAction = .dontCare
         let camera=cmd.makeRenderCommandEncoder(descriptor:pass)!
-        camera.setRenderPipelineState(pipelines[materialCount])
+        camera.setRenderPipelineState(pipelines.camera)
         camera.setFragmentTexture(sensor.resolved,index:0)
         bytes(light){p,n in
             precondition(n==(584+124)*4)
@@ -905,7 +929,7 @@ final class Simulation {
     }
     func frame(_ time:Double,_ surface:CAMetalDrawable?,_ pass:MTLRenderPassDescriptor,_ magnification:Double)->Reading? {
         if !error.isEmpty {return nil}
-        guard let ctx=context,!pipelines.isEmpty,let cmd=queue.makeCommandBuffer(),let target=pass.colorAttachments[0].texture else{return nil}
+        guard let ctx=context,pipelines != nil,let cmd=queue.makeCommandBuffer(),let target=pass.colorAttachments[0].texture else{return nil}
         let aspect=Double(target.width)/Double(target.height)
         let start=verify ? CACurrentMediaTime():0
         inputs.drain(events)

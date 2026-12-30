@@ -11,6 +11,7 @@
 #include <zlib.h>
 
 #include "../engine/tramped.h"
+extern "C" int arenaCastNormals(uint8_t*,size_t,size_t);
 extern "C" int arenaDecode(uint8_t*,size_t,const uint8_t*,size_t);
 
 extern "C" double arenaFit(double*,int);
@@ -28,8 +29,8 @@ static void* bytes(JSValue* v,size_t& n){
   require(p!=nullptr&&n>0,"Invalid buffer");
   return (uint8_t*)p+offset;
 }
-static int seatSamples=0;
-static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male",NSString* arena=@"gym"){
+static int seatSamples=0,normalCalls=0;
+static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male",NSString* arena=@"gym",NSString* kit=@"gym"){
   auto vm=[JSContext new];
   vm.exceptionHandler=^(JSContext*,JSValue* ex){
     fprintf(stderr,"%s %s\n",ex.toString.UTF8String,[ex[@"stack"] toString].UTF8String);
@@ -45,6 +46,11 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
     size_t n;auto d=(double*)bytes(v,n);
     if(n>=16&&d[0]==4&&d[1]>48)++seatSamples;
     return arenaFit(d,int(n/8));
+  };
+  vm[@"arenaCastNormals"]=^BOOL(JSValue* v,size_t vertices){
+    size_t n;auto p=bytes(v,n);
+    ++normalCalls;
+    return arenaCastNormals((uint8_t*)p,n,vertices);
   };
   vm[@"arenaMesh"]=call(arenaMesh);
   vm[@"arenaRead"]=^BOOL(double offset,JSValue* v){
@@ -63,6 +69,7 @@ static JSContext* context(NSString* source,NSData* data,NSString* athlete=@"male
                      "globalThis.inspectCast=center=>globalThis.center=center;"];
   vm[@"athlete"]=athlete;
   vm[@"initialArena"]=arena;
+  vm[@"initialLeotard"]=kit;
   [vm evaluateScript:source];
   require(![vm[@"tick"] isUndefined],"Game failed to initialise");
   return vm;
@@ -372,6 +379,37 @@ static void checkAthletes(JSContext* ctx){
   printf("Gymnast swaps preserve the paused run and competition venue\n");
 }
 
+// A saved garment must be fitted exactly once. Compare the native bind
+// and every subsequent wardrobe normal with Three, down to the last bit.
+static void checkWardrobe(NSString* reference,NSString* source,NSData* data,NSArray* catalog){
+  uint32_t bad[21]={};
+  bad[20]=3;
+  require(!arenaCastNormals((uint8_t*)bad,sizeof bad,3),"Accepted an invalid body index");
+  require(!arenaCastNormals((uint8_t*)bad,sizeof bad-1,3),"Accepted a partial triangle");
+  require(!arenaCastNormals((uint8_t*)bad,sizeof bad,SIZE_MAX),"Accepted an invalid vertex count");
+  const int start=normalCalls;
+  auto ref=context(reference,data,@"female");
+  auto fast=context(source,data,@"female",@"gym",@"sofia-2022");
+  require(normalCalls==start+2,"Expected a bind and a single saved outfit fitting");
+  auto compare=[](JSValue* a,JSValue* b){
+    for(NSString* key in @[@"pos",@"norm",@"uv"]){
+      size_t n,m;
+      auto ptr=bytes(a[key],n);
+      NSData* copy=[NSData dataWithBytes:ptr length:n];
+      auto values=bytes(b[key],m);
+      require(n==m&&!memcmp(copy.bytes,values,m),"Native garment differs from the web fit");
+    }
+  };
+  auto bind=[ref[@"selectLeotard"] callWithArguments:@[@"sofia-2022"]];
+  tick(fast,0,nullptr,0);
+  compare(bind,fast[@"drawList"][[fast[@"roomCount"] toInt32]+6]);
+  for(NSDictionary* venue in catalog)@autoreleasepool{
+    NSArray *kit=@[venue[@"id"]];
+    compare([ref[@"selectLeotard"] callWithArguments:kit],[fast[@"selectLeotard"] callWithArguments:kit]);
+  }
+  printf("Saved outfit and %lu wardrobe fits match Three byte for byte\n",(unsigned long)catalog.count);
+}
+
 // Check every stream, including the rooms and both fits, against a digest
 // of the original bytes taken before any compression. No float tolerance.
 static void checkStreams(NSDictionary* checks,NSData* data){
@@ -428,6 +466,7 @@ int main(){@autoreleasepool{
   NSDictionary* cache=[NSJSONSerialization JSONObjectWithData:[file(@".expo/cache.json") dataUsingEncoding:NSUTF8StringEncoding]
                                                        options:0 error:nil];
   checkStreams(cache[@"checks"],data);
+  checkWardrobe(file(@".expo/reference.js"),release,data,index[@"catalog"]);
   @autoreleasepool {
     auto ctx=context(release,data,@"female",@"pamplona-2025");
     tick(ctx,0,nullptr,0);

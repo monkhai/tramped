@@ -4,6 +4,7 @@ using namespace metal;
 // Local to a draw. The same pipeline can draw the live frame and a row
 // of folded platforms, without expanding instances into separate meshes.
 constant int mode [[function_constant(0)]];
+constant bool femaleBody [[function_constant(1)]];
 struct Frame {
     float4 shape[3], caps[2];
     float4 fit;          // instep, room, sleeve length, collar stand
@@ -381,7 +382,7 @@ fragment float4 shade(Vertex v [[stage_in]],bool front [[front_facing]],
         float4 locks=0;
         if(mode==3){
             surface.opacity=1.;
-            if(frame.eye.w>0){
+            if(femaleBody){
                 Female cloth;
                 cloth.panelMap=map;cloth.complexion=detail;cloth.textile=textile;cloth.legDetail=leg;
                 cloth.apply(v,frame,surface);
