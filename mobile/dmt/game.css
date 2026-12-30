@@ -24,18 +24,15 @@ header{background:var(--base);padding:6px 9px 7px 16px;justify-content:space-bet
 .brand b{display:block;font:750 9px/1.05 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:1.35px;color:var(--gold);margin-top:3px}
 .brand i{width:5px;height:25px;display:block;background:var(--gold);transform:skew(-15deg);box-shadow:7px 0 var(--gold);margin-right:2px}
 .tools button{min-width:44px}
-#lens{display:block;font-size:13px}#view{padding:0 9px}
 #lessonName{padding-left:6px}
-@media(max-width:350px){#lens{display:none}}
 @media(orientation:landscape) and (max-width:830px){
   #lessonName{display:none}#setup{justify-content:center}
 }
 #court{position:relative;isolation:isolate;min-height:0;overflow:hidden;background:var(--panel)}
 canvas{display:block;width:100%;height:100%}
-#badge,#cameraName{position:absolute;top:13px;left:14px;display:flex;align-items:center;gap:9px;padding:8px 11px;
+#badge{position:absolute;top:13px;left:14px;display:flex;align-items:center;gap:9px;padding:8px 11px;
  font-size:12px;line-height:1.15;border-radius:10px;background:#101e33e6;color:white;font-variant-numeric:tabular-nums}
 #badge b{color:var(--gold);font-size:12px}
-#cameraName{left:auto;right:14px}
 /* A visible Run button is always ready for the first tap. */
 body[data-view=loading] :is(.dock,.tools){visibility:hidden}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#16253b;text-align:center;padding:15px;color:var(--muted)}
@@ -124,8 +121,7 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  .tools button{background-color:#112138ed}
  .tools{gap:7px}
  #court{position:absolute;inset:0}
- #badge,#cameraName{top:calc(68px + var(--t));left:var(--safeL)}
- #cameraName{left:auto;right:var(--safeR)}
+ #badge{top:calc(68px + var(--t));left:var(--safeL)}
  .dock{position:absolute;inset:auto 0 0;grid-template-columns:var(--w) minmax(0,1fr) var(--w);
  grid-template-areas:'left bottom right';align-items:stretch;gap:0 12px;
  background:linear-gradient(transparent,#06132551 50%,#071222bb);
@@ -158,13 +154,11 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
    max-width:calc(29vw - var(--safeL) - 56px)}
 }
 @media(orientation:landscape) and (min-width:960px){
- #lens{display:block}#view{padding-inline:13px}
  .toolbar{padding:3px 12px 10px}
  .pad{grid-template-rows:64px 78px}
  .pad .shape button{font-size:14px}
 }
 @media(orientation:landscape) and (max-width:760px){
- #lens{display:none}
  #badge,#badge b{font-size:11px}
  body{--w:clamp(142px,21vw,160px);--safeL:max(7px,var(--l));--safeR:max(7px,var(--r))}
  .dock{column-gap:6px}
@@ -179,9 +173,6 @@ body[data-view=result] .dock>:not(#result){visibility:hidden}
  body[data-view=replay] #seek{grid-column:1/-1;grid-row:1;width:100%;height:32px}
 }
 
-@media (max-width:500px){
-  .offline #lens{display:none}
-}
 @media (min-width:360px) and (max-width:850px){
   .offline .arena-controls .arena-label{display:block;max-width:min(78px,100vw - 310px)}
   .offline .arena-controls strong{font-size:12px;overflow:hidden;text-overflow:ellipsis}

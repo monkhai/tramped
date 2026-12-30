@@ -1,7 +1,6 @@
-// Keep optical zoom independent of render resolution. Trampoline uses
-// separate keys so zooming in on Close leaves the wide shot intact.
-export function cameraZoom(canvas,sport,redraw){
-  const prefix='tramped.zoom.'+sport
+// Keep optical zoom independent of render resolution.
+export function cameraZoom(canvas,sport,redraw,anchor){
+  const key='tramped.zoom.'+sport
   const group=document.createElement('div')
   group.className='camera-zoom'
   group.setAttribute('role','group')
@@ -10,21 +9,12 @@ export function cameraZoom(canvas,sport,redraw){
     <button type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
     <button type="button" title="Reset zoom to 1×" aria-live="polite"></button>
     <button type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>`
-  document.getElementById('camera').after(group)
+  anchor.after(group)
   const [less,reset,more]=group.children
   const min=7,max=20
-  const levels=new Map()
-  let level,key
-  function select(suffix=''){
-    key=prefix+suffix
-    if(!levels.has(key)){
-      let saved
-      try{saved=Number(localStorage.getItem(key))}catch{/* Storage is optional offline. */}
-      levels.set(key,Number.isInteger(saved)&&saved>=min&&saved<=max?saved:10)
-    }
-    level=levels.get(key)
-    show()
-  }
+  let saved
+  try{saved=Number(localStorage.getItem(key))}catch{/* Storage is optional offline. */}
+  let level=Number.isInteger(saved)&&saved>=min&&saved<=max?saved:10
   function show(){
     canvas.magnification=level/10
     reset.textContent=canvas.magnification+'×'
@@ -36,12 +26,11 @@ export function cameraZoom(canvas,sport,redraw){
     const next=Math.max(min,Math.min(max,value))
     if(next===level)return
     level=next
-    levels.set(key,level)
     show()
     try{localStorage.setItem(key,String(level))}catch{/* Apply to this page. */}
     redraw()
   }
-  select()
+  show()
   group.onclick=e=>{
     if(e.target.tagName!=='BUTTON')return
     // Let Space jump again after a mouse or touch adjustment.
@@ -70,5 +59,5 @@ export function cameraZoom(canvas,sport,redraw){
       travel=0
     }
   },{passive:false})
-  return {select,reset:()=>set(10)}
+  return {reset:()=>set(10)}
 }

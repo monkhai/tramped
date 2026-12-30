@@ -1,8 +1,9 @@
 import {Vector3} from 'three'
 import {cameraZoom} from './film/zoom.js'
-import {wideView,closeView,frameCamera,frameSpan} from './film/practice-camera.js'
+import {wideView,frameCamera,frameSpan} from './film/practice-camera.js'
 
-const key='tramped.camera.v2'
+// Start fresh after the two-preset experiment, then remember edits to Wide.
+const key='tramped.camera.wide'
 const fields={
   height:['Base height',0,8,.1],
   bias:['Vertical offset',-1,1,.1],
@@ -16,8 +17,10 @@ const fields={
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
 const $=id=>document.getElementById(id)
 
-function restore(defaults,saved,legacy){
-  const view={...defaults}
+function restore(){
+  let saved
+  try{saved=JSON.parse(localStorage.getItem(key))}catch{/* Optional offline. */}
+  const view={...wideView}
   for(const name in view){
     const value=saved?.[name]
     if(name==='mode'){
@@ -25,13 +28,6 @@ function restore(defaults,saved,legacy){
     }else if(Number.isFinite(value)){
       const [,min,max]=fields[name]
       view[name]=clamp(value,min,max)
-    }
-  }
-  // Convert the old full-reach allowance once, using the 1× landscape framing.
-  if(legacy){
-    const extra=Math.round(125/frameSpan(view,1,1))
-    for(const name of ['top','bottom']){
-      if(Number.isFinite(saved?.[name]))view[name]=Math.min(50,view[name]+extra)
     }
   }
   return view
@@ -46,16 +42,8 @@ export function cameraControls(canvas,invalidate){
     target.style.left=(1+point.x)*50+'%'
     target.style.top=(1-point.y)*50+'%'
   }
-  const zoom=cameraZoom(canvas,'trampoline',invalidate)
-  const presets=[wideView,closeView]
-  const names=['Wide','Close']
-  let saved,legacy
-  try{
-    saved=JSON.parse(localStorage.getItem(key))
-    if(!saved)legacy=JSON.parse(localStorage.getItem('tramped.camera.v1'))
-  }catch{/* Optional offline. */}
-  const views=presets.map((preset,i)=>restore(preset,(saved??legacy)?.[i],!!legacy))
-  let index=0,drag
+  const zoom=cameraZoom(canvas,'trampoline.wide',invalidate,button)
+  let view=restore(),drag
   const sliders={}
   for(const [name,[title,min,max,step]] of Object.entries(fields)){
     const row=document.createElement('label')
@@ -73,13 +61,7 @@ export function cameraControls(canvas,invalidate){
     $(group).append(row)
   }
   function show(){
-    const view=views[index],always=view.mode==='always'
-    const name=names[index]
-    button.setAttribute('aria-label','Camera settings, current view '+name)
-    button.querySelector('span').textContent=name
-    for(const b of panel.querySelectorAll('[data-camera]')){
-      b.setAttribute('aria-pressed',String(b.dataset.camera===name))
-    }
+    const always=view.mode==='always'
     for(const b of panel.querySelectorAll('[data-follow]')){
       b.setAttribute('aria-pressed',String(b.dataset.follow===view.mode))
     }
@@ -104,19 +86,12 @@ export function cameraControls(canvas,invalidate){
     }
   }
   function update(values){
-    const view=views[index]={...views[index],...values}
+    if(values)view={...view,...values}
     // A changed setting is a cut for motion blur, even on an idle frame.
     canvas.frameCamera=(camera,state)=>frameCamera(camera,state,view,panel.hidden?null:showTarget)
     show()
-    if(values)try{localStorage.setItem(key,JSON.stringify(views))}catch{/* This page only. */}
+    if(values)try{localStorage.setItem(key,JSON.stringify(view))}catch{/* This page only. */}
     invalidate()
-  }
-  function select(next){
-    drag=null
-    index=next
-    // Retain zoom choices from the original Fixed and Follow views.
-    zoom.select(index?'':'.fixed')
-    update()
   }
   function setOpen(on){
     panel.hidden=!on
@@ -140,14 +115,13 @@ export function cameraControls(canvas,invalidate){
   }
   $('resetCamera').onclick=()=>{
     zoom.reset()
-    update(presets[index])
+    update(wideView)
   }
   let copied
   $('copyCamera').onclick=async()=>{
-    const view=views[index]
     const values=Object.entries(sliders).filter(([,input])=>input.offsetHeight)
       .map(([name,input])=>fields[name][0]+' '+input.getAttribute('aria-valuetext'))
-    const mode=names[index]+(view.mode==='edges'?' at edges':' always')
+    const mode=view.mode==='edges'?'Wide at edges':'Wide always'
     const text=[mode,...values,'Zoom '+canvas.magnification+'×'].join(' · ')
     try{
       await navigator.clipboard.writeText(text)
@@ -156,14 +130,13 @@ export function cameraControls(canvas,invalidate){
       copied=setTimeout(()=>{$('copyCamera').textContent='Copy settings'},1600)
     }catch{prompt('Copy your camera settings',text)}
   }
-  for(const b of panel.querySelectorAll('[data-camera]'))b.onclick=()=>select(names.indexOf(b.dataset.camera))
   for(const b of panel.querySelectorAll('[data-follow]'))b.onclick=()=>{
     drag=null
     update({mode:b.dataset.follow})
   }
   canvas.addEventListener('pointerdown',e=>{
     if(panel.hidden||drag||e.button!==0)return
-    const {width,height}=canvas.getBoundingClientRect(),view=views[index]
+    const {width,height}=canvas.getBoundingClientRect()
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,view,scale:frameSpan(view,width/height,canvas.magnification)/height}
     canvas.setPointerCapture(e.pointerId)
   })
@@ -178,6 +151,6 @@ export function cameraControls(canvas,invalidate){
     update({offset:move('offset',x-e.clientX),[vertical]:move(vertical,e.clientY-y)})
   })
   canvas.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId)drag=null})
-  select(0)
-  return {get index(){return index},get open(){return !panel.hidden},toggle:()=>select(1-index),setOpen}
+  update()
+  return {get open(){return !panel.hidden},setOpen}
 }

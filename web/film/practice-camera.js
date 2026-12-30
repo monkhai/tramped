@@ -1,9 +1,10 @@
 import {MathUtils} from 'three'
 import {followHeight} from '../visuals/camera.js'
 
-const tracking={mode:'edges',offset:0,bias:0,lift:100,tilt:0}
-export const wideView={...tracking,distance:14,height:3.8,top:13,bottom:12}
-export const closeView={...tracking,distance:9,height:1.7,top:29,bottom:23}
+export const wideView={
+  mode:'edges',height:2.8,distance:9.6,offset:0,bias:0,
+  lift:50,tilt:100,top:15,bottom:-50
+}
 
 // Leave room for a full extension in any orientation, even if a narrow
 // phone, short distance and high zoom would crop a centred gymnast.

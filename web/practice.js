@@ -120,7 +120,7 @@ $('retry').onclick=()=>recenter(true)
 let pausedRun=null
 function snapshot(){
   if(run!==player)return null
-  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view:camera.index,ended:run.board.ended})
+  return run.game.snapshot({arena:arenas.current.id,athlete:arenas.athlete,view:0,ended:run.board.ended})
 }
 async function download(){
   this.blur()
@@ -207,7 +207,7 @@ function displayKeys(){
     label(map.Space)+' to keep bouncing on that side. Charge again to rotate out. Facing right, use '+
     label(map.ArrowLeft)+' and '+label(map.KeyS)+' for a tucked Cody from your stomach (450°) or a back pullover (270°). '+
     'For a seat drop, hold '+label(map.KeyD)+' through an upright landing.'
-  $('camera').title='Camera settings ('+label(map.KeyC)+' to switch views)'
+  $('camera').title='Camera settings ('+label(map.KeyC)+')'
   $('reset').title='Recenter ('+label(map.KeyR)+')'
 }
 function saveKeys(next,message){
@@ -229,7 +229,7 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
 function press(action,timestamp,twist){
-  if(action==='KeyC'){camera.toggle();return}
+  if(action==='KeyC'){camera.setOpen(!camera.open);return}
   if(action==='KeyR'){recenter();return}
   if(run.example)change(player)
   if(action==='ArrowUp'&&!run.board.ended&&run.game.phase!=='miss'){
@@ -374,7 +374,7 @@ function display(stats){
   attr(canvas,'data-twist',Math.round(s.twist*360))
   attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')
   attr(canvas,'data-preparing',s.preparing?s.turns[0].shape:'')
-  attr(canvas,'data-view',camera.index)
+  attr(canvas,'data-view',0)
 }
 function advance(seconds){
   const {game:s,board,example}=run

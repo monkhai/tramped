@@ -56,7 +56,7 @@ npm run play
 | ← or → | Hold to charge a flip, release on the bed or as you rise |
 | S, D, F | Hold tuck, pike or layout. Release to open |
 | ↑ or Shift + ↑ | Add a half twist or use Shift to add a quarter twist. Close taps draw the arms in. Tuck and pike open to straight. |
-| C | Switch between Wide and Close. |
+| C | Open or close the Wide camera settings. |
 | − or + | Zoom out or in. You can also scroll over the picture. Click the zoom value to reset to 1×. |
 | R | Recenter after a miss |
 | Esc | Pause, watch a demo, reduce GPU use or reassign keys |
@@ -65,13 +65,13 @@ Recenter starts the live skill tally again at 1. Pause shows all attempts in the
 
 Taps on the bed queue turns for takeoff. Each airborne twist tap applies to the current jump. A turn already in progress counts toward the landing verdict. [Twist timing proof](proofs/twist.md)
 
-Open the **camera** in the header and choose **Loop jumps** to try the same bounce hands-free. Drag the picture or use the sliders for base height, distance and side offset. **Wide** (14 m) holds the full jump at 1×. **Close** (9 m) gives a tighter view.
+Trampoline uses **Wide**. It starts 9.6 m back at a base height of 2.8 m with no side offset and 1× zoom. Open the camera and choose **Loop jumps** to try the same bounce hands-free. Drag the picture or use the sliders to reframe.
 
-The dot marks the gymnast’s center of mass. **At edges** follows as the dot approaches a dashed line. Each margin is a percentage of the picture height measured from its edge. A 10% top margin puts the upper line one tenth of the way down. **Bottom margin** runs from −50% to 50%. At 0% the dot can reach the bottom edge, cropping the gymnast’s legs. At −10% the line sits a tenth of the picture height below the frame. **Always** follows throughout the bounce and ignores both margins.
+The dot marks the gymnast’s center of mass. **At edges** follows as the dot approaches a dashed line. Each margin is a percentage of the picture height measured from its edge. A 10% top margin puts the upper line one tenth of the way down. Wide starts at 15% top and −50% bottom. **Bottom margin** runs from −50% to 50%. At 0% the dot can reach the bottom edge, cropping the gymnast’s legs. At −10% the line sits a tenth of the picture height below the frame. **Always** follows throughout the bounce and ignores both margins.
 
-**Height follow** moves the camera vertically. **Tilt follow** pivots it up or down. Both views start at 100% height and 0% tilt. Try 50% of each to split the movement evenly. Totals above 100% keep the same ratio and cap the movement at 100%. Lower totals let the gymnast travel farther across the picture. Even at 0% for both, the camera will catch the dot at the frame edge or at your chosen negative bottom margin.
+**Height follow** moves the camera vertically. **Tilt follow** pivots it up or down. Wide starts at 50% height and 100% tilt, so a third of the movement comes from height and two thirds from tilt. Totals above 100% keep the same ratio and cap the movement at 100%. Lower totals let the gymnast travel farther across the picture. Even at 0% for both, the camera will catch the dot at the frame edge or at your chosen negative bottom margin.
 
-The browser remembers framing and zoom separately for each view. **Copy settings** copies the active values for comparison. **Reset view** restores that view and its zoom. Press **Esc** to close the panel. [Open with the camera panel shown](http://127.0.0.1:5280/?camera=1).
+The browser remembers your changes. **Copy settings** copies the active values for comparison. **Reset view** restores Wide and 1× zoom. Press **Esc** to close the panel. [Open with the camera panel shown](http://127.0.0.1:5280/?camera=1).
 
 **Height run** demonstrates a series of linked jumps. The demo pauses your own session and returns to it afterwards.
 
@@ -131,7 +131,7 @@ Free Play starts in `web/practice.js`. Double Mini starts in `web/dmt/game.js`. 
 
 For the hosted site, `npm run build:site` splits the games and pose viewer into shared, content-hashed files under `dist/game/`. Each page starts fetching the selected gymnast and, for the games, the current room as soon as it reads the page header. The viewer fetches a lossless reference painting only when Compare is visible. The [size guide](web/arenas/size.md) explains which files count toward a cold visit. The standalone games still work offline.
 
-Both games and the pose viewer open in side view. Choose a competition venue to see the audience in the lower stands. The training gym stays empty. For lighter rendering, pause with **Esc** (**H** during a Double Mini replay) and turn on **Reduce GPU use**. This limits the picture to 60 fps and a 1280 × 720 pixel budget. Controls, physics and scoring keep their original timing.
+Trampoline uses Wide, Double Mini uses Follow and the pose viewer opens in side view. Choose a competition venue to see the audience in the lower stands. The training gym stays empty. For lighter rendering, pause with **Esc** (**H** during a Double Mini replay) and turn on **Reduce GPU use**. This limits the picture to 60 fps and a 1280 × 720 pixel budget. Controls, physics and scoring keep their original timing.
 
 The [desktop rendering notes](design/materials/desktop.md) link the competition footage, camera angles and frame-time checks. Both games use WebGPU at startup when available to calculate lighting for the gym and competition halls. WebGL 2 draws the action. Browsers without WebGPU can still play offline.
 
@@ -158,7 +158,7 @@ Add `?perf=0` to a preview URL to hide the panel for a recording. Run `TRAMPED_P
 Build the site in each checkout. Set `BASELINE_ROOT` to the other checkout’s absolute path when running the following checks. They use Playwright and Chromium. Set `CHROMIUM_PATH` to select an installed browser.
 
 - `npm run check:load -- --fallbacks` measures cold and repeat loads at 20 Mbps with 30 ms latency. It checks first frames for Home, both sports and the viewer, including games with WebAssembly blocked or missing.
-- `npm run check:play -- --venues` compares frames, triangles and buffer uploads during play. It includes alternate leotards, camera changes and zoom in Nanjing, Tokyo and St Petersburg. Add `--software` to either browser check to use SwiftShader for reproducible pixel comparisons.
+- `npm run check:play -- --venues` compares frames, triangles and buffer uploads during play. It includes alternate leotards and zoom in Nanjing, Tokyo and St Petersburg. Add `--software` to either browser check to use SwiftShader for reproducible pixel comparisons.
 - `npm run check:gpu -- 60 --skills` drives 16 seconds of Trampoline and 9 seconds of Double Mini with active controls. The pass ends before the idle result screen can skew the frame rate. Replace `60` with `120` for a 120 Hz target. Use an idle machine with hardware acceleration and WebGL 2 timer queries. Compare the same renderer, resolution and sample count. The report separates per-frame WebGL uploads (`bytes`) from typed array copies (`setBytes`).
 - `npm run check:site` exercises phone and desktop navigation, preferences and both sports on the current build. `node scripts/check-arenas.mjs` checks all venues, kit changes and recovery after a failed room load.
 
