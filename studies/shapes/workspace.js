@@ -6,14 +6,14 @@ export function workspaces(read) {
   const positions = new Map()
   let lastDirection = 'forward'
 
-  function open({id, direction, frame, rate = defaultRate(id), camera}) {
+  function open({id, direction, frame, draft, rate = defaultRate(id), camera}) {
     const take = read(id, direction)
     const last = take.frames.length - 1
     const start = take.lift ?? 0
     // Pause on the fold for inspection. First play starts at frame zero.
     const sample = start && !id.endsWith('-twist') ? .75 : .5
     const initial = isStudy(id) ? take.contact ?? 0 : Math.round(start + (last - start) * sample)
-    return {id, direction, rate, camera, loop: false, preset: 0, fresh: frame === undefined,
+    return {id, direction, rate, camera, draft, loop: false, preset: 0, fresh: frame === undefined,
       frame: frame === undefined ? initial : clamp(frame, 0, last)}
   }
 

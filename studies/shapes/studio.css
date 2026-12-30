@@ -115,6 +115,8 @@ header {
   justify-content: space-between;
 }
 header [data-slot=toggle-group] { display: none }
+header .contact-poses { display: flex; margin-right: auto }
+.contact-poses [data-state=on]:not(:first-child) { color: #9ae7d6; background: #21413c }
 .heading { position: relative; gap: 14px }
 .path { display: flex; gap: 10px; align-items: center; color: var(--bright); font-weight: 500; font-size: 14px }
 .path svg { width: 14px; color: var(--muted) }
@@ -254,4 +256,14 @@ dialog p + p { margin-top: 8px }
   .actions { gap: 0 }
   .transport, .player { gap: 1px }
   footer { gap: 7px }
+}
+@media (max-width: 650px) and (min-height: 501px), (max-width: 490px) {
+  [data-direction=blind] header { display: grid; height: auto; grid-template-columns: 2fr 3fr }
+  [data-direction=blind] header [data-slot=toggle-group] { grid-column: 1 }
+  [data-direction=blind] header .contact-poses { grid-column: 2; margin: 0 }
+  [data-direction=blind] header [data-slot=toggle-group-item] { padding-inline: 4px }
+}
+@media (max-width: 400px) {
+  [data-direction=blind] header [data-slot=toggle-group-item] { font-size: 11px; padding-inline: 3px }
+  [data-direction=blind] header [data-slot=toggle-group-item] svg { display: none }
 }

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useMemo, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowRight, ArrowUpLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Eye, EyeOff, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, X} from 'lucide-react'
 import mark from '../../web/home/assets/mark.svg'
@@ -9,13 +9,14 @@ import {Choices, Tool} from './controls.jsx'
 import {Stage} from './stage.jsx'
 import {Timeline} from './timeline.jsx'
 import {clamp, directions, entries, groupName, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
-import {frameLink, readPosition} from './links.js'
+import {frameLink, readPosition, takePath} from './links.js'
 import {workspaces} from './workspace.js'
+import {contactDraft} from './contact-pose.js'
 
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
   ['Jump to first contact or liftoff', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
-  ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
+  ['Compare blind contact drafts', 'P'], ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
 ]
 
 function Shortcuts({dialog}) {
@@ -26,7 +27,8 @@ function Shortcuts({dialog}) {
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
-    <p>Entries run from the approach to full compression. Exits start at full compression and end at liftoff. Press D to switch between the two entries or the two exits.</p>
+    <p>Free Play entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
+    <p>Press P to compare blind entry drafts at the same frame, from prep through full compression. Select Free Play to return to the recording.</p>
     <p>Forward and Backward remember their own transition. Each take keeps its frame, speed, loop and camera while this tab is open.</p>
   </dialog>
 }
@@ -83,6 +85,7 @@ const choice = {
   backward: <><RotateCcw />Backward</>
 }
 const entryChoice = {blind: <><EyeOff />Blind</>, visible: <><Eye />Visible</>}
+const contactChoices = {game: 'Free Play', v2: 'Draft 2', v3: 'Draft 3'}
 const cameras = [undefined, {azimuth: 0, polar: Math.PI / 2, zoom: 1},
   {azimuth: Math.PI / 2, polar: Math.PI / 2, zoom: 1}]
 
@@ -104,7 +107,7 @@ function Studio() {
   const [library] = useState(() => workspaces(read))
   const [entry] = useState(() => readPosition(location.hash))
   const [position, setPosition] = useState(() => library.open(entry))
-  const {id, direction, frame, rate, loop, camera} = position
+  const {id, direction, frame, draft, rate, loop, camera} = position
   const study = isStudy(id) ? id + '/' + direction : null
   const catalog = study ? library.lastDirection : direction
   const name = takeName(position)
@@ -115,13 +118,22 @@ function Studio() {
   const view = useRef(null)
   const track = useRef(null)
   const help = useRef(null)
-  const take = read(id, direction)
+  const recording = read(id, direction)
+  const take = useMemo(() => draft ? contactDraft(recording, draft, athlete) : recording, [recording, draft])
   const last = take.frames.length - 1
   const setLoop = value => setPosition(p => ({...p, loop: value}))
 
   function seek(next) {
     setPlaying(false)
     setPosition(p => ({...p, frame: clamp(next, 0, last), fresh: false}))
+  }
+  function preview(value) {
+    const next = value === 'game' ? undefined : value
+    if (next === draft) return
+    setPlaying(false)
+    setPosition(p => ({...p, draft: next}))
+    history.replaceState({shapeStudio: true}, '', '#' + takePath({id, direction, draft: next}))
+    if (focus) setNotice(contactChoices[value])
   }
   function play() {
     if (!playing && (position.fresh || frame === last)) seek(0)
@@ -137,7 +149,7 @@ function Studio() {
     const next = library.resume({direction: side, id: pair})
     if (next.id === id && side === direction) return
     switchTake(next, focus ? takeName(next) : '')
-    history.pushState({shapeStudio: true}, '', '#' + next.id + '/' + side)
+    history.pushState({shapeStudio: true}, '', '#' + takePath(next))
   }
   function choose(value) {
     const [pair, side] = value.split('/')
@@ -188,15 +200,16 @@ function Studio() {
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
-    document.title = name + ' · Shape Studio'
-  }, [name])
+    document.title = [name, contactChoices[draft], 'Shape Studio'].filter(Boolean).join(' · ')
+  }, [name, draft])
   useEffect(() => { normalizeAddress(entry) }, [entry])
   useEffect(() => {
     function navigate() {
       const link = readPosition(location.hash)
       const returning = history.state?.shapeStudio
       if (!returning) normalizeAddress(link)
-      switchTake(returning ? library.resume(link) : library.open(link), linkNotice(link))
+      const saved = returning && library.resume(link)
+      switchTake(saved && saved.draft === link.draft ? saved : library.open(link), linkNotice(link))
       setFocus(false)
     }
     function key(e) {
@@ -211,6 +224,9 @@ function Studio() {
         case 'end': seek(last); break
         case 't': if (take.contact !== undefined || take.lift !== null) seek(take.contact ?? take.lift); break
         case 'l': setLoop(!loop); break
+        case 'p':
+          if (!e.repeat && study === 'entry/blind') preview(draft === 'v3' ? 'v2' : 'v3')
+          break
         case 'd': {
           const sides = id === 'entry' ? entries : directions
           if (!e.repeat) select(sides[1 - sides.indexOf(direction)], study ? id : undefined)
@@ -260,10 +276,13 @@ function Studio() {
                 {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
               </optgroup>
             </select>
-            <span className="source">Free Play</span>
+            {study !== 'entry/blind' && <span className="source">Free Play</span>}
           </div>
           {study ? <Choices label={title(id)} options={id === 'entry' ? entryChoice : choice}
             value={direction} onChange={side => select(side, id)} /> : picker}
+          {study === 'entry/blind' &&
+            <Choices className="contact-poses" label="Blind entry motion" options={contactChoices}
+              value={draft ?? 'game'} onChange={preview} />}
           <div className="actions">
             <Tool name="Copy frame link" size="sm" hint="Copy a link to this exact frame" onClick={share}>
               {notice === 'Frame link copied' ? <Check /> : <Link2 />}<span>Copy frame link</span>

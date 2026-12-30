@@ -1,4 +1,4 @@
-import {Group, OrthographicCamera, Scene, Vector3, WebGLRenderer} from 'three'
+import {Group, MathUtils, OrthographicCamera, Plane, Scene, Vector3, WebGLRenderer} from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {measure} from '../../web/anatomy.js'
 import {castRig} from '../../web/visuals/rig.js'
@@ -96,6 +96,10 @@ export function filmstrip(canvas, take, count, athlete) {
 // Look over the near rail at full compression. Once a clip starts in
 // flight, a flatter side view makes it easier to see the fold.
 const takeoffView = {azimuth: .63, polar: Math.PI / 2 - .69, zoom: 1}
+// Both drafts use a fixed camera so the full descent and bed travel
+// remain visible together, including the soles at maximum compression.
+const contactView = {azimuth: 0, polar: Math.PI / 2 - .14, zoom: .74}
+const contactTarget = new Vector3(0, 1.04, 0)
 const airborneView = {azimuth: .32, polar: Math.PI / 2 - .13, zoom: 1}
 const showsBed = take => take.lift !== null || take.contact !== undefined
 
@@ -107,6 +111,7 @@ export async function studioView(canvas, athlete) {
   const trampoline = createTrampoline()
   look?.trampoline(trampoline)
   const actor = figure(rig, trampoline)
+  const section = new Plane(new Vector3(0, 0, -1), .24)
   const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 20)
   const lens = camera.clone()
   camera.position.z = 5
@@ -125,6 +130,11 @@ export async function studioView(canvas, athlete) {
     fitLeotard(rig)(gym)
     look.light(scene, rig, trampoline)
     shadows = look.contact(trampoline, rig)
+    // In profile the near rail obscures the legs during compression.
+    // Cut away only the near side of the apparatus in draft views.
+    trampoline.root.traverse(object => {
+      if (object.material) object.material.clippingPlanes = [section]
+    })
   } else {
     ctx = canvas.getContext('2d')
   }
@@ -136,15 +146,19 @@ export async function studioView(canvas, athlete) {
     project(camera, w / h, showsBed(take))
     const drawFrame = actor.place(take.frames[cursor])
     const {position} = drawFrame
-    // Follow the centre of mass without moving the apparatus or the athlete.
     lens.copy(camera)
-    lens.position.add(position)
+    // At the overview scale the hardware stays still. As the reviewer
+    // zooms in, recenter on the body so the feet stay in the close-up.
+    const follow = take.draft ? MathUtils.smoothstep(camera.zoom, contactView.zoom, 1.15) : 1
+    lens.position.addScaledVector(contactTarget, 1 - follow).addScaledVector(position, follow)
     lens.updateMatrixWorld()
     if (renderer) {
       const ratio = renderer.getPixelRatio()
       if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
         renderer.setSize(w, h, false)
       }
+      renderer.localClippingEnabled = !!take.draft
+      section.normal.set(-camera.position.x, 0, -camera.position.z).normalize()
       aim(position)
       // The cutout uses one render pass. Let it set the transparent clear
       // colour before clearing, including on the first paused frame.
@@ -157,8 +171,14 @@ export async function studioView(canvas, athlete) {
     }
   }
 
+  const home = take => take.draft ? contactView : showsBed(take) ? takeoffView : airborneView
+  function atHome() {
+    const {azimuth, polar, zoom} = home(state.take)
+    return Math.abs(azimuth - controls.getAzimuthalAngle()) < 1e-6 &&
+      Math.abs(polar - controls.getPolarAngle()) < 1e-6 && Math.abs(zoom - camera.zoom) < 1e-6
+  }
   function restore(settings) {
-    const {azimuth, polar, zoom} = settings ?? (showsBed(state.take) ? takeoffView : airborneView)
+    const {azimuth, polar, zoom} = settings ?? home(state.take)
     camera.position.setFromSphericalCoords(5, polar, azimuth)
     camera.zoom = zoom
     if (!controls.update()) draw()
@@ -170,9 +190,12 @@ export async function studioView(canvas, athlete) {
     mode: renderer ? '3d' : 'joints', restore,
     camera: () => ({azimuth: controls.getAzimuthalAngle(), polar: controls.getPolarAngle(), zoom: camera.zoom}),
     update(next) {
-      const changeView = state?.take !== next.take || state?.camera !== next.camera
+      const changeView = state?.take.id !== next.take.id || state?.take.direction !== next.take.direction ||
+        state?.camera !== next.camera
+      const refit = state && !!state.take.draft !== !!next.take.draft && atHome()
       state = next
       if (changeView) restore(next.camera)
+      else if (refit) restore()
       else draw()
     },
     dispose() { resize.disconnect(); controls.dispose(); trampoline.dispose(); renderer?.dispose() }

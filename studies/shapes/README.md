@@ -13,7 +13,17 @@ Pick a study above the transition list. On a phone, tap the title. Press **D** t
 | [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) | Full compression | — | 38 · Liftoff |
 | [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward) | Full compression | — | 42 · Liftoff |
 
-Entries open at first contact. First play starts 215 ms earlier, using the Double Mini open approach window to choose the cut. Free Play has no separate prep event. The viewer plays the actual descent, with no added catch pose.
+Entries open at first contact. First play starts 215 ms earlier, using the Double Mini open approach window to choose the cut. Free Play has no separate prep event. Select **Free Play** to see the recorded descent and compression.
+
+### Blind entry drafts
+
+Open [Draft 3 from the start](http://127.0.0.1:5276/shapes.html#entry/blind/v3/0/0.1) and press **Space**. Use **T** for [first contact](http://127.0.0.1:5276/shapes.html#entry/blind/v3/43) and **End** for [maximum compression](http://127.0.0.1:5276/shapes.html#entry/blind/v3/76). Press **P** to compare Draft 2 at the same frame. The side view cuts away the near rail to show both feet. Zoom in to follow the body. **Copy frame link** includes the selected draft.
+
+[The drafts](contact-pose.js) are studio-only proposals. They keep the recorded turn, webbing and clock. In Draft 3 the arms start rising first. The upper back begins to extend on frame 21, 110 ms before contact. The upper arms are 18° forward of vertical at contact. Over the next 165 ms the shoulders come over the hips and the arms finish reaching overhead.
+
+The timing and angles are provisional. The approach adjusts the initial vertical speed to meet the bed with both soles flat. From contact onward, bed displacement drives the pose around the planted ankles. The recording and the game are unchanged.
+
+### Free Play inputs
 
 Each example connects two jumps. Hold Space, press the flip arrow at 155 ms and release it at 565 ms. Leave shape and twist keys up. Charge the same arrow on the first descent and release it on rebound. The front single gives a blind entry and the back single a visible entry. An odd number of half twists would swap those classifications. The next flip direction is independent of the entry.
 
@@ -38,7 +48,7 @@ Choose a direction and a transition on the left. On a phone, choose the directio
 2. For Straight, Pike or Tuck, hold the corresponding layout or shape key before liftoff. For a midair change, switch keys once the first position is on screen.
 3. Twist uses two airborne half-turn taps 75 ms apart on the simulation clock. The midpoint of the actual full twist is the shared wrapped position. On exit, Free Play decides when the next shape can begin.
 
-A takeoff starts at the lowest recorded body position on the bed. A midair clip starts in the requested source shape. Every filmstrip and playback sample comes from a [display tick](../../web/visuals/spring-frame.js). The viewer follows the athlete with a separate camera and a dark backdrop. Timing, body angles, twist, rotation and bed travel come from the game. Existing browser drafts and old editor links cannot override them.
+A takeoff starts at the lowest recorded body position on the bed. A midair clip starts in the requested source shape. Every Free Play filmstrip and playback sample comes from a [display tick](../../web/visuals/spring-frame.js). The viewer follows the athlete with a separate camera and a dark backdrop. Timing, body angles, twist, rotation and bed travel come from the game. Existing browser drafts and old editor links cannot override them.
 
 The viewer is read-only. The address `recordings(saved)(id, direction).frames[index]` identifies the exact sample in code. The source poses live in [design/poses](../../design/poses), authored paths in [transition](../../transition), and contact and twist presentation in [web/visuals](../../web/visuals). A change to a shared source may affect several paths. Check the neighboring takes as well as the requested frame when refining one.
 

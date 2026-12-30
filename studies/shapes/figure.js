@@ -30,9 +30,14 @@ export function figure(rig, trampoline) {
     rig.root.position.copy(center ?? measure(rig, 'center').center).negate()
     pivot.rotation.set(0, -state.yaw, state.visualAngle ?? state.angle, 'ZYX')
     pivot.updateMatrixWorld(true)
+    // Preserve the recorded sheet. A draft shifts the body around the
+    // fixed ankle as the spine opens and the knees take the load.
+    if (frame.plantX !== undefined) state.x = frame.plantX - rig.joints.ankle.matrixWorld.elements[12]
     const {minY} = sockSupport(rig)
     const contact = support(state, minY)
-    const {height, plant} = springPlacement(state, rig.joints, heightAt, fitted.sit, contact)
+    const {height, plant} = frame.approachY === undefined
+      ? springPlacement(state, rig.joints, heightAt, fitted.sit, contact)
+      : {height: Math.max(contact.height, frame.approachY), plant: 0}
     pivot.position.set(state.x, height, 0)
     pivot.updateMatrixWorld(true)
     if (plant) rig.plantHands?.(heightAt, plant)
