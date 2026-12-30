@@ -5,8 +5,8 @@ import {contactLevel} from '../../web/visuals/contact.js'
 
 const {lerp, radToDeg, smoothstep} = MathUtils
 
-// Side view in degrees from vertical. Keep the hips over midfoot and
-// both heels and forefeet on the sheet as the knees take the load.
+// Side view in degrees from vertical. Land with the hips over midfoot
+// and keep both heels and forefeet on the sheet under load.
 const stance = {hip: .95, knee: 12, ankle: -11.12, spread: 5, elbow: 3}
 function contactPose({lean, lumbar, middle, chest, neck, arm, hip = stance.hip, knee = stance.knee}) {
   // Aim the upper arm in world space so changes to the curve of the
@@ -48,6 +48,28 @@ export function validDraft(id, direction, version) {
   return id === 'entry' && Object.hasOwn(drafts, direction) && Object.hasOwn(drafts[direction], version)
 }
 
+// Approximate the turn of the shoulder-to-ankle line due to shape alone.
+// The torso and shin span 38% and 30% of that line in the straight rig.
+function turnFromBend(flexion, knee) {
+  return .38 * flexion + .30 * knee
+}
+
+function visibleFold(pose, target, pitch, progress) {
+  // Finish closing about 40 ms before the feet arrive. Ease into a slow
+  // opening that is still moving when the bed takes the load.
+  const peak = .81
+  const closed = 49 * smoothstep(progress, .15, peak)
+  const opening = Math.max(0, (progress - peak) / (1 - peak))
+  const contact = target.lean + target.hip
+  const flexion = lerp(closed, contact, opening ** 2 * (1.5 - .5 * opening))
+
+  // Share the fold between the legs and trunk so it doesn't cancel the
+  // incoming somersault. Steer into the contact angle over the whole turn.
+  const correction = target.hip - pitch - turnFromBend(contact, target.knee)
+  pose.hip = turnFromBend(flexion, pose.knee) + correction * progress ** 2
+  pose.lean = flexion - pose.hip
+}
+
 function approach(frame, motion, pitch, remaining, progress) {
   const {contact: target, reachStart, reachEnd, torsoStart} = motion
   const start = frame.pose
@@ -57,40 +79,47 @@ function approach(frame, motion, pitch, remaining, progress) {
   for (const key of ['lumbar', 'middle', 'chest', 'neck']) {
     pose[key] = lerp(start[key], target[key], torso)
   }
-  pose.lean = lerp(start.lean, target.lean + pitch, torso)
   pose.spread = lerp(start.spread, target.spread, arms)
   pose.elbow = lerp(start.elbow, target.elbow, arms)
   const lift = smoothstep(progress, reachStart, reachEnd) / smoothstep(1, reachStart, reachEnd)
   pose.shoulder = lerp(start.shoulder, target.shoulder, lift)
 
+  pose.knee = lerp(start.knee, target.knee, smoothstep(progress, .55, 1))
+  if (motion === drafts.visible.v1) {
+    visibleFold(pose, target, pitch, progress)
+  } else {
+    pose.lean = lerp(start.lean, target.lean + pitch, torso)
+    pose.hip = lerp(start.hip, target.hip - pitch - remaining, smoothstep(progress, .37, 1))
+  }
   // Solve the ankle against the moving shin. The heel comes down to
   // meet the ball of the foot at contact without pulling the toes up.
-  pose.hip = lerp(start.hip, target.hip - pitch - remaining, smoothstep(progress, .37, 1))
-  pose.knee = lerp(start.knee, target.knee, smoothstep(progress, .55, 1))
   const flat = stance.ankle + pitch + remaining + pose.hip - stance.hip + stance.knee - pose.knee
   pose.ankle = lerp(start.ankle, flat, smoothstep(progress, .38, 1))
   return pose
 }
 
-function compress(frame, target, legs, load) {
+function compress(frame, target, legs, load, elapsed) {
   // Follow the slowing sheet until both entries stack at its lowest point.
   const pose = {...frame.pose}
   for (const key in bottom) pose[key] = lerp(target[key], bottom[key], load)
   const bend = smoothstep(load, 0, 1)
+  let thigh = lerp(target.hip, legs.hip, bend)
   if (legs === bottomLegs.visible) {
-    // Let the arms lead. Carry the incoming swing through contact, then
-    // ease to full shoulder flexion at 70% of bed travel and hold it.
-    const reach = Math.min(load / .7, 1)
-    const swing = smoothstep(reach, 0, 1) + load * (1 - reach) ** 2
+    // Keep the arm swing independent of changes in bed speed. This cubic
+    // carries the incoming shoulder speed into a 110 ms reach and eases to rest.
+    const reach = Math.min(elapsed / .11, 1)
+    const swing = smoothstep(reach, 0, 1) + .9 * reach * (1 - reach) ** 2
     pose.shoulder = lerp(target.shoulder, 180, swing)
     pose.elbow = lerp(target.elbow, 0, swing)
-    // Keep the chest forward for the first 15 ms. Let the hips open
-    // later, with the slowing bed easing the torso upright at the bottom.
-    const hold = .12
-    const rise = Math.max(0, (load - hold) / (1 - hold))
-    pose.lean = lerp(target.lean, bottom.lean, rise ** 1.6)
+    // The linear part carries the slow opening through contact. Most of
+    // the rise comes later, leaving the hips bent when the arms finish.
+    const rise = lerp(load ** 2.4, load, .33)
+    // Carry the turn around the planted ankles. Rotate the thigh and
+    // trunk together, preserving hip flexion and settling over midfoot.
+    const turn = 12 * load * (1 - load) ** 1.6
+    thigh += turn
+    pose.lean = lerp(target.lean, bottom.lean, rise) - turn
   }
-  const thigh = lerp(target.hip, legs.hip, bend)
   pose.knee = lerp(target.knee, legs.knee, bend)
   pose.ankle = stance.ankle + thigh - stance.hip + stance.knee - pose.knee
   // These are world-space targets. Remove the game's residual tilt.
@@ -114,7 +143,8 @@ export function contactDraft(take, draft, athlete) {
     const turn = frame.visualAngle - touch.visualAngle
     const sample = profile => i < take.contact
       ? approach(frame, profile, pitch, radToDeg(turn), 1 - turn / sweep)
-      : compress(frame, profile.contact, bottomLegs[take.direction], (level - contactLevel(frame.hullY)) / travel)
+      : compress(frame, profile.contact, bottomLegs[take.direction],
+        (level - contactLevel(frame.hullY)) / travel, (i - take.contact) * take.step)
     return {...frame, pose: sample(pivot), displayPose: pivot === motion ? undefined : sample(motion)}
   })
 

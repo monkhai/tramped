@@ -42,7 +42,7 @@ test('the reach follows the incoming swing and the chest opens later, without ch
 
 // A zero minimum gap alone could mean the gymnast is on tiptoe. Check
 // both ends of each fitted sock against the moving sheet independently.
-function checkFoot(ankle, bed, hipX) {
+function checkFoot(ankle, bed, midfoot) {
   let sock
   ankle.traverse(o => { if (o.isMesh && o.material.name === 'Rib knit socks') sock = o })
   const point = new Vector3(), position = sock.geometry.attributes.position
@@ -51,11 +51,11 @@ function checkFoot(ankle, bed, hipX) {
     const {x, y, z} = point.fromBufferAttribute(position, i).applyMatrix4(sock.matrixWorld)
     rear = Math.min(rear, x)
     front = Math.max(front, x)
-    if (x < hipX - .04) heel = Math.min(heel, y - bed.heightAt(x, z))
-    if (x > hipX + .04) ball = Math.min(ball, y - bed.heightAt(x, z))
+    if (x < midfoot - .04) heel = Math.min(heel, y - bed.heightAt(x, z))
+    if (x > midfoot + .04) ball = Math.min(ball, y - bed.heightAt(x, z))
   }
   assert.ok(Math.abs(heel) < .0002 && Math.abs(ball) < .0002, 'heel and ball must both touch')
-  assert.ok(Math.abs(hipX - (rear + front) / 2) < .001, 'hips stay over midfoot')
+  assert.ok(Math.abs(midfoot - (rear + front) / 2) < .001, 'foot stays centered on the plant')
 }
 
 for (const athlete of ['male', 'female']) {
@@ -124,25 +124,47 @@ for (const athlete of ['male', 'female']) {
     assert.deepEqual(take.frames[0].pose, original.frames[0].pose)
     assert.equal(take.contact, 43)
     assert.equal(take.frames.length, 79)
-    let plant, priorKnee, priorArm, priorHip, lastAir, armsOpen
+    const midfoot = take.frames[take.contact].x
+    let priorTilt = Infinity, priorHip = 0
+    let plant, priorKnee, priorArm, priorSpeed, priorOpening, lastAir, armsOpen
     for (const [i, frame] of take.frames.entries()) {
       actor.place(frame)
       assert.equal(frame.visualAngle, original.frames[i].visualAngle)
       assert.deepEqual(frame.surface, original.frames[i].surface)
       const gap = -support(0, -Infinity)
       const arm = Math.atan2(x(elbow) - x(shoulder), y(shoulder) - y(elbow)) * 180 / Math.PI
-      if (i >= take.contact - 1) {
-        if (priorArm !== undefined) assert.ok(arm > priorArm && arm - priorArm < 9, 'smooth arm rise at ' + i)
-        priorArm = arm
+      if (i >= 35) {
+        const speed = arm - priorArm
+        assert.ok(speed > 0 && speed < 6, 'gradual arm rise at ' + i)
+        if (priorSpeed !== undefined) assert.ok(Math.abs(speed - priorSpeed) < .7, 'no arm speed jump at ' + i)
+        priorSpeed = speed
       }
+      priorArm = arm
+      // The recorded angle can keep changing even when the pose cancels
+      // the turn. Track the rendered body line separately from hip flexion.
+      const tilt = Math.atan2(x(shoulder) - x(ankle), y(shoulder) - y(ankle)) * 180 / Math.PI
+      assert.ok(tilt < priorTilt, 'continuous backward rotation at ' + i)
+      if (i >= 35 && i <= 52) {
+        const turn = priorTilt - tilt
+        assert.ok(turn > .4 && turn < 1, 'carry the turn through landing at ' + i)
+      }
+      priorTilt = tilt
+      const flexion = rig.sides[0].thigh.rotation.z * 180 / Math.PI
+      if (i === 35) assert.ok(flexion > priorHip && Math.abs(flexion - 49) < .01)
+      if (i > 35) assert.ok(flexion < priorHip, 'open immediately after the deepest fold at ' + i)
+      const opening = priorHip - flexion
+      priorHip = flexion
       if (i < take.contact) {
         assert.ok(gap > .001, 'airborne at ' + i)
         lastAir = x(ankle)
         continue
       }
-      // The clavicles rise with the arms, even while the chest stays
-      // forward. Measure the thigh directly relative to the pelvis.
-      const flexion = rig.sides[0].thigh.rotation.z * 180 / Math.PI
+      // Compare the last airborne step with the first 15 ms on the bed.
+      if (i <= take.contact + 3) {
+        assert.ok(opening > .25 && opening < 1, 'slow, continuous opening at ' + i)
+        if (priorOpening !== undefined) assert.ok(Math.abs(opening - priorOpening) < .25, 'no hitch at ' + i)
+        priorOpening = opening
+      }
       if (i === take.contact) {
         plant = x(ankle)
         assert.ok(Math.abs(plant - lastAir) < .01, 'no horizontal snap at contact')
@@ -153,13 +175,16 @@ for (const athlete of ['male', 'female']) {
         assert.ok(Math.abs(arm - 64) < .01)
       } else {
         assert.ok(frame.pose.knee < priorKnee && frame.pose.knee >= 0, 'knees open throughout compression at ' + i)
-        assert.ok(flexion < priorHip && x(shoulder) >= x(hip) - 1e-6, 'hips open without leaning back')
-        if (i <= take.contact + 3) assert.ok(flexion > 45, 'keep the fold through early contact')
+        assert.ok(x(shoulder) >= x(hip) - 1e-6, 'torso does not lean back')
       }
+      const setback = midfoot - x(hip)
+      assert.ok(setback > -.001 && setback < .035, 'hips stay over the feet')
+      if (i === take.contact || i === 78) assert.ok(Math.abs(setback) < .001)
+      if (i === 52) assert.ok(setback > .02, 'rotate over planted ankles during compression')
       if (armsOpen === undefined && frame.pose.shoulder === 180) {
         armsOpen = i
-        assert.ok(flexion > 15 && flexion < 17, 'the arms finish with the hips still bent')
-        assert.ok(frame.pose.knee > 4, 'the knees are still extending')
+        assert.ok(flexion > 7 && flexion < 9, 'the arms finish with the hips still bent')
+        assert.ok(frame.pose.knee > 1, 'the knees are still extending')
       }
       if (armsOpen !== undefined) {
         assert.equal(frame.pose.shoulder, 180)
@@ -171,12 +196,11 @@ for (const athlete of ['male', 'female']) {
       assert.ok(Math.abs(gap) < 1e-6)
       for (const side of rig.sides) {
         assert.ok(Math.abs(x(side.ankle) - plant) < 1e-6)
-        checkFoot(side.ankle, bed, x(hip))
+        checkFoot(side.ankle, bed, midfoot)
       }
-      priorHip = flexion
       priorKnee = frame.pose.knee
     }
-    assert.equal(armsOpen, 61)
+    assert.equal(armsOpen, 65)
     assert.equal(priorKnee, 0)
     assert.ok(Math.abs(x(shoulder) - x(hip)) < 1e-6 && Math.abs(x(hand) - x(hip)) < .01)
     assert.ok(priorArm >= 178.9 && y(hand) > y(shoulder))
