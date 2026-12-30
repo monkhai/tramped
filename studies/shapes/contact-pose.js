@@ -84,7 +84,11 @@ function compress(frame, target, legs, load) {
     const swing = smoothstep(reach, 0, 1) + load * (1 - reach) ** 2
     pose.shoulder = lerp(target.shoulder, 180, swing)
     pose.elbow = lerp(target.elbow, 0, swing)
-    pose.lean = lerp(target.lean, bottom.lean, lerp(load, bend, .25))
+    // Keep the chest forward for the first 15 ms. Let the hips open
+    // later, with the slowing bed easing the torso upright at the bottom.
+    const hold = .12
+    const rise = Math.max(0, (load - hold) / (1 - hold))
+    pose.lean = lerp(target.lean, bottom.lean, rise ** 1.6)
   }
   const thigh = lerp(target.hip, legs.hip, bend)
   pose.knee = lerp(target.knee, legs.knee, bend)

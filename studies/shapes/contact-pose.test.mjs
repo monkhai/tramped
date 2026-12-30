@@ -124,7 +124,7 @@ for (const athlete of ['male', 'female']) {
     assert.deepEqual(take.frames[0].pose, original.frames[0].pose)
     assert.equal(take.contact, 43)
     assert.equal(take.frames.length, 79)
-    let plant, priorKnee, priorArm, priorReach, lastAir, armsOpen
+    let plant, priorKnee, priorArm, priorHip, lastAir, armsOpen
     for (const [i, frame] of take.frames.entries()) {
       actor.place(frame)
       assert.equal(frame.visualAngle, original.frames[i].visualAngle)
@@ -140,21 +140,25 @@ for (const athlete of ['male', 'female']) {
         lastAir = x(ankle)
         continue
       }
-      const reach = x(shoulder) - x(hip)
+      // The clavicles rise with the arms, even while the chest stays
+      // forward. Measure the thigh directly relative to the pelvis.
+      const flexion = rig.sides[0].thigh.rotation.z * 180 / Math.PI
       if (i === take.contact) {
         plant = x(ankle)
         assert.ok(Math.abs(plant - lastAir) < .01, 'no horizontal snap at contact')
         assert.equal(frame.pose.knee, 22)
+        const reach = x(shoulder) - x(hip)
         assert.ok(reach > .33 && reach < .37, 'chest stays forward')
         assert.ok(y(hand) < y(shoulder) && x(hand) > x(shoulder))
         assert.ok(Math.abs(arm - 64) < .01)
       } else {
         assert.ok(frame.pose.knee < priorKnee && frame.pose.knee >= 0, 'knees open throughout compression at ' + i)
-        assert.ok(reach <= priorReach && reach >= -1e-6, 'trunk rises without leaning back')
+        assert.ok(flexion < priorHip && x(shoulder) >= x(hip) - 1e-6, 'hips open without leaning back')
+        if (i <= take.contact + 3) assert.ok(flexion > 45, 'keep the fold through early contact')
       }
       if (armsOpen === undefined && frame.pose.shoulder === 180) {
         armsOpen = i
-        assert.ok(frame.pose.lean + frame.pose.hip > 7, 'the arms finish before the hips')
+        assert.ok(flexion > 15 && flexion < 17, 'the arms finish with the hips still bent')
         assert.ok(frame.pose.knee > 4, 'the knees are still extending')
       }
       if (armsOpen !== undefined) {
@@ -169,12 +173,12 @@ for (const athlete of ['male', 'female']) {
         assert.ok(Math.abs(x(side.ankle) - plant) < 1e-6)
         checkFoot(side.ankle, bed, x(hip))
       }
-      priorReach = reach
+      priorHip = flexion
       priorKnee = frame.pose.knee
     }
     assert.equal(armsOpen, 61)
     assert.equal(priorKnee, 0)
-    assert.ok(Math.abs(priorReach) < 1e-6 && Math.abs(x(hand) - x(hip)) < .01)
+    assert.ok(Math.abs(x(shoulder) - x(hip)) < 1e-6 && Math.abs(x(hand) - x(hip)) < .01)
     assert.ok(priorArm >= 178.9 && y(hand) > y(shoulder))
     assert.deepEqual(visible, original)
     bed.dispose()
