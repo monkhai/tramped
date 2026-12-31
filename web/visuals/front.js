@@ -1,5 +1,6 @@
 import {MathUtils} from 'three'
 import {archSpine} from './positions.js'
+import {seatView} from './seat.js'
 
 const {clamp,degToRad,lerp,radToDeg,smoothstep}=MathUtils
 const upperArm=.30,forearm=.255,hand=.195
@@ -13,7 +14,10 @@ export const frontChestRadius=female=>female?.135:.150
 // reach different heights on the cupped sheet, especially off centre.
 // Sample both sides in metres relative to the middle of the depression.
 export function frontView(state,heightAt,female){
-  const {x,yaw,pose,frontWeight}=state
+  const {x,yaw,frontWeight}=state
+  // A pike can still be opening from a seat drop when the front reach
+  // begins. Keep that pose under the reach until its weight runs out.
+  const pose=state.seatWeight?seatView(state,heightAt):state.pose
   const bed=heightAt(x,0),forward=Math.cos(yaw)
   // The cloth rings after release. Follow its slope only as it cups
   // around the gymnast, so a rising wave cannot tug an airborne elbow.

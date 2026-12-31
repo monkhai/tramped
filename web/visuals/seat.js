@@ -3,6 +3,7 @@ import {poses,signed} from '../flight.js'
 import {seatPose as seat} from '../spring-flight.js'
 import {seatReach} from '../spring-bed.js'
 import {blendTime} from '../release-flight.js'
+import {seatAmount} from './positions.js'
 
 const {smoothstep:ease,lerp,clamp,radToDeg}=MathUtils
 // Support the width of the seated pelvis. On the shoulders of a dip the
@@ -60,6 +61,15 @@ export function seatApproach(state){
   return weight*(1-ease(time,.032,.25))*(1-ease(facing,23,46))
 }
 
+// The entry forecast also needs the airborne part of a seat reach.
+// Defer the palm and heel fit until we have the rendered sheet.
+export function seatPosture(pose,sit,load=0){
+  const p=blend(pose,seat,sit)
+  p.hip+=8*load;p.knee+=7*load;p.lean+=6*load;p.elbow+=16*load
+  p.seatTouch=lerp(seatAmount(pose),1,sit)
+  return p
+}
+
 export function seatView(state,heightAt){
   const {pose}=state
   if(!state.surface||state.fall)return pose
@@ -68,13 +78,11 @@ export function seatView(state,heightAt){
     // The cloth can already be under the pelvis while the controller
     // is still confirming contact. Bend with the same sheet on approach.
     const load=ease(state.depth,0,.93)*sit*(1-ease(state.clearance,.015,.29))
-    const p=blend(pose,seat,sit)
-    p.hip+=8*load;p.knee+=7*load;p.lean+=6*load;p.elbow+=16*load
+    const p=seatPosture(pose,sit,load)
     // At liftoff the compression and sheet slope fade out, while the
     // seated pose itself carries on into the much longer recovery.
     const exiting=state.phase==='air'&&state.liftoffSupport==='seat'&&state.v>0
     if(!exiting)p.spread+=25*Math.sin(Math.PI*sit)
-    p.seatTouch=lerp(pose.seatTouch??0,1,sit)
     // The seat sits just behind the mass centre. As the webbing cups
     // upwards, lift the heels by the slope seen along the actual legs.
     const forward=Math.cos(state.yaw)

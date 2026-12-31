@@ -1,13 +1,11 @@
-import {MathUtils, PlaneGeometry} from 'three'
+import {MathUtils} from 'three'
 import {castRig} from '../../web/visuals/rig.js'
 import {blendPose} from '../../web/visuals/spring-frame.js'
 import {freeBed} from '../../web/visuals/free-bed.js'
 import {bodySampler, moments} from '../rotation/body.js'
 import {gravity} from '../rotation/contact.js'
-import {bindBedMesh} from '../trampoline/bed.js'
-import {TRAMPOLINE} from '../trampoline/dimensions.js'
 import {contactTake} from './contact-pose.js'
-import {figure} from './figure.js'
+import {figure, measurementBed} from './figure.js'
 import {isTakeoff, keyStep, maxKeyMs, validKeyTime, validTwistArms} from './motion.js'
 
 const {lerp, smoothstep: ease} = MathUtils
@@ -195,10 +193,7 @@ function twistMotion(flight, release, arms, delay, step) {
 // The planted ankle and the actual sock mesh set the displayed centre.
 // The unmodified controller's x and airY belong to a different posture.
 function launch(athlete, previous, release, step) {
-  // Measure against the render triangles without baking a second fabric.
-  const bed = bindBedMesh(TRAMPOLINE, (w, h, nx, nz) => ({
-    geometry: new PlaneGeometry(w, h, nx, nz).rotateX(-Math.PI / 2)
-  }))
+  const bed = measurementBed()
   const actor = figure(castRig(athlete), bed)
   const before = actor.place(previous).position.x
   const {x, y} = actor.place(release).position

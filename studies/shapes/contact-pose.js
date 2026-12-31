@@ -272,7 +272,14 @@ export function placeContact(state, rig, support, minY, heightAt, sit) {
     // sheet rises. Keep that pressure until the toe separates cleanly.
     const gap = Math.max(0, state.approachY - contact.height)
     const lift = state.v > 0 ? smoothstep(gap, .001, .003) : 1
-    return {height: contact.height + gap * lift}
+    const height = contact.height + gap * lift
+    // On cancellation the next support can be the pelvis or the back.
+    // Join its actual sheet height before returning to regular placement.
+    if (state.freeWeight != null) {
+      const free = springPlacement(state, rig.joints, heightAt, sit, contact)
+      return {height: lerp(height, free.height, state.freeWeight), plant: free.plant * state.freeWeight}
+    }
+    return {height}
   }
   // The visible sheet can fall away before the last predicted toe key.
   // Carry the clearance at the sock rather than dropping with the bed

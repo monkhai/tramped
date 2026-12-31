@@ -4,8 +4,13 @@ import {Fall} from '../../web/fall.js'
 import {blendTime} from '../../web/release-flight.js'
 import {feetApproachLimit, landingSurface, trampolineSettings} from '../../web/spring-flight.js'
 import {castRig} from '../../web/visuals/rig.js'
-import {armReach, contactLevel} from '../../web/visuals/contact.js'
-import {blendPose, entryFade, exitAmount, previewFlight} from '../../web/visuals/spring-frame.js'
+import {reach} from '../../web/film/reach.js'
+import {frontView} from '../../web/visuals/front.js'
+import {armReach, contactLevel, contactSheet, pikeSupport} from '../../web/visuals/contact.js'
+import {seatPosture, seatView} from '../../web/visuals/seat.js'
+import {blendPose, entryFade, exitAmount, previewFlight, springFrame} from '../../web/visuals/spring-frame.js'
+import {TRAMPOLINE} from '../trampoline/dimensions.js'
+import {figure, measurementBed} from './figure.js'
 import {ankleTravel, exitPose, flatHip, flatPitch, pitchOf, placeContact, reboundFrames} from './contact-pose.js'
 import {bodyLine, entryStart, entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
 import {entryControls, trialInput} from './entry-settings.js'
@@ -192,8 +197,12 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   const landing = sim.lastLanding
   const lead = Math.min(touch, Math.round(.215 / step))
   let first = touch - lead
-  let entry
-  if (landing?.ok && landing.jump === count && landing.to === 'feet' &&
+  // Once the bed has taken the load, changing the next flip must not
+  // refit the previous landing with the new direction or exit posture.
+  const bottom = time + low * step
+  let entry = prefix > low && previous?.bottom === bottom ? previous.entry : undefined
+  if (entry) first = touch - entry.contact
+  else if (landing?.ok && landing.jump === count && landing.to === 'feet' &&
       landing.flip >= .5 && Number.isInteger(landing.twist * 2) && lead > 0 && low > touch) {
     const direction = entrySide(landing)
     const {entryTime, entryStart: angle} = game.settings
@@ -206,16 +215,17 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
     }
     if (first < touch && (entryTime || lead * step >= .07)) {
       const approach = frames.slice(first, low + 1)
-      // Enter from the actual exit posture, whether Shift is still
-      // held or the arms have only started to release.
-      if (game.flipInput && exitAmount(game.exitInput, time + first * step)) {
-        const back = game.flipInput.request * Math.cos(game.startYaw) > 0
-        const held = normalizedExit(rig, back ? 'backward' : 'forward')
-        for (let j = 0; j < touch - first; j++) {
-          const amount = exitAmount(game.exitInput, time + (first + j) * step)
-          if (!amount) break
-          approach[j] = {...approach[j], pose: blendPose(approach[j].pose, held, amount)}
-        }
+      // Match the visible posture, including an interrupted seat reach
+      // or an exit hold that is still unwinding when the entry begins.
+      const back = game.flipInput?.request * Math.cos(game.startYaw) > 0
+      const held = game.flipInput && exitAmount(game.exitInput, time + first * step)
+        ? normalizedExit(rig, back ? 'backward' : 'forward') : null
+      for (let j = 0; j < touch - first; j++) {
+        const frame = approach[j]
+        let pose = frame.pose
+        if (frame.seatWeight) pose = seatPosture(pose, frame.seatWeight)
+        if (held) pose = blendPose(pose, held, holdWeight(frame, exitAmount(game.exitInput, time + (first + j) * step)))
+        if (pose !== frame.pose) approach[j] = {...frame, pose}
       }
       entry = matchEntry({direction, step, contact: touch - first, frames: approach}, tracks[direction], rig)
     }
@@ -252,7 +262,7 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   const gap = frame => contactLevel(frame.hullY) - frame.airY
   const liftRate = clamp((gap(last) - gap(previousFrame)) / step, -1, 2)
   return {entry, exit, forward, count, time, frames, touch, line, lag, priorPlant, tilt: sim.contactTilt,
-    start: time + first * step, bottom: time + low * step,
+    start: time + first * step, bottom,
     lift: time + (frames.length - 1) * step, push, upright, liftRate, air, coast}
 }
 
@@ -533,6 +543,11 @@ function outgoing(run, frame, ordinary, rig) {
     pose.lean -= (1 - open) * line
     pose.ankle = ankle
   }
+  // A queued twist can start while the socks still look planted.
+  // Its arm sweep is already running on the airborne clock.
+  if (!weight && frame.phase === 'air' && frame.turns?.length) {
+    for (const key of ['shoulder', 'elbow', 'spread', 'wrist']) pose[key] = ordinary[key]
+  }
   frame.forefootPoint = weight * open * smoothstep(pose.ankle, 18, poses.takeoff.ankle)
   return pose
 }
@@ -579,9 +594,19 @@ function carryLaunch(run, game, frame, input) {
   frame.visualAngle -= portion * withheld
 }
 
+// Recover the supported centre on the input clock, including the ankle
+// anchor and sheet depression. The last draw can be several ticks old.
+function plantedPosition(meter, frame, pose) {
+  const level = Math.min(0, frame.supportLevel ?? contactLevel(frame.hullY))
+  return meter.sole(pose, -frame.yaw, frame.visualAngle, (body, center, sole) => {
+    const x = frame.plantX - (body.joints.ankle.matrixWorld.elements[12] - center.x)
+    return {x, y: sole.height + level, level}
+  })
+}
+
 // A new shape or twist cancels this approach. Start the fade at the
 // last predicted pose on the input clock, even if it wasn't drawn.
-function interrupt(run, time, step) {
+function interrupt(run, time, step, meter) {
   const plan = run?.plan
   if (!plan || time < plan.start || run.interruption?.time === time) return
   const key = plan.frames[Math.round((time - plan.time) / step)]
@@ -589,34 +614,36 @@ function interrupt(run, time, step) {
   const at = {...key, time}
   const pose = incoming(plan, at, at.pose, step)
   if (!pose) return
-  const from = fadeEntry(run.interruption, at, pose)
-  run.interruption = at.planted && run.support ? {...run.support, time} :
-    {time, pose: from, dy: (at.approachY ?? at.airY) - at.airY}
+  const from = fadeEntry(run.interruption, at, pose, meter)
+  const {x, y} = at.plantX != null ? plantedPosition(meter, at, from) :
+    {x: at.stanceX ?? at.x, y: at.approachY ?? at.airY}
+  run.interruption = {time, pose: from, dx: x - at.x, dy: y - at.airY}
 }
 
 // Finish easing away from the old key even when the player has
 // released again. The new target can be another entry or free flight.
-function fadeEntry(last, frame, pose) {
+function fadeEntry(last, frame, pose, meter) {
   if (!last || frame.time >= last.time + entryFade) return pose
   const u = smoothstep(frame.time - last.time, 0, entryFade)
-  frame.approachY = lerp(frame.airY + last.dy, frame.approachY ?? frame.airY, u)
-  if (last.dx && !frame.clearance) frame.stanceX = frame.x + last.dx * (1 - u)
-  return blendPose(last.pose, pose, u)
-}
-
-function display(run, frame, pose) {
-  frame.pose = pose
-  if ((!frame.planted && frame.time < run.plan.bottom) || frame.time > run.plan.lift + 1e-7) {
-    return {pose, place: placeContact}
+  // The anchor belongs to the new pose. Applying it to partly blended
+  // legs moves the entire body sideways. Blend both centres instead.
+  if (frame.plantX != null) {
+    const {x, y} = plantedPosition(meter, frame, pose)
+    frame.plantX = undefined
+    frame.stanceX = x
+    frame.approachY = y
+  } else if (frame.approachY == null && !frame.planted) {
+    frame.freeWeight = u
   }
-  // The dressed foot is fitted to the sampled, moving sheet by the
-  // renderer. Save only its displacement, never the mesh or the frame.
-  return {pose, place(state, ...args) {
-    const x = state.x
-    const result = placeContact(state, ...args)
-    run.support = {time: state.time, pose, dx: state.x - x, dy: result.height - state.airY}
-    return result
-  }}
+  frame.approachY = lerp(frame.airY + last.dy, frame.approachY ?? frame.airY, u)
+  frame.stanceX = lerp(frame.x + last.dx, frame.stanceX ?? frame.x, u)
+  const blended = blendPose(last.pose, pose, u)
+  if (frame.freeWeight != null) {
+    // Replace the ordinary pose's support with the visible legs' reach.
+    if (frame.pikeWeight) frame.supportLevel = frame.pikeWeight = undefined
+    pikeSupport(frame, meter, blended)
+  }
+  return blended
 }
 
 // Free Play adds the first shape's spin in a single tick. Build part of
@@ -660,9 +687,15 @@ function liveShape(game, lift, frame, set, ordinary) {
   return blendPose({...pose, ankle: set.ankle}, ordinary, join)
 }
 
+function holdWeight(frame, amount) {
+  return amount * (1 - Math.max(frame.frontWeight, frame.backWeight, frame.seatWeight))
+}
+
 export function contactMotion(athlete) {
   const rig = castRig(athlete)
   const tracks = entryTracks(rig)
+  const meter = bodyMeter(rig)
+  let impact
   const runs = new WeakMap()
   const backHold = normalizedExit(rig, 'backward'), frontHold = normalizedExit(rig, 'forward')
 
@@ -670,7 +703,7 @@ export function contactMotion(athlete) {
     const old = run.plan
     const time = source.total
     if (source.contactStop != null) {
-      interrupt(run, source.contactStop, source.stepSize)
+      interrupt(run, source.contactStop, source.stepSize, meter)
       run.plan = project(source, rig, tracks)
       run.armed = source.armed
       return
@@ -689,11 +722,11 @@ export function contactMotion(athlete) {
       // swung. Sample the old push at the actual instant of the input.
       const i = Math.round((time - old.time) / source.stepSize)
       const key = old.frames[i]
-      if (old.push && key) {
+      if (key) {
         const prior = {...key, time}
         const pose = outgoing(run, prior, key.pose, rig)
-        run.returning = {time, pose, dx: prior.stanceX - prior.x}
-      } else run.returning = run.support
+        if (pose) run.returning = {time, pose, dx: prior.stanceX - prior.x}
+      }
     }
     if (next && Math.max(old.bottom, next.bottom) < time && time < Math.min(next.lift, old.lift)) {
       next.changedAt = time
@@ -733,27 +766,32 @@ export function contactMotion(athlete) {
     return run
   }
 
-  // Reconstruct the last supported tick even if no draw saw it. A miss
-  // keeps the incoming velocity and the sheet already under the socks.
-  // Starting the fall in the controller's open pose drops the arms and
-  // moves the feet through the bed in a single tick.
+  // Reconstruct the last complete tick independently of the render rate.
+  // A last-minute switch can leave the gymnast between two entry poses,
+  // or reaching for the bed with the hands instead of the feet.
   function entryFall(game) {
-    if (game.notice !== 'Rotation unfinished' || game.contactStop != null) return
-    const run = current(game)
-    if (run?.count !== game.count || run.plan?.entry?.direction !== 'visible') return
-    const frame = {...game.previousFrame, time: game.total - game.stepSize}
-    const pose = incoming(run.plan, frame, frame.pose, game.stepSize)
-    if (!pose || !frame.planted) return
-    const {yaw, visualAngle: angle, plantX} = frame
+    if (game.previousFrame?.phase !== 'air' || game.notice === 'Off center') return
+    const air = Object.assign(Object.create(game), {phase: 'air', buffer: 0})
+    const {stroke, count, incomingSpin, vx, v, rotation, gravity, safetyPlatforms} = game
+    const frame = springFrame(air)
+    if (!impact) {
+      const bed = measurementBed()
+      impact = {bed, sheet: contactSheet(bed, TRAMPOLINE.height), actor: figure(castRig(athlete), bed)}
+    }
+    Object.assign(frame, impact.sheet(frame), {time: game.total - game.stepSize, stroke, count, incomingSpin})
+    const source = frame.frontWeight ? frontView(frame, impact.bed.heightAt, rig.female) : seatView(frame, impact.bed.heightAt)
+    const ordinary = reach(source, frame)
+    const draft = draw(air, frame, ordinary)
+    if (!draft && game.activeShape === 'open' && game.nextShape === 'open' &&
+        !game.turns.length && !game.shortBlend && !frame.seatWeight && !frame.frontWeight && !frame.backWeight) return
+    if (!draft) frame.displayPose = ordinary
+    const {position} = impact.actor.place(frame, draft?.place, draft?.pose)
     const level = Math.min(0, frame.supportLevel ?? contactLevel(frame.hullY))
-    const {vx, v, rotation, gravity, safetyPlatforms} = game
-    return bodyMeter(rig).sole(pose, -yaw, angle, (body, center, sole) => {
-      const x = plantX - (body.joints.ankle.matrixWorld.elements[12] - center.x)
-      const fall = new Fall({pose, angle, yaw, x, bedX: frame.supportX, airY: sole.height + level,
-        vx, v, rotation, gravity, safetyPlatforms}, null, level)
-      fall.matchedEntry = true
-      return fall
-    })
+    const fall = new Fall({pose: draft?.pose ?? ordinary, angle: frame.visualAngle, yaw: frame.yaw,
+      x: position.x, bedX: frame.supportX ?? frame.x, airY: position.y,
+      vx, v, rotation, gravity, safetyPlatforms}, null, level)
+    fall.matchedEntry = true
+    return fall
   }
 
   function draw(game, frame, ordinary, enabled = true) {
@@ -764,20 +802,25 @@ export function contactMotion(athlete) {
     let run = current(game)
     if (run?.coast && frame.time < run.plan?.start) run = run.coast
     const bed = game.phase === 'bed' && game.support === 'feet'
-    const input = (game.flipped || game.queuedFlip) && game.flipInput
+    const drop = game.phase === 'bed' && !bed
+    if (game.contactStop != null) interrupt(run, game.contactStop, game.stepSize, meter)
+    const fading = enabled && run?.interruption && frame.time < run.interruption.time + entryFade
+    const settling = drop || (bed && (fading || game.contactStop != null))
+    const input = (game.flipped || game.queuedFlip || settling) && game.flipInput
     const facing = Math.cos(game.startYaw)
     const backward = input && Math.abs(facing) > .999 && input.request * facing > 0
-    const amount = enabled && input && game.phase === 'air' ? exitAmount(game.exitInput, frame.time) : 0
+    // Touchdown can clear the flip before a late exit hold has
+    // unwound. Finish that arm movement as the sheet takes the load.
+    const amount = enabled && input && (game.phase === 'air' || settling) ? exitAmount(game.exitInput, frame.time) : 0
     const held = backward ? backHold : frontHold
-    if (game.contactStop != null) interrupt(run, game.contactStop, game.stepSize)
-    const fading = enabled && run?.interruption && frame.time < run.interruption.time + entryFade
-    const free = amount ? blendPose(ordinary, held, amount) : ordinary
+    const hold = holdWeight(frame, amount) * (settling ? 1 - smoothstep(frame.t, 0, entryFade) : 1)
+    const free = hold ? blendPose(ordinary, held, hold) : ordinary
     function airborne() {
-      if (!amount && !fading) return
-      frame.pose = fading ? fadeEntry(run.interruption, frame, free) : free
+      if (!hold && !fading) return
+      frame.pose = fading ? fadeEntry(run.interruption, frame, free, meter) : free
       return {pose: frame.pose, place: placeContact}
     }
-    if (game.contactStop != null) return airborne()
+    if (game.contactStop != null || drop) return airborne()
     if (backward && game.phase === 'air' && game.v > 0 && game.t < .24 && game.liftoffSupport === 'feet' &&
         (!run?.plan || run.count !== game.count - 1)) {
       const inputs = game.contactInputs
@@ -801,11 +844,8 @@ export function contactMotion(athlete) {
     run.armedAt = committed && directed ? Math.max(earliest, input.time) : undefined
     run.strength = directed ? smoothstep(Math.abs(input.request), 0, .4) : 0
     run.onRise = committed && input.airborne
-    if (launched && !twist && !shape && game.action !== 'takeoff' && run.foldAt == null) {
-      run.foldAt = game.total - (game.activeShape === 'open' ? game.blendElapsed : game.t)
-    }
+    run.foldAt = game.count === run.count + 1 && !twist && !shape ? game.foldAt : undefined
     if (!enabled) return
-    if (game.phase === 'bed' && game.support !== 'feet') return
     let pose = frame.time <= plan.bottom
       ? incoming(plan, frame, ordinary, game.stepSize)
       : outgoing(run, frame, twist || shape ? poses.takeoff : ordinary, rig)
@@ -829,14 +869,17 @@ export function contactMotion(athlete) {
     const fromHold = weight && (!shape || shape.time >= game.exitInput.time)
     if (fromHold) {
       const target = pose && age < .12 ? {...held, ankle: pose.ankle} : held
-      pose = blendPose(pose ?? ordinary, target, weight)
+      // Use the same starting pose on both sides of the last hold
+      // tick. The live shape below already blends toward ordinary.
+      pose = blendPose(pose ?? (shape ? poses.takeoff : ordinary), target, weight)
     }
     if (twist && frame.time > plan.lift) pose = twist(frame, pose ?? poses.takeoff, ordinary)
     if (shape && frame.time > plan.lift) pose = liveShape(game, plan.lift, frame, pose ?? poses.takeoff, ordinary)
     if (weight && !fromHold) pose = blendPose(pose ?? ordinary, held, weight)
-    if (fading) pose = fadeEntry(run.interruption, frame, pose ?? free)
+    if (fading) pose = fadeEntry(run.interruption, frame, pose ?? free, meter)
     if (!pose) return
-    return display(run, frame, pose)
+    frame.pose = pose
+    return {pose, place: placeContact}
   }
   return Object.assign(draw, {entryFall})
 }

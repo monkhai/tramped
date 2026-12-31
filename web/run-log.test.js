@@ -74,6 +74,62 @@ test('late half taps replay once at their fractional input times',()=>{
   }
 })
 
+test('queued twists survive late delivery on the bed with the original tap spacing',()=>{
+  function play(gap,late){
+    const g=new RecordedFlight(meter,clips)
+    const clock=inputClock(seconds=>g.advance(seconds),()=>g)
+    g.press('Space')
+    clock.at(0)
+    for(const time of [479,479+gap]){
+      clock.at(time-8)
+      if(late)clock.at(time+39)
+      clock.twist(g,time)
+      clock.release(g,'ArrowUp',time+12)
+      clock.at(time+39)
+      assert.equal(g.phase,'bed')
+    }
+    assert.deepEqual(g.bedTwists,[.5,.5])
+    clock.at(1100)
+    assert.equal(g.twistGoal,1)
+    assert.equal(g.turns[0].armReach.to,Number(gap<175))
+    const text=runLog(g.snapshot())
+    compare(g,text)
+    return read(text).filter(e=>e.key==='ArrowUp').map(e=>[e.at,e.down,e.offsetSeconds])
+  }
+  for(const gap of [174.9,175,175.1])assert.deepEqual(play(gap,true),play(gap,false))
+})
+
+test('shape taps keep both timestamps through a stall just before landing',()=>{
+  for(const [key,press,release,delay,latePress] of [
+    ['KeyF',2764,2966,11],['KeyS',2870,3025,80],['KeyD',2801,3013,80],
+    // A 35 ms tap can arrive entirely between two draws.
+    ['KeyD',2716,2751,80,true],['KeyF',2781,2941,29,true]
+  ]){
+    function play(late){
+      const g=new RecordedFlight(meter,clips)
+      g.settings.controlledTravel=true
+      const clock=inputClock(seconds=>g.advance(seconds),()=>g)
+      clock.at(0)
+      g.press('Space')
+      for(let ms=16;ms<press;ms+=16)clock.at(ms)
+      if(late&&latePress)clock.at(press+delay)
+      clock.press(g,key,press)
+      clock.at(release-8)
+      if(late)clock.at(release+delay)
+      assert.equal(g.phase,'air')
+      clock.release(g,key,release)
+      clock.at(3190)
+      assert.equal(g.phase,'bed')
+      const text=runLog(g.snapshot())
+      compare(g,text)
+      // Dividing the interval into different frames can change the
+      // last floating point bit. Compare input offsets in nanoseconds.
+      return read(text).filter(e=>e.key===key).map(e=>[e.at,e.down,Math.round(e.offsetSeconds*1e9)])
+    }
+    assert.deepEqual(play(true),play(false),key)
+  }
+})
+
 test('exit holds round-trip in contact logs and old quarter taps still replay',()=>{
   const g=new RecordedFlight(meter,clips)
   g.settings.controlledTravel=true

@@ -24,7 +24,7 @@ const angle = (a, b) => Math.atan2(x(b) - x(a), y(b) - y(a)) * 180 / Math.PI
 
 // Exercise the live draw path, including the callback that samples the
 // fitted webbing. A pose alone can't detect a moving or teleporting pivot.
-function playback(t, athlete = 'male') {
+function playback(t, athlete = 'male', {allowMiss = false} = {}) {
   const rig = castRig(athlete), bed = createTrampoline()
   t.after(() => bed.dispose())
   const actor = figure(rig, bed)
@@ -34,11 +34,13 @@ function playback(t, athlete = 'male') {
   return (input, end, draw = () => true, fraction = 0, checkSole = false) => {
     const game = new RecordedFlight(meter, clips)
     game.settings.controlledTravel = true
+    if (allowMiss) game.entryFall = review.entryFall
     const sole = checkSole && measureSlip(rig, bed)
     const frames = []
     for (let i = 0; i <= end; i++) {
       input(game, i)
       game.step()
+      if (allowMiss && game.phase === 'miss') break
       assert.notEqual(game.phase, 'miss', game.notice + ' at ' + i)
       if (!draw(i)) continue
       game.buffer = fraction * game.stepSize
@@ -50,9 +52,8 @@ function playback(t, athlete = 'male') {
       const source = frame.frontWeight ? frontView(frame, bed.heightAt, rig.female) : seatView(frame, bed.heightAt)
       const ordinary = reach(source, frame)
       const draft = review(game, frame, ordinary)
-      if (draft) frame.frontWeight = frame.seatWeight = 0
-      else frame.displayPose = ordinary
-      const {position, fitted} = actor.place(frame, draft?.place)
+      if (!draft) frame.displayPose = ordinary
+      const {position, fitted} = actor.place(frame, draft?.place, draft?.pose)
       const pose = draft?.pose ?? ordinary
       const facing = Math.sign(Math.cos(frame.yaw))
       game.buffer = 0
@@ -184,7 +185,7 @@ function sameDraws(dense, sparse) {
   for (const f of sparse) {
     const expected = dense[f.i - dense[0].i]
     assert.equal(f.planted, expected.planted, 'different support at ' + f.i)
-    for (const k of ['line', 'chest', 'shoulder', 'elbow', 'turn', 'pull', 'ankle', 'toeX', 'x', 'y', 'alignment']) {
+    for (const k of ['line', 'chest', 'shoulder', 'elbow', 'turn', 'pull', 'fold', 'knee', 'ankle', 'toeX', 'x', 'y', 'alignment']) {
       assert.ok(Math.abs(f[k] - expected[k]) < 1e-6, k + ' changes at tick ' + f.i)
     }
   }
@@ -196,6 +197,202 @@ function preview(input, settings = {}) {
     input(game, i)
   }
 }
+
+// Tick numbers describe input edges, including releases that fall between draws.
+// Shift is the recorded action for the A key.
+function sequence(...events) {
+  return (game, i) => {
+    if (!i) game.press('Space')
+    for (const [key, down, up] of events) {
+      if (i === down) game.press(key)
+      if (i === up) game.release(key)
+    }
+  }
+}
+
+// Mix overlapping taps, taps shorter than a draw and holds across contact.
+// Each seed is independent so a failure can be replayed in isolation.
+test('seeded Free Play inputs agree across skipped frames and saved runs', t => {
+  const first = Number(process.env.SHAPE_FUZZ_START ?? 1)
+  const count = Number(process.env.SHAPE_FUZZ_COUNT ?? 8)
+  assert.ok(Number.isSafeInteger(first) && Number.isSafeInteger(count) && count > 0)
+  const players = {male: playback(t, 'male', {allowMiss: true}), female: playback(t, 'female', {allowMiss: true})}
+  const outcome = game => [game.phase, game.count, game.lastLanding, game.x, game.airY, game.spin,
+    game.angle, game.yaw, [...game.keys], game.fall?.x, game.fall?.y, game.fall?.pose]
+  for (let offset = 0; offset < count; offset++) {
+    const seed = first + offset
+    let state = seed ^ 0xb14a6e35
+    const pick = list => {
+      state = Math.imul(state ^ (state >>> 16), 0x21f0aaad)
+      state = Math.imul(state ^ (state >>> 15), 0x735a2d97)
+      return list[((state ^ (state >>> 15)) >>> 0) % list.length]
+    }
+    const athlete = pick(['male', 'female'])
+    const play = players[athlete]
+    const release = pick([110, 116, 137, 138, 141, 146])
+    const events = [[pick(['ArrowLeft', 'ArrowRight']), release - pick([42, 64, 77, 82, 85, 88, 100]), release]]
+    let tick = pick([55, release, 136, 140, 168, 382, 410, 428, 436, 440, 452])
+    const from = tick - 8
+    for (let i = 0; i < 6; i++) {
+      const key = pick(['KeyS', 'KeyD', 'KeyF', 'Shift', 'ArrowUp'])
+      const duration = pick([1, 3, 7, 15, 19, 20, 21, 44, 90])
+      events.push([key, tick, tick + duration])
+      tick += pick([1, 5, 12, duration, duration + 1])
+    }
+    const input = preview(sequence(...events), {entryTime: pick([80, 125, 220, 400]),
+      entryStart: pick([35, 62, 100]), entryLimit: pick([15, 25, 35])})
+    const end = Math.min(540, from + 170)
+    const skip = pick([4, 7, 13, 19, 29]), fraction = pick([0, .2, .5, .85])
+    try {
+      const {frames, game} = play(input, end, i => i >= from, fraction)
+      const sparse = play(input, end, i => i >= from && (i - from) % skip === 0, fraction)
+      if (frames.length > 1) sameDraws(frames, sparse.frames)
+      assert.deepEqual(outcome(sparse.game), outcome(game))
+      const replay = replayRun(runLog(game.snapshot({athlete})), meter, clips)
+      assert.deepEqual(outcome(replay), outcome(game))
+    } catch (error) {
+      error.message = 'Seed ' + seed + ' (' + athlete + ') ' + JSON.stringify(events) + '\n' + error.message
+      throw error
+    }
+  }
+})
+
+test('a flip committed just after lift keeps the first fold when a whole key change is skipped', t => {
+  const play = playback(t)
+  const input = preview(sequence(['ArrowLeft', 46, 141], ['KeyF', 95, 114], ['Space', 116, 115],
+    ['KeyD', 116, 148], ['Shift', 129, 133], ['KeyF', 134, 157]))
+  const dense = play(input, 190, i => i >= 100, .5).frames
+  sameDraws(dense, play(input, 190, i => i >= 100 && i % 19 === 0, .5).frames)
+})
+
+test('interrupted shapes keep the joints and centre moving continuously through contact', t => {
+  const play = playback(t)
+  for (const [label, from, to, events] of [
+    ['queued tuck', 50, 83, [['KeyS', 56, 62], ['KeyD', 62, 64], ['KeyF', 63, 86]]],
+    ['pike to tuck', 179, 208, [['ArrowLeft', 53, 120], ['Shift', 120, 126], ['KeyD', 144, 167],
+      ['Space', 188, 168], ['KeyD', 181, 185], ['KeyS', 185, 236]]],
+    ['exit to tuck', 255, 292, [['ArrowRight', 105, 138], ['Shift', 163, 263], ['KeyS', 263, 269]]],
+    ['seat to front', 422, 448, [['ArrowLeft', 25, 110], ['KeyD', 423]]],
+    ['late tuck', 429, 459, [['ArrowLeft', 32, 110], ['Shift', 430, 434], ['KeyS', 434, 466]]],
+    ['exit to layout', 431, 448, [['ArrowLeft', 31, 110], ['Shift', 414, 433], ['KeyF', 433]]],
+    ['seat under exit', 440, 453, [['ArrowRight', 29, 110], ['Shift', 422, 424], ['KeyD', 423, 424]]],
+    ['queued twist', 500, 515, [['ArrowLeft', 27, 110], ['ArrowUp', 443, 445], ['Shift', 445, 465],
+      ['KeyS', 446, 450], ['KeyS', 451, 551], ['ArrowUp', 464, 483]]]
+  ]) {
+    const input = preview(sequence(...events))
+    const {frames} = play(input, to, i => i >= from, .5)
+    for (let j = 1; j < frames.length; j++) {
+      const a = frames[j - 1], b = frames[j]
+      const at = label + ' at tick ' + b.i
+      assert.ok(Math.hypot(b.x - a.x, b.y - a.y) < .11, 'position jumped during ' + at)
+      for (const joint of ['knee', 'fittedShoulder', 'ankle']) {
+        assert.ok(Math.abs(b[joint] - a[joint]) < 27, joint + ' snapped during ' + at)
+      }
+    }
+  }
+})
+
+test('a second jump can change direction without moving the planted foot', t => {
+  const play = playback(t, 'female')
+  const input = preview(sequence(['ArrowLeft', 11, 111], ['Shift', 111, 442], ['ArrowRight', 398, 476],
+    ['KeyS', 447, 448], ['KeyD', 460, 492], ['ArrowUp', 473, 573]), {entryTime: 80})
+  const {frames} = play(input, 478, i => i >= 474, .85)
+  assert.ok(frames.every(f => f.planted && f.draft))
+  for (const f of frames) assert.ok(Math.abs(f.ankleX - frames[0].ankleX) < .003, 'foot slid at ' + f.i)
+})
+
+test('leaving the seat in tuck keeps rising through the first airborne frame', t => {
+  const play = playback(t, 'female')
+  const input = preview(sequence(['KeyD', 189, 462], ['ArrowLeft', 486, 541], ['Shift', 517, 518],
+    ['KeyS', 518, 537], ['KeyF', 519, 520]))
+  const {frames} = play(input, 535, i => i >= 526, .85)
+  assert.equal(frames[0].count, 1)
+  assert.equal(frames.at(-1).count, 2)
+  for (let i = 1; i < frames.length; i++) {
+    const rise = frames[i].y - frames[i - 1].y
+    assert.ok(rise > 0 && rise < .08, 'seat rebound at tick ' + frames[i].i)
+  }
+})
+
+test('late pikes and drop transitions follow the visible support through contact', t => {
+  for (const [athlete, start, end, fraction, opts, events, jump = 2] of [
+    ['female', 438, 457, 0, {}, [['ArrowRight', 32, 110], ['KeyD', 440, 450], ['KeyS', 448, 454],
+      ['KeyD', 454, 474]], 1],
+    ['male', 436, 449, .5, {entryTime: 125}, [['ArrowRight', 29, 110], ['Space', 413, 409],
+      ['Shift', 414, 418], ['KeyS', 436, 438], ['Shift', 441]], 1],
+    ['female', 455, 467, .2, {entryTime: 400, entryStart: 35, entryLimit: 15}, [['ArrowLeft', 22, 110],
+      ['Shift', 427, 437], ['KeyF', 440, 472], ['KeyD', 441, 451]], 1],
+    ['female', 436, 451, .5, {entryTime: 80, entryStart: 100}, [['ArrowRight', 33, 110], ['KeyS', 437, 460]], 1],
+    ['male', 857, 873, 0, {entryTime: 125}, [['ArrowRight', 31, 113], ['ArrowLeft', 468, 515],
+      ['KeyD', 805, 828], ['KeyF', 837, 839], ['KeyD', 857, 877]]],
+    ['female', 855, 865, 0, {entryTime: 125, entryStart: 100}, [['ArrowLeft', 11, 111], ['Shift', 111, 502],
+      ['ArrowLeft', 462, 523], ['KeyS', 805, 837], ['ArrowUp', 806, 825], ['Shift', 826, 832], ['KeyD', 850, 860]]],
+    ['male', 855, 865, 0, {entryTime: 400}, [['ArrowUp', 94, 99],
+      ['ArrowRight', 403, 497], ['KeyS', 805, 824], ['KeyD', 848, 869], ['KeyS', 862, 881]]],
+    ['female', 858, 871, .85, {entryTime: 80, entryStart: 100}, [['ArrowLeft', 31, 113],
+      ['ArrowRight', 476, 541], ['ArrowUp', 805, 837], ['KeyD', 855, 955]]],
+    ['male', 878, 887, .2, {entryTime: 400, entryLimit: 35}, [['ArrowLeft', 31, 109],
+      ['KeyS', 109, 335], ['ArrowRight', 412, 497], ['ArrowUp', 805, 809],
+      ['KeyS', 806, 808], ['Shift', 809, 832], ['KeyS', 832, 838]]]
+  ]) {
+    const play = playback(t, athlete)
+    const {frames} = play(preview(sequence(...events), opts), end, i => i >= start, fraction)
+    assert.equal(frames[0].count, jump)
+    for (let i = 1; i < frames.length; i++) {
+      assert.ok(Math.abs(frames[i].y - frames[i - 1].y) < .11, 'height jumped at tick ' + frames[i].i)
+    }
+  }
+})
+
+test('changing support in the air never adds a bounce before touchdown', t => {
+  const play = playback(t, 'female')
+  for (const [from, to, options, events] of [
+    [438, 456, {}, [['ArrowRight', 22, 110], ['KeyS', 409, 410], ['Shift', 410, 461]]],
+    [444, 456, {entryTime: 125, entryLimit: 35}, [['ArrowLeft', 23, 110], ['KeyF', 431, 463],
+      ['KeyD', 436, 446], ['KeyS', 444, 476]]]
+  ]) {
+    const {frames} = play(preview(sequence(...events), options), to, i => i >= from, .85)
+    for (let j = 1; j < frames.length; j++) {
+      const descent = frames[j - 1].y - frames[j].y
+      assert.ok(descent > 0 && descent < .09, 'unexpected descent of ' + descent + ' at tick ' + frames[j].i)
+    }
+  }
+})
+
+test('a late pike release anchors the ankle after the over-rotation fit', t => {
+  const play = playback(t, 'female')
+  const input = preview(sequence(['ArrowLeft', 28, 110], ['Shift', 411, 434],
+    ['KeyD', 416, 435], ['Shift', 436]), {entryStart: 35, entryLimit: 15})
+  const {frames} = play(input, 451, i => i >= 448, .85)
+  const touch = frames.findIndex(f => f.planted)
+  assert.ok(touch > 0)
+  const a = frames[touch - 1], b = frames[touch]
+  assert.ok(Math.abs(b.x - a.x) < .01)
+  assert.ok(Math.abs(b.ankleX - a.ankleX) < .01)
+})
+
+test('a missed landing uses the interrupted pose even if no frame of it was rendered', t => {
+  for (const [athlete, charge, lastTick, settings, changes] of [
+    ['male', 83, 459, {entryTime: 400, entryLimit: 35}, [['KeyD', 429, 449], ['KeyS', 447, 451], ['Shift', 452, 453]]],
+    ['female', 89, 449, {entryStart: 35}, [['ArrowUp', 446, 447]]],
+    ['male', 88, 462, {entryStart: 35, entryLimit: 35}, [['KeyD', 410, 461], ['KeyS', 423, 446]]]
+  ]) {
+    const play = playback(t, athlete)
+    const input = preview(sequence(['ArrowLeft', 110 - charge, 110], ...changes), settings)
+    const {game, frames} = play(input, lastTick, i => i === lastTick, 1)
+    const last = frames[0]
+    game.entryFall = contactMotion(athlete).entryFall
+    game.step()
+    assert.ok(game.fall?.matchedEntry, 'expected a miss after ' + lastTick)
+    assert.ok(Math.hypot(game.fall.x - last.x, game.fall.y - last.y) < .001)
+    assert.ok(Math.abs(game.fall.pose.shoulder - last.shoulder) < .01)
+    for (let i = 0; i < 20; i++) game.step()
+    const replay = replayRun(runLog(game.snapshot({athlete})), meter, clips)
+    assert.deepEqual(replay.fall.pose, game.fall.pose)
+    assert.equal(replay.fall.x, game.fall.x)
+    assert.equal(replay.fall.y, game.fall.y)
+  }
+})
 
 test('live entry waits for release, predicted time to contact and remaining angle', t => {
   const play = playback(t)
@@ -420,6 +617,26 @@ test('a tap during entry releases continuously even if the whole tap is between 
       assert.ok(Math.abs(f.shoulder - prev.shoulder) < 6, key + ' shoulder snap at ' + f.i)
       assert.ok(Math.abs(f.knee - prev.knee) < 17, key + ' knee snap at ' + f.i)
       assert.ok(Math.abs(f.fold - prev.fold) < 14, key + ' hip snap at ' + f.i)
+    }
+  }
+})
+
+test('interrupting a planted entry samples the ankle and shoulders at the input tick', t => {
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [arrow, charge, key, press] of [
+      ['ArrowLeft', 88, 'Shift', 444], ['ArrowRight', 82, 'KeyF', 441]
+    ]) {
+      const flip = somersault(arrow, charge)
+      const input = preview((game, i) => {
+        flip(game, i)
+        if (i === press) game.press(key)
+      }, {entryTime: 80, entryLimit: 35})
+      const end = press + 12
+      const dense = play(input, end, i => i >= press - 9, .35).frames
+      const sparse = play(input, end, i => i === press - 9 || i >= press, .35).frames
+      assert.ok(dense[8].planted && dense[8].draft)
+      sameDraws(dense, sparse)
     }
   }
 })

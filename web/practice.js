@@ -10,7 +10,7 @@ import {gameLighting} from './visuals/game-light.js'
 import {stage} from './scene.js'
 import {pictureOnly} from './film/picture.js'
 import {rankedSpring} from './film/ranked-picture.js'
-import {advanceSession,inputClock} from './input-clock.js'
+import {advanceSession,inputClock,postureKey} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {RecordedFlight,runLog} from './run-log.js'
@@ -253,7 +253,7 @@ function press(action,timestamp){
     invalidate()
     return
   }
-  if(action==='Shift'&&!run.board.ended&&run.game.phase!=='miss'){
+  if(!ranked?.active&&postureKey(action)&&!run.board.ended&&run.game.phase!=='miss'){
     clock.press(run.game,action,timestamp)
     invalidate()
     return

@@ -4,7 +4,7 @@ import {poses,signed} from '../flight.js'
 import {flatAngle} from '../drops.js'
 import {SpringFlight} from '../spring-flight.js'
 import {flatReach,seatReach} from '../spring-bed.js'
-import {armReach,backPose,feetPose,flatApproach} from './contact.js'
+import {armReach,backPose,feetPose,flatApproach,pikeSupport} from './contact.js'
 import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
 import {OutBounce} from './out-bounce.js'
@@ -47,26 +47,32 @@ export function twistArms(game,pose){
 function geometry(game){
   const {x,h,airY,hullY,angle,yaw,phase,support,surface}=game
   const approach=flatApproach(game)
-  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??backPose(game,approach)
+  const backWeight=game.backReach??Math.max(0,approach)
+  let pose=phase==='bed'&&support==='feet'?feetPose(game):seatRecovery(game)??backPose(game,backWeight)
+  if(phase==='bed'&&support==='back'&&game.backReach<1)pose=blendPose(game.pose,pose,backWeight)
   if(phase==='air'&&game.action==='takeoff'&&game.liftoffSupport==='feet'){
     pose=blendPose(poses.straight,pose,armReach(game))
   }
+  const change=game.shortBlend
+  if(change)pose=blendPose(change.pose,pose,smoothstep(game.total-change.time,0,blendTime))
   if(game.turns.length)pose=twistArms(game,pose)
   // The final tick of a shape blend can be reassigned to a different
   // collision shape on impact. A shorter collision radius is not lift.
   const sin=Math.sin(angle)
   const flat=MathUtils.smoothstep(Math.abs(sin),.60,.88)
   const side=sin*Math.cos(yaw)<0?'front':'back'
-  const seatWeight=seatApproach(game)
+  const seatWeight=game.seatProgress??seatApproach(game)
   let low=flat?lerp(hullY,airY-flatReach(side,angle),flat):hullY
-  const folding=phase==='bed'?game.stroke?.foldStart!=null:game.activeShape!=='pike'
+  const folding=phase==='bed'?game.stroke?.foldStart!=null:game.nextShape==='pike'&&game.activeShape!=='pike'
   if(seatWeight){
     const reach=seatReach(angle,game.formDirection)
     if(folding){
       // At the start of a last-moment fold the legs are still almost
       // vertical. The changing collision radius must not lift the toes.
       const age=phase==='bed'?game.total-game.stroke.foldStart:game.blendElapsed
-      const u=MathUtils.smoothstep(age,0,blendTime)
+      // Restarting a pike can reset the blend clock while the thighs
+      // are already up. Keep the travel the visible hip has made.
+      const u=Math.max(smoothstep(age,0,blendTime),smoothstep(pose.hip,0,90))
       low=Math.min(low,airY-lerp(flatReach('open',angle),reach,u))
     }else low=lerp(low,airY-reach,seatWeight)
   }
@@ -83,7 +89,7 @@ function geometry(game){
   const tilt=game.frontTilt??(landing?signed(flatAngle('front',yaw)-angle):0)
   const offset=tilt*smoothstep(game.frontProgress??1,0,1)
   const visualAngle=angle+offset
-  return {x,h,airY,hullY:low,angle,visualAngle,yaw,seatWeight,frontWeight,
+  return {x,h,airY,hullY:low,angle,visualAngle,yaw,seatWeight,frontWeight,backWeight,
     pose:game.outBounce?.pose??pose,surface,phase,t:game.t,v:game.v,spin:game.spin,
     planted:!!game.outBounce?.bottom}
 }
@@ -126,11 +132,21 @@ function frontDuration(state){
 // Keep the visual correction across a passive bounce. On a new move
 // release just that offset, leaving the player's rotation free to start
 // on the first tick. All values live on the replayable simulation clock.
-function advanceFront(g,dt){
+function advanceDrops(g,dt){
   const landed=g.phase==='bed'&&g.support==='front'
   const open=g.phase==='air'&&!g.turns.length&&g.nextShape==='open'
   const hold=open&&g.liftoffSupport==='front'&&!g.flipped&&!g.twist&&g.frontProgress===1
-  const reach=landed?1:Math.max(0,-flatApproach(g))
+  const approach=flatApproach(g)
+  const reach=landed?1:Math.max(0,-approach)
+  // Committing a pike changes the predicted angle as soon as its spin
+  // kicks in. Give the hands time to leave the seat and find the calves.
+  const rising=g.phase==='air'&&g.v>0
+  const step=dt/blendTime
+  g.seatProgress=rising?0:clamp(seatApproach(g),g.seatProgress-step,g.seatProgress+1.5*step)
+  // A late release can change the predicted back drop from zero to
+  // full weight in a tick. Finish unfolding on the bed if necessary.
+  const back=g.phase==='bed'&&g.support==='back'?1:Math.max(0,approach)
+  g.backReach=rising?0:clamp(back,g.backReach-step,g.backReach+step)
   // A late twist or shape input can change the prediction in one tick.
   // Let the arms travel from their current position in either direction.
   g.frontReach=clamp(reach,g.frontReach-dt/(open?.26:blendTime),g.frontReach+dt/.12)
@@ -159,7 +175,9 @@ function recordApproach(g,dt){
   const bed=g.phase==='bed'&&g.support==='feet'
   if(!bed){
     if(g.phase!=='air'||g.v>=0)return
-    if(g.heldShape||g.turns.length||(!g.settings.entryTime&&g.nextShape!=='open')){
+    // A shape pressed during the initial drop is queued for the first
+    // bounce. It cannot interrupt the feet already coming down.
+    if(g.count&&(g.heldShape||g.turns.length||(!g.settings.entryTime&&g.nextShape!=='open'))){
       if(g.contactInputs?.[0].count===g.count)g.contactStop??=g.total-dt
       return
     }
@@ -191,6 +209,10 @@ function jumping(g){
 function recordPush(g){
   const last=g.contactInputs?.at(-1)
   if(!last||g.contactStop!=null)return
+  // A simultaneous Jump and shape press cancels the descent. Let
+  // recordApproach keep the old plan to fade from, rather than fitting
+  // the new collision shape to a landing the player just interrupted.
+  if(g.count&&g.phase==='air'&&g.v<0&&(g.heldShape||g.turns.length||g.exitHeld!==!!g.exitInput?.held))return
   // The solver can start a flip on the rise while the toes are still
   // on the sheet. Capture simultaneous arrow and shape keys together.
   const rise=g.phase==='air'&&g.t<.1&&g.flipInput?.time===g.total
@@ -244,27 +266,37 @@ export class PlayableSpring extends SpringFlight {
   reset(){
     super.reset()
     this.outBounce=null
-    this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
-    this.twistInput=this.shapeInput=this.exitInput=null
+    this.foldAt=this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
+    this.twistInput=this.shapeInput=this.exitInput=this.shortBlend=null
     this.previousFrame=null
     this.bedRelease=null
     this.openingToSeat=false
     this.frontDuration=null
-    this.frontTilt=this.frontProgress=this.frontReach=0
+    this.frontTilt=this.frontProgress=this.frontReach=this.backReach=this.seatProgress=0
     this.dropTarget=this.lastDrop=this.dropView=0
   }
   takeoff(){
     const speed=this.v
     super.takeoff()
     if(this.settings.controlledTravel){
-      this.shapeInput=this.exitInput=null
+      this.foldAt=this.shapeInput=this.exitInput=null
       this.footRelease=this.liftoffSupport==='feet'
         ?{depth:this.airY-this.hullY,boost:Math.max(0,this.v-speed)}:null
     }
   }
   posture(dt){
-    const overhead=this.action==='takeoff'
+    const before=this.action
     super.posture(dt)
+    // The scoring clock credits time spent on the previous shape.
+    // A new tuck may have only one tick left. Let the visible joints
+    // use a full blend, starting at the last simulated pose.
+    if(this.shortBlend&&this.total-this.shortBlend.time>=blendTime)this.shortBlend=null
+    if(before!==this.action&&!this.turns.length&&this.motionDuration<blendTime-1e-9&&this.previousFrame){
+      this.shortBlend={time:this.total-dt,pose:this.previousFrame.pose}
+    }
+    // The first fold can precede a flip committed just after liftoff.
+    // Its start must survive later shape changes between two draws.
+    if(this.settings.controlledTravel&&this.action!=='takeoff')this.foldAt??=this.total-dt
     // Keep the accepted edges of the first reach on the replay clock.
     // The whole press, or a change of shape, may fall between two draws.
     if(!this.settings.controlledTravel||this.predicting||!this.flipped||!this.flipInput||this.liftoffSupport!=='feet')return
@@ -273,7 +305,7 @@ export class PlayableSpring extends SpringFlight {
       if(input.stop==null&&(this.exitHeld||this.nextShape!==input.name)){
         this.shapeInput={...input,stop:this.total-dt}
       }
-    }else if(overhead&&!this.exitHeld&&this.heldShape&&this.motionShape&&this.v>0&&armReach(this)===1){
+    }else if(before==='takeoff'&&!this.exitHeld&&this.heldShape&&this.motionShape&&this.v>0&&armReach(this)===1){
       const name=this.motionShape
       // A held exit may already have spent the layout kick. Smooth
       // only a fresh launch impulse, in the direction of this flip.
@@ -315,10 +347,10 @@ export class PlayableSpring extends SpringFlight {
       this.bedRelease={time:this.total-dt*(1-u),x:lerp(this.previousFrame.x,this.x,u),speed:this.v}
     }
     advanceView(this,dt)
-    advanceFront(this,dt)
     const opening=this.nextShape==='open'||this.nextShape==='straight'
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)
+    advanceDrops(this,dt)
     if(this.settings.controlledTravel&&!this.predicting){
       recordExit(this,dt)
       recordTwist(this,dt)
@@ -332,6 +364,12 @@ export function blendPose(a,b,u){
   if(u===0)return a
   const pose={}
   for(const key in b)pose[key]=lerp(a[key]??b[key],b[key],u)
+  // These channels only exist on a seat reach. A small exit weight
+  // must not remove all support underneath the pelvis.
+  if(a.seatTouch!=null||b.seatTouch!=null){
+    pose.seatTouch=lerp(a.seatTouch??0,b.seatTouch??0,u)
+    pose.bedSlope=lerp(a.bedSlope??0,b.bedSlope??0,u)
+  }
   return pose
 }
 
@@ -342,7 +380,7 @@ export function springFrame(game){
   const frame=geometry(game),prev=game.previousFrame
   if(prev){
     const u=game.fraction
-    for(const key of ['x','h','airY','hullY','seatWeight','frontWeight','v','spin']){
+    for(const key of ['x','h','airY','hullY','seatWeight','frontWeight','backWeight','v','spin']){
       frame[key]=lerp(prev[key],frame[key],u)
     }
     frame.t=lerp(prev.phase===frame.phase?prev.t:0,frame.t,u)
@@ -358,5 +396,6 @@ export function springFrame(game){
     if(!frame.planted)freeBed(frame,game.support,game.bedRelease,game.total-game.stepSize*(1-u))
   }
   const {support,action,activeShape,nextShape,turns,liftoffSupport,curve}=game
+  pikeSupport(frame,game.inertia)
   return Object.assign(frame,{support,action,activeShape,nextShape,turns,liftoffSupport,curve,cameraDrop:game.cameraDrop})
 }

@@ -439,7 +439,14 @@ export function matchEntry(take, track, rig) {
     frame.plantX = plantX
     if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1), 1 - weight(i))
   }
-  liftChest(rig, matched, carry && loaded + 1 < matched.length ? loaded : contact, sign)
+  const stopAt = carry && loaded + 1 < matched.length ? loaded : contact
+  liftChest(rig, matched, stopAt, sign)
+  // Carrying an over-rotation through loading can adjust the free leg
+  // at first touch. Anchor the finished pose, including that adjustment.
+  if (stopAt > contact) {
+    const anchor = touch.x + foot(meter, matched[contact]).dx
+    for (let i = contact; i < matched.length; i++) matched[i].plantX = anchor
+  }
   return {...take, startKey, carry, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
 }
 

@@ -28,6 +28,13 @@ export function samePose(a,b){
   return true
 }
 
+// The arms and legs can still form a seat after the spring has let go.
+// Use the same weight when blending an explicit reach into this pose.
+export function seatAmount(p){
+  return p.seatTouch??(ease(p.hip,45,90)*(1-ease(p.knee,16,46))*
+    (1-ease(p.lumbar??0,1,16))*(1-ease(p.shoulder,-17,1)))
+}
+
 // The simulation keeps the saved scoring poses. Only the visible rig
 // finishes the reach to the calf and brings the chin toward the knees.
 export function fittedPose(source){
@@ -38,8 +45,7 @@ export function fittedPose(source){
   const tuck=ease(p.knee,76,144)*ease(p.hip,65,115)
   const pike=(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97)
   const high=ease(p.shoulder,93,179)
-  const sit=p.seatTouch??(ease(p.hip,45,90)*(1-ease(p.knee,16,46))*
-    (1-ease(p.lumbar??0,1,16))*(1-ease(p.shoulder,-17,1)))
+  const sit=seatAmount(p)
   // When the arms start beside the body, the fingers have to go
   // around the outside of each shin. An overhead reach is already
   // in front of the shin and needs no extra swing.
