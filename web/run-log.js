@@ -70,6 +70,7 @@ export class RecordedFlight extends PlayableSpring {
     const revision=typeof __GAME_REVISION__==='string'?__GAME_REVISION__:undefined
     const header={type:'run',format,version,rulesVersion,revision,tickMs,arena,athlete,view,
       safetyPlatforms:this.initialPlatforms,settings:trampolineSettings}
+    if(this.settings.controlledTravel)header.settings={...trampolineSettings,controlledTravel:true}
     const at=tick(this)
     const end={type:ended||this.fall?'result':'paused',at,ms:at*tickMs,offsetSeconds:this.buffer,
       ...position(this),keys:[...this.keys],heldShape:this.heldShape,charge:this.charge,
@@ -93,6 +94,7 @@ export function replayRun(text,meter,clips,onTick){
       header.tickMs!==tickMs||!['paused','result'].includes(rows.at(-1)?.type))
     throw Error('Expected a complete Trampoline run from this version.')
   const g=createPracticeFlight(meter,clips)
+  if(header.settings?.controlledTravel===true)g.settings.controlledTravel=true
   g.setSafetyPlatforms(header.safetyPlatforms)
   let at=0
   for(const row of rows){

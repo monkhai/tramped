@@ -62,6 +62,7 @@ export function playStage(view,trampoline,gym,rig,aim){
   }
   let lastPose,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
+    const game=state
     const wide=!shot&&look&&zoom<1
     const scale=look?(canvas.magnification??1):1
     const sample=look&&!shot?{
@@ -101,20 +102,24 @@ export function playStage(view,trampoline,gym,rig,aim){
     const motion=state.fall??state
     const sourcePose=state.fall?motion.pose:state.frontWeight?
       frontView(state,trampoline.heightAt,rig.female):seatView(state,trampoline.heightAt)
-    const pose=!surface||!sample?sourcePose:state.firstDrop?
+    const ordinary=!surface||!sample?sourcePose:state.firstDrop?
       look.firstDrop(sourcePose,sample.time):look.reach(sourcePose,state)
+    const draft=surface&&sample&&look.previewContact?.(game,state,ordinary)
+    // A matched foot can finish unfolding ahead of the collision pose.
+    if(draft&&state.supportLevel!=null)Object.assign(state,fitSurface(state))
+    const pose=draft?.pose??ordinary
     // Held poses share one deformation across the entire rotation. Each
     // seat contact needs fresh vertices before following the moving bed.
     const changed=(look?pose!==lastPose:!samePose(pose,lastPose))||fitted?.sit
     if(changed){
       // The preparation only changes arms and head. Keep the original
       // reference centre for the drop and all visible support readings.
-      if(sourcePose!==pose){
+      if(!draft&&sourcePose!==pose){
         rig.applyPose(sourcePose,true)
         body=measure(rig,'center')
       }
       fitted=rig.applyPose(pose,false)
-      if(sourcePose===pose)body=measure(rig,'center')
+      if(draft||sourcePose===pose)body=measure(rig,'center')
       lastPose=pose
     }
     rig.root.position.copy(body.center).negate()
@@ -132,8 +137,9 @@ export function playStage(view,trampoline,gym,rig,aim){
     }else if(state.surface){
       if(state.phase==='bed')bedX=state.x
       // Keep the rigid body's horizontal position through impact and exit.
-      const contact=springHeight(state,minY)
-      const {height,plant}=springPlacement(state,rig.joints,trampoline.heightAt,fitted.sit,contact)
+      const {height,plant}=draft
+        ? draft.place(state,rig,springHeight,minY,trampoline.heightAt,fitted.sit)
+        : springPlacement(state,rig.joints,trampoline.heightAt,fitted.sit,springHeight(state,minY))
       person.position.set(state.x,height,0)
       if(plant){
         person.updateMatrixWorld(true)

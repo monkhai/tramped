@@ -13,6 +13,9 @@
     "bench:browser": "node engine/browser-bench.mjs",
     "build": "node pose/build.mjs && node transition/build.mjs && node studies/trampoline/build.mjs && node web/build.mjs && node web/dmt/build.mjs",
     "rotation": "node studies/rotation/build.mjs",
+    "shapes": "node studies/shapes/build.mjs --serve",
+    "build:shapes": "node studies/shapes/build.mjs",
+    "check:shapes": "node studies/shapes/check-browser.mjs",
     "dmt": "node web/dmt/build.mjs",
     "offline": "node web/offline/build.mjs",
     "dmt:ios": "node mobile/dmt/build.mjs",
@@ -20,7 +23,8 @@
     "web": "node web/build.mjs",
     "physics": "node web/build.mjs",
     "play": "node web/serve.mjs",
-    "build:site": "node web/home/build.mjs && npm run rotation",
+    "build:contact": "node studies/shapes/build-play.mjs",
+    "build:site": "node web/home/build.mjs && npm run rotation && npm run build:shapes && npm run build:contact",
     "preview": "node web/serve.mjs --site",
     "check:site": "node web/home/check.mjs",
     "check:ranked": "node web/ranked/check.mjs",
@@ -36,8 +40,8 @@
     "compare": "node scripts/compare-render.mjs",
     "studio": "node pose/build.mjs && node pose/server.mjs",
     "transitions": "node transition/build.mjs && node transition/server.mjs",
-    "test": "node --test scripts/venue/*.test.mjs engine/*.test.js pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js web/film/*.test.js web/cast/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js server/*.test.js",
-    "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs studies/rotation/*.test.mjs web/*.test.js web/dmt/*.test.js web/film/*.test.js web/cast/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js"
+    "test": "node --test scripts/venue/*.test.mjs engine/*.test.js pose/*.test.js pose/*.test.mjs transition/*.test.js transition/*.test.mjs studies/trampoline/*.test.mjs studies/rotation/*.test.mjs studies/shapes/*.test.mjs web/*.test.js web/dmt/*.test.js web/film/*.test.js web/cast/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js server/*.test.js",
+    "test:wasm": "node --import ./engine/enable.mjs --test studies/trampoline/*.test.mjs studies/rotation/*.test.mjs studies/shapes/*.test.mjs web/*.test.js web/dmt/*.test.js web/film/*.test.js web/cast/*.test.js mobile/dmt/*.test.mjs web/tumbling/*.test.js"
   },
   "dependencies": {
     "@vercel/flags-core": "1.12.3",
@@ -49,8 +53,14 @@
   },
   "devDependencies": {
     "@napi-rs/canvas": "1.2.1",
+    "@radix-ui/react-slot": "1.5.6",
+    "@radix-ui/react-toggle-group": "1.2.8",
+    "@radix-ui/react-tooltip": "1.5.3",
     "esbuild": "0.25.10",
+    "lucide-react": "1.96.0",
     "pngjs": "^7.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "sharp": "0.35.6"
   }
 }

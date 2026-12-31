@@ -121,6 +121,14 @@ The [web and Metal athletes](web/cast/ORIGIN.md) are two different fits of Meta�
 
 The [nine reference sheets](design/reference-turns/README.md) are original artwork with eight painted angles per pose. [Turntable videos](design/renders/turns) use one rig rotated through 360 distinct camera positions, one degree per frame. The [practice clips](design/renders/motion) use the Free Play engine and include a slower second camera. The [material notes](design/materials/README.md) explain how skin and fabric follow the moving athlete.
 
+## Shape Studio
+
+Run `npm ci` and `npm run shapes`, then open [Blind entry](http://127.0.0.1:5276/shapes.html#entry/blind) or [Visible entry](http://127.0.0.1:5276/shapes.html#entry/visible) at first contact. Follow the rebound from full compression to liftoff with [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) or [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward).
+
+[Forward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward) and [Backward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/backward) each have four trampoline takeoffs and twelve midair transitions from Free Play. Press **D** to switch entries or directions, **Space** to play and **← / →** to step one game tick at a time.
+
+Use **Copy frame link** to discuss a particular position. Press **H** to hide the controls. [How the recordings and frame numbers work](studies/shapes/README.md)
+
 ## Develop
 
 Use Node 24 or newer. The project uses Three.js and esbuild. The [measuring rig notes](pose/assets/SOURCES.md) cover the original MakeHuman geometry. See [desktop rendering](design/materials/desktop.md) for the visible meshes, materials, and lighting.

@@ -1,0 +1,312 @@
+import {useEffect, useMemo, useRef, useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {ArrowRight, ArrowUpLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Eye, EyeOff, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, X} from 'lucide-react'
+import mark from '../../web/home/assets/mark.svg'
+import {readAthlete} from '../../web/home/options.js'
+import {icon} from '../../pose/icons.js'
+import {Button, TooltipProvider} from './ui'
+import {Choices, Tool} from './controls.jsx'
+import {Stage} from './stage.jsx'
+import {Timeline} from './timeline.jsx'
+import {clamp, directions, entries, groupName, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
+import {frameLink, readPosition, takePath} from './links.js'
+import {workspaces} from './workspace.js'
+import {contactDraft} from './contact-pose.js'
+
+const shortcuts = [
+  ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
+  ['Jump to first contact or liftoff', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
+  ['Compare bed contact motions', 'P'], ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
+]
+
+function Shortcuts({dialog}) {
+  return <dialog ref={dialog} aria-labelledby="shortcuts">
+    <div className="row"><h2 id="shortcuts">Keyboard shortcuts</h2>
+      <Button variant="ghost" size="icon" aria-label="Close" onClick={() => dialog.current.close()}><X /></Button>
+    </div>
+    <dl>{shortcuts.map(([command, key]) =>
+      <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
+    <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
+    <p>Free Play entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
+    <p>Press P to compare the blind entry drafts. For visible entry and both exits, P switches between Draft 1 and Free Play at the same frame.</p>
+    <p>Forward and Backward remember their own transition. Each take keeps its frame, speed, loop and camera while this tab is open.</p>
+  </dialog>
+}
+
+function Glyph({id}) {
+  if (id === 'twist') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="4" r="2" /><path d="M12 8v13h3M9 8l-1 4 6-3m1-1 1 4-4-2M5 13c-6 4 8 6 14 2l-3-1m3 1-1 3" />
+  </svg>
+  return <span aria-hidden dangerouslySetInnerHTML={{__html: icon(id, 18)}} />
+}
+
+const studyIcons = {'entry/blind': EyeOff, 'entry/visible': Eye, 'exit/forward': ArrowUpRight, 'exit/backward': ArrowUpLeft}
+const studyLabel = key => label(...key.split('/'))
+
+function Library({id, direction, study, choose, help, children}) {
+  const selected = useRef(null)
+  useEffect(() => {
+    selected.current?.scrollIntoView({block: 'nearest'})
+  }, [id, direction])
+  return <nav aria-label={title(direction) + ' transitions'}>
+    <div className="brand"><img src={mark} alt="" />Shape Studio</div>
+    <section className="studies" aria-label="Bed contact">
+      <h3>Bed contact</h3>
+      {studies.map(key => {
+        const Icon = studyIcons[key]
+        return <button key={key} aria-current={study === key ? 'true' : undefined} onClick={() => choose(key)}>
+          <Icon />{studyLabel(key)}
+        </button>
+      })}
+    </section>
+    <h3 className="transitions">Shape transitions</h3>
+    {children}
+    <div className="catalog" key={direction}>
+      {sources.map(from => <section key={from}>
+        <h3>{groupName(from)}</h3>
+        {shapes.filter(to => to !== from).map(to => {
+          const value = from + '-' + to
+          return <button key={value} ref={id === value ? selected : null} aria-current={id === value ? 'true' : undefined}
+            aria-label={label(value)} onClick={() => choose(value)}>
+            <Glyph id={to} />{title(to)}
+          </button>
+        })}
+      </section>)}
+    </div>
+    <Button variant="ghost" onClick={help}><Keyboard />Shortcuts<kbd>?</kbd></Button>
+  </nav>
+}
+
+const read = recordings()
+const athlete = readAthlete()
+const choice = {
+  forward: <><RotateCw />Forward</>,
+  backward: <><RotateCcw />Backward</>
+}
+const entryChoice = {blind: <><EyeOff />Blind</>, visible: <><Eye />Visible</>}
+const blindChoices = {game: 'Free Play', v2: 'Draft 2', v3: 'Draft 3'}
+const contactChoices = {game: 'Free Play', v1: 'Draft 1'}
+const cameras = [undefined, {azimuth: 0, polar: Math.PI / 2, zoom: 1},
+  {azimuth: Math.PI / 2, polar: Math.PI / 2, zoom: 1}]
+
+function linkNotice(link) {
+  if (link.invalid) return 'Showing the original Free Play motion. This link is outdated.'
+  if (link.legacy) return 'This comparison now opens in Forward. Press D to switch directions.'
+  return ''
+}
+
+function normalizeAddress(link) {
+  const hash = !location.hash || link.invalid ? '#' + link.id + '/' + link.direction
+    : location.hash.replace('/both', '/forward')
+  // Back/Forward should resume this take after the reviewer has scrubbed
+  // away from a ticket's starting frame. A newly opened link stays exact.
+  history.replaceState({shapeStudio: true}, '', hash)
+}
+
+function Studio() {
+  const [library] = useState(() => workspaces(read))
+  const [entry] = useState(() => readPosition(location.hash))
+  const [position, setPosition] = useState(() => library.open(entry))
+  const {id, direction, frame, draft, rate, loop, camera} = position
+  const study = isStudy(id) ? id + '/' + direction : null
+  const motions = study === 'entry/blind' ? blindChoices : study ? contactChoices : null
+  const catalog = study ? library.lastDirection : direction
+  const name = takeName(position)
+  const [from, to] = id.split('-')
+  const [playing, setPlaying] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const [notice, setNotice] = useState(() => linkNotice(entry))
+  const view = useRef(null)
+  const track = useRef(null)
+  const help = useRef(null)
+  const recording = read(id, direction)
+  const take = useMemo(() => draft ? contactDraft(recording, draft, athlete) : recording, [recording, draft])
+  const last = take.frames.length - 1
+  const setLoop = value => setPosition(p => ({...p, loop: value}))
+
+  function seek(next) {
+    setPlaying(false)
+    setPosition(p => ({...p, frame: clamp(next, 0, last), fresh: false}))
+  }
+  function preview(value) {
+    const next = value === 'game' ? undefined : value
+    if (next === draft) return
+    setPlaying(false)
+    setPosition(p => ({...p, draft: next}))
+    history.replaceState({shapeStudio: true}, '', '#' + takePath({id, direction, draft: next}))
+    if (focus) setNotice(motions[value])
+  }
+  function play() {
+    if (!playing && (position.fresh || frame === last)) seek(0)
+    setPlaying(!playing)
+  }
+  function switchTake(next, message = '') {
+    library.remember(position, view.current?.camera())
+    setPlaying(false)
+    setNotice(message)
+    setPosition(next)
+  }
+  function select(side, pair) {
+    // Compare new exit drafts at the same scale. A previously visited
+    // direction still resumes its own frame, camera and speed.
+    const defaults = id === 'exit' && pair === 'exit' && draft ? {draft, rate, camera: view.current?.camera()} : {}
+    const next = library.resume({direction: side, id: pair, ...defaults})
+    if (next.id === id && side === direction) return
+    switchTake(next, focus ? takeName(next) : '')
+    history.pushState({shapeStudio: true}, '', '#' + takePath(next))
+  }
+  function choose(value) {
+    const [pair, side] = value.split('/')
+    select(side ?? catalog, pair)
+  }
+  const picker = <Choices label="Direction" options={choice} value={catalog} onChange={side => select(side)} />
+  function focusPlayback(e) {
+    // A pointer selection should leave Space and the arrows ready for
+    // playback. Keep normal keyboard focus inside the direction group.
+    if (e.detail && e.target.closest('button') && !help.current.open) {
+      track.current?.focus({preventScroll: true})
+    }
+  }
+  async function share() {
+    setPlaying(false)
+    const link = frameLink(location.href, {...position, athlete, camera: view.current?.camera() ?? camera})
+    try {
+      await navigator.clipboard.writeText(link)
+      setNotice('Frame link copied')
+    } catch {
+      window.prompt('Copy this frame link', link)
+    }
+  }
+
+  useEffect(() => {
+    if (!playing) return
+    // 1× follows the game's own wall clock. Slow review or a missed repaint
+    // changes only which recorded tick is selected, never the motion.
+    let start = performance.now(), first = frame, request
+    function draw(now) {
+      const elapsed = Math.max(0, now - start) * take.speed * rate / (take.step * 1000)
+      const next = Math.min(last, first + Math.floor(elapsed))
+      setPosition(p => p.frame === next ? p : {...p, frame: next})
+      if (next === last) {
+        if (!loop) return setPlaying(false)
+        start = now
+        first = 0
+      }
+      request = requestAnimationFrame(draw)
+    }
+    request = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(request)
+  }, [playing, rate, take, loop, last])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 2600)
+    return () => clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    document.title = [name, motions?.[draft], 'Shape Studio'].filter(Boolean).join(' · ')
+  }, [name, motions, draft])
+  useEffect(() => { normalizeAddress(entry) }, [entry])
+  useEffect(() => {
+    function navigate() {
+      const link = readPosition(location.hash)
+      const returning = history.state?.shapeStudio
+      if (!returning) normalizeAddress(link)
+      const saved = returning && library.resume(link)
+      switchTake(saved && saved.draft === link.draft ? saved : library.open(link), linkNotice(link))
+      setFocus(false)
+    }
+    function key(e) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || help.current.open ||
+          e.target.closest('select, input, textarea')) return
+      if (e.key === ' ' && e.target.closest('button') && e.target.matches(':focus-visible')) return
+      switch (e.key.toLowerCase()) {
+        case ' ': if (!e.repeat) play(); break
+        case 'arrowleft': seek(frame - 1); break
+        case 'arrowright': seek(frame + 1); break
+        case 'home': seek(0); break
+        case 'end': seek(last); break
+        case 't': if (take.contact !== undefined || take.lift !== null) seek(take.contact ?? take.lift); break
+        case 'l': setLoop(!loop); break
+        case 'p':
+          if (!e.repeat && study === 'entry/blind') preview(draft === 'v3' ? 'v2' : 'v3')
+          if (!e.repeat && motions === contactChoices) preview(draft ? 'game' : 'v1')
+          break
+        case 'd': {
+          const sides = id === 'entry' ? entries : directions
+          if (!e.repeat) select(sides[1 - sides.indexOf(direction)], study ? id : undefined)
+          break
+        }
+        case 'h': setFocus(!focus); break
+        case 'escape': setFocus(false); break
+        case 'c': {
+          const preset = (position.preset + 1) % cameras.length
+          view.current?.restore(cameras[preset])
+          setPosition(p => ({...p, preset}))
+          break
+        }
+        case '[': case ']': {
+          const list = study ? studies : pairs
+          choose(list[(list.indexOf(study ?? id) + (e.key === '[' ? -1 : 1) + list.length) % list.length])
+          break
+        }
+        case '?': setPlaying(false); help.current.showModal(); break
+        default: return
+      }
+      e.preventDefault()
+    }
+    window.addEventListener('hashchange', navigate)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('hashchange', navigate)
+      window.removeEventListener('keydown', key)
+    }
+  })
+
+  return <TooltipProvider>
+    <div className="workspace" data-direction={direction} data-study={study ? id : undefined} data-focus={focus} onClick={focusPlayback}>
+      <Library {...{id, study, choose}} direction={catalog} help={() => { setPlaying(false); help.current.showModal() }}>
+        {picker}
+      </Library>
+      <main>
+        <header>
+          <div className="heading">
+            <span className="path">{study ? 'Bed contact' : title(direction)} <ChevronRight /></span>
+            <h1>{study ? name : <>{title(from)} <ArrowRight /> {title(to)}</>}<ChevronDown className="mobile" /></h1>
+            <select className="mobile" aria-label="Transition" value={study ?? id} onChange={e => choose(e.target.value)}>
+              <optgroup label="Bed contact">
+                {studies.map(key => <option key={key} value={key}>{studyLabel(key)}</option>)}
+              </optgroup>
+              <optgroup label={title(catalog) + ' transitions'}>
+                {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
+              </optgroup>
+            </select>
+            {!motions && <span className="source">Free Play</span>}
+          </div>
+          {study ? <Choices label={title(id)} options={id === 'entry' ? entryChoice : choice}
+            value={direction} onChange={side => select(side, id)} /> : picker}
+          {motions &&
+            <Choices className="contact-poses" label={name + ' motion'} options={motions}
+              value={draft ?? 'game'} onChange={preview} />}
+          <div className="actions">
+            <Tool name="Copy frame link" size="sm" hint="Copy a link to this exact frame" onClick={share}>
+              {notice === 'Frame link copied' ? <Check /> : <Link2 />}<span>Copy frame link</span>
+            </Tool>
+            <Tool name="Hide controls" hint="Hide controls (H)" onClick={() => setFocus(true)}><Focus /></Tool>
+          </div>
+        </header>
+        <Stage {...{view, athlete, take, camera}} cursor={frame} onTap={focus ? play : undefined}>
+          {focus && <Tool name="Show controls" className="exit" hint="Show controls (H)"
+            onClick={() => setFocus(false)}><Minimize2 /></Tool>}
+          {notice && <div role="status">{notice}</div>}
+        </Stage>
+        <Timeline {...{take, athlete, seek, playing, play, loop, setLoop, rate, track}} cursor={frame}
+          setRate={value => setPosition(p => ({...p, rate: value}))} />
+      </main>
+      <Shortcuts dialog={help} />
+    </div>
+  </TooltipProvider>
+}
+
+createRoot(document.getElementById('root')).render(<Studio />)
