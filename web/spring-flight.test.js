@@ -45,7 +45,8 @@ test('the exit hold gets 90% of the total layout rate on passive and powered fli
       assert.equal(exit.kicks,layout.kicks)
     }
     assert.equal(exit.kicks,1)
-    assert.equal(exit.nextShape,'straight')
+    assert.equal(exit.spinBlend.nextShape,'straight')
+    assert.equal(exit.nextShape,'open')
     assert.equal(exit.motionShape,undefined)
     assert.equal(exit.action,'takeoff')
   }
@@ -53,6 +54,39 @@ test('the exit hold gets 90% of the total layout rate on passive and powered fli
   normal.press('Shift')
   assert.equal(normal.keys.has('Shift'),false)
   assert.equal(normal.exitHeld,false)
+})
+
+test('Shift alone can stay down across the bed without requiring a shape release',()=>{
+  for(const arrow of [null,'ArrowLeft','ArrowRight']){
+    const g=flight({...trampolineSettings,controlledTravel:true,entryLimit:25})
+    g.press('Space')
+    if(arrow)g.press(arrow)
+    until(g,()=>g.total>=.54)
+    if(arrow)g.release(arrow)
+    g.press('Shift')
+    until(g,()=>g.count===2)
+    assert.equal(g.lastLanding.ok,true)
+    assert.equal(g.lastLanding.to,'feet')
+    assert.equal(g.exitHeld,true)
+    assert.equal(g.heldShape,undefined)
+  }
+})
+
+test('holding Shift does not excuse a bad rotation or another selected shape',()=>{
+  for(const key of [null,'KeyF','KeyS']){
+    const g=flight({...trampolineSettings,controlledTravel:true})
+    g.press('Space')
+    if(!key){
+      until(g,()=>g.total>=.30)
+      g.press('ArrowLeft')
+    }
+    until(g,()=>g.total>=.54)
+    if(!key)g.release('ArrowLeft')
+    g.press('Shift')
+    if(key)g.press(key)
+    until(g,()=>g.phase==='miss',550)
+    assert.equal(g.notice,key?'Release the shape before landing':'Rotation unfinished')
+  }
 })
 
 test('switching between exit and layout holds shares one kick and releases into other shapes',()=>{

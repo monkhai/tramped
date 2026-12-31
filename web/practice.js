@@ -210,7 +210,7 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    (__CONTACT_REVIEW__?'Hold Shift for the exit shape at 90% of layout rotation. ':'')+
+    (__CONTACT_REVIEW__?'Shift holds the takeoff posture at 90% of layout rotation. You can keep it held through landing. ':'')+
     'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'

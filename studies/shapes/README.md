@@ -104,7 +104,9 @@ Choose **Visible entry → Tune entry** or open the [short back](http://127.0.0.
 | Start angle | 62° | Wait until the gymnast is closer than this to upright on the last turn. |
 | Landing limit | 25° | Accept a visible feet landing up to this far from upright. Try 24° and 25° on Short. Blind feet landings keep the 23° limit. |
 
-Holding a shape, including **Shift**, or completing a twist keeps the entry off. When the controls are released and both thresholds are met, [the matcher](live-entry.js) chooses a key from the remaining turn, time and chest position. On [High layout](http://127.0.0.1:5276/shapes.html#entry/visible/69/0.1?sample=layout&time=220&start=62&limit=25), step forward from the last held frame to see a late match. A new shape interrupts the entry. The landing limit affects the spring's decision separately.
+Holding tuck, pike or layout, or finishing a twist, delays entry. Once both thresholds are met, [the matcher](live-entry.js) chooses a key from the remaining turn, time and chest position. On [High layout](http://127.0.0.1:5276/shapes.html#entry/visible/69/0.1?sample=layout&time=220&start=62&limit=25), step forward from the last held frame to see a late match. A new shape interrupts the entry. You can keep **Shift** or **Exit** held through touchdown and the next bounce.
+
+Step through [Long with an 80 ms window](http://127.0.0.1:5276/shapes.html#entry/visible/97/0.1?sample=long&time=80&start=62&limit=25). The gymnast is already 5° past upright at frame 97 and continues backward until the feet load the bed. At 29.1° over, the same approach falls with a 25° landing limit and lands with a 30° limit.
 
 ## Play the Free Play preview
 

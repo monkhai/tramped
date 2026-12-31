@@ -18,7 +18,7 @@ const demos = `<div id="shapeDemos" role="group" aria-label="Free Play demos">
 </button>
 <button id="watchTriff" aria-label="Watch triff" title="Hold Shift, half twist in, tuck, half twist out">Triff</button>
 </div>`
-const hold = `<button data-key="Shift" title="Hold the exit at 90% of layout rotation"><kbd>Shift</kbd><span>Exit</span></button>`
+const hold = `<button data-key="Shift" title="Hold the takeoff posture at 90% of layout rotation. Keep holding through landing."><kbd>Shift</kbd><span>Exit</span></button>`
 const editor = `<a id="entryEditor" target="_blank" rel="noopener">Tune entry timing and angles ↗</a>`
 const style = `<style>
 #entryEditor{display:inline-block;font-size:14px;color:var(--mint);padding:10px 0}

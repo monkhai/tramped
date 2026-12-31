@@ -7,7 +7,7 @@ import {castRig} from '../../web/visuals/rig.js'
 import {armReach, contactLevel} from '../../web/visuals/contact.js'
 import {blendPose, entryFade, exitAmount, previewFlight} from '../../web/visuals/spring-frame.js'
 import {ankleTravel, exitPose, flatHip, flatPitch, pitchOf, placeContact, reboundFrames} from './contact-pose.js'
-import {entryStart, entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
+import {bodyLine, entryStart, entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
 import {entryControls, trialInput} from './entry-settings.js'
 import {liveTwist} from './live-twist.js'
 import {duration, shapePose} from './takeoff-pose.js'
@@ -114,16 +114,6 @@ export function entryExample(sample) {
     label: sample === 'layout' ? 'Late layout release' : 'Visible entry', input: game => trialInput(game, sample)}
 }
 
-// Measure rotation separately from the small bend in the set. A straight
-// pose at this angle has the same ankle-to-shoulder line as the draft.
-function bodyLine(rig, pose) {
-  rig.root.rotation.set(0, 0, 0)
-  rig.applyPose(pose, true)
-  const a = rig.joints.ankle.matrixWorld.elements
-  const b = rig.joints.shoulder.matrixWorld.elements
-  return radToDeg(Math.atan2(a[12] - b[12], b[13] - a[13]))
-}
-
 // The spring already supplies the flip. Keep each held exit centered on
 // the ankle-to-shoulder line so the pose contributes no extra rotation.
 function normalizedExit(rig, direction) {
@@ -216,8 +206,8 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
     }
     if (first < touch && (entryTime || lead * step >= .07)) {
       const approach = frames.slice(first, low + 1)
-      // The controller holds a straight shape for Shift. The visual
-      // release can still be in progress when the entry gates open.
+      // Enter from the actual exit posture, whether Shift is still
+      // held or the arms have only started to release.
       if (game.flipInput && exitAmount(game.exitInput, time + first * step)) {
         const back = game.flipInput.request * Math.cos(game.startYaw) > 0
         const held = normalizedExit(rig, back ? 'backward' : 'forward')
@@ -296,6 +286,11 @@ function incoming(plan, frame, pose, step) {
   const load = i - contact + 1
   if (levels && load >= 0 && load < levels.length - 1) {
     frame.supportLevel = lerp(levels[Math.floor(load)], levels[Math.ceil(load)], load % 1)
+    // A late opening can put the heels well ahead of the centre of
+    // mass. Load the sheet at the socks, then spread it into the bed.
+    if (entry.carry) {
+      frame.supportX = lerp(frames[contact].plantX, frame.x, smoothstep(load, levels.length / 2, levels.length - 1))
+    }
   }
   if (i < contact - 1e-7) {
     frame.approachY = frame.airY + entry.correction * smoothstep(i, 0, contact)
@@ -754,7 +749,8 @@ export function contactMotion(athlete) {
     const {vx, v, rotation, gravity, safetyPlatforms} = game
     return bodyMeter(rig).sole(pose, -yaw, angle, (body, center, sole) => {
       const x = plantX - (body.joints.ankle.matrixWorld.elements[12] - center.x)
-      const fall = new Fall({pose, angle, yaw, x, airY: sole.height + level, vx, v, rotation, gravity, safetyPlatforms}, null, level)
+      const fall = new Fall({pose, angle, yaw, x, bedX: frame.supportX, airY: sole.height + level,
+        vx, v, rotation, gravity, safetyPlatforms}, null, level)
       fall.matchedEntry = true
       return fall
     })

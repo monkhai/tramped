@@ -83,13 +83,23 @@ function rotate(pose, angle, roll = 0) {
   pose.ankle += angle * (1 - roll)
 }
 
+// Measure rotation separately from the small bend in the set. A straight
+// pose at this angle has the same ankle-to-shoulder line as the draft.
+export function bodyLine(rig, pose) {
+  rig.root.rotation.set(0, 0, 0)
+  rig.applyPose(pose, true)
+  const a = rig.joints.ankle.matrixWorld.elements
+  const b = rig.joints.shoulder.matrixWorld.elements
+  return radToDeg(Math.atan2(a[12] - b[12], b[13] - a[13]))
+}
+
 // Close the horizontal chain from the foot to the mass centre. Preserve
 // the joint fold and use the ankle for the last few degrees of balance.
-function balanceAt(frame, meter, facing, offset) {
+function balanceAt(frame, meter, facing, offset, weight = 1) {
   const {dx, depth} = foot(meter, frame)
   const target = (frame.plantX - frame.x - offset) / Math.hypot(dx, depth)
   const angle = Math.asin(clamp(target, -1, 1)) - Math.atan2(dx, depth)
-  rotate(frame.pose, clamp(facing * radToDeg(angle), -9, 9))
+  rotate(frame.pose, weight * clamp(facing * radToDeg(angle), -9, 9))
 }
 
 // Integrate a positive speed between the incoming turn and the first
@@ -296,6 +306,29 @@ function loadSheet(frames, contact, step, meter) {
   return {correction, levels}
 }
 
+// The single can run out of keys when the gymnast opens past upright or
+// turns farther than the recorded compression. Keep the arm and knee
+// motion, but centre the body on the live turn until the bed takes over.
+function carryThroughContact(frames, contact, loaded, weight, rig) {
+  const touch = frames[contact], tilt = pitchOf(touch)
+  const start = bodyLine(rig, frames[0].pose)
+  // Even the legs can already be past the final pitch on a steep back.
+  // Leave enough of that lean to keep turning as the body straightens.
+  const travel = tilt - entryAngle(frames[0], touch)
+  const lead = chestAngle(rig, frames[0]) < 0 ? Math.max(0, start - travel / 2) : 0
+  const speed = tilt - entryAngle(frames[contact - 1], touch)
+  const duration = Math.max(1, loaded - contact)
+  for (let i = 1; i < frames.length - 1; i++) {
+    const frame = frames[i]
+    // Integrate a linear slowdown about the planted foot while the
+    // controller confirms contact. Only then can the stance recover.
+    const t = Math.min(1, (i - contact) / duration)
+    const target = i < contact ? lerp(start, lead, smoothstep(i, 0, contact))
+      : lead + tilt + speed * duration * t * (1 - t / 2) - pitchOf(frame)
+    rotate(frame.pose, weight(i) * (target - bodyLine(rig, frame.pose)), 1 - smoothstep(i / contact, .65, 1))
+  }
+}
+
 export function matchEntry(take, track, rig) {
   const {contact, frames} = take
   const {angles, sign, frames: keys, contact: hit} = track
@@ -381,6 +414,18 @@ export function matchEntry(take, track, rig) {
     rotate(frame.pose, balance * reach)
   }
   approachPose(matched, frames, contact, blend, take.direction)
+  // A linear stop needs half the angular travel of an unbraked turn.
+  // Reserve those keys after the last angle the controller observes.
+  const loaded = Math.max(contact, matched.findIndex((frame, i) => i >= contact && frame.phase === 'bed'))
+  const confirmed = matched[loaded + 1] ?? touch
+  const stop = phase(confirmed) + (loaded - contact) / 2
+  const upright = matchingFrame(angles, 0)
+  const carry = sign > 0 && tilt > 0 ? Math.max(
+    smoothstep(first, hit, upright),
+    smoothstep(stop, bottom - (upright - hit), bottom)
+  ) : 0
+  const weight = i => carry * (1 - smoothstep(i, loaded, matched.length - 1))
+  if (carry) carryThroughContact(matched, contact, loaded, weight, rig)
   // Pin the ankle exactly where this approach puts it. There must be no
   // airborne translation to the centre of a different recorded stance.
   const {dx} = foot(meter, matched[contact])
@@ -392,10 +437,10 @@ export function matchEntry(take, track, rig) {
   for (let i = contact; i < matched.length; i++) {
     const frame = matched[i]
     frame.plantX = plantX
-    if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1))
+    if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1), 1 - weight(i))
   }
-  liftChest(rig, matched, contact, sign)
-  return {...take, startKey, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
+  liftChest(rig, matched, carry && loaded + 1 < matched.length ? loaded : contact, sign)
+  return {...take, startKey, carry, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
 }
 
 // The planted foot fixes one end of the rebound. The solver's horizontal

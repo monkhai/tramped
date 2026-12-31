@@ -164,13 +164,10 @@ export class SpringFlight extends TwistFlight {
     }
     return selected==='Shift'
   }
-  get heldShape(){return this.exitHeld?'straight':super.heldShape}
-  get motionShape(){
-    // The study draws the exit separately. Keep the overhead set available
-    // for a twist started from takeoff even after the flip boost has settled.
-    const shape=super.motionShape
-    return this.exitHeld&&shape==='straight'&&this.action==='takeoff'?undefined:shape
-  }
+  // Shift holds the takeoff posture. Only its spin uses the layout
+  // impulse. The body stays open for the entry, touchdown and rebound.
+  get heldShape(){return this.exitHeld?undefined:super.heldShape}
+  get impulseShape(){return this.exitHeld&&!this.turns.length?'straight':super.impulseShape}
   get openNow(){
     if(!this.flipped)return false
     if(!this.settings.unload||this.activeShape!=='tuck'||this.impulseShape!=='tuck'||!this.spin)
@@ -280,9 +277,11 @@ export class SpringFlight extends TwistFlight {
     const a=signed(this.jointAngle)/rad
     const orientation=Math.round(this.yaw/(90*rad))%4*90
     const remaining=this.twistRemainingAtLanding()
-    // Posture can lag the last yaw sample by one tick.
-    const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
-      this.twistShape==='straight'&&!this.heldShape
+    // A tap can finish closing on the contact tick after Shift has
+    // taken over. Yaw can also finish one tick ahead of the posture.
+    const opening=(this.exitHeld&&closed(this.nextShape))||
+      (this.activeShape==='twist'&&this.nextShape==='twist'&&
+        this.twistShape==='straight'&&!this.heldShape)
     const arrived=this.phase==='air'
     // Touchdown resets the airborne shapes. If the feet briefly lose
     // contact during a late fold, the same seat drop is still in progress.

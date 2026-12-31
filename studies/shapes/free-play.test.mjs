@@ -235,6 +235,35 @@ test('the wider landing limit applies to visible feet only and the forecast cann
   }
 })
 
+test('an over-rotated back keeps turning until the bed takes the load', t => {
+  const play = playback(t)
+  for (const [input, contact, decision, settings] of [
+    [back(88), 442, 447],
+    [back(88), 442, 447, {entryTime: 80, entryLimit: 30}],
+    [back(78, 'KeyS', 350), 455, 459],
+    [back(78, 'KeyD', 385), 447, 454],
+    [back(89, 'KeyF', 425), 453, 457],
+    [back(100, 'KeyF', 406), 456, 460, {entryTime: 80}],
+    [back(91), 453, 458]
+  ]) {
+    const {frames} = play(preview(input, settings), decision - 1, i => i >= 390, 0, true)
+    const first = frames.findIndex(f => f.draft)
+    const touch = frames.find(f => f.planted)
+    assert.ok(first > 0)
+    assert.equal(touch.i, contact)
+    for (let j = first; j < frames.length; j++) {
+      const a = frames[j - 1], b = frames[j]
+      assert.ok(b.line < a.line, 'body turns back at ' + b.i)
+      assert.ok(b.chest < a.chest, 'chest turns back at ' + b.i)
+      if (b.planted) {
+        assert.ok(Math.abs(b.gap) < .0001, 'feet lose contact at ' + b.i)
+        assert.ok(Math.abs(b.ankleX - touch.ankleX) < 1e-6)
+      }
+    }
+    assert.ok(touch.line < -20, 'over-rotation disappeared at ' + touch.i)
+  }
+})
+
 test('open feet can reach a key outside the landing slider and fall from that pose on replay', t => {
   const play = playback(t, 'female')
   for (const [charge, impact] of [[72, 450], [77, 443], [88, 447], [91, 458]]) {
@@ -314,6 +343,38 @@ test('Shift holds each toe-off pose without a dip, then lets go on the replay cl
     assert.ok(Math.abs(frames.at(-1).spine) < .01)
     sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
   }
+})
+
+test('a held exit can enter, land and rebound on the live and replay clocks', t => {
+  const play = playback(t)
+  for (const arrow of ['ArrowLeft', 'ArrowRight']) {
+    const input = preview(somersault(arrow, 100, 'Shift'))
+    const {game, frames} = play(input, 525, i => i >= 370, .25)
+    const touch = frames.find(f => f.planted)
+    assert.ok(touch?.draft && touch.knee > 0)
+    assert.equal(game.count, 2)
+    assert.equal(game.lastLanding.to, 'feet')
+    assert.ok(game.exitHeld)
+    const replay = replayRun(runLog(game.snapshot()), meter, clips)
+    assert.deepEqual(replay.lastLanding, game.lastLanding)
+    assert.ok(replay.exitHeld)
+    sameDraws(frames, play(input, 525, i => i >= 370 && i % 11 === 0, .25).frames)
+  }
+})
+
+test('a layout tap finishing on the contact tick cannot turn Shift into a closed hold', t => {
+  const play = playback(t)
+  const input = preview((game, i) => {
+    if (!i) game.press('Space')
+    if (i === 416) game.press('KeyF')
+    if (i === 417) {
+      game.release('KeyF')
+      game.press('Shift')
+    }
+  })
+  const {game} = play(input, 510, i => i >= 410)
+  assert.ok(game.exitHeld && game.lastLanding.ok)
+  assert.equal(game.lastLanding.to, 'feet')
 })
 
 test('the triff uses an exit hold and two separate half twists, including on a skipped draw', t => {

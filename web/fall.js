@@ -138,7 +138,7 @@ export class Fall{
     this.initial=p
     this.startYaw=game.yaw
     this.gravity=game.gravity
-    this.bedX=terrain?terrain.hit:clamp(game.x,-half+.22,half-.22)
+    this.bedX=terrain?terrain.hit:clamp(game.bedX??game.x,-half+.22,half-.22)
     this.t=this.buffer=this.quiet=0
     this.wingImpact=null
     this.settled=false

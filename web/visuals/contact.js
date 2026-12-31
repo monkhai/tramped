@@ -42,7 +42,8 @@ export function contactSheet(trampoline,frameHeight){
   const surface={columns:10,rows:6,heights:new Float64Array(60)}
   const room=frameHeight-.04-.9
   return state=>{
-    const {x,hullY,surface:{columns,rows,heights}}=state
+    const {hullY,surface:{columns,rows,heights}}=state
+    const x=state.supportX??state.x
     if(columns!==surface.columns||rows!==surface.rows||heights.length!==surface.heights.length)
       throw new TypeError('Expected the 10 × 6 trampoline grid')
     const level=state.supportLevel??contactLevel(hullY)

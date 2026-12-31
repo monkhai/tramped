@@ -169,7 +169,12 @@ function recordApproach(g,dt){
     if(g.airY+lead*g.v-.5*g.gravity*lead**2>1.5)return
   }
   const same=g.contactInputs?.[0].count===g.count
-  if(same&&g.contactStop==null)return
+  if(same&&g.contactStop==null){
+    // Changing the exit hold changes the predicted angle and time of
+    // contact. Rejoin from the old pose just like a brief shape tap.
+    if(bed||g.exitInput===g.contactInputs.at(-1).exitInput)return
+    g.contactStop=g.total-dt
+  }
   // A tap can begin and end between draws. Retain the previous plan
   // while its pose is still fading, with the cancellation on the new
   // checkpoint so a replay can reconstruct the same join.

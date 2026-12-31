@@ -1148,6 +1148,25 @@ async function playableTwists(touch) {
   await wait(35)
   assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
   await key('Space', false)
+  // Keep the exit held through a complete flip, the loaded bed and
+  // the next takeoff. An exit hold must never count as a closed shape.
+  await page.keyboard.press('KeyR')
+  await key('Space', true)
+  await wait(65)
+  await key('ArrowLeft', true)
+  await wait(690)
+  await key('ArrowLeft', false)
+  await key(touch ? 'Shift' : 'ShiftLeft', true)
+  await wait(2400)
+  assert.equal(await canvas.getAttribute('data-phase'), 'bed')
+  assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+  await wait(450)
+  assert.equal(await canvas.getAttribute('data-bounce'), '2')
+  assert.equal(await canvas.getAttribute('data-phase'), 'air')
+  assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+  assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(), ['Double back layout'])
+  await key(touch ? 'Shift' : 'ShiftLeft', false)
+  await key('Space', false)
   await page.close()
 }
 
@@ -1168,7 +1187,7 @@ try {
     await playableShapes()
     await playableTwists(false)
     await playableTwists(true)
-    console.log('Live twists · two full layouts, replay, keyboard takeover and simultaneous touch controls')
+    console.log('Live twists · two full layouts, replay and a held exit through landing on keyboard and touch')
   }
   assert.deepEqual(errors, [])
 } finally {

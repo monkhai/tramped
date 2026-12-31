@@ -114,8 +114,9 @@ export class TimedFlight extends ReleaseFlight {
       this.spinBlend=next
       if(spin.activeShape!==next.activeShape)this.changeSpin(spin.activeShape,next.activeShape)
     }
-    // The pose and collision shape always get the full pike movement.
-    advanceBlend(this,desired,turn,dt,true)
+    // The pose and collision shape follow the player's actual shape.
+    // A posture hold can share a flip impulse without closing the body.
+    advanceBlend(this,this.shapeTarget,turn,dt,true)
   }
   shapeBoost(to){return this.fullSpin*boost[to]}
   changeSpin(from,to,state=this){
