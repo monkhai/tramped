@@ -3,7 +3,7 @@ import {bindSoleSheet} from '../../engine/surface.js'
 import {poses} from '../flight.js'
 import {drops} from '../drops.js'
 import {feetBend,seatPose} from '../spring-flight.js'
-import {frontRadius} from './front.js'
+import {frontRadius,frontChestRadius} from './front.js'
 import {seatSupport} from './seat.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
@@ -107,7 +107,7 @@ export function soleSupport(rig,bed){
 // Transfer the collision gap to the lowest part of the posed athlete.
 export function springSupport(rig,{bed,heightAt}){
   const supportSocks=soleSupport(rig,bed)
-  const trunk=[['lumbar',.105],['middle',.117],['chest',.132],['head',.096]]
+  const trunk=[['lumbar',.105],['middle',.117],['head',.096]]
   const limbs=[['elbow',.042],['wrist',.030],['hand',.024],['knee',.058]]
   return ({x,clearance,airY,frontWeight=0},minY)=>{
     let extent=-minY,height=-Infinity
@@ -118,6 +118,7 @@ export function springSupport(rig,{bed,heightAt}){
       height=Math.max(height,heightAt(x+m[12],m[14])+reach)
     }
     support(rig.joints.hip,lerp(.115,frontRadius(rig.female),frontWeight))
+    support(rig.joints.chest,lerp(.132,frontChestRadius(rig.female),frontWeight))
     for(const [key,radius] of trunk)support(rig.joints[key],radius)
     for(const side of rig.sides)for(const [key,radius] of limbs)support(side[key],radius)
     if(clearance<.8||airY<=2)height=supportSocks(x,height)

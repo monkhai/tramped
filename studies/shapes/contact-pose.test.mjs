@@ -6,7 +6,7 @@ import {measure} from '../../web/anatomy.js'
 import {soleSupport} from '../../web/visuals/contact.js'
 import {castRig} from '../../web/visuals/rig.js'
 import {createTrampoline} from '../trampoline/model.js'
-import {contactDraft} from './contact-pose.js'
+import {contactTake} from './contact-pose.js'
 import {figure} from './figure.js'
 import {frameLink, readPosition} from './links.js'
 import {recordings} from './motion.js'
@@ -18,26 +18,26 @@ const visible = read('entry', 'visible')
 
 test('the reach follows the incoming swing and the chest opens later, without changing Free Play', () => {
   const before = structuredClone(game)
-  const draft = contactDraft(game, 'v3', 'male')
-  assert.equal(draft.contact, 43)
-  assert.equal(draft.frames.length, 76)
-  for (const [i, frame] of draft.frames.entries()) {
+  const take = contactTake(game, 'male')
+  assert.equal(take.contact, 43)
+  assert.equal(take.frames.length, 76)
+  for (const [i, frame] of take.frames.entries()) {
     assert.equal(frame.visualAngle, game.frames[i].visualAngle)
     assert.deepEqual(frame.surface, game.frames[i].surface)
     if (i <= 11) assert.deepEqual(frame.pose, game.frames[i].pose)
   }
-  const pose = i => draft.frames[i].pose
+  const pose = i => take.frames[i].pose
   assert.ok(pose(14).shoulder > game.frames[14].pose.shoulder)
   assert.equal(pose(20).chest, 0)
   assert.ok(pose(21).chest < 0)
   assert.ok(pose(28).shoulder < 110 && pose(28).chest < 0)
   assert.ok(pose(33).ankle > pose(43).ankle)
-  assert.ok(pose(43).shoulder < pose(60).shoulder && pose(60).shoulder < draft.frames.at(-1).pose.shoulder)
-  const {lumbar, middle, chest} = pose(draft.contact)
-  assert.ok(lumbar < 0 && lumbar >= -2, 'only slight lower back extension')
+  assert.ok(pose(43).shoulder < pose(60).shoulder && pose(60).shoulder < take.frames.at(-1).pose.shoulder)
+  const {lumbar, middle, chest} = pose(take.contact)
+  assert.equal(lumbar, 0, 'keep the lumbar joint neutral')
   assert.ok(chest < middle && middle < lumbar && middle + chest < -20, 'extension through the upper back')
   assert.deepEqual(game, before)
-  assert.throws(() => contactDraft(read('entry', 'visible'), 'v3', 'male'), RangeError)
+  assert.throws(() => contactTake(read('takeoff-pike', 'backward'), 'male'), RangeError)
 })
 
 // A zero minimum gap alone could mean the gymnast is on tiptoe. Check
@@ -65,49 +65,46 @@ for (const athlete of ['male', 'female']) {
     const {hip, shoulder, elbow, ankle, hand, head} = rig.joints
     const x = joint => joint.matrixWorld.elements[12]
     const y = joint => joint.matrixWorld.elements[13]
-    const contact = []
-    for (const version of ['v2', 'v3']) {
-      const take = contactDraft(game, version, athlete)
-      let lastY = Infinity, lastShoulder = -Infinity, planted, lastArm = -Infinity
-      for (const [i, frame] of take.frames.entries()) {
-        const {position} = actor.place(frame)
-        const gap = -support(0, -Infinity)
-        assert.ok(position.y < lastY)
-        if (i) assert.ok(lastY - position.y < .045, 'no snap at contact')
-        lastY = position.y
-        // Shoulder flexion alone misses the lean of the whole torso.
-        // In profile the upper arm should keep opening across impact.
-        if (version === 'v3' && i >= 20) {
-          const angle = 180 - Math.atan2(x(elbow) - x(shoulder), y(elbow) - y(shoulder)) * 180 / Math.PI
-          assert.ok(angle > lastArm && angle <= 180, 'continuous reach at frame ' + i)
-          if (i === take.contact) assert.ok(Math.abs(angle - 162) < .01)
-          lastArm = angle
-        }
-        if (i < take.contact) {
-          assert.ok(gap > .001)
-          continue
-        }
-        if (i === take.contact) {
-          planted = x(ankle)
-          contact.push({planted, balance: measure(rig, 'center').center.x - x(hip), back: x(hip) - x(shoulder)})
-          assert.ok(x(shoulder) < x(hip) - .12)
-        }
-        assert.ok(Math.abs(gap) < 1e-6)
-        for (const side of rig.sides) {
-          assert.ok(Math.abs(x(side.ankle) - planted) < 1e-6)
-          checkFoot(side.ankle, bed, x(hip))
-        }
-        assert.ok(x(shoulder) > lastShoulder && x(shoulder) <= x(hip) + 1e-6)
-        assert.ok(y(hand) > y(head))
-        lastShoulder = x(shoulder)
+    const take = contactTake(game, athlete)
+    let lastY = Infinity, lastShoulder = -Infinity, planted, lastArm = -Infinity
+    for (const [i, frame] of take.frames.entries()) {
+      const {position, fitted} = actor.place(frame)
+      const gap = -support(0, -Infinity)
+      assert.ok(position.y < lastY)
+      if (i) assert.ok(lastY - position.y < .045, 'no snap at contact')
+      lastY = position.y
+      // Shoulder flexion alone misses the lean of the whole torso.
+      // In profile the upper arm should keep opening across impact.
+      if (i >= 20) {
+        const angle = 180 - Math.atan2(x(elbow) - x(shoulder), y(elbow) - y(shoulder)) * 180 / Math.PI
+        assert.ok(angle > lastArm && angle <= 180, 'continuous reach at frame ' + i)
+        if (i === take.contact) assert.ok(Math.abs(angle - 162) < .01)
+        lastArm = angle
       }
-      assert.ok(Math.abs(x(hip) - x(shoulder)) < 1e-6)
-      assert.ok(Math.abs(x(hip) - x(hand)) < .01)
-      if (version === 'v3') assert.ok(lastArm >= 178.9)
+      if (i < take.contact) {
+        assert.ok(gap > .001)
+        continue
+      }
+      if (i === take.contact) {
+        planted = x(ankle)
+        assert.equal(fitted.lumbar, 0)
+        assert.ok(fitted.upperChest < fitted.chest && fitted.chest < fitted.middle)
+        assert.ok(measure(rig, 'center').center.x - x(hip) < -.04, 'weight stays behind midfoot on arrival')
+        assert.ok(x(hip) - x(shoulder) < .15, 'the upper body stays close to the foot line')
+        assert.ok(x(shoulder) < x(hip) - .12)
+      }
+      assert.ok(Math.abs(gap) < 1e-6)
+      for (const side of rig.sides) {
+        assert.ok(Math.abs(x(side.ankle) - planted) < 1e-6)
+        checkFoot(side.ankle, bed, x(hip))
+      }
+      assert.ok(x(shoulder) > lastShoulder && x(shoulder) <= x(hip) + 1e-6)
+      assert.ok(y(hand) > y(head))
+      lastShoulder = x(shoulder)
     }
-    assert.equal(contact[0].planted, contact[1].planted)
-    assert.ok(contact[1].balance < -.04, 'weight stays behind midfoot on arrival')
-    assert.ok(contact[1].back < .15, 'the upper body stays close to the foot line')
+    assert.ok(Math.abs(x(hip) - x(shoulder)) < 1e-6)
+    assert.ok(Math.abs(x(hip) - x(hand)) < .01)
+    assert.ok(lastArm >= 178.9)
     bed.dispose()
   })
 }
@@ -115,7 +112,7 @@ for (const athlete of ['male', 'female']) {
 for (const athlete of ['male', 'female']) {
   test(athlete + ' reaches forward into a visible entry and opens over planted feet', () => {
     const original = structuredClone(visible)
-    const take = contactDraft(visible, 'v1', athlete)
+    const take = contactTake(visible, athlete)
     const bed = createTrampoline(), rig = castRig(athlete)
     const actor = figure(rig, bed), support = soleSupport(rig, bed.bed)
     const {hip, shoulder, ankle, hand, elbow} = rig.joints
@@ -209,22 +206,25 @@ for (const athlete of ['male', 'female']) {
   })
 }
 
-test('entry links select only their own drafts, including after first contact', () => {
-  const library = workspaces(read)
+test('old entry and exit links keep the same frame, speed and camera on the current motion', () => {
+  const library = workspaces(read, 'female')
   const camera = {azimuth: .25, polar: 1.1, zoom: 1.2}
-  for (const [direction, draft] of [['blind', 'v2'], ['blind', 'v3'], ['visible', 'v1']]) {
-    const take = library.open(readPosition('#entry/' + direction + '/' + draft))
-    assert.equal(take.draft, draft)
-    assert.equal(take.frame, read('entry', direction).contact)
+  for (const route of ['entry/blind/v2', 'entry/blind/v3', 'entry/visible/v1', 'exit/forward/v1', 'exit/backward/v1']) {
+    const [id, direction] = route.split('/')
+    const path = '#' + id + '/' + direction
+    const take = library.open(readPosition('#' + route))
+    assert.deepEqual(take, library.open(readPosition(path)))
+    assert.equal(take.frame, id === 'entry' ? read(id, direction).contact : 0)
     assert.equal(take.rate, .1)
-    const position = {...take, draft, frame: 65, rate: .25, camera, fresh: false}
-    const link = frameLink('https://local.test/shapes.html', {...position, athlete: 'female'})
-    assert.deepEqual(library.open(readPosition(new URL(link).hash)), position)
+    const frame = id === 'entry' ? 65 : 21
+    const position = {...take, frame, rate: .25, camera, fresh: false}
+    const link = new URL(frameLink('https://local.test/shapes.html', {...position, athlete: 'female'}))
+    assert.equal(link.hash, path + '/' + frame + '/0.25/0.25,1.1,1.2')
+    assert.deepEqual(library.open(readPosition(link.hash)), position)
+    assert.deepEqual(library.open(readPosition(link.hash.replace(path, '#' + route))), position)
   }
   assert.equal(library.open(readPosition('#entry/blind/v3/999')).frame, 75)
   assert.equal(library.open(readPosition('#entry/visible/v1/999')).frame, 77)
-  assert.equal(readPosition('#entry/visible/43').draft, undefined)
-  assert.equal(readPosition('#entry/blind/43').draft, undefined)
   for (const key of ['entry/visible/v2', 'entry/visible/v3', 'exit/forward/v3', 'takeoff-pike/backward/v2', 'entry/blind/v1',
     'entry/blind/__proto__', 'entry/blind/v3/13/1/0,1,1/extra']) {
     assert.equal(readPosition('#' + key).invalid, true)

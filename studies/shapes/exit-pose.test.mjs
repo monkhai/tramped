@@ -7,7 +7,7 @@ import {createPalette} from '../../web/cast/palette.js'
 import {unpackAthlete} from '../../web/cast/unpack.js'
 import {castRig} from '../../web/visuals/rig.js'
 import {createTrampoline} from '../trampoline/model.js'
-import {contactDraft} from './contact-pose.js'
+import {contactTake} from './contact-pose.js'
 import {figure} from './figure.js'
 import {recordings} from './motion.js'
 
@@ -16,10 +16,10 @@ const x = joint => joint.matrixWorld.elements[12]
 const y = joint => joint.matrixWorld.elements[13]
 
 for (const athlete of ['male', 'female']) {
-  for (const [direction, entry, version] of [['forward', 'blind', 'v3'], ['backward', 'visible', 'v1']]) {
-    test(athlete + ' ' + direction + ' Draft 1 rises and turns from the approved plant through liftoff', t => {
-      const take = contactDraft(read('exit', direction), 'v1', athlete)
-      const bottom = contactDraft(read('entry', entry), version, athlete).frames.at(-1)
+  for (const [direction, entry] of [['forward', 'blind'], ['backward', 'visible']]) {
+    test(athlete + ' ' + direction + ' exit rises and turns from the approved plant through liftoff', t => {
+      const take = contactTake(read('exit', direction), athlete)
+      const bottom = contactTake(read('entry', entry), athlete).frames.at(-1)
       const bed = createTrampoline(), rig = castRig(athlete)
       const actor = figure(rig, bed), palette = createPalette(rig)
       const sock = unpackAthlete(readFileSync(new URL('../../web/cast/' + athlete + '.bin', import.meta.url)), rig.female)
@@ -40,7 +40,7 @@ for (const athlete of ['male', 'female']) {
       const facing = Math.sign(Math.cos(start.yaw))
       const turn = direction === 'forward' ? facing : -facing
       const point = new Vector3(), shin = new Vector3()
-      let lastY = -Infinity, lastTilt = -Infinity, lastKnee = Infinity
+      let lastY = -Infinity, lastTilt = -Infinity, lastKnee = Infinity, lastArch = 0
       for (const [i, frame] of take.frames.entries()) {
         const {position: center, fitted, state} = actor.place(frame)
         const supported = i < take.lift
@@ -52,10 +52,16 @@ for (const athlete of ['male', 'female']) {
         if (direction === 'backward') {
           const leg = Math.atan2(x(hip) - x(ankle), y(hip) - y(ankle))
           const chest = Math.atan2(x(shoulder) - x(hip), y(shoulder) - y(hip))
-          assert.ok(Math.abs(chest - leg) < Math.PI / 30, 'chest and legs rise together at frame ' + i)
+          const bend = Math.abs(chest - leg) * 180 / Math.PI
+          const arch = rig.joints.upperChest.rotation.z * 180 / Math.PI
+          assert.ok(bend < 12, 'chest and legs rise together at frame ' + i)
+          if (i === 0) assert.ok(Math.abs(arch) < 1e-9)
+          else assert.ok(arch > lastArch, 'upper ribs open continuously from decompression at ' + i)
+          lastArch = arch
           assert.equal(fitted.lumbar, 0)
           if (!supported) {
-            assert.ok(tilt > .08 && tilt < .2, 'slight backward lean at liftoff')
+            assert.ok(Math.abs(arch - 12) < 1e-8 && bend > 11)
+            assert.ok(tilt > .20 && tilt < .22, 'slight backward lean at liftoff')
             assert.ok(tilt - lastTilt > .009, 'toe roll carries the turn through liftoff')
           }
         }

@@ -29,7 +29,7 @@ export function figure(rig, trampoline) {
     }
     const fitted = rig.applyPose(pose, false)
     rig.root.position.copy(center ?? measure(rig, 'center').center).negate()
-    pivot.rotation.set(0, -state.yaw, state.visualAngle ?? state.angle, 'ZYX')
+    pivot.rotation.set(0, -(state.visualYaw ?? state.yaw), state.visualAngle ?? state.angle, 'ZYX')
     pivot.updateMatrixWorld(true)
     const {minY} = sockSupport(rig)
     const {height, plant} = place(state, rig, support, minY, heightAt, fitted.sit)

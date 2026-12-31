@@ -72,7 +72,7 @@ if(process.platform==='darwin'){
     console.log('Packed shader compiled for iOS')
   }else console.log('Skipping shader compilation because the iOS Metal toolchain is unavailable')
 }
-assert.ok(ctx.metalLight.length===584+124&&ctx.metalLight.every(Number.isFinite))
+assert.ok(ctx.metalLight.length===592+124&&ctx.metalLight.every(Number.isFinite))
 assert.ok(Math.abs(ctx.metalLight.slice(0,10).reduce((a,b)=>a+b,0)-1)<.0001)
 // Compression changes with the number of painted poses. Check the
 // exact textures passed to Metal and decode them at the expected size.

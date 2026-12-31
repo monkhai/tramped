@@ -796,9 +796,12 @@ final class Simulation {
         let encoder=cmd.makeRenderCommandEncoder(descriptor:sensor.pass)!
         encoder.setDepthStencilState(depth)
         encoder.setVertexBytes(&projection,length:64,index:6)
+        // Frame has 52 float4s followed by 48 dual quaternions.
+        let frameBytes=(208+48*8)*4
         bytes(light){p,n in
-            encoder.setVertexBytes(p,length:584*4,index:9)
-            encoder.setFragmentBytes(p,length:584*4,index:1)
+            precondition(n==frameBytes+124*4)
+            encoder.setVertexBytes(p,length:frameBytes,index:9)
+            encoder.setFragmentBytes(p,length:frameBytes,index:1)
         }
         encoder.setFragmentTexture(fiber,index:2)
         encoder.setFragmentBytes(&padTint,length:16,index:2)
@@ -828,8 +831,7 @@ final class Simulation {
         camera.setRenderPipelineState(pipelines.camera)
         camera.setFragmentTexture(sensor.resolved,index:0)
         bytes(light){p,n in
-            precondition(n==(584+124)*4)
-            let exposure=p.advanced(by:584*4)
+            let exposure=p.advanced(by:frameBytes)
             camera.setVertexBytes(exposure,length:124*4,index:0)
             camera.setFragmentBytes(exposure,length:124*4,index:0)
         }

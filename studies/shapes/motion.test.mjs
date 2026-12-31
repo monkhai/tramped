@@ -83,6 +83,95 @@ test('all 16 paths come from Free Play with no self-transitions or reverse takeo
   assert.throws(() => read('takeoff-tuck', 'reverse'))
 })
 
+test('held shape keys and queued twist taps have the same effect as input at liftoff', () => {
+  // Deliver the input before integrating the tick that confirms takeoff.
+  // Waiting until the counter changes would miss that first 5 ms of flight.
+  const take = read('takeoff-straight', 'backward')
+  const lift = take.firstTick - 1 + take.lift
+  function replay(input, at) {
+    const game = createPracticeFlight(meter, clips)
+    game.press('Space')
+    game.press('ArrowLeft')
+    const frames = []
+    for (let i = 0; i <= lift + 60; i++) {
+      if (game.stage === 'rebound' && game.keys.has('ArrowLeft')) game.release('ArrowLeft')
+      if (i === at) game.press(input)
+      if (input === 'ArrowUp') {
+        if (i === at + 5 || i === at + 20) game.release(input)
+        if (i === at + 15) game.press(input)
+      }
+      const frame = displayTick(game)
+      assert.equal(game.count, i < lift ? 0 : 1)
+      frames.push({pose: frame.pose, angle: frame.angle, yaw: frame.yaw, x: frame.x, airY: frame.airY, spin: game.spin})
+    }
+    return frames
+  }
+  for (const input of [...Object.values(key), 'ArrowUp']) {
+    const atLift = replay(input, lift)
+    assert.deepEqual(replay(input, lift - 25), atLift, input + ' queued on rebound')
+    assert.notDeepEqual(replay(input, lift + 5), atLift, input + ' pressed after liftoff')
+  }
+})
+
+test('both backward arm paths follow Free Play yaw and flip from the first tap through the opening', () => {
+  const library = workspaces(read, 'male')
+  const stock = read('takeoff-twist', 'backward')
+  const lift = stock.firstTick - 1 + stock.lift
+  for (const arms of ['straight', 'bent']) for (const keyMs of [0, 5, 125, 300]) {
+    const game = createPracticeFlight(meter, clips)
+    const take = library.resolve({id: 'takeoff-twist', direction: 'backward', arms, keyMs})
+    const first = lift + keyMs / 5
+    const second = first + (arms === 'bent' ? 15 : 30)
+    game.press('Space')
+    game.press('ArrowLeft')
+    let eighth, quarter, half, full, peak = 0, yaw = 0, speed = 0, flipSpeed
+    for (let i = 0; i < lift + take.frames.length - take.lift; i++) {
+      if (game.stage === 'rebound' && game.keys.has('ArrowLeft')) game.release('ArrowLeft')
+      if (i === first || i === second) game.press('ArrowUp')
+      if (i === first + 5 || i === second + 5) game.release('ArrowUp')
+      const live = displayTick(game)
+      if (i <= lift) continue
+      const index = take.lift + i - lift
+      const frame = take.frames[index]
+      assert.equal(frame.yaw, live.yaw)
+      assert.equal(frame.spin, live.spin)
+      assert.ok(Math.abs(frame.angle - live.angle - 2 * Math.PI) < 1e-9)
+      if (i - lift >= 14) {
+        const error = Math.abs(frame.visualAngle - live.visualAngle - 2 * Math.PI)
+        const boost = i > first + 15 && i < first + 23
+        // The tiny drift in cruise spin also enters the centered average.
+        assert.ok(error < (boost ? Math.PI / 180 : quarter ? 1e-9 : 1e-6))
+        const flip = frame.visualAngle - take.frames[index - 1].visualAngle
+        if (boost) assert.ok(Math.abs(flip - flipSpeed) < .003, 'smooth flip boost at ' + index)
+        flipSpeed = flip
+      }
+      const change = frame.visualYaw - yaw
+      if (i <= first) assert.equal(frame.visualYaw, 0, 'no turn before the tap')
+      else if (!half) {
+        assert.ok(change > 0, 'turn from the first tick after the tap')
+        const limit = i <= first + 3 ? .024 : .004
+        assert.ok(Math.abs(change - speed) < limit, 'no step into cruise speed at ' + index)
+      }
+      if (i === first + 5) assert.ok(frame.visualYaw > .16 && frame.visualYaw < .21, 'visible twist after 25 ms')
+      if (i === first + 11) assert.ok(frame.visualYaw > .42 && frame.visualYaw < .49, 'turn through the arch at 55 ms')
+      if (live.yaw >= Math.PI) assert.equal(frame.visualYaw, live.yaw)
+      yaw = frame.visualYaw
+      speed = change
+      if (yaw >= Math.PI / 4) eighth ??= index
+      if (yaw >= Math.PI / 2) quarter ??= index
+      if (live.yaw >= Math.PI) half ??= index
+      if (live.yaw >= 2 * Math.PI) full ??= index
+      if (half) assert.deepEqual(frame.pose, live.pose)
+      peak = Math.max(peak, live.pose.twistPull ?? 0)
+    }
+    assert.equal(peak, arms === 'bent' ? 1 : 0)
+    assert.equal(take.eighthTwist, eighth)
+    assert.equal(take.quarterTwist, quarter)
+    assert.equal(take.arrival, half)
+    assert.equal(take.fullTwist, full)
+  }
+})
+
 test('entry depends on the incoming flip and half-twist parity, independent of facing', () => {
   for (const facing of ['left', 'right']) for (const twist of [0, .5, 1, 1.5, 2, -1.5]) {
     const odd = !Number.isInteger(twist)
@@ -258,9 +347,9 @@ test('switching direction and scrubbing are independent of the preceding rig pos
 })
 
 test('review settings follow a single transition and direction, even with different lengths', () => {
-  const library = workspaces((id, direction) => ({
-    lift: null, frames: Array(direction === 'forward' ? 10 : 50)
-  }))
+  const library = workspaces((id, direction) => id === 'straight-tuck'
+    ? {lift: null, frames: Array(direction === 'forward' ? 10 : 50)}
+    : read(id, direction), 'male')
   const camera = {azimuth: .5, polar: 1.1, zoom: 2}
   const forward = library.open(readPosition('#straight-tuck/forward/33/0.25'))
   assert.equal(forward.frame, 9)

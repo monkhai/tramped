@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowRight, ArrowUpLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Eye, EyeOff, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, X} from 'lucide-react'
 import mark from '../../web/home/assets/mark.svg'
@@ -8,15 +8,14 @@ import {Button, TooltipProvider} from './ui'
 import {Choices, Tool} from './controls.jsx'
 import {Stage} from './stage.jsx'
 import {Timeline} from './timeline.jsx'
-import {clamp, directions, entries, groupName, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
+import {clamp, directions, entries, groupName, isBackwardTakeoff, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
 import {frameLink, readPosition, takePath} from './links.js'
 import {workspaces} from './workspace.js'
-import {contactDraft} from './contact-pose.js'
 
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
   ['Jump to first contact or liftoff', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
-  ['Compare bed contact motions', 'P'], ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
+  ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
 ]
 
 function Shortcuts({dialog}) {
@@ -27,8 +26,10 @@ function Shortcuts({dialog}) {
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
-    <p>Free Play entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
-    <p>Press P to compare the blind entry drafts. For visible entry and both exits, P switches between Draft 1 and Free Play at the same frame.</p>
+    <p>Entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
+    <p>Press T to see the arch peak at liftoff. Holding F, D or S on the bed starts the shape at liftoff (0 ms). Twist taps on the bed queue for liftoff.</p>
+    <p>For a backward twist, drag ↑ to set the first of two half-turn taps. Straight arms spaces the taps apart. Bent arms brings them closer together. Both use Free Play’s rotation.</p>
+    <p>Tap the purple track or drag the key to change the pose at the current frame. Shift-click a frame to place the key there. Double-click the key to reset it to liftoff.</p>
     <p>Forward and Backward remember their own transition. Each take keeps its frame, speed, loop and camera while this tab is open.</p>
   </dialog>
 }
@@ -85,32 +86,30 @@ const choice = {
   backward: <><RotateCcw />Backward</>
 }
 const entryChoice = {blind: <><EyeOff />Blind</>, visible: <><Eye />Visible</>}
-const blindChoices = {game: 'Free Play', v2: 'Draft 2', v3: 'Draft 3'}
-const contactChoices = {game: 'Free Play', v1: 'Draft 1'}
 const cameras = [undefined, {azimuth: 0, polar: Math.PI / 2, zoom: 1},
   {azimuth: Math.PI / 2, polar: Math.PI / 2, zoom: 1}]
 
 function linkNotice(link) {
-  if (link.invalid) return 'Showing the original Free Play motion. This link is outdated.'
+  if (link.invalid) return 'This link is outdated. Showing the forward tuck.'
   if (link.legacy) return 'This comparison now opens in Forward. Press D to switch directions.'
   return ''
 }
 
 function normalizeAddress(link) {
   const hash = !location.hash || link.invalid ? '#' + link.id + '/' + link.direction
-    : location.hash.replace('/both', '/forward')
+    : location.hash.replace('/both', '/forward').replace(/\/v[123](?=\/|\?|$)/, '')
   // Back/Forward should resume this take after the reviewer has scrubbed
   // away from a ticket's starting frame. A newly opened link stays exact.
   history.replaceState({shapeStudio: true}, '', hash)
 }
 
 function Studio() {
-  const [library] = useState(() => workspaces(read))
+  const [library] = useState(() => workspaces(read, athlete))
   const [entry] = useState(() => readPosition(location.hash))
   const [position, setPosition] = useState(() => library.open(entry))
-  const {id, direction, frame, draft, rate, loop, camera} = position
+  const {id, direction, frame, rate, loop, camera} = position
   const study = isStudy(id) ? id + '/' + direction : null
-  const motions = study === 'entry/blind' ? blindChoices : study ? contactChoices : null
+  const takeoff = isBackwardTakeoff(id, direction)
   const catalog = study ? library.lastDirection : direction
   const name = takeName(position)
   const [from, to] = id.split('-')
@@ -120,8 +119,7 @@ function Studio() {
   const view = useRef(null)
   const track = useRef(null)
   const help = useRef(null)
-  const recording = read(id, direction)
-  const take = useMemo(() => draft ? contactDraft(recording, draft, athlete) : recording, [recording, draft])
+  const take = library.resolve(position)
   const last = take.frames.length - 1
   const setLoop = value => setPosition(p => ({...p, loop: value}))
 
@@ -129,17 +127,20 @@ function Studio() {
     setPlaying(false)
     setPosition(p => ({...p, frame: clamp(next, 0, last), fresh: false}))
   }
-  function preview(value) {
-    const next = value === 'game' ? undefined : value
-    if (next === draft) return
-    setPlaying(false)
-    setPosition(p => ({...p, draft: next}))
-    history.replaceState({shapeStudio: true}, '', '#' + takePath({id, direction, draft: next}))
-    if (focus) setNotice(motions[value])
-  }
   function play() {
     if (!playing && (position.fresh || frame === last)) seek(0)
     setPlaying(!playing)
+  }
+  function changeTakeoff(changes, commit) {
+    setPlaying(false)
+    setPosition(p => ({...p, ...changes}))
+    if (commit) {
+      const link = frameLink(location.href, {...position, ...changes, athlete, camera: view.current?.camera() ?? camera})
+      history.replaceState({shapeStudio: true}, '', new URL(link).hash)
+    }
+  }
+  function setKeyTime(keyMs, commit) {
+    changeTakeoff({keyMs}, commit)
   }
   function switchTake(next, message = '') {
     library.remember(position, view.current?.camera())
@@ -148,9 +149,10 @@ function Studio() {
     setPosition(next)
   }
   function select(side, pair) {
-    // Compare new exit drafts at the same scale. A previously visited
-    // direction still resumes its own frame, camera and speed.
-    const defaults = id === 'exit' && pair === 'exit' && draft ? {draft, rate, camera: view.current?.camera()} : {}
+    // Compare new siblings at the same scale. A previously visited take
+    // still resumes its own frame, camera and speed.
+    const sameGroup = (id === 'exit' && pair === 'exit') || (takeoff && isBackwardTakeoff(pair, side))
+    const defaults = sameGroup ? {rate, keyMs: position.keyMs, camera: view.current?.camera()} : {}
     const next = library.resume({direction: side, id: pair, ...defaults})
     if (next.id === id && side === direction) return
     switchTake(next, focus ? takeName(next) : '')
@@ -205,16 +207,15 @@ function Studio() {
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
-    document.title = [name, motions?.[draft], 'Shape Studio'].filter(Boolean).join(' · ')
-  }, [name, motions, draft])
+    document.title = name + ' · Shape Studio'
+  }, [name])
   useEffect(() => { normalizeAddress(entry) }, [entry])
   useEffect(() => {
     function navigate() {
       const link = readPosition(location.hash)
       const returning = history.state?.shapeStudio
       if (!returning) normalizeAddress(link)
-      const saved = returning && library.resume(link)
-      switchTake(saved && saved.draft === link.draft ? saved : library.open(link), linkNotice(link))
+      switchTake(returning ? library.resume(link) : library.open(link), linkNotice(link))
       setFocus(false)
     }
     function key(e) {
@@ -229,10 +230,6 @@ function Studio() {
         case 'end': seek(last); break
         case 't': if (take.contact !== undefined || take.lift !== null) seek(take.contact ?? take.lift); break
         case 'l': setLoop(!loop); break
-        case 'p':
-          if (!e.repeat && study === 'entry/blind') preview(draft === 'v3' ? 'v2' : 'v3')
-          if (!e.repeat && motions === contactChoices) preview(draft ? 'game' : 'v1')
-          break
         case 'd': {
           const sides = id === 'entry' ? entries : directions
           if (!e.repeat) select(sides[1 - sides.indexOf(direction)], study ? id : undefined)
@@ -282,13 +279,16 @@ function Studio() {
                 {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
               </optgroup>
             </select>
-            {!motions && <span className="source">Free Play</span>}
+            {!study && !takeoff && <span className="source">Free Play</span>}
           </div>
           {study ? <Choices label={title(id)} options={id === 'entry' ? entryChoice : choice}
-            value={direction} onChange={side => select(side, id)} /> : picker}
-          {motions &&
-            <Choices className="contact-poses" label={name + ' motion'} options={motions}
-              value={draft ?? 'game'} onChange={preview} />}
+            value={direction} onChange={side => select(side, id)} /> : take.arms ? (
+            <div className="twist-options">
+              {picker}
+              <Choices label="Twist arms" className="twist-arms" options={{straight: 'Straight arms', bent: 'Bent arms'}}
+                value={take.arms} onChange={arms => changeTakeoff({arms}, true)} />
+            </div>
+          ) : picker}
           <div className="actions">
             <Tool name="Copy frame link" size="sm" hint="Copy a link to this exact frame" onClick={share}>
               {notice === 'Frame link copied' ? <Check /> : <Link2 />}<span>Copy frame link</span>
@@ -301,7 +301,7 @@ function Studio() {
             onClick={() => setFocus(false)}><Minimize2 /></Tool>}
           {notice && <div role="status">{notice}</div>}
         </Stage>
-        <Timeline {...{take, athlete, seek, playing, play, loop, setLoop, rate, track}} cursor={frame}
+        <Timeline {...{take, athlete, seek, playing, play, loop, setLoop, rate, track, setKeyTime}} cursor={frame}
           setRate={value => setPosition(p => ({...p, rate: value}))} />
       </main>
       <Shortcuts dialog={help} />

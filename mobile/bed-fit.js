@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {upperWeight} from '../web/cast/palette.js'
 import {sculptPoint} from '../web/cast/shoulder.js'
 
 // Draw-only operations run on the simulation worker. One typed array per
@@ -78,22 +79,24 @@ export function bedFit(bed){
     const corrected=[],point=new Vector3()
     const bones=palette.uniform.value
     const start=3+bones.length
-    const d=new Float64Array(start+14*samples.length)
-    const result=d.subarray(start+11*samples.length)
+    const d=new Float64Array(start+15*samples.length)
+    const result=d.subarray(start+12*samples.length)
     d.set([4,samples.length,bones.length/8])
     for(let i=0;i<samples.length;i++){
       const v=samples[i]
       if(castRow.array[v])corrected.push(i)
       for(let j=0;j<4;j++){
-        d[start+11*i+3+j]=castIndex.getComponent(v,j)
-        d[start+11*i+7+j]=castWeight.getComponent(v,j)
+        d[start+12*i+3+j]=castIndex.getComponent(v,j)
+        d[start+12*i+7+j]=castWeight.getComponent(v,j)
       }
     }
     let version=-1
     return ()=>{
       if(position.version!==version){
         for(let i=0;i<samples.length;i++){
-          for(let j=0;j<3;j++)d[start+11*i+j]=position.array[3*samples[i]+j]
+          // Use the bind height, before the cap sculpt moves the sleeve.
+          d[start+12*i+11]=upperWeight(position.getY(samples[i]))
+          for(let j=0;j<3;j++)d[start+12*i+j]=position.array[3*samples[i]+j]
         }
         version=position.version
       }
@@ -101,7 +104,7 @@ export function bedFit(bed){
         const v=samples[i]
         point.fromBufferAttribute(position,v)
         sculptPoint(geometry,v,palette.capWeights.value,point,palette.toePoint.value)
-        point.toArray(d,start+11*i)
+        point.toArray(d,start+12*i)
       }
       d.set(bones,3)
       if(run(d)!==1)throw Error('Invalid bed contact section')

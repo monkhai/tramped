@@ -1,7 +1,8 @@
 import {session} from '../../transition/session.js'
 import {bodyMeter, poses} from '../../web/flight.js'
 import {createPracticeFlight} from '../../web/practice-mode.js'
-import {springFrame} from '../../web/visuals/spring-frame.js'
+import {releaseTick} from '../../web/release-flight.js'
+import {previewFlight, springFrame} from '../../web/visuals/spring-frame.js'
 import {reach} from '../../web/film/reach.js'
 
 export const shapes = ['straight', 'pike', 'tuck', 'twist']
@@ -12,6 +13,13 @@ export const directions = ['forward', 'backward']
 export const entries = ['blind', 'visible']
 export const studies = [...entries.map(side => 'entry/' + side), ...directions.map(side => 'exit/' + side)]
 export const isStudy = id => id === 'entry' || id === 'exit'
+export const isTakeoff = id => shapes.some(shape => id === 'takeoff-' + shape)
+export const isBackwardTakeoff = (id, direction) => direction === 'backward' && isTakeoff(id)
+export const validTwistArms = (id, direction, arms) => id === 'takeoff-twist' && direction === 'backward' &&
+  (arms === 'bent' || arms === 'straight')
+export const keyStep = releaseTick * 1000
+export const maxKeyMs = 300
+export const validKeyTime = ms => Number.isInteger(ms) && ms >= 0 && ms <= maxKeyMs && ms % keyStep === 0
 export const validTake = (id, direction) => isStudy(id)
   ? studies.includes(id + '/' + direction)
   : pairs.includes(id) && directions.includes(direction)
@@ -19,10 +27,11 @@ export const title = word => word[0].toUpperCase() + word.slice(1)
 export const groupName = from => from === 'takeoff' ? 'Tramp takeoff' : 'From ' + title(from)
 export const label = (id, direction) => isStudy(id) ? title(direction) + ' ' + id : id.split('-').map(title).join(' → ')
 export const takeName = ({id, direction}) => isStudy(id) ? label(id, direction) : title(direction) + ' · ' + label(id)
-export const defaultRate = id => isStudy(id) ? .1 : 1
+export const defaultRate = (id, direction) => isStudy(id) || isBackwardTakeoff(id, direction) ? .1 : 1
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
 const keys = {straight: 'KeyF', pike: 'KeyD', tuck: 'KeyS'}
+export const takeoffKey = id => keys[id.split('-')[1]] ?? 'ArrowUp'
 const arrows = {forward: 'ArrowRight', backward: 'ArrowLeft'}
 
 // Use the previous skill's direction relative to the gymnast. Turning a
@@ -118,7 +127,7 @@ export function record(game, id, direction) {
       throw Error('Unexpected landing for ' + label(id, direction))
     }
     const bottom = lowest(frames, contact, frames.length - 1)
-    // Keep the actual approach to this rebound. An exit draft can then
+    // Keep the actual approach to this rebound. The exit can then
     // pick up the approved entry at the same tick, even after a twist.
     // DMT's open approach window defines the cut only, not the pose.
     const lead = Math.round(.215 / game.stepSize)
@@ -147,15 +156,49 @@ export function record(game, id, direction) {
   return cut(start, frames.length, {lift: from === 'takeoff' ? lift - start : null})
 }
 
+// Keep the last supported tick so dragging the first tap only replays
+// the flight. A tap at zero queues before takeoff is confirmed.
+function twistRecorder(game, take) {
+  const lift = take.firstTick - 1 + take.lift
+  const arrow = arrows[take.direction]
+  game.press('Space')
+  game.press(arrow)
+  for (let i = 0; i < lift; i++) {
+    if (game.stage === 'rebound' && game.keys.has(arrow)) game.release(arrow)
+    game.step()
+  }
+  return (arms, delay, ticks) => {
+    const flight = previewFlight(game)
+    // Two half turns in either case. The actual controller picks the
+    // arm position from the spacing (75 or 150 ms of simulation time).
+    const second = delay + (arms === 'bent' ? 15 : 30)
+    const frames = []
+    for (let i = 0; i <= ticks; i++) {
+      if (i === delay || i === second) flight.press('ArrowUp')
+      if (i === delay + 5 || i === second + 5) flight.release('ArrowUp')
+      flight.step()
+      const {angle, visualAngle, spin, yaw, pose} = springFrame(flight)
+      frames.push({angle, visualAngle, spin, yaw, pose})
+    }
+    return frames
+  }
+}
+
 // A clean controller per take keeps playback, scrubbing and previous
 // selections out of the inputs. Use the same saved clips as web/practice.js.
 export function recordings(saved = typeof __CLIPS__ === 'undefined' ? {} : __CLIPS__) {
   const meter = bodyMeter()
   const {clips} = session(poses, saved)
   const takes = new Map()
-  return (id, direction) => {
+  function read(id, direction) {
     const key = id + '/' + direction
     if (!takes.has(key)) takes.set(key, record(createPracticeFlight(meter, clips), id, direction))
     return takes.get(key)
   }
+  let replay
+  read.twist = (arms, delay, ticks) => {
+    replay ??= twistRecorder(createPracticeFlight(meter, clips), read('takeoff-twist', 'backward'))
+    return replay(arms, delay, ticks)
+  }
+  return read
 }

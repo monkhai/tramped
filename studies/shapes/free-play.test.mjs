@@ -60,7 +60,8 @@ function playback(t, athlete = 'male') {
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
         leg: facing * angle(ankle, hip), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
         fold: pose.hip + pose.lean, shoulder: pose.shoulder, knee: pose.knee, ankle: pose.ankle,
-        fittedShoulder: fitted.shoulder, planted: !!frame.planted, draft: !!draft, point: frame.forefootPoint ?? 0})
+        upperChest: fitted.upperChest ?? 0, fittedShoulder: fitted.shoulder,
+        planted: !!frame.planted, draft: !!draft, point: frame.forefootPoint ?? 0})
     }
     return {game, frames}
   }
@@ -233,13 +234,18 @@ test('both entries lead into backward extensions, with no airborne x correction 
     const release = frames.find(f => f.count === count && !f.planted && f.point > .99)
     assert.ok(release && release.spin > 0 && release.ankle > 70)
     assert.ok(release.fold < -1 && release.fold > -5)
-    assert.ok(release.spine < 0 && release.spine >= -3)
+    assert.ok(Math.abs(release.spine + 26) < 1e-7)
+    assert.ok(Math.abs(release.upperChest + 12) < 1e-7)
+    for (let i = release.i - 8; i <= release.i + 32; i++) {
+      const change = frames[i].upperChest - frames[i - 1].upperChest
+      assert.ok(i <= release.i ? change < 0 : change > 0, 'peak at toe-off, tick ' + i)
+    }
     const speed = f => frames[f.i - 1].line - f.line
     assert.ok(Math.abs(speed(release) - speed(frames[release.i + 1])) < .12,
       'the turn keeps its speed as the toes leave')
     for (const frame of frames.slice(release.i - 8, release.i + 26)) {
       assert.ok(frame.y > frames[frame.i - 1].y, 'height stalls on tick ' + frame.i)
-      assert.ok(Math.abs(frame.chest - frame.leg) < 6, 'excessive arch on tick ' + frame.i)
+      assert.ok(Math.abs(frame.chest - frame.leg) < 12, 'excessive arch on tick ' + frame.i)
       assert.ok(speed(frame) > 0 && speed(frame) < 1.2, 'turn stalls or races on tick ' + frame.i)
     }
     for (let i = release.i - 4; i <= release.i + 5; i++) {
@@ -338,6 +344,7 @@ test('only committed backward input starts an exit, even on sparse draws or a re
       if (i === release) game.release(key)
     }, 210, i => i >= 147 && i % 7 === 0)
     assert.equal(frames.some(f => f.point > 0 && f.fold < -1), active)
+    if (release >= 151) assert.ok(frames.every(f => !f.upperChest), 'no second arch on a late release')
     if (release) assert.ok(frames.every(f => f.i >= release || !f.point))
   }
 })

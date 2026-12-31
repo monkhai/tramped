@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {BufferGeometry,Float32BufferAttribute,Matrix4,Quaternion,Uint8BufferAttribute,Uint16BufferAttribute,Vector3} from 'three'
 import {createAthlete} from '../../pose/athlete.js'
+import {castRig} from '../visuals/rig.js'
 import {fitArms,fittedPose} from '../visuals/positions.js'
 import {createPalette,skinPalette} from './palette.js'
 
@@ -16,6 +17,50 @@ function geometry(indices,weights){
 const all=Array.from({length:17},(_,i)=>[i,0,0,0])
 const surface=geometry(all,all.map(()=>[65535,0,0,0]))
 const sample=(palette,i)=>palette.point(surface,i,new Vector3())
+
+test('only backward bending is shared up the ribs, with the same total pitch',()=>{
+  const channels=p=>[p.lumbar,p.middle,p.chest,p.upperChest??0]
+  const original=Object.freeze({lumbar:-12,middle:-5,chest:-9})
+  assert.deepEqual(channels(fittedPose(original)),[0,-6,-8,-12])
+  for(const source of [{lumbar:42,middle:15,chest:8},{lumbar:1,middle:1,chest:-2},
+    {lumbar:0,middle:-6,chest:-8,upperChest:-12}]){
+    assert.deepEqual(channels(fittedPose(source)),channels(source))
+  }
+  for(const chest of [-10,-5.01,-5,-4.99,10]){
+    const pose=fittedPose({lumbar:9,middle:-4,chest})
+    const total=channels(pose).reduce((sum,a)=>sum+a,0)
+    assert.ok(Math.abs(total-(5+chest))<1e-9)
+    assert.equal(pose.lumbar,9)
+    assert.ok(Math.abs((pose.upperChest??0)-Math.min(0,total)*6/13)<1e-9)
+  }
+})
+
+for(const athlete of ['male','female']){
+  test(athlete+' rib surface follows the new pivot up to the shoulders and resets when scrubbed',()=>{
+    const rig=castRig(athlete),palette=createPalette(rig)
+    const {chest,upperChest,neck,shoulder}=rig.joints
+    const heights=[.375,.45,.53]
+    const g=geometry(heights.map(()=>[3,0,0,0]),heights.map(()=>[65535,0,0,0]))
+    heights.forEach((height,i)=>g.attributes.position.setY(i,height))
+    const position=joint=>new Vector3().setFromMatrixPosition(joint.matrixWorld)
+    rig.applyPose(rest,true)
+    const origin=position(upperChest),collar=[neck,shoulder].map(position)
+    const axis=new Vector3(0,0,1)
+    const rotate=(point,angle)=>point.sub(origin).applyAxisAngle(axis,angle*Math.PI/180).add(origin)
+    for(const angle of [12,4,0]){
+      const pose=rig.applyPose({...rest,upperChest:-angle},true)
+      palette.update(null,null,pose)
+      near(position(upperChest),origin)
+      near(position(chest),new Vector3(0,.37,0))
+      for(const [i,joint] of [neck,shoulder].entries())near(position(joint),rotate(collar[i].clone(),angle))
+      // A point at the middle of the blend sees a half-angle rotation.
+      for(const [i,height] of heights.entries()){
+        const expected=rotate(new Vector3(.125,height,-.25),angle*i/2)
+        near(palette.point(g,i,new Vector3()),expected)
+      }
+    }
+  })
+}
 
 function skeleton(){
   const rig=createAthlete({contactsOnly:true,arms:fitArms})
@@ -41,8 +86,8 @@ test('all 17 bones match the game rig in root space, even if bound during a fitt
   rig.applyPose(pose,true)
   const before=matrices()
   const palette=createPalette(rig),data=palette.uniform.value
-  assert.equal(data.byteLength,1504)
-  assert.match(skinPalette,/uniform vec4 castBones\[94\]/)
+  assert.equal(data.byteLength,48*8*4)
+  assert.match(skinPalette,/uniform vec4 castBones\[96\]/)
   function check(){
     palette.update()
     assert.equal(palette.uniform.value,data)

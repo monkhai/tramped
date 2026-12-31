@@ -3,6 +3,21 @@ import {MathUtils,Vector3,Matrix4,Quaternion} from 'three'
 const {smoothstep:ease}=MathUtils
 const v=(x,y,z)=>new Vector3(x,y,z)
 
+// Spread net extension up the rib cage, strongest just below the
+// shoulders. Keep the total pitch, including any opposing flexion as
+// the gymnast folds. A forward bend or countercurve stays as authored.
+export function archSpine(p){
+  const {lumbar=0,middle=0,chest=0}=p
+  const angle=lumbar+middle+chest
+  if(angle>=0||p.upperChest!==undefined)return p
+  const share=angle/(Math.min(0,lumbar)+Math.min(0,middle)+Math.min(0,chest))
+  p.lumbar=lumbar-Math.min(0,lumbar)*share
+  p.middle=middle-Math.min(0,middle)*share+angle*3/13
+  p.chest=chest-Math.min(0,chest)*share+angle*4/13
+  p.upperChest=angle*6/13
+  return p
+}
+
 // Interpolated frames can have fresh objects for the same held shape.
 // Compare every channel (including optional controls) before reusing a mesh.
 export function samePose(a,b){
@@ -80,7 +95,7 @@ export function fittedPose(source){
   // Release the calf before the knee bends away from the straight-leg fit.
   p.cradle=ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90)
     *(1-hold)*(1-sit)*(1-ease(p.knee,1,54))*fit
-  return p
+  return archSpine(p)
 }
 
 // Solve two arm triangles once in chest space. +Z is the athlete's
@@ -206,7 +221,7 @@ const forward=[1,-1].map(s=>new Quaternion().setFromRotationMatrix(
   new Matrix4().makeBasis(v(0,0,-s),v(-1,0,0),v(0,s,0))))
 const zAxis=v(0,0,1),xAxis=v(1,0,0),yAxis=v(0,1,0)
 function seatArms(sides,p){
-  const tilt=(p.lean+p.lumbar+p.middle+p.chest)*radians
+  const tilt=(p.lean+p.lumbar+p.middle+p.chest+(p.upperChest??0))*radians
   const load=ease(p.elbow,12,28)
   const q=new Quaternion()
   sides.forEach(({shoulder,elbow,wrist,s},i)=>{

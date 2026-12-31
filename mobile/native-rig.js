@@ -62,7 +62,7 @@ function drawable(spec,textures){
 
 // Match the packed Frame and Exposure blocks in athlete.metal. Pass the
 // palette, contact capsules and the lens sample, never posed vertices.
-const lens=208+94*4
+const lens=208+96*4
 const light=globalThis.metalLight=new Float32Array(lens+124)
 const poseWeights=light.subarray(0,9)
 const edge=new Color()

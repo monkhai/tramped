@@ -300,7 +300,7 @@ export function matchEntry(take, track, rig) {
     const {dx, depth} = foot(meter, frame)
     // On a short return the feet need more room to come under the hips
     // or the toe will have to slide forward as the heel lifts.
-    const balance = clamp(-.6 * radToDeg(Math.atan2(dx * facing + .04, depth)), -8, 11)
+    const balance = clamp(-2 / 3 * radToDeg(Math.atan2(dx * facing + .04, depth)), -8, 13)
     return {index, residual, balance, chest: sign * (chestAngle(rig, frame) - balance)}
   }
   let key = landing(angularArrival)

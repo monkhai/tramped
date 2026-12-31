@@ -229,7 +229,9 @@ export function addBody(root,baseNode,joints,sides,finish){
     const angle=joints.shoulder.rotation.z
     const lift=smooth(angle,65*Math.PI/180,175*Math.PI/180)
     if(lift)for(const side of shoulders){
-      side.arm.update(armRotation.fromArray(chest).multiply(side.joint.quaternion))
+      armRotation.fromArray(chest)
+      if(joints.upperChest)armRotation.multiply(joints.upperChest.quaternion)
+      side.arm.update(armRotation.multiply(side.joint.quaternion))
     }
     if(bind?.draw){
       if(!bind.draw(positions.array,lift,angle,curl))return

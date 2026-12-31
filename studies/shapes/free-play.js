@@ -300,15 +300,27 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   // Hand the body back to the existing shape clip as it folds. Do
   // not carry the takeoff arch into a finished tuck.
   const release = Math.max(lift, run.armedAt ?? lift)
-  const amount = weight * open * (1 - smoothstep(time - release, .01, .16))
+  const amount = weight * open * (1 - smoothstep(time - release, 0, .16))
   if (!amount) return pose
   const rest = entry?.reach ?? poses.takeoff
   for (const key in poses.takeoff) pose[key] += amount * (last.pose[key] - rest[key])
+  // Only the arch already present at toe-off can carry into flight.
+  // A late input still finishes the point around the same body line.
+  const arch = launchWeight * open * (1 - smoothstep(age, 0, .16))
+  let line = amount * plan.line
+  if (amount > arch) {
+    const flat = {...last.pose, lumbar: 0, middle: 0, chest: 0, neck: 0}
+    for (const key of ['lumbar', 'middle', 'chest', 'neck']) {
+      pose[key] -= (amount - arch) * (last.pose[key] - flat[key])
+    }
+    plan.flatLine ??= bodyLine(rig, flat)
+    line += (amount - arch) * (plan.flatLine - plan.line)
+  }
   // Ease the ankle to rest as the toes clear the bed.
   const remaining = poses.takeoff.ankle - last.pose.ankle
   pose.ankle += amount * remaining * (1 - Math.max(0, 1 - age / .014) ** 3)
-  pose.hip -= amount * plan.line
-  pose.lean += amount * plan.line
+  pose.hip -= line
+  pose.lean += line
   frame.forefootPoint = amount * smoothstep(pose.ankle, 18, poses.takeoff.ankle)
   return pose
 }

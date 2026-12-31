@@ -16,24 +16,18 @@ function contactPose({lean, lumbar, middle, chest, neck, arm, hip = stance.hip, 
 }
 // Timing is a fraction of the incoming turn. A reach ending beyond
 // 1 is still moving at first contact, when the bed takes over.
-const drafts = {
+const entries = {
   blind: {
-    v2: {
-      contact: contactPose({lean: 3, lumbar: -12, middle: -13, chest: -7, neck: 16, arm: 195}),
-      torsoStart: .33, reachStart: .26, reachEnd: 1
-    },
-    v3: {
-      contact: contactPose({lean: -4, lumbar: -1.5, middle: -10, chest: -12.5, neck: 14, arm: 162}),
-      torsoStart: .47, reachStart: .26, reachEnd: 1.1
-    }
+    // The higher pivot needs more rib extension to keep the shoulders
+    // behind the feet. Keep the same head angle and overhead reach.
+    contact: contactPose({lean: -5, lumbar: 0, middle: -7, chest: -23, neck: 21, arm: 162}),
+    torsoStart: .47, reachStart: .26, reachEnd: 1.1
   },
   visible: {
-    v1: {
-      // Keep the chest forward as the legs come under. The thigh
-      // compensates for 10° more knee flexion to preserve the foot line.
-      contact: contactPose({lean: 40, lumbar: 1, middle: 1, chest: -2, neck: -12, arm: 64, hip: 5.80, knee: 22}),
-      torsoStart: 0, reachStart: .17, reachEnd: 1.32
-    }
+    // Keep the chest forward as the legs come under. The thigh
+    // compensates for 10° more knee flexion to preserve the foot line.
+    contact: contactPose({lean: 40, lumbar: 1, middle: 1, chest: -2, neck: -12, arm: 64, hip: 5.80, knee: 22}),
+    torsoStart: 0, reachStart: .17, reachEnd: 1.32
   }
 }
 const bottom = {lean: 0, lumbar: 0, middle: 0, chest: 0, neck: 1, shoulder: 179, spread: 4, elbow: 1}
@@ -45,19 +39,13 @@ const bottomLegs = {
   blind: {hip: 8.67, knee: 28},
   visible: straightLegs
 }
-const approved = {blind: 'v3', visible: 'v1'}
 const facing = frame => Math.cos(frame.yaw) < 0 ? -1 : 1
 export const pitchOf = frame => facing(frame) * radToDeg(signed(frame.visualAngle))
 // The forward exit drives the shoulders down. For a back, turn the body
 // as a unit on the toes and specify just the bend between thigh and pelvis.
 const exits = {
   forward: {thigh: 6, lean: 36, lumbar: 1, middle: 6, chest: 6, neck: 4, shoulder: 116},
-  backward: {thigh: 7.5, hip: -3.5, lumbar: 0, middle: -1, chest: -1.5, neck: 2, shoulder: 180}
-}
-
-export function validDraft(id, direction, version) {
-  if (id === 'exit') return Object.hasOwn(exits, direction) && version === 'v1'
-  return id === 'entry' && Object.hasOwn(drafts, direction) && Object.hasOwn(drafts[direction], version)
+  backward: {thigh: 7.5, hip: -3.5, lumbar: 0, middle: -6, chest: -20, neck: 17, shoulder: 180}
 }
 
 // Approximate the turn of the shoulder-to-ankle line due to shape alone.
@@ -97,7 +85,7 @@ function approach(frame, motion, pitch, remaining, progress) {
   pose.shoulder = lerp(start.shoulder, target.shoulder, lift)
 
   pose.knee = lerp(start.knee, target.knee, smoothstep(progress, .55, 1))
-  if (motion === drafts.visible.v1) {
+  if (motion === entries.visible) {
     visibleFold(pose, target, pitch, progress)
   } else {
     pose.lean = lerp(start.lean, target.lean + pitch, torso)
@@ -141,10 +129,8 @@ function compress(frame, target, legs, load, elapsed) {
   return pose
 }
 
-function entryDraft(take, draft, rig) {
-  const motion = drafts[take.direction][draft]
-  // The earlier blind comparison uses the approved draft's pivot.
-  const pivot = motion === drafts.blind.v2 ? drafts.blind.v3 : motion
+export function approvedEntry(take, rig) {
+  const motion = entries[take.direction]
   const touch = take.frames[take.contact]
   const pitch = pitchOf(touch)
   const sweep = take.frames[0].visualAngle - touch.visualAngle
@@ -152,11 +138,11 @@ function entryDraft(take, draft, rig) {
   const travel = level - contactLevel(take.frames.at(-1).hullY)
   const frames = take.frames.map((frame, i) => {
     const turn = frame.visualAngle - touch.visualAngle
-    const sample = profile => i < take.contact
-      ? approach(frame, profile, pitch, facing(touch) * radToDeg(turn), 1 - turn / sweep)
-      : compress(frame, profile.contact, bottomLegs[take.direction],
+    const pose = i < take.contact
+      ? approach(frame, motion, pitch, facing(touch) * radToDeg(turn), 1 - turn / sweep)
+      : compress(frame, motion.contact, bottomLegs[take.direction],
         (level - contactLevel(frame.hullY)) / travel, (i - take.contact) * take.step)
-    return {...frame, pose: sample(pivot), displayPose: pivot === motion ? undefined : sample(motion)}
+    return {...frame, pose, displayPose: undefined}
   })
 
   // Fit the incoming velocity once to retain gravitational acceleration.
@@ -182,7 +168,7 @@ function entryDraft(take, draft, rig) {
       frame.plantX = touch.x + ankle + offset
     }
   })
-  return {...take, draft, frames}
+  return {...take, frames}
 }
 
 // Roll around the toe joint plus the arc of the rounded sock. Fitting
@@ -201,10 +187,6 @@ export function ankleTravel(toe, roll) {
 export function backRoll(t) {
   const u = Math.max(0, (t - .30) / .70)
   return u * u * (1.9 - .9 * u)
-}
-
-export function approvedEntry(take, rig) {
-  return entryDraft(take, approved[take.direction], rig)
 }
 
 // A player can also initiate a back flip off a plain jump. In that
@@ -236,8 +218,11 @@ export function reboundFrames(frames, direction, rig, entry, extension = poses.t
     const push = smoothstep(t, 0, .68)
     const pose = {...start.pose}
     const tilt = pitchOf(frame)
+    // Open the ribs from the bottom of the stroke. The arch reaches
+    // its peak as the toes leave, while the whole body keeps turning.
+    const rise = direction === 'backward' ? MathUtils.smootherstep(t, 0, 1) : turn
     for (const key of ['lumbar', 'middle', 'chest', 'neck']) {
-      pose[key] = lerp(start.pose[key], target[key], turn)
+      pose[key] = lerp(start.pose[key], target[key], rise)
     }
     if (standing) {
       const swing = smoothstep(t, 0, .8)
@@ -258,7 +243,7 @@ export function reboundFrames(frames, direction, rig, entry, extension = poses.t
     // Keep the rib cage over the pelvis through the leg drive. The
     // small residual extension softens as the legs finish pointing.
     pose.lean = direction === 'backward'
-      ? tilt - rotation + (target.hip - straight) * turn ** 2 + (start.pose.lean - pitchOf(start)) * (1 - push)
+      ? tilt - rotation + (target.hip - straight) * rise + (start.pose.lean - pitchOf(start)) * (1 - push)
       : tilt + target.lean * turn
     pose.ankle = thigh - pose.knee - flatPitch + roll
     // The heel is free to round into the cuff before the toes unload.
@@ -291,10 +276,12 @@ export function placeContact(state, rig, support, minY, heightAt, sit) {
   return springPlacement(state, rig.joints, heightAt, sit, contact)
 }
 
-export function contactDraft(take, draft, athlete) {
-  if (!validDraft(take.id, take.direction, draft)) throw RangeError('Unknown contact draft')
+export function contactTake(take, athlete) {
+  const options = take.id === 'entry' ? entries : take.id === 'exit' ? exits : null
+  if (!options || !Object.hasOwn(options, take.direction)) throw RangeError('Unknown contact study')
   const rig = castRig(athlete)
-  if (take.id === 'entry') return entryDraft(take, draft, rig)
+  if (take.id === 'entry') return approvedEntry(take, rig)
   const entry = approvedEntry(take.entry, rig)
-  return {...take, draft, frames: reboundFrames(take.frames, take.direction, rig, entry)}
+  return {...take, frames: reboundFrames(take.frames, take.direction, rig, entry),
+    arch: take.direction === 'backward' ? take.lift : undefined}
 }

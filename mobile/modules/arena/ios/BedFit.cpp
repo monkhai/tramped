@@ -12,15 +12,21 @@ namespace {
 double section(double *d,int count){
     if(count<3 || !(d[1]>=1 && d[1]<=65536 && d[2]>=1 && d[2]<=256))return NAN;
     const int n=int(d[1]),bones=int(d[2]);
-    if(count!=3+8*bones+14*n)return NAN;
+    if(count!=3+8*bones+15*n)return NAN;
     const double *palette=d+3,*p=palette+8*bones;
-    double *result=d+3+8*bones+11*n;
-    for(int i=0;i<n;++i,p+=11,result+=3){
+    double *result=d+3+8*bones+12*n;
+    for(int i=0;i<n;++i,p+=12,result+=3){
         double q[8]{};
         for(int j=0;j<4;++j){
             if(!(p[3+j]>=0 && p[3+j]<bones))return NAN;
             const auto bone=palette+8*int(p[3+j]);
-            for(int k=0;k<8;++k)q[k]+=p[7+j]*bone[k];
+            double weight=p[7+j];
+            if(p[3+j]==3 && bones==48){
+                const double upper=weight*p[11];
+                for(int k=0;k<8;++k)q[k]+=upper*palette[47*8+k];
+                weight-=upper;
+            }
+            for(int k=0;k<8;++k)q[k]+=weight*bone[k];
         }
         const double x=p[0],y=p[1],z=p[2];
         const double a=q[0],b=q[1],c=q[2],s=q[3],g=q[7];

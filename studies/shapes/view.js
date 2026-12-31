@@ -8,6 +8,7 @@ import {fitLeotard} from '../../web/arenas/fabric.js'
 import {gym} from '../../web/arenas/catalog.js'
 import {createTrampoline} from '../trampoline/model.js'
 import {figure} from './figure.js'
+import {isStudy, isTakeoff} from './motion.js'
 
 function project(camera, aspect, takeoff) {
   const span = takeoff ? Math.max(3.22, 2.78 / aspect) : Math.max(2.68, 2.46 / aspect)
@@ -19,7 +20,7 @@ function project(camera, aspect, takeoff) {
   camera.updateMatrixWorld()
 }
 
-// The small diagrams project real rig joints from individual game ticks.
+// The small diagrams project real rig joints from each sampled pose.
 function diagram(ctx, camera, rig, x, width, height) {
   const {joints, sides} = rig
   const at = joint => new Vector3().setFromMatrixPosition(joint.matrixWorld).project(camera)
@@ -28,11 +29,12 @@ function diagram(ctx, camera, rig, x, width, height) {
     const u = at(a), v = at(b)
     parts.push({u, v, thickness, color, depth: u.z + v.z})
   }
-  const {hip, lumbar, middle, chest, neck, head} = joints
+  const {hip, lumbar, middle, chest, upperChest, neck, head} = joints
   bone(hip, lumbar, .18, '#8f98de')
   bone(lumbar, middle, .19, '#969fe2')
   bone(middle, chest, .21, '#9ca5e9')
-  bone(chest, neck, .21, '#a5aef5')
+  bone(chest, upperChest, .21, '#a5aef5')
+  bone(upperChest, neck, .21, '#a5aef5')
   bone(neck, head, .125, '#c7bfd3')
   for (const s of sides) {
     const far = at(s.shoulder).z > at(neck).z
@@ -87,16 +89,16 @@ export function filmstrip(canvas, take, count, athlete) {
     const center = measure(rig, 'center').center
     if (frame.displayPose) rig.applyPose(frame.displayPose, true)
     rig.root.position.copy(center).negate()
-    pivot.rotation.set(0, -frame.yaw, frame.visualAngle ?? frame.angle, 'ZYX')
+    pivot.rotation.set(0, -(frame.visualYaw ?? frame.yaw), frame.visualAngle ?? frame.angle, 'ZYX')
     pivot.updateMatrixWorld(true)
     diagram(ctx, camera, rig, w * i / count, w / count, h)
   }
 }
 
-// Look over the near rail at full compression. Once a clip starts in
-// flight, a flatter side view makes it easier to see the fold.
-const takeoffView = {azimuth: .63, polar: Math.PI / 2 - .69, zoom: 1}
-// Contact drafts use a fixed camera so the full descent and bed travel
+// Keep the takeoff in frame from the bottom of the bed into flight.
+const straightView = {azimuth: 0, polar: 1.48, zoom: 1.24}
+const transitionView = {azimuth: .28, polar: Math.PI / 2 - .14, zoom: 1.12}
+// Contacts use a fixed camera so the full descent and bed travel
 // remain visible together, including the soles at maximum compression.
 const contactView = {azimuth: 0, polar: Math.PI / 2 - .14, zoom: .74}
 const contactTarget = new Vector3(0, 1.04, 0)
@@ -131,7 +133,7 @@ export async function studioView(canvas, athlete) {
     look.light(scene, rig, trampoline)
     shadows = look.contact(trampoline, rig)
     // In profile the near rail obscures the legs during compression.
-    // Cut away only the near side of the apparatus in draft views.
+    // Keep the far rail visible as the camera orbits.
     trampoline.root.traverse(object => {
       if (object.material) object.material.clippingPlanes = [section]
     })
@@ -149,7 +151,7 @@ export async function studioView(canvas, athlete) {
     lens.copy(camera)
     // At the overview scale the hardware stays still. As the reviewer
     // zooms in, recenter on the body so the feet stay in the close-up.
-    const follow = take.draft ? MathUtils.smoothstep(camera.zoom, contactView.zoom, 1.15) : 1
+    const follow = isStudy(take.id) ? MathUtils.smoothstep(camera.zoom, contactView.zoom, 1.15) : 1
     lens.position.addScaledVector(contactTarget, 1 - follow).addScaledVector(position, follow)
     lens.updateMatrixWorld()
     if (renderer) {
@@ -157,7 +159,7 @@ export async function studioView(canvas, athlete) {
       if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
         renderer.setSize(w, h, false)
       }
-      renderer.localClippingEnabled = !!take.draft
+      renderer.localClippingEnabled = showsBed(take)
       section.normal.set(-camera.position.x, 0, -camera.position.z).normalize()
       aim(position)
       // The cutout uses one render pass. Let it set the transparent clear
@@ -171,11 +173,10 @@ export async function studioView(canvas, athlete) {
     }
   }
 
-  const home = take => take.draft ? contactView : showsBed(take) ? takeoffView : airborneView
-  function atHome() {
-    const {azimuth, polar, zoom} = home(state.take)
-    return Math.abs(azimuth - controls.getAzimuthalAngle()) < 1e-6 &&
-      Math.abs(polar - controls.getPolarAngle()) < 1e-6 && Math.abs(zoom - camera.zoom) < 1e-6
+  function home(take) {
+    if (isStudy(take.id)) return contactView
+    if (take.id === 'takeoff-straight' && take.direction === 'backward') return straightView
+    return isTakeoff(take.id) ? transitionView : airborneView
   }
   function restore(settings) {
     const {azimuth, polar, zoom} = settings ?? home(state.take)
@@ -192,10 +193,8 @@ export async function studioView(canvas, athlete) {
     update(next) {
       const changeView = state?.take.id !== next.take.id || state?.take.direction !== next.take.direction ||
         state?.camera !== next.camera
-      const refit = state && !!state.take.draft !== !!next.take.draft && atHome()
       state = next
       if (changeView) restore(next.camera)
-      else if (refit) restore()
       else draw()
     },
     dispose() { resize.disconnect(); controls.dispose(); trampoline.dispose(); renderer?.dispose() }
