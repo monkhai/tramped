@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1016">
+  <link rel="icon" href="data:,">
+  <title>Tramped · Realism v2 Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body data-workspace="turntable" data-layout="side-by-side">
+  <header id="topbar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 32" width="24" height="20">
+          <path d="M0 11 23 0l17 11-7 4L22 8 7 15ZM5 20l17-8 12 8-7 4-6-4-9 4ZM11 29l10-5 7 5-7 3Z"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">TRAMPED</span>
+        <span class="brand-sub">Realism v2 Studio</span>
+      </div>
+    </div>
+
+    <div class="toolbar-sep" aria-hidden="true"></div>
+
+    <div class="seg-group" id="workspace-switch" role="group" aria-label="Workspace">
+      <button type="button" data-workspace="turntable" aria-pressed="true">Turntable &amp; Macro</button>
+      <button type="button" data-workspace="motion" aria-pressed="false">200 Hz Motion Lab</button>
+    </div>
+
+    <div class="seg-group" id="layout-switch" role="group" aria-label="Comparison Layout">
+      <button type="button" data-layout="single" aria-pressed="false" title="Single Pane">1-Up</button>
+      <button type="button" data-layout="side-by-side" aria-pressed="true" title="2-Up Side-by-Side">2-Up</button>
+      <button type="button" data-layout="wipe" aria-pressed="false" title="Split-Wipe Slider">Wipe</button>
+      <button type="button" data-layout="quad" aria-pressed="false" title="4-Up Quad">4-Up</button>
+    </div>
+
+    <div class="seg-group optical-group" id="optical-switch" role="group" aria-label="Optical Mode">
+      <button type="button" data-optical="parity" aria-pressed="true" title="Shared Tier-1/2 Optical Floor for apples-to-apples physics comparison">Parity</button>
+      <button type="button" data-optical="hero" aria-pressed="false" title="Unlock Theory-native Hero Optics (Delta-SSS, Crystal Glints, Aniso IBL)">Hero</button>
+    </div>
+
+    <div class="toolbar-spacer"></div>
+
+    <div class="control-cluster">
+      <div class="seg-group compact" id="athlete-switch" role="group" aria-label="Athlete">
+        <button type="button" data-athlete="male" aria-pressed="true">Male</button>
+        <button type="button" data-athlete="female" aria-pressed="false">Female</button>
+      </div>
+
+      <label class="select-wrap" title="Competition Kit">
+        <span class="sr-only">Kit</span>
+        <select id="kit-select" aria-label="Competition Kit"></select>
+      </label>
+
+      <label class="select-wrap" title="Studio Lighting Rig">
+        <span class="sr-only">Lighting Rig</span>
+        <select id="lighting-select" aria-label="Lighting Rig">
+          <option value="birmingham">Birmingham Bowl</option>
+          <option value="gym">Training Gym</option>
+          <option value="raking">Raking Studio</option>
+        </select>
+      </label>
+
+      <button type="button" id="cloth-res-btn" class="icon-pill" title="Toggle Theory B/C Cloth Resolution (Portable 2k vs High 3k)" aria-pressed="false">2k</button>
+      <button type="button" id="hud-toggle-btn" class="icon-pill" title="Toggle Telemetry HUD (H)" aria-pressed="true">HUD</button>
+      <button type="button" id="inspector-toggle-btn" class="icon-pill" title="Toggle Inspector Panel (I)" aria-pressed="true">Controls</button>
+      <button type="button" id="screenshot-btn" class="icon-pill accent" title="Save Viewport PNG">PNG</button>
+    </div>
+  </header>
+
+  <div id="workspace-body">
+    <main id="stage-wrap">
+      <canvas id="gl-canvas" tabindex="0" aria-label="Realism v2 3D Viewport. Drag to orbit, shift-drag to pan, scroll to zoom."></canvas>
+      <div id="webgpu-layer" aria-hidden="true"></div>
+      <div id="pane-overlays" data-layout="side-by-side"></div>
+
+      <div id="wipe-divider" hidden role="slider" aria-label="Split-Wipe Divider" aria-valuemin="4" aria-valuemax="96" aria-valuenow="50" tabindex="0">
+        <div class="wipe-line"></div>
+        <div class="wipe-handle" aria-hidden="true">
+          <span>◄</span><span>►</span>
+        </div>
+      </div>
+
+      <div id="loading-overlay" role="status" aria-live="polite">
+        <div class="loading-card">
+          <div class="spinner"></div>
+          <span id="loading-text">Initializing Realism v2 Studio…</span>
+        </div>
+      </div>
+    </main>
+
+    <aside id="inspector" aria-label="Studio Controls">
+      <section class="panel-section">
+        <div class="panel-head">
+          <h2>Diagnostic Heatmaps</h2>
+          <span id="heatmap-active-tag" class="mini-tag">Off</span>
+        </div>
+        <div class="chip-grid cols-2" id="heatmap-grid" role="group" aria-label="Diagnostic Heatmaps">
+          <button type="button" data-heatmap="none" aria-pressed="true">Off (Shaded)</button>
+          <button type="button" data-heatmap="strain" aria-pressed="false">λ<sub>min</sub> Strain</button>
+          <button type="button" data-heatmap="streamlines" aria-pressed="false">e<sub>comp</sub> Stream</button>
+          <button type="button" data-heatmap="curvature" aria-pressed="false">κ Curvature</button>
+          <button type="button" data-heatmap="clearance" aria-pressed="false">d<sub>clear</sub> Gap</button>
+          <button type="button" data-heatmap="capsules" aria-pressed="false">24+32 Capsules</button>
+          <button type="button" data-heatmap="activation" aria-pressed="false">Muscle Act</button>
+          <button type="button" data-heatmap="sss" aria-pressed="false">Delta-SSS Box</button>
+        </div>
+      </section>
+
+      <section class="panel-section" id="turntable-panel">
+        <div class="panel-head">
+          <h2>9 Authoritative Poses</h2>
+          <span id="pose-active-tag" class="mini-tag">Standing</span>
+        </div>
+        <div class="chip-grid cols-3" id="pose-grid" role="group" aria-label="Still Poses"></div>
+
+        <div class="panel-head spaced">
+          <h2>Macro Close-Up Bookmarks</h2>
+          <span class="mini-tag">7 + Full</span>
+        </div>
+        <div class="bookmark-list" id="bookmark-list" role="group" aria-label="Macro Camera Bookmarks"></div>
+
+        <div class="panel-head spaced">
+          <h2>Camera Lens</h2>
+          <span id="camera-readout" class="mini-tag mono">24° · 1.00×</span>
+        </div>
+        <div class="chip-grid cols-4" id="zoom-presets">
+          <button type="button" data-zoom="0.45" title="Wide Shot (auto-bypasses Theory C Delta-SSS)">Wide</button>
+          <button type="button" data-zoom="1.0" title="Full Body Framing">Full</button>
+          <button type="button" data-zoom="2.8" title="Close Framing">Close</button>
+          <button type="button" data-zoom="4.0" title="Macro Detail">Macro</button>
+        </div>
+      </section>
+
+      <section class="panel-section" id="motion-panel" hidden>
+        <div class="panel-head">
+          <h2>6 Stress Takes (200 Hz)</h2>
+          <span id="take-active-tag" class="mini-tag">52.7 g</span>
+        </div>
+        <div class="take-list" id="take-list" role="group" aria-label="200 Hz Stress Sequences"></div>
+
+        <div class="panel-head spaced">
+          <h2>Live Kinematic Feed</h2>
+          <span id="launch-badge" class="mini-tag" hidden>LAUNCH IMPULSE</span>
+        </div>
+        <div class="kinematic-grid" id="kinematic-grid">
+          <div class="kin-cell"><span>Contact Load</span><strong id="kin-g">0.00 g</strong></div>
+          <div class="kin-cell"><span>Bed Height</span><strong id="kin-bed">0.000 m</strong></div>
+          <div class="kin-cell"><span>Flip Rate</span><strong id="kin-flip">0.0 rad/s</strong></div>
+          <div class="kin-cell"><span>Twist Rate</span><strong id="kin-twist">0°/s</strong></div>
+          <div class="kin-cell"><span>Root Y</span><strong id="kin-y">0.00 m</strong></div>
+          <div class="kin-cell"><span>Vert Vel</span><strong id="kin-vy">0.0 m/s</strong></div>
+        </div>
+
+        <div class="panel-head spaced">
+          <h2>Determinism Check</h2>
+        </div>
+        <button type="button" id="verify-scrub-btn" class="action-btn">Verify Scrub Invariance</button>
+        <div id="scrub-result" class="scrub-result" aria-live="polite">
+          Jumps forward &amp; backward to target tick and checks vertex/solver delta.
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer id="transport">
+    <!-- Turntable Footer Controls -->
+    <div class="transport-row" id="turntable-transport">
+      <button type="button" id="orbit-play-btn" class="circle-btn" title="Auto-Orbit (Space)" aria-pressed="false">▶</button>
+      <button type="button" id="angle-dec-btn" class="step-btn" title="Back 1° (←)">−1°</button>
+      <output id="angle-output" class="mono-readout">024°</output>
+      <button type="button" id="angle-inc-btn" class="step-btn" title="Forward 1° (→)">+1°</button>
+
+      <div class="scrubber-wrap">
+        <input type="range" id="angle-slider" min="0" max="359" step="1" value="24" aria-label="Orbit Bearing">
+        <div class="angle-stops" id="angle-stops"></div>
+      </div>
+
+      <div class="tool-pill">
+        <button type="button" id="zoom-out-btn" title="Zoom Out">−</button>
+        <button type="button" id="camera-reset-btn" title="Reset Camera">Reset</button>
+        <button type="button" id="zoom-in-btn" title="Zoom In">+</button>
+      </div>
+    </div>
+
+    <!-- 200 Hz Motion Lab Footer Controls -->
+    <div class="transport-row" id="motion-transport" hidden>
+      <button type="button" id="motion-play-btn" class="circle-btn" title="Play / Pause (Space)" aria-pressed="false">▶</button>
+      <button type="button" id="tick-prev-btn" class="step-btn" title="Step Back 1 Tick (−5 ms, [)">−5ms</button>
+      <button type="button" id="tick-next-btn" class="step-btn" title="Step Forward 1 Tick (+5 ms, ])">+5ms</button>
+      <button type="button" id="motion-reset-btn" class="step-btn" title="Reset to Tick 0 Equilibrium (R)">Reset</button>
+
+      <output id="motion-time-output" class="mono-readout wide">0.000s · 000/680</output>
+
+      <div class="scrubber-wrap">
+        <div class="timeline-track">
+          <canvas id="timeline-markers" height="10" aria-hidden="true"></canvas>
+          <input type="range" id="tick-slider" min="0" max="680" step="1" value="0" aria-label="200 Hz Simulation Tick">
+        </div>
+      </div>
+
+      <div class="seg-group compact" id="speed-switch" role="group" aria-label="Playback Speed">
+        <button type="button" data-speed="0.05" aria-pressed="false">0.05×</button>
+        <button type="button" data-speed="0.1" aria-pressed="false">0.1×</button>
+        <button type="button" data-speed="0.25" aria-pressed="true">0.25×</button>
+        <button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
+        <button type="button" data-speed="1.0" aria-pressed="false">1.0×</button>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
