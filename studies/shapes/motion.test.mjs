@@ -161,7 +161,14 @@ test('both backward arm paths follow Free Play yaw and flip from the first tap t
       if (yaw >= Math.PI / 2) quarter ??= index
       if (live.yaw >= Math.PI) half ??= index
       if (live.yaw >= 2 * Math.PI) full ??= index
-      if (half) assert.deepEqual(frame.pose, live.pose)
+      if (half) {
+        // The game still drives the arms and opening. Only the bent
+        // hold adds a little thoracic flexion in the study.
+        const hold = arms === 'bent' && live.pose.twistPull
+        assert.deepEqual(frame.pose, hold
+          ? {...live.pose, middle: 4 * hold, chest: 4 * hold, upperChest: 4 * hold, neck: -3 * hold}
+          : live.pose)
+      }
       peak = Math.max(peak, live.pose.twistPull ?? 0)
     }
     assert.equal(peak, arms === 'bent' ? 1 : 0)

@@ -148,7 +148,7 @@ function checkFlight(take, athlete, t) {
       if (i > lift) assert.ok(previousChest.cross(chest).z > 0, 'chest keeps rotating at ' + i)
       previousChest = chest
     }
-    const arch = -(fitted.upperChest ?? 0)
+    const arch = Math.max(0, -(fitted.upperChest ?? 0))
     if (i === lift) {
       assert.deepEqual([fitted.lumbar, fitted.middle, fitted.chest, fitted.upperChest], [0, -6, -8, -12])
       assert.ok(arch > previousArch)
@@ -217,7 +217,7 @@ for (const athlete of ['male', 'female']) {
         assert.ok(quarter.height.every(h => h < .32), 'both arms close through the quarter')
         if (keyMs === 0) assert.ok(eighth.arch > 5, 'the turn carries the takeoff arch')
         if (keyMs === maxKeyMs) assert.ok(eighth.arch === 0, 'no second arch on a late tap')
-        assert.ok(quarter.arch === 0, 'the spine is neutral by the quarter')
+        assert.ok(quarter.arch <= 0 && quarter.arch > -.2, 'the spine passes through neutral at the quarter')
       }
       // Compare in chest space. A downward sweep in world coordinates
       // can hide the fists first passing the shoulder and rising again.
@@ -236,6 +236,46 @@ for (const athlete of ['male', 'female']) {
         }
         previous = points
       }
+    }
+  })
+
+  test(athlete + ' carries both hands through the quarter and rounds the upper back only in the bent hold', () => {
+    const rig = castRig(athlete)
+    const [right, left] = rig.sides
+    for (const keyMs of [0, 150, maxKeyMs]) for (const arms of ['bent', 'straight']) {
+      const take = library.resolve({id: 'takeoff-twist', direction: 'backward', keyMs, arms})
+      let last, rounding = 0
+      for (let i = take.eighthTwist; i <= take.fullTwist; i++) {
+        const {pose, visualYaw} = take.frames[i]
+        const fit = rig.applyPose(pose, true)
+        // Looking down the long axis removes the somersault. A steady
+        // root can otherwise hide the fists turning the opposite way.
+        const current = {}
+        for (const key of ['shoulder', 'elbow', 'wrist', 'hand']) {
+          const span = point(right[key]).sub(point(left[key]))
+          current[key] = visualYaw + Math.atan2(-span.x, span.z)
+          if (last) {
+            const step = current[key] - last[key]
+            assert.ok(step > 0 && step < .14, key + ' stalls or snaps at ' + i)
+          }
+        }
+        last = current
+        if (i < take.quarterTwist) continue
+        const curve = fit.middle + fit.chest + (fit.upperChest ?? 0)
+        assert.equal(fit.lumbar, 0)
+        assert.equal(fit.hip + fit.lean, 0)
+        assert.equal(fit.knee, 0)
+        if (arms === 'straight') assert.equal(curve, 0)
+        else {
+          assert.ok(i <= take.arrival ? curve >= rounding : curve <= rounding, 'one continuous round and release')
+          if (i === take.arrival) {
+            const chest = point(right.shoulder).lerp(point(left.shoulder), .5).sub(point(rig.joints.hip))
+            assert.ok(chest.x > .035 && chest.x < .06, 'the chest comes slightly forward over the hips')
+          }
+          rounding = curve
+        }
+      }
+      assert.equal(rounding, 0)
     }
   })
 
@@ -346,7 +386,8 @@ for (const athlete of ['male', 'female']) {
       }
       const end = take.frames[take.arrival].pose
       if (shape !== 'twist') assert.deepEqual(airborne.at(-1).pose, end)
-      assert.deepEqual(end, original.frames.at(-1).pose)
+      const saved = original.frames.at(-1).pose
+      assert.deepEqual(end, shape === 'twist' ? {...saved, middle: 4, chest: 4, upperChest: 4, neck: -3} : saved)
       assert.ok(airborne.every(({pose}) => pose.ankle > 0), 'ankles stay pointed')
       if (shape === 'straight' || shape === 'pike') {
         assert.ok(airborne.every(({pose}) => pose.knee === 0), 'knees stay straight')

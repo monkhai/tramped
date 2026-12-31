@@ -93,17 +93,20 @@ function twistPose(start, end, arms, age, action, length, yaw) {
   if (!action) return pose
 
   // The hands start high together. Most of the sweep follows the turn.
-  const sweep = .13 * ease(action, 0, length) + .87 * armSweep(turn, arms === 'straight' ? .44 : .52, .73)
+  const path = arms === 'straight' ? armSweep(turn, .44, .73) : armSweep(turn, .50, .80)
+  const sweep = .13 * ease(action, 0, length) + .87 * path
+  // Leave room between the elbows as the hands cross the face. With
+  // narrow elbows the diagonal wrap turns the fists against the twist
+  // before the quarter, then has to snap them back around.
+  const wide = Math.sin(Math.PI * sweep)
+  pose.spread = lerp(pose.spread, end.spread, sweep) + (arms === 'straight' ? 16 : 24) * wide
   if (arms === 'straight') {
-    const wide = Math.sin(Math.PI * sweep)
     pose.shoulder = lerp(pose.shoulder, end.shoulder, sweep)
-    pose.spread = lerp(pose.spread, end.spread, sweep) + 16 * wide
     pose.elbow = end.elbow * sweep + 3 * wide
     return pose
   }
   pose.shoulder = lerp(pose.shoulder, 17, sweep)
   pose.elbow = lerp(pose.elbow, 150, sweep)
-  pose.spread = lerp(pose.spread, end.spread, sweep)
   // fitArms squares the pull. Ease into that diagonal early, then
   // settle into the exact recorded pose as the fists come together.
   pose.twistPull = 1 - (1 - sweep) ** 2.4
@@ -157,7 +160,13 @@ function twistMotion(flight, release, arms, delay, step) {
   const start = {...release.pose, hip: release.pose.hip + pitch, lean: release.pose.lean - pitch}
   return {eighth, quarter, half, full, at(tick, t, action) {
     const f = flight[tick]
-    const pose = tick < half ? twistPose(start, end, arms, t, action, length, turn[tick]) : f.pose
+    let pose = tick < half ? twistPose(start, end, arms, t, action, length, turn[tick]) : f.pose
+    // As the bent elbows come in, let the upper ribs follow the hands
+    // forward. Keep the hips long and release with the game's arm hold.
+    if (arms === 'bent' && tick >= quarter) {
+      const curl = tick < half ? ease(turn[tick], Math.PI / 2, Math.PI) : f.pose.twistPull
+      if (curl) pose = {...pose, middle: 4 * curl, chest: 4 * curl, upperChest: 4 * curl, neck: -3 * curl}
+    }
     const weight = 1 - ease(t, 0, .070)
     if (weight) {
       pose.hip -= pitch * weight
