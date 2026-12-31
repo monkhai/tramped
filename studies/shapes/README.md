@@ -94,15 +94,28 @@ Each example connects two jumps. Hold Space, press the flip arrow at 155 ms and 
 
 Each exit starts on the lowest frame of its matching recording. The two recordings keep their own incoming angle and bed travel. Free Play applies the same push technique in both directions and starts the next rotation at release. The contact and liftoff markers follow the visible gap between socks and webbing. The game confirms changes of phase over several ticks.
 
-## Play the contact preview
+## Tune a visible entry
 
-Run `npm run build:site` and `npm run preview`. Open [the practice floor](http://127.0.0.1:5280/contact.html) to play, or start with [front → back → back](http://127.0.0.1:5280/contact.html?demo=contact), [under-rotated back](http://127.0.0.1:5280/contact.html?demo=under) or [over-rotated back](http://127.0.0.1:5280/contact.html?demo=over). These runs use ordinary key presses. **End demo** returns to your own session. Use **1×** to slow a demo to half speed. Switch between **Original** and **New contacts** during playback to compare the motion on the same bounce.
+Choose **Visible entry → Tune entry** or open the [short back](http://127.0.0.1:5276/shapes.html#entry/visible?sample=short&time=220&start=62&limit=25). Compare Short, Center, Long and High layout. **Entry starts** jumps to the first eligible frame. Step back once to see what was keeping it out. **Copy frame link** saves the jump, settings and current view. **Free Play** sends the same inputs and settings to the playable preview. From there, pause and choose **Tune entry timing and angles** to return.
 
-- Choose [**Watch twists**](http://127.0.0.1:5280/contact.html?demo=twist) to see two backward full twists. The first queues two quick taps on the bed for bent arms. The second spaces the taps out on the rise for straight arms. Both briefly hold layout to finish the flip. Press **Space** or touch **Jump** to take over.
+| Control | Default | What changes |
+| --- | --- | --- |
+| Time to contact | 220 ms | Wait until less than this much time remains before first touch on the moving bed. The first eligible tick is 215 ms with the default setting. |
+| Start angle | 62° | Wait until the gymnast is closer than this to upright on the last turn. |
+| Landing limit | 25° | Accept a visible feet landing up to this far from upright. Try 24° and 25° on Short. Blind feet landings keep the 23° limit. |
+
+Holding a shape, including **Shift**, or completing a twist keeps the entry off. When the controls are released and both thresholds are met, [the matcher](live-entry.js) chooses a key from the remaining turn, time and chest position. On [High layout](http://127.0.0.1:5276/shapes.html#entry/visible/69/0.1?sample=layout&time=220&start=62&limit=25), step forward from the last held frame to see a late match. A new shape interrupts the entry. The landing limit affects the spring's decision separately.
+
+## Play the Free Play preview
+
+Run `npm run shapes` and open [the practice floor](http://127.0.0.1:5276/contact.html). Press **Space** or touch **Jump** to take over from any demo. **End demo** returns to your own session. Use **1×** to slow a demo to half speed. Switch between **Original** and **Studio** to compare motion on the same bounce.
+
+- [**Watch shapes**](http://127.0.0.1:5276/contact.html?demo=shapes) connects double back pike (**D**), double back tuck (**S**), double back layout (**F**) and a full twist. Both exit directions feed the first shape from the actual push. A late back release builds a smaller arch over the remaining push.
+- [**Triff**](http://127.0.0.1:5276/contact.html?demo=triff) builds height on two bounces. Hold **Shift** or **Exit** for the backward arch or forward set at 90% of the same-charge layout flip rate. Tap **↑**, change to **S**, then release **S** and tap **↑** again. Shift and layout share the same impulse.
+- [**Twists**](http://127.0.0.1:5276/contact.html?demo=twist) shows two backward full twists. The first queues two quick taps on the bed for bent arms. The second spaces the taps out on the rise for straight arms. Both briefly hold layout to finish the flip.
+- Compare [front → back → back](http://127.0.0.1:5276/contact.html?demo=contact), [under-rotated back](http://127.0.0.1:5276/contact.html?demo=under) and [over-rotated back](http://127.0.0.1:5276/contact.html?demo=over). All demos use ordinary key presses.
 - To try it facing right, hold **Space**, charge **←** and release it on the bed. Tap **↑** once for a half or twice for a full. Taps less than 175 ms apart draw the elbows in. Hold **F** briefly after the taps if the flip needs more rotation. Press **R** to recenter.
 - [The live twist](live-twist.js) uses the first accepted half twist from an overhead backward takeoff. A private copy follows the player's actual flip through the half turn. Studio and the preview use the same rotation curve and arm sweep. The live elbow pull responds to later taps. The game still controls the number of turns, landing and score.
-- The contact preview also uses the approved entries and backward exit. The forward exit and the new backward Straight, Pike and Tuck paths stay in Studio. A late input can finish the toe point, but only the extension already reached at liftoff carries into flight.
-- [The entry matcher](live-entry.js) uses the last turn, remaining airtime and current chest angle. A gymnast who has already opened can skip the folded keys. A partially open pike continues from its current pose.
 - [The renderer](free-play.js) follows the actual bed to maximum compression and liftoff. The accepted arrow and the facing at touchdown determine the exit. A late input has less time to build a set. The pose blends into the airborne clip while the controller keeps the flight path and spin. In a committed back, the last 2.8° of the toe point ease out over the first 14 ms of flight. The shorter studio recording shows the full point on its last frame.
 - Both comparison modes use the same experimental damping for horizontal travel on feet. It can change off-center landings. Preview run files record this setting for replay. The contact page has no ranked play or badge awards. The ordinary game uses its existing travel rules.
 
@@ -132,7 +145,7 @@ The viewer is read-only. Use `recordings(saved)(id, direction).frames[index]` fo
 ## Build and check
 
 - `npm run build:shapes` creates the self-contained `dist/shapes.html`. Open it offline or use `npm run build:site` and `npm run preview` for the unlisted [site route](http://127.0.0.1:5280/shapes.html).
-- `npm run build:contact` rebuilds just `dist/contact.html`. Open that file directly for offline play. Run `npm run check:shapes -- --desktop --play` after building both pages to check the live comparison, four demos and keyboard and touch controls.
+- `npm run build:contact` rebuilds just `dist/contact.html`. Keep both HTML files together to move between the editor and Free Play offline. Run `npm run check:shapes -- --desktop --play` after building both pages to check the live comparison, demos, entry editor and keyboard and touch controls.
 - `node --test studies/shapes/*.test.mjs` checks all source recordings against keyboard replays and tests the edited contacts and takeoffs on both gymnasts. Add `--import ./engine/enable.mjs` before `--test` to use the browser's WebAssembly backend.
 - For browser checks, install Playwright with `npm install --no-save playwright-core` and `npx playwright-core install chromium`. Run `npm run build:shapes` followed by `npm run check:shapes`. This also draws the live game and compares 17 joint transforms and bed depth against the recorded source frames for both gymnasts. `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` can point to an existing module and browser. Set `SHAPE_SCREENSHOTS` to a directory for screenshots.
 

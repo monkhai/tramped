@@ -18,6 +18,7 @@ import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
+import {entrySettings,entryQuery} from '../studies/shapes/entry-settings.js'
 import {session} from '../transition/session.js'
 import {Score,formatDifficulty} from './score.js'
 import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
@@ -31,9 +32,10 @@ const pads=all('[data-key]')
 const flipPads=pads.filter(button=>button.dataset.flip)
 const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
+const entry=__CONTACT_REVIEW__?entrySettings(new URLSearchParams(location.search)):null
 const demoLabel=$('demo').getAttribute('aria-label')
 let exampleRun=strongHeightRun
-let startPreview
+let startPreview,entryFall
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -55,7 +57,10 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     new RecordedFlight(meter,clips)
-  if(__CONTACT_REVIEW__)game.settings.controlledTravel=true
+  if(__CONTACT_REVIEW__){
+    Object.assign(game.settings,{controlledTravel:true,entryTime:entry.time,entryStart:entry.start,entryLimit:entry.limit})
+    game.entryFall=state=>entryFall?.(state)
+  }
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -71,7 +76,7 @@ function change(next){
   clear()
   run=next
   const demo=Boolean(run.example)
-  if(__CONTACT_REVIEW__)$('watchTwists').hidden=demo
+  if(__CONTACT_REVIEW__)$('shapeDemos').hidden=demo
   const action=demo?'End demo':demoLabel
   $('demo').setAttribute('aria-label',action)
   $('demo').title=action
@@ -205,7 +210,8 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
+    (__CONTACT_REVIEW__?'Hold Shift for the exit shape at 90% of layout rotation. ':'')+
+    'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
@@ -233,12 +239,18 @@ $('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
 
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
-function press(action,timestamp,twist){
+function press(action,timestamp){
   if(action==='KeyC'){camera.setOpen(!camera.open);return}
   if(action==='KeyR'){recenter();return}
+  if(action==='Shift'&&!run.game.settings.controlledTravel)return
   if(run.example)change(player)
   if(action==='ArrowUp'&&!run.board.ended&&run.game.phase!=='miss'){
-    clock.twist(run.game,timestamp,twist)
+    clock.twist(run.game,timestamp)
+    invalidate()
+    return
+  }
+  if(action==='Shift'&&!run.board.ended&&run.game.phase!=='miss'){
+    clock.press(run.game,action,timestamp)
     invalidate()
     return
   }
@@ -247,7 +259,7 @@ function press(action,timestamp,twist){
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
   if(ranked?.active)clock.press(run.game,action)
-  else run.game.press(action,twist)
+  else run.game.press(action)
   invalidate()
 }
 function release(action,timestamp){
@@ -298,11 +310,11 @@ addEventListener('keydown',e=>{
     saveKeys(assign(map,capturing,e.code),msg)
     return
   }
-  const action=lookup(map,e.code)
+  const action=lookup(map,e.code,run.game.settings.controlledTravel)
   if(!action)return
   e.preventDefault()
   if(e.repeat||physical.has(e.code))return
-  press(action,e.timeStamp,action==='ArrowUp'&&e.shiftKey?.25:undefined)
+  press(action,e.timeStamp)
   physical.set(e.code,action)
 })
 addEventListener('keyup',e=>{
@@ -376,6 +388,7 @@ function display(stats){
   attr(canvas,'data-fall',s.fall?(s.fall.settled?'resting':'falling'):'')
   attr(canvas,'data-bounce',s.count)
   attr(canvas,'data-flip-rate',s.phase==='air'?s.rotation*180/Math.PI:0)
+  if(__CONTACT_REVIEW__)attr(canvas,'data-exit-held',String(s.exitHeld))
   attr(canvas,'data-twist',Math.round(s.twist*360))
   attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')
   attr(canvas,'data-preparing',s.preparing?s.turns[0].shape:'')
@@ -415,11 +428,14 @@ async function init(){
   displayKeys()
   const look=await gameLighting(arenas.athlete,{entry:arenas.current})
   if(__CONTACT_REVIEW__){
-    const {installPreview,examples}=await import('../studies/shapes/free-play.js')
-    installPreview(look,arenas.athlete,invalidate)
-    startPreview=Object.hasOwn(examples,demoLink)?examples[demoLink]:null
-    exampleRun=demoLink==='twist'?examples.contact:startPreview??examples.contact
+    const {installPreview,examples,entryExample}=await import('../studies/shapes/free-play.js')
+    entryFall=installPreview(look,arenas.athlete,invalidate)
+    startPreview=demoLink==='entry'?entryExample(entry.sample):Object.hasOwn(examples,demoLink)?examples[demoLink]:null
+    exampleRun=['over','under','entry'].includes(demoLink)?startPreview:examples.contact
+    $('entryEditor').href='shapes.html?athlete='+arenas.athlete+'#entry/visible?'+entryQuery(entry)
+    $('watchShapes').onclick=()=>startDemo(examples.shapes)
     $('watchTwists').onclick=()=>startDemo(examples.twist)
+    $('watchTriff').onclick=()=>startDemo(examples.triff)
   }
   const world=await stage(canvas,false,arenas,arenas.athlete,look)
   const perf=__PREVIEW_STATS__&&previewMeter(canvas)

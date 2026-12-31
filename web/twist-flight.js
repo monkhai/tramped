@@ -70,7 +70,9 @@ export class TwistFlight extends TimedFlight {
       if(turn.curve===layoutCurve){
         // Sample before the wrap adds its temporary flip boost. Reopening
         // the arms or releasing F can't buy a faster clock on this bounce.
-        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(this))/layoutRate)**2
+        // An exit hold scales somersault rotation but shares the layout
+        // clock for yaw, including the cost sampled before a wrap.
+        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(this,this.exitSpinReference??this.spin))/layoutRate)**2
         turn.cruise+=this.flipCost/2
         turn.end+=this.flipCost*amount
       }

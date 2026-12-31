@@ -9,8 +9,8 @@ import {earlyRelease,poses} from './flight.js'
 const impulseResponse=.9986
 const dragPerSecond=.0003
 
-export function impulseRate({spin,pendingSpin}){
-  return spin+pendingSpin*impulseResponse
+export function impulseRate({spin,pendingSpin},reference=spin){
+  return reference+pendingSpin*impulseResponse
 }
 
 function advanceBlend(state,desired,turn,dt,fullPikeMotion){

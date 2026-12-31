@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch} from './spring-flight.js'
+import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch,trampolineSettings} from './spring-flight.js'
+import {poses} from './flight.js'
 import {springDemo,tripleTuck,twistDemo,heightRun} from './spring-demo.js'
 import {Score} from './score.js'
 import {inputClock} from './input-clock.js'
@@ -16,6 +17,129 @@ function until(g,check,limit=2500){
   }
   assert.fail('Stopped at '+g.stage+' on jump '+g.count+' '+g.notice)
 }
+
+function exitFlight(key,{powered=true,onRise=false,arrow='ArrowLeft'}={}){
+  const g=flight({...trampolineSettings,controlledTravel:true})
+  g.press('Space')
+  if(!powered)g.release('Space')
+  g.press(arrow)
+  until(g,()=>g.phase==='bed')
+  if(onRise)until(g,()=>g.count===1)
+  if(key)g.press(key)
+  g.release(arrow)
+  if(!onRise)until(g,()=>g.count===1)
+  return g
+}
+
+test('the exit hold gets 90% of the total layout rate on passive and powered flips',()=>{
+  for(const powered of [false,true])for(const onRise of [false,true]){
+    const options={powered,onRise,arrow:onRise?'ArrowRight':'ArrowLeft'}
+    const exit=exitFlight('Shift',options),layout=exitFlight('KeyF',options)
+    for(let i=0;i<45;i++){
+      exit.step()
+      layout.step()
+      assert.equal(exit.powered,powered)
+      assert.ok(exit.flipped&&exit.exitHeld)
+      near(exit.rotation,.9*layout.rotation,2e-6)
+      near(exit.angle-exit.startAngle,.9*(layout.angle-layout.startAngle),2e-6)
+      assert.equal(exit.kicks,layout.kicks)
+    }
+    assert.equal(exit.kicks,1)
+    assert.equal(exit.nextShape,'straight')
+    assert.equal(exit.motionShape,undefined)
+    assert.equal(exit.action,'takeoff')
+  }
+  const normal=flight(trampolineSettings)
+  normal.press('Shift')
+  assert.equal(normal.keys.has('Shift'),false)
+  assert.equal(normal.exitHeld,false)
+})
+
+test('switching between exit and layout holds shares one kick and releases into other shapes',()=>{
+  const exit=exitFlight('Shift'),layout=exitFlight('KeyF')
+  for(let i=0;i<24;i++){exit.step();layout.step()}
+  exit.press('KeyF')
+  for(let i=0;i<24;i++){exit.step();layout.step()}
+  assert.equal(exit.exitHeld,false)
+  near(exit.rotation,layout.rotation,2e-6)
+  assert.equal(exit.kicks,1)
+  exit.release('KeyF')
+  exit.step()
+  layout.step()
+  assert.equal(exit.exitHeld,true)
+  near(exit.rotation,.9*layout.rotation,2e-6)
+  assert.equal(exit.kicks,1)
+  exit.press('KeyD')
+  layout.press('KeyD')
+  exit.release('Shift')
+  for(let i=0;i<24;i++){exit.step();layout.step()}
+  assert.equal(exit.nextShape,'pike')
+  assert.equal(exit.action,'pike')
+  assert.equal(exit.kicks,layout.kicks)
+  near(exit.rotation,layout.rotation,2e-6)
+  exit.release('KeyD')
+  for(let i=0;i<24;i++)exit.step()
+  assert.equal(exit.activeShape,'open')
+  assert.equal(exit.exitHeld,false)
+
+  const released=exitFlight('Shift')
+  for(let i=0;i<24;i++)released.step()
+  const heldRate=Math.abs(released.rotation)
+  released.release('Shift')
+  for(let i=0;i<24;i++){
+    released.step()
+    assert.ok(Math.abs(released.rotation)<=heldRate)
+  }
+  assert.equal(released.activeShape,'open')
+  assert.equal(released.kicks,1)
+})
+
+test('Shift keeps the overhead set and mixed layout/exit taps complete the same full twist',()=>{
+  const exit=exitFlight('Shift'),layout=exitFlight('KeyF')
+  for(let i=0;i<25;i++){exit.step();layout.step()}
+  exit.press('ArrowUp')
+  layout.press('ArrowUp')
+  assert.equal(exit.turns[0].entry.shoulder,poses.takeoff.shoulder)
+  for(const g of [exit,layout]){
+    assert.equal(g.twistGoal,.5)
+    g.release('ArrowUp')
+  }
+  for(let i=0;i<18;i++){
+    exit.step()
+    layout.step()
+    assert.equal(exit.yaw,layout.yaw)
+  }
+  exit.press('KeyF')
+  exit.release('Shift')
+  for(const g of [exit,layout]){
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    assert.equal(g.twistGoal,1)
+  }
+  until(exit,()=>exit.twist===1)
+  until(layout,()=>layout.twist===1)
+  assert.equal(exit.t,layout.t)
+  assert.equal(exit.count,layout.count)
+  assert.equal(exit.yaw,layout.yaw)
+})
+
+test('a late exit hold rewinds its edges on the same clock as the flight',()=>{
+  function timed(late){
+    const g=exitFlight()
+    const clock=inputClock(dt=>g.advance(dt),()=>g)
+    clock.at(0)
+    if(late)clock.at(95)
+    assert.ok(clock.press(g,'Shift',12))
+    clock.release(g,'Shift',85)
+    clock.at(120)
+    return g
+  }
+  const expected=timed(false),late=timed(true)
+  assert.equal(late.exitHeld,false)
+  assert.deepEqual(late.spinBlend,expected.spinBlend)
+  assert.equal(late.angle,expected.angle)
+  assert.equal(late.rotation,expected.rotation)
+})
 
 test('the gym has a moving 10 × 6 spring grid and a 70 kg airborne athlete',()=>{
   const g=flight()

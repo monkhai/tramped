@@ -885,7 +885,7 @@ async function contactPreview() {
   const bounce = () => canvas.evaluate(el => Number(el.dataset.bounce))
   const skills = page.locator('#skillTally .skill-name')
   const original = role(page, 'button', 'Original')
-  const contacts = role(page, 'button', 'New contacts')
+  const contacts = role(page, 'button', 'Studio')
   const demo = page.locator('#demo')
   const rate = page.locator('#rate')
   // A paused clock cannot supply the animation frames used for click stability checks.
@@ -960,6 +960,104 @@ async function contactPreview() {
   console.log('Contact preview · near-center sequence, over/under links, motion switch, speed, jump and reset')
 }
 
+async function tuneEntry() {
+  const page = await open()
+  await page.goto(url + '#entry/visible')
+  await role(page, 'button', 'Tune entry').click()
+  const time = role(page, 'slider', 'Time to contact')
+  const angle = role(page, 'slider', 'Start angle')
+  const limit = role(page, 'slider', 'Landing limit')
+  const cue = page.locator('.entry-phase')
+  const result = page.locator('.entry-result')
+  const trial = () => readPosition(new URL(page.url()).hash).trial
+  assert.deepEqual(trial(), {sample: 'short', time: 220, start: 62, limit: 25})
+  await role(page, 'button', 'Entry starts').click()
+  assert.match(await cue.textContent(), /155 ms to contact.*Entry from key/)
+  await page.keyboard.press('ArrowLeft')
+  assert.match(await cue.textContent(), /Waiting for angle/)
+  await time.press('Home')
+  assert.match(await cue.textContent(), /Waiting for time/)
+  await angle.press('ArrowRight')
+  assert.equal(trial().start, 63)
+  await limit.press('ArrowLeft')
+  assert.match(await result.textContent(), /Outside limit/)
+  const miss = await page.locator('.entry-actions a').getAttribute('href')
+  await limit.press('ArrowRight')
+  assert.match(await result.textContent(), /Feet landing/)
+  const land = await page.locator('.entry-actions a').getAttribute('href')
+  await role(page, 'button', 'Reset entry').click()
+  await role(page, 'radio', 'High layout').click()
+  await role(page, 'button', 'Entry starts').click()
+  assert.match(await cue.textContent(), /95 ms to contact.*Entry from key/)
+  await page.keyboard.press('ArrowLeft')
+  assert.match(await cue.textContent(), /100 ms to contact.*Layout held/)
+  await snap(page, 'entry-layout-held')
+  await role(page, 'button', 'Copy frame link').click()
+  const copy = new URL(await page.evaluate(() => window.copied))
+  assert.deepEqual(readPosition(copy.hash).trial, trial())
+  await page.setViewportSize({width: 393, height: 852})
+  await page.goto(copy.href)
+  await page.getByText(/Layout held/).waitFor()
+  await page.locator('canvas[data-mode="3d"]').waitFor()
+  await snap(page, 'entry-tune-phone')
+  await role(page, 'button', 'Return to reference').click()
+  assert.equal(trial(), undefined)
+  await page.close()
+
+  // Follow both links in real Free Play. An angle change in Studio
+  // should affect the spring verdict, not just the label on the slider.
+  for (const [link, accepted] of [[miss, false], [land, true]]) {
+    const game = await open()
+    await game.clock.install()
+    await game.goto(new URL(link, url).href)
+    await game.locator('canvas[data-phase]').waitFor()
+    await game.clock.pauseAt(new Date(await game.evaluate(() => Date.now()) + 500))
+    const editor = new URL(await game.locator('#entryEditor').getAttribute('href'), url)
+    assert.deepEqual(readPosition(editor.hash).trial, {sample: 'short', time: 80, start: 63, limit: accepted ? 25 : 24})
+    const canvas = game.locator('canvas[data-phase]')
+    for (let i = 0; i < 50; i++) {
+      await game.clock.fastForward(80)
+      const phase = await canvas.getAttribute('data-phase')
+      if (phase === 'miss' || (phase === 'bed' && await canvas.getAttribute('data-bounce') === '1')) break
+    }
+    assert.equal(await canvas.getAttribute('data-phase'), accepted ? 'bed' : 'miss')
+    await game.close()
+  }
+  console.log('Entry · timing, angle, held layout, saved frame, phone and live 24°/25° outcomes')
+}
+
+async function playableShapes() {
+  const page = await open()
+  await page.clock.install()
+  await page.goto(new URL('../contact.html?demo=shapes', url).href)
+  await page.locator('#demo[aria-label="End demo"]').waitFor()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500))
+  const canvas = page.locator('canvas[data-phase]')
+  const skills = page.locator('#skillTally .skill-name')
+  const labels = new Set()
+  for (let i = 0; i < 145; i++) {
+    labels.add(await page.locator('#mode').textContent())
+    await page.clock.fastForward(100)
+    if (await canvas.getAttribute('data-bounce') === '5') break
+  }
+  assert.deepEqual([...labels], ['Pike', 'Tuck', 'Straight', 'Twist'])
+  assert.deepEqual(await skills.allTextContents(), ['Double back pike', 'Double back tuck', 'Double back layout', 'Full layout'])
+  await role(page, 'button', 'End demo').click({force: true})
+  await role(page, 'button', 'Watch triff').click({force: true})
+  let held = false
+  for (let i = 0; i < 115; i++) {
+    await page.clock.fastForward(100)
+    const count = await canvas.getAttribute('data-bounce')
+    if (count === '3' && await canvas.getAttribute('data-exit-held') === 'true') held = true
+    if (count === '4') break
+  }
+  assert.ok(held)
+  assert.deepEqual(await skills.allTextContents(), ['Triff half in half out tuck'])
+  await snap(page, 'free-play-triff')
+  await page.close()
+  console.log('Free Play · four connected landings and a Shift triff from two height bounces')
+}
+
 async function playableTwists(touch) {
   const page = await open(touch)
   await page.clock.install()
@@ -989,7 +1087,7 @@ async function playableTwists(touch) {
   async function key(code, down) {
     if (!touch) return down ? page.keyboard.down(code) : page.keyboard.up(code)
     const {x, y, width, height} = await page.locator('button[data-key="' + code + '"]').boundingBox()
-    const id = code === 'Space' ? 1 : 2
+    const id = code === 'Space' ? 1 : code === 'Shift' ? 3 : 2
     await device.send('Input.dispatchTouchEvent', {
       type: down ? 'touchStart' : 'touchEnd', touchPoints: [{id, x: x + width / 2, y: y + height / 2}]
     })
@@ -1024,6 +1122,32 @@ async function playableTwists(touch) {
   await wait(275)
   assert.equal(await canvas.getAttribute('data-twist'), '360')
   await key('Space', false)
+  await page.keyboard.press('KeyR')
+  await key('Space', true)
+  await wait(65)
+  await key('ArrowLeft', true)
+  await wait(690)
+  await key('ArrowLeft', false)
+  await key(touch ? 'Shift' : 'ShiftLeft', true)
+  await wait(375)
+  assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+  assert.ok(Number(await canvas.getAttribute('data-flip-rate')) > 0)
+  await snap(page, touch ? 'free-play-touch-exit' : 'free-play-exit')
+  if (!touch) {
+    await key('ShiftRight', true)
+    await key('ShiftLeft', false)
+    await wait(20)
+    assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+  }
+  await key('ArrowUp', true)
+  await wait(30)
+  await key('ArrowUp', false)
+  await wait(460)
+  assert.equal(await canvas.getAttribute('data-twist'), '180')
+  await key(touch ? 'Shift' : 'ShiftRight', false)
+  await wait(35)
+  assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
+  await key('Space', false)
   await page.close()
 }
 
@@ -1040,6 +1164,8 @@ try {
   await offline()
   if (process.argv.includes('--play')) {
     await contactPreview()
+    await tuneEntry()
+    await playableShapes()
     await playableTwists(false)
     await playableTwists(true)
     console.log('Live twists · two full layouts, replay, keyboard takeover and simultaneous touch controls')

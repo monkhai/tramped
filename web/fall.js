@@ -130,7 +130,7 @@ function platformContact(c,radius,contacts){
 }
 
 export class Fall{
-  constructor(game,terrain=null){
+  constructor(game,terrain=null,sheetLevel=0){
     this.terrain=terrain
     this.safetyPlatforms=game.safetyPlatforms??false
     const a=game.angle,p=game.pose
@@ -143,6 +143,7 @@ export class Fall{
     this.wingImpact=null
     this.settled=false
     const q=this.q=vector(),v=this.v=vector()
+    q[bed]=sheetLevel
     q[hips]=sign*a-p.lean*rad
     q[low]=q[hips]-p.lumbar*rad
     q[mid]=q[low]-p.middle*rad

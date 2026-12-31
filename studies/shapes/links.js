@@ -1,4 +1,5 @@
 import {defaultPair, defaultRate, isBackwardTakeoff, isStudy, validKeyTime, validTake, validTwistArms} from './motion.js'
+import {charges, entryQuery, entrySettings, validEntrySetting} from './entry-settings.js'
 
 export const speeds = [.1, .25, .5, 1]
 
@@ -26,7 +27,15 @@ export function readPosition(hash) {
     return {...fallback, invalid: true}
   }
   const position = {id, direction, rate: rate ? +rate : defaultRate(id, direction), frame: frame === undefined ? undefined : +frame}
-  if (options !== undefined) {
+  if (options !== undefined && id === 'entry' && direction === 'visible') {
+    const params = new URLSearchParams(options)
+    if (!Object.hasOwn(charges, params.get('sample')) || [...params].some(([key, value]) =>
+      params.getAll(key).length > 1 || (key !== 'sample' &&
+        (!/^\d{2,3}$/.test(value) || !validEntrySetting(key, +value))))) {
+      return {...fallback, invalid: true}
+    }
+    position.trial = entrySettings(params)
+  } else if (options !== undefined) {
     const params = new URLSearchParams(options)
     const key = params.get('key'), arms = params.get('arms')
     const count = [...params].length
@@ -49,7 +58,7 @@ export function readPosition(hash) {
   return position
 }
 
-export function takePath({id, direction, keyMs = 0, arms}, ...parts) {
+export function takePath({id, direction, keyMs = 0, arms, trial}, ...parts) {
   if (!validTake(id, direction)) throw RangeError('Choose a valid take')
   if (keyMs !== 0 && (!isBackwardTakeoff(id, direction) || !validKeyTime(keyMs))) {
     throw RangeError('Choose a valid key time')
@@ -58,7 +67,8 @@ export function takePath({id, direction, keyMs = 0, arms}, ...parts) {
   const params = new URLSearchParams()
   if (keyMs) params.set('key', keyMs)
   if (arms === 'straight') params.set('arms', arms)
-  const query = params.toString()
+  if (trial && (id !== 'entry' || direction !== 'visible')) throw RangeError('Choose visible entry')
+  const query = trial ? entryQuery(trial) : params.toString()
   return [id, direction, ...parts].join('/') + (query ? '?' + query : '')
 }
 

@@ -38,10 +38,10 @@ export class LiveRun {
   receive(frame, now) {
     const a = this.attempt
     if (a.result || !Array.isArray(frame) || ++this.frames > 1500) invalid()
-    const [tick,key,down,quarter] = frame
+    const [tick,key,down] = frame
     const beat = frame.length === 1
     if (!Number.isSafeInteger(tick) || tick < a.tick || tick > a.limit + 150) invalid()
-    if (!beat && ((frame.length !== 3 && !(frame.length === 4 && key === 'ArrowUp' && down === 1 && quarter === 1)) ||
+    if (!beat && (frame.length !== 3 ||
         !rankedControls.includes(key) || (down !== 0 && down !== 1) || this.inputs.length >= 512)) invalid()
     if (this.start === null) {
       if (tick !== 0 || key !== 'Space' || down !== 1) invalid()
@@ -56,7 +56,7 @@ export class LiveRun {
     a.advance(tick)
     if (!beat && !a.result) {
       if (a.game.keys.has(key) === Boolean(down)) invalid()
-      a.input(key, down, quarter)
+      a.input(key, down)
       this.inputs.push(frame)
     }
     return a.result
@@ -74,7 +74,8 @@ export function inspectRecording(event, recording) {
   const attempt = simulation(event)
   for (const [tick,key,down,quarter] of recording.inputs) {
     attempt.advance(tick)
-    attempt.input(key,down,quarter)
+    if (key === 'ArrowUp' && down === 1 && quarter === 1) attempt.game.press(key,.25)
+    else attempt.input(key,down)
   }
   attempt.advance(recording.ticks)
   return {result:attempt.result,landings:attempt.landings}

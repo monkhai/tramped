@@ -200,5 +200,6 @@ export function recordings(saved = typeof __CLIPS__ === 'undefined' ? {} : __CLI
     replay ??= twistRecorder(createPracticeFlight(meter, clips), read('takeoff-twist', 'backward'))
     return replay(arms, delay, ticks)
   }
+  read.practice = () => createPracticeFlight(meter, clips)
   return read
 }

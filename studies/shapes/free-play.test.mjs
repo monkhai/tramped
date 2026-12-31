@@ -14,6 +14,7 @@ import {castRig} from '../../web/visuals/rig.js'
 import {createTrampoline, TRAMPOLINE} from '../trampoline/model.js'
 import {figure} from './figure.js'
 import {contactMotion, examples} from './free-play.js'
+import {trialInput} from './entry-settings.js'
 
 const meter = bodyMeter()
 const {clips} = session(poses, await savedClips())
@@ -189,6 +190,145 @@ function sameDraws(dense, sparse) {
   }
 }
 
+function preview(input, settings = {}) {
+  return (game, i) => {
+    if (!i) Object.assign(game.settings, {entryTime: 220, entryStart: 62, entryLimit: 25}, settings)
+    input(game, i)
+  }
+}
+
+test('live entry waits for release, predicted time to contact and remaining angle', t => {
+  const play = playback(t)
+  for (const [sample, settings, ticks] of [
+    ['center', {}, 43], ['short', {}, 31], ['short', {entryTime: 110}, 21],
+    ['layout', {entryTime: 400, entryStart: 100}, 19], ['layout', {entryTime: 80}, 15]
+  ]) {
+    const high = sample === 'layout'
+    const input = preview(game => trialInput(game, sample), settings)
+    const {frames, game} = play(input, high ? 899 : 481, i => i > (high ? 740 : 340))
+    const first = frames.findIndex(f => f.draft)
+    const contact = frames.findIndex(f => f.planted)
+    assert.ok(first > 0 && contact > first)
+    assert.equal(contact - first, ticks, sample)
+    if (high) assert.ok(frames[first].i > 838, 'no keyframe override during the layout hold')
+    assert.equal(game.lastLanding.to, 'feet')
+    const replay = replayRun(runLog(game.snapshot()), meter, clips)
+    assert.equal(replay.settings.entryTime, game.settings.entryTime)
+    assert.equal(replay.settings.entryStart, game.settings.entryStart)
+    assert.equal(replay.settings.entryLimit, 25)
+    assert.deepEqual(replay.lastLanding, game.lastLanding)
+  }
+})
+
+test('the wider landing limit applies to visible feet only and the forecast cannot rescue a miss', () => {
+  for (const [arrow, charge, limit, ok] of [
+    ['ArrowLeft', 77, 24, false], ['ArrowLeft', 77, 25, true],
+    ['ArrowRight', 76, 35, false], ['ArrowRight', 77, 15, true]
+  ]) {
+    const game = new RecordedFlight(meter, clips)
+    const input = preview(somersault(arrow, charge), {controlledTravel: true, entryLimit: limit})
+    for (let i = 0; i < 485 && !game.fall; i++) {
+      input(game, i)
+      game.step()
+    }
+    assert.equal(game.lastLanding.ok, ok, arrow + ' at ' + limit)
+  }
+})
+
+test('open feet can reach a key outside the landing slider and fall from that pose on replay', t => {
+  const play = playback(t, 'female')
+  for (const [charge, impact] of [[72, 450], [77, 443], [88, 447], [91, 458]]) {
+    const input = preview(back(charge), {entryLimit: 15})
+    const {game, frames} = play(input, impact - 1, i => i >= 382)
+    const last = frames.at(-1)
+    assert.ok(last.draft && last.planted)
+    // A fresh renderer has never seen a frame of the approach.
+    game.entryFall = contactMotion('female').entryFall
+    game.step()
+    assert.equal(game.lastLanding.ok, false)
+    assert.ok(game.fall.matchedEntry)
+    assert.ok(Math.abs(game.fall.pose.shoulder - last.fittedShoulder) < 8)
+    assert.ok(Math.abs(game.fall.y - last.y) < .045)
+    assert.ok(Math.abs(game.fall.x - last.x) < .01)
+    assert.ok(game.fall.depth > 0)
+    for (let i = 0; i < 48; i++) game.step()
+    const replay = replayRun(runLog(game.snapshot({athlete: 'female'})), meter, clips)
+    assert.deepEqual(replay.fall.pose, game.fall.pose)
+    assert.equal(replay.fall.y, game.fall.y)
+  }
+  const tight = preview(back(72), {entryStart: 35})
+  const {game, frames} = play(tight, 449, i => i >= 382)
+  assert.ok(!frames.some(f => f.draft))
+  game.entryFall = contactMotion('male').entryFall
+  game.step()
+  assert.ok(game.fall && !game.fall.matchedEntry)
+})
+
+test('a late back release spreads the arch across the remaining push', t => {
+  const play = playback(t)
+  for (const release of [109, 117, 120, 126, 133, 138]) {
+    const {frames} = play(preview(back(release - 31)), 157, i => i >= 104)
+    for (let j = 1; j < frames.length; j++) {
+      const previous = frames[j - 1], current = frames[j]
+      assert.ok(Math.abs(current.spine - previous.spine) < 1.7, 'snap at ' + current.i + ', release ' + release)
+    }
+  }
+})
+
+test('the forward and backward reach keep turning through the set into each grip', t => {
+  const play = playback(t)
+  for (const arrow of ['ArrowRight', 'ArrowLeft']) {
+    const sign = arrow === 'ArrowRight' ? 1 : -1
+    for (const [key, name] of [['KeyD', 'pike'], ['KeyS', 'tuck'], ['KeyF', 'straight']]) {
+      const pose = poses[name]
+      for (const tick of [109, 161]) {
+        const push = somersault(arrow, 78)
+        const {frames} = play(preview((game, i) => {
+          push(game, i)
+          if (i === tick) game.press(key)
+        }), 226, i => i >= 140)
+        for (let j = 1; j < frames.length; j++) {
+          const a = frames[j - 1], b = frames[j]
+          const d = (b.chest - a.chest) * Math.PI / 180
+          assert.ok(sign * Math.sin(d) > 0, name + ' reverses at ' + b.i)
+          assert.ok(Math.abs(b.shoulder - a.shoulder) < 6, name + ' arm jumps at ' + b.i)
+        }
+        const end = frames.at(-1)
+        assert.equal(end.shoulder, pose.shoulder)
+        assert.equal(end.knee, pose.knee)
+        assert.ok(Math.abs(end.fold - pose.hip - pose.lean) < 1e-6)
+      }
+    }
+  }
+})
+
+test('Shift holds each toe-off pose without a dip, then lets go on the replay clock', t => {
+  const play = playback(t)
+  for (const [arrow, spine, fold, shoulder] of [['ArrowLeft', -26, -3.5, 180], ['ArrowRight', 13, 42, 116]]) {
+    const input = preview(somersault(arrow, 82, 'Shift', 250))
+    const frames = play(input, 290, i => i >= 120).frames
+    for (const f of frames.filter(f => f.i >= 142 && f.i <= 250)) {
+      assert.ok(Math.abs(f.spine - spine) < .15 && Math.abs(f.fold - fold) < .15, 'lost set at ' + f.i)
+      assert.ok(Math.abs(f.shoulder - shoulder) < .15 && f.knee === 0)
+    }
+    assert.ok(Math.abs(frames.at(-1).spine) < .01)
+    sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
+  }
+})
+
+test('the triff uses an exit hold and two separate half twists, including on a skipped draw', t => {
+  const play = playback(t)
+  const input = preview(examples.triff.input)
+  const {game, frames} = play(input, 1340, i => i >= 850, .25)
+  const at = i => frames[i - 850]
+  assert.ok(at(952).spine < -25.9 && at(952).turn === 0)
+  assert.ok(at(1040).knee > 100 && Math.abs(at(1040).turn - 180) < 1e-6)
+  assert.ok(Math.abs(at(1265).turn - 360) < 1e-6)
+  assert.equal(game.lastLanding.skill, 'Triff half in half out')
+  assert.equal(game.lastLanding.shape, 'tuck')
+  sameDraws(frames, play(input, 1340, i => i >= 850 && i % 11 === 0, .25).frames)
+})
+
 test('a skipped draw at shape release keeps the same rising key and leg swing', t => {
   const play = playback(t)
   for (const [charge, key, release] of [[64, 'KeyD', 388], [87, 'KeyF', 417], [78, 'KeyS', 340]]) {
@@ -200,18 +340,27 @@ test('a skipped draw at shape release keeps the same rising key and leg swing', 
   }
 })
 
-test('changing shape on descent leaves the matched entry at the same instant between draws', t => {
+test('a tap during entry releases continuously even if the whole tap is between draws', t => {
   const play = playback(t)
   const first = back(82)
-  const input = (game, i) => {
-    first(game, i)
-    if (i === 405) game.press('KeyD')
-    if (i === 411) game.release('KeyD')
+  for (const [key, press, release] of [['KeyD', 405, 411], ['KeyF', 420, 423], ['KeyS', 400, 412], ['Shift', 400, 412]]) {
+    const input = preview((game, i) => {
+      first(game, i)
+      if (i === press) game.press(key)
+      if (i === release) game.release(key)
+    })
+    const draw = i => i >= press - 5 && i <= release + 7
+    const dense = play(input, release + 7, draw, .35).frames
+    const sparse = play(input, release + 7, i => i === press - 1 || i === release + 1 || i === release + 7, .35).frames
+    assert.ok(dense[4].draft)
+    sameDraws(dense, sparse)
+    for (let j = 1; j < dense.length; j++) {
+      const prev = dense[j - 1], f = dense[j]
+      assert.ok(Math.abs(f.shoulder - prev.shoulder) < 6, key + ' shoulder snap at ' + f.i)
+      assert.ok(Math.abs(f.knee - prev.knee) < 17, key + ' knee snap at ' + f.i)
+      assert.ok(Math.abs(f.fold - prev.fold) < 14, key + ' hip snap at ' + f.i)
+    }
   }
-  const dense = play(input, 427, i => i >= 355, .25).frames
-  const sparse = play(input, 427, i => i >= 355 && i % 9 === 0, .25).frames
-  assert.ok(dense.find(f => f.i === 404).draft)
-  sameDraws(dense, sparse)
 })
 
 test('a late pike opens into the matched landing without folding or whipping the legs back', t => {

@@ -7,13 +7,13 @@ export const controls=[...shapes,...flips,'ArrowUp']
 export function pads(send){
   const shape=key=>shapes.includes(key)
   const fingers=new Map()
-  function down(id,key,time,twist){
+  function down(id,key,time){
     if(fingers.has(id))return
     if(!controls.includes(key))return
     for(const other of fingers.values()){
       if(other===key||flips.includes(other)&&flips.includes(key))return
     }
-    const accepted=twist===undefined?send(key,true,time):send(key,true,time,twist)
+    const accepted=send(key,true,time)
     if(accepted!==false)fingers.set(id,key)
   }
   function up(id,time){

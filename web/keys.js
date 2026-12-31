@@ -15,7 +15,10 @@ export function restoreBindings(map){
     return {...standard}
   return Object.fromEntries(ids.map(k=>[k,map[k]]))
 }
-export const lookup=(map,code)=>ids.find(action=>map[action]===code)
+export function lookup(map,code,exitEnabled=false){
+  if(exitEnabled&&(code==='ShiftLeft'||code==='ShiftRight'))return 'Shift'
+  return ids.find(action=>map[action]===code)
+}
 export function assign(map,action,code){
   if(!ids.includes(action)||!bindable(code))throw new RangeError('Unsupported key')
   const next={...map},other=lookup(map,code)

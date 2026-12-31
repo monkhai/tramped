@@ -45,6 +45,23 @@ test('ten linked skills match the rendered physics tick for tick and only earn D
   assert.throws(()=>run.receive([run.attempt.tick+1],33000))
 })
 
+test('live ranked rejects quarter twist and exit inputs while old streams retain quarter twists',()=>{
+  for(const event of ['trampoline','dmt']){
+    for(const edge of [[1,'ArrowUp',1,1],[1,'Shift',1]]){
+      const run=new LiveRun(event)
+      run.receive([0,'Space',1],0)
+      assert.throws(()=>run.receive(edge,run.attempt.tickMs),/Invalid control stream/)
+    }
+  }
+  const run=new LiveRun('trampoline')
+  const {attempt}=run
+  run.receive([0,'Space',1],0)
+  for(let tick=20;!attempt.game.count;tick+=20)run.receive([tick],tick*attempt.tickMs)
+  const tap=attempt.tick,land=tap+350
+  const old={inputs:[[0,'Space',1],[tap,'ArrowUp',1,1],[tap,'ArrowUp',0]],ticks:land}
+  assert.equal(inspectRecording('trampoline',old).landings[0].raw.twist,.25)
+})
+
 // Each observation represents one 5 ms physics tick, just as in a live run.
 function judgeSequence() {
   const judging = new Repetitions()
@@ -162,9 +179,9 @@ test('ranked passes use the same inputs, elapsed time, bed taps and verdict as F
       now=tick*5/.85+.01
       clock.at(now)
       while(practice.inputs[next]?.at===tick){
-        const {key,down,twist}=practice.inputs[next++]
+        const {key,down}=practice.inputs[next++]
         if(!down)clock.release(game,key,now)
-        else if(key==='ArrowUp')clock.twist(game,now,twist)
+        else if(key==='ArrowUp')clock.twist(game,now)
         else clock.press(game,key,now)
       }
       if(tick===20)clock.press(game,'KeyS',now) // ignored during the run

@@ -72,11 +72,11 @@ function primary(at){
 }
 onPress(document.querySelector('[data-key=Space]'),primary)
 const allowed=(g,key)=>available(frame(g,false),key)
-function send(key,down,at,twist){
+function send(key,down,at){
   if(!draw||review||game.ended)return false
   if(down){
     if(arenas.open||help.open)return false
-    if(!pressed(key,clock.press(game,key,at,allowed,twist)))return false
+    if(!pressed(key,clock.press(game,key,at,allowed)))return false
     haptic('press')
   }else if(arenas.open||help.open)game.release(key)
   else clock.release(game,key,at)
@@ -238,7 +238,7 @@ addEventListener('keydown',e=>{
   }
   if(e.code==='KeyV'&&game.phase==='ready')return watch(true)
   if(e.code==='Space')return primary(e.timeStamp)
-  if(controls.includes(e.code))controller.down(e.code,e.code,e.timeStamp,e.code==='ArrowUp'&&e.shiftKey?.25:undefined)
+  if(controls.includes(e.code))controller.down(e.code,e.code,e.timeStamp)
 })
 addEventListener('keyup',e=>controller.up(e.code,e.timeStamp))
 addEventListener('blur',cancel)

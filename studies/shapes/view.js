@@ -151,7 +151,7 @@ export async function studioView(canvas, athlete) {
     lens.copy(camera)
     // At the overview scale the hardware stays still. As the reviewer
     // zooms in, recenter on the body so the feet stay in the close-up.
-    const follow = isStudy(take.id) ? MathUtils.smoothstep(camera.zoom, contactView.zoom, 1.15) : 1
+    const follow = isStudy(take.id) && !take.trial ? MathUtils.smoothstep(camera.zoom, contactView.zoom, 1.15) : 1
     lens.position.addScaledVector(contactTarget, 1 - follow).addScaledVector(position, follow)
     lens.updateMatrixWorld()
     if (renderer) {

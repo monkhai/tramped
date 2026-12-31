@@ -13,12 +13,73 @@ import {figure} from './figure.js'
 import {directions, entrySide, pairs, recordings, shapes, studies} from './motion.js'
 import {frameLink, readPosition} from './links.js'
 import {workspaces} from './workspace.js'
+import {entrySettings} from './entry-settings.js'
+import {entryAngle, entryStart} from './live-entry.js'
+import {pitchOf} from './contact-pose.js'
 
 const saved = await savedClips()
 const read = recordings(saved)
 const meter = bodyMeter()
 const {clips} = session(poses, saved)
 const key = {straight: 'KeyF', pike: 'KeyD', tuck: 'KeyS'}
+
+test('entry requires both strict thresholds on the last turn, including after a half twist', () => {
+  for (const yaw of [0, Math.PI]) {
+    const frames = [-360, -91, -90, -89, -80, -45, 0].map(angle => ({visualAngle: angle * Math.PI / 180, yaw}))
+    assert.equal(entryStart(frames, 6, .005, 220, 90), 3)
+    assert.equal(entryStart(frames, 6, .005, 15, 90), 4)
+    assert.equal(entryStart(frames, 6, .005, 15, 45), 6)
+  }
+})
+
+test('visible trials match the first open key allowed by time and angle, independently of landing tolerance', () => {
+  const library = workspaces(read, 'female')
+  const defaults = entrySettings(new URLSearchParams())
+  const take = trial => library.resolve({id: 'entry', direction: 'visible', trial: {...defaults, ...trial}})
+  const lead = t => (t.contact - t.trial.first) * t.step * 1000
+  const center = take({sample: 'center'}), short = take({sample: 'short'})
+  assert.equal(lead(center), 215)
+  assert.equal(lead(short), 155)
+  assert.ok(Math.abs(pitchOf(short.frames[short.trial.first - 1])) >= defaults.start)
+  assert.ok(Math.abs(pitchOf(short.frames[short.trial.first])) < defaults.start)
+  const late = take({time: 110, start: 100})
+  assert.equal(lead(late), 105)
+  assert.ok(late.trial.startKey > short.trial.startKey)
+  const held = take({sample: 'layout', time: 400, start: 100})
+  assert.ok(entryAngle(held.frames[0], held.frames[held.contact]) < -180)
+  assert.equal(held.trial.first, held.release)
+  assert.ok(held.release > 0 && lead(held) < 110 && held.trial.startKey > 30)
+  assert.ok(Math.abs(pitchOf(held.frames[held.release - 1])) < 62)
+  assert.equal(lead(take({sample: 'layout', time: 80})), 75)
+  const shortest = take({time: 80, start: 35})
+  assert.equal(lead(shortest), 35)
+  for (const t of [shortest, held]) {
+    const approach = t.frames.slice(t.trial.first)
+    for (let i = 1; i < approach.length; i++) {
+      assert.ok(Math.abs(approach[i].pose.shoulder - approach[i - 1].pose.shoulder) < 8)
+    }
+  }
+  const miss = take({limit: 24})
+  assert.equal(miss.trial.accepted, false)
+  assert.equal(miss.frames.length, miss.contact + 1)
+  assert.ok(short.trial.accepted && short.frames.length > short.contact + 1)
+  assert.deepEqual(miss.frames.map(f => f.pose), short.frames.slice(0, miss.contact + 1).map(f => f.pose))
+  assert.equal(take({sample: 'long', limit: 29}).trial.accepted, false)
+  assert.equal(take({sample: 'long', limit: 30}).trial.accepted, true)
+})
+
+test('entry links carry all three controls without changing the original reference or other studies', () => {
+  const link = readPosition('#entry/visible/69/0.25?sample=layout&time=180&start=55&limit=22')
+  assert.deepEqual(link.trial, {sample: 'layout', time: 180, start: 55, limit: 22})
+  const url = new URL(frameLink('https://local.test/shapes.html', {...link, athlete: 'female'}))
+  assert.deepEqual(readPosition(url.hash), link)
+  assert.equal(readPosition('#entry/visible').trial, undefined)
+  assert.equal(readPosition('#entry/visible?sample=center').trial.time, 220)
+  for (const bad of ['time=222', 'time=0', 'time=405', 'start=101', 'limit=36', 'limit=19&limit=20', 'foo=25']) {
+    assert.ok(readPosition('#entry/visible?sample=short&' + bad).invalid)
+  }
+  assert.ok(readPosition('#entry/blind?sample=short').invalid)
+})
 
 function displayTick(game) {
   game.advance(.005 / game.settings.speed)

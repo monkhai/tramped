@@ -99,6 +99,7 @@ function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime}) {
         <canvas ref={canvas} aria-hidden />
         <div className="rail">
           {marker !== null && <span className="lift-mark" style={{left: left(marker)}} />}
+          {take.trial?.matched && <span className="shape-mark" style={{left: left(take.trial.first)}} />}
           {editable && <span className="shape-mark" style={{left: left(take.arrival)}} />}
           <div className="playhead" style={{left: left(cursor)}} />
         </div>
@@ -116,14 +117,20 @@ function Landmarks({take, cursor, seek, count}) {
     ? [['Full compression', 0, 'Compression'], ['Liftoff · Peak arch', take.lift, 'Liftoff'],
        ['Eighth twist', take.eighthTwist, '45°'], ['Quarter twist', take.quarterTwist, '90°'],
        ['Half twist', take.arrival, '180°'], ['Full twist', take.fullTwist, '360°']]
+    : take.trial
+    ? [['Approach', 0], ['First contact', take.contact]]
     : take.id === 'entry'
     ? [['Prep start', 0], ['First contact', take.contact], ['Full compression', end]]
     : [['Full compression', 0], [take.arch === take.lift ? 'Liftoff · Peak arch' : 'Liftoff', take.lift]]
   if (isTakeoff(take.id) && !take.fullTwist) marks.push([arrival[take.id.split('-')[1]], take.arrival ?? end])
+  if (take.trial?.matched) {
+    marks.splice(1, 0, ['Entry starts', take.trial.first])
+    if (end > take.contact) marks.push(['Full compression', end, 'Compression'])
+  }
   // Two turn markers can be just seven frames apart. Keep the buttons
   // evenly spaced when their labels would collide on the time axis.
   const at = frame => (0.5 + (count - 1) * frame / end) / count * 100 + '%'
-  return <div className="landmarks" data-align={!take.fullTwist && (count >= 10 || take.arch === undefined)}>
+  return <div className="landmarks" data-align={!take.trial && !take.fullTwist && (count >= 10 || take.arch === undefined)}>
     {marks.map(([name, frame, short]) =>
       <button key={name} style={{'--at': at(frame)}} aria-current={cursor === frame ? 'step' : undefined}
         aria-label={name} data-arrival={frame === take.arrival || undefined} title={name + ' · Frame ' + frame}
@@ -136,7 +143,7 @@ export function Timeline({playing, play, loop, setLoop, rate, setRate, ...props}
   const last = take.frames.length - 1
   const takeoff = isTakeoff(take.id)
   const landmarks = isStudy(take.id) || takeoff
-  const zero = takeoff ? take.lift : take.id === 'entry' ? last : 0
+  const zero = takeoff ? take.lift : take.trial ? take.contact : take.id === 'entry' ? last : 0
   const ms = Math.round((cursor - zero) * take.step * 1000)
   const yaw = take.frames[cursor].visualYaw ?? take.frames[cursor].yaw
   return <footer data-study={landmarks}>
@@ -144,7 +151,7 @@ export function Timeline({playing, play, loop, setLoop, rate, setRate, ...props}
     <div className="transport">
       <div className="readout">
         <output aria-label="Current frame">Frame <b>{cursor}</b> / {last}</output>
-        {landmarks && <span className="timing" title={'Time relative to ' + (takeoff ? 'liftoff' : 'full compression')}>{ms > 0 ? '+' : ''}{ms} ms</span>}
+        {landmarks && <span className="timing" title={'Time relative to ' + (takeoff ? 'liftoff' : take.trial ? 'first contact' : 'full compression')}>{ms > 0 ? '+' : ''}{ms} ms</span>}
         {take.fullTwist && <span className="timing twist-angle">{Math.round(yaw * 180 / Math.PI)}° twist</span>}
       </div>
       <div className="player">

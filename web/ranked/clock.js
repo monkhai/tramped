@@ -37,17 +37,16 @@ export function controlClock(run,{send,progress,checking,landed,abort}) {
     }
     return true
   }
-  function edge(game,key,down,amount,stamp) {
+  function edge(game,key,down,stamp) {
     const a = run.attempt
     if (run.done || run.ending || !a || a.result || game!==a.game || game.keys.has(key)===!!down) return
     if (origin===undefined) {
       if (key!=='Space' || !down) return
       origin = stamp ?? performance.now()
     }
-    const quarter = key==='ArrowUp' && amount===.25
-    a.input(key,down,quarter)
+    a.input(key,down)
     if (game.keys.has(key)!==!!down) return
-    send(quarter?[a.tick,key,down,1]:[a.tick,key,down])
+    send([a.tick,key,down])
   }
   return {
     // A ranked attempt waits for the first jump. Once started it may see
@@ -76,8 +75,8 @@ export function controlClock(run,{send,progress,checking,landed,abort}) {
       const now = time>1e12 ? time-performance.timeOrigin : time
       return Math.max(0,Math.min(1,(now-origin)/a.tickMs-(a.tick+settled)))
     },
-    press(game,key,stamp) { edge(game,key,1,undefined,stamp) },
+    press(game,key,stamp) { edge(game,key,1,stamp) },
     release(game,key,time) { at(time); edge(game,key,0) },
-    twist(game,time,amount) { at(time); if (game.canStartTwist || game.canQueueTwist) edge(game,'ArrowUp',1,amount) }
+    twist(game,time) { at(time); if (game.canStartTwist || game.canQueueTwist) edge(game,'ArrowUp',1) }
   }
 }

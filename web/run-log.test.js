@@ -51,7 +51,7 @@ test('a paused download includes held controls and replays a resumed run with ca
   assert.deepEqual(read(runLog(g.snapshot())).map(r=>r.type),['run','input','paused'])
 })
 
-test('late quarter and half taps replay once at their fractional input times',()=>{
+test('late half taps replay once at their fractional input times',()=>{
   for(const gap of [174,175]){
     const g=new RecordedFlight(meter,clips)
     g.press('Space')
@@ -59,19 +59,48 @@ test('late quarter and half taps replay once at their fractional input times',()
     const clock=inputClock(seconds=>g.advance(seconds),()=>g)
     clock.at(0)
     clock.at(70)
-    clock.twist(g,21,.25)
+    clock.twist(g,21)
     clock.release(g,'ArrowUp',50)
     clock.at(160)
     clock.at(230)
-    clock.twist(g,21+gap,.5)
+    clock.twist(g,21+gap)
     clock.release(g,'ArrowUp',225)
     const text=runLog(g.snapshot())
     assert.equal(g.turns.at(-1).cadenceFold,Number(gap===174))
     const taps=read(text).filter(e=>e.key==='ArrowUp')
-    assert.deepEqual(taps.map(t=>t.twist),[.25,undefined,.5,undefined])
+    assert.deepEqual(taps.map(t=>t.twist),[.5,undefined,.5,undefined])
     assert.ok(taps.every(t=>t.offsetSeconds>0&&t.offsetSeconds<.005))
     compare(g,text)
   }
+})
+
+test('exit holds round-trip in contact logs and old quarter taps still replay',()=>{
+  const g=new RecordedFlight(meter,clips)
+  g.settings.controlledTravel=true
+  g.press('Space')
+  while(g.phase!=='bed')g.step()
+  g.press('ArrowLeft')
+  g.press('Shift')
+  while(g.stage!=='rebound')g.step()
+  g.release('ArrowLeft')
+  while(!g.count)g.step()
+  g.advance(.2)
+  const held=runLog(g.snapshot())
+  assert.ok(read(held).some(r=>r.key==='Shift'&&r.down))
+  assert.equal(compare(g,held).exitHeld,true)
+  g.release('Shift')
+  g.advance(.1)
+  assert.equal(compare(g,runLog(g.snapshot())).exitHeld,false)
+
+  const old=new RecordedFlight(meter,clips)
+  old.press('Space')
+  while(!old.count)old.step()
+  old.press('ArrowUp',.25)
+  old.release('ArrowUp')
+  old.advance(.25)
+  const historical=runLog(old.snapshot())
+  assert.equal(compare(old,historical).twistGoal,.25)
+  assert.ok(read(historical).some(r=>r.key==='ArrowUp'&&r.twist===.25))
 })
 
 test('a missed landing and the fall after it replay from the downloaded controls alone',()=>{

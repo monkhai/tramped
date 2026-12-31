@@ -150,6 +150,8 @@ function advanceFront(g,dt){
   }
 }
 
+export const entryFade = .09
+
 // The contact study matches a live opening on the simulation clock.
 // Keep one descent and the few changes that can affect its rebound.
 // Resets and input clock replays discard later events automatically.
@@ -157,16 +159,24 @@ function recordApproach(g,dt){
   const bed=g.phase==='bed'&&g.support==='feet'
   if(!bed){
     if(g.phase!=='air'||g.v>=0)return
-    if(g.turns.length||g.nextShape!=='open'){
+    if(g.heldShape||g.turns.length||(!g.settings.entryTime&&g.nextShape!=='open')){
       if(g.contactInputs?.[0].count===g.count)g.contactStop??=g.total-dt
       return
     }
-    // Begin early enough for a full 215 ms approach after a late opening.
-    if(g.airY+.27*g.v-.5*g.gravity*.27**2>1.5)return
+    // This is only the forecast horizon. The first contact tick on the
+    // simulated sheet determines when an open approach can actually start.
+    const lead=g.settings.entryTime&&g.flipped ? .50 : .27
+    if(g.airY+lead*g.v-.5*g.gravity*lead**2>1.5)return
   }
-  if(g.contactInputs?.[0].count===g.count&&g.contactStop==null)return
+  const same=g.contactInputs?.[0].count===g.count
+  if(same&&g.contactStop==null)return
+  // A tap can begin and end between draws. Retain the previous plan
+  // while its pose is still fading, with the cancellation on the new
+  // checkpoint so a replay can reconstruct the same join.
+  const resume=same&&g.total-g.contactStop<entryFade
+  const source=previewFlight(g)
+  g.contactInputs=resume?[...g.contactInputs,source]:[source]
   g.contactStop=null
-  g.contactInputs=[previewFlight(g)]
 }
 
 function jumping(g){
@@ -201,6 +211,23 @@ function recordTwist(g,dt){
   g.twistInput=input
 }
 
+// Store the last edge, not a per-draw fade. A late key, a change of
+// shape and a twist can all interrupt a partly completed exit hold.
+export function exitAmount(input,time){
+  if(!input)return 0
+  const u=smoothstep(time-input.time,0,input.held ? .18 : .14)
+  return lerp(input.from,Number(input.held),u)
+}
+
+function recordExit(g,dt){
+  if(g.phase!=='air'||!g.flipped||g.liftoffSupport!=='feet')return
+  const held=g.exitHeld&&!g.turns.length
+  if(held===!!g.exitInput?.held)return
+  const time=g.total-dt
+  const from=g.t<=dt+1e-9 ? 1 : exitAmount(g.exitInput,time)
+  g.exitInput={time,from,held}
+}
+
 // A checkpoint can be retained for a late key release. Never recycle a
 // mutable spring array under a replay. Pose objects are already immutable.
 export class PlayableSpring extends SpringFlight {
@@ -213,7 +240,7 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.outBounce=null
     this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
-    this.twistInput=null
+    this.twistInput=this.shapeInput=this.exitInput=null
     this.previousFrame=null
     this.bedRelease=null
     this.openingToSeat=false
@@ -225,8 +252,28 @@ export class PlayableSpring extends SpringFlight {
     const speed=this.v
     super.takeoff()
     if(this.settings.controlledTravel){
+      this.shapeInput=this.exitInput=null
       this.footRelease=this.liftoffSupport==='feet'
         ?{depth:this.airY-this.hullY,boost:Math.max(0,this.v-speed)}:null
+    }
+  }
+  posture(dt){
+    const overhead=this.action==='takeoff'
+    super.posture(dt)
+    // Keep the accepted edges of the first reach on the replay clock.
+    // The whole press, or a change of shape, may fall between two draws.
+    if(!this.settings.controlledTravel||this.predicting||!this.flipped||!this.flipInput||this.liftoffSupport!=='feet')return
+    const input=this.shapeInput
+    if(input){
+      if(input.stop==null&&(this.exitHeld||this.nextShape!==input.name)){
+        this.shapeInput={...input,stop:this.total-dt}
+      }
+    }else if(overhead&&!this.exitHeld&&this.heldShape&&this.motionShape&&this.v>0&&armReach(this)===1){
+      const name=this.motionShape
+      // A held exit may already have spent the layout kick. Smooth
+      // only a fresh launch impulse, in the direction of this flip.
+      const boost=this.kicks ? 0 : Math.sign(this.flipInput.request)*this.shapeBoost(name)
+      this.shapeInput={name,time:this.total-dt,boost}
     }
   }
   commitFlip(request){
@@ -268,6 +315,7 @@ export class PlayableSpring extends SpringFlight {
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)
     if(this.settings.controlledTravel&&!this.predicting){
+      recordExit(this,dt)
       recordTwist(this,dt)
       recordApproach(this,dt)
     }

@@ -1,13 +1,16 @@
 import {MathUtils} from 'three'
 import {bodyMeter, poses} from '../../web/flight.js'
+import {Fall} from '../../web/fall.js'
 import {blendTime} from '../../web/release-flight.js'
-import {trampolineSettings} from '../../web/spring-flight.js'
+import {feetApproachLimit, landingSurface, trampolineSettings} from '../../web/spring-flight.js'
 import {castRig} from '../../web/visuals/rig.js'
 import {armReach, contactLevel} from '../../web/visuals/contact.js'
-import {blendPose, previewFlight} from '../../web/visuals/spring-frame.js'
-import {ankleTravel, flatHip, flatPitch, pitchOf, placeContact, reboundFrames} from './contact-pose.js'
-import {entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
+import {blendPose, entryFade, exitAmount, previewFlight} from '../../web/visuals/spring-frame.js'
+import {ankleTravel, exitPose, flatHip, flatPitch, pitchOf, placeContact, reboundFrames} from './contact-pose.js'
+import {entryStart, entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
+import {entryControls, trialInput} from './entry-settings.js'
 import {liveTwist} from './live-twist.js'
+import {duration, shapePose} from './takeoff-pose.js'
 import {entrySide, lowest} from './motion.js'
 
 const {clamp, degToRad, lerp, radToDeg, smoothstep} = MathUtils
@@ -55,11 +58,60 @@ const twists = {...contactRun, label: 'Bent arms', seconds: 4.75,
   }
 }
 
+// Four successive feet-to-feet jumps. Use the same shape holds and
+// releases as the pads, including a layout requested on the rise.
+const shapes = {...contactRun, label: 'Pike', seconds: 9.25,
+  labelAt: jump => ['Pike', 'Tuck', 'Straight', 'Twist'][Math.min(3, jump - 1)],
+  input(game) {
+    const tick = Math.round(game.total / game.stepSize)
+    if (!tick) game.press('Space')
+    if ([14, 385, 800, 1244].includes(tick)) game.press('ArrowLeft')
+    if ([109, 478, 895, 1334].includes(tick)) game.release('ArrowLeft')
+    if (tick === 109) game.press('KeyD')
+    if (tick === 344) game.release('KeyD')
+    if (tick === 478) game.press('KeyS')
+    if (tick === 664) game.release('KeyS')
+    if (tick === 936 || tick === 1356) game.press('KeyF')
+    if (tick === 1163 || tick === 1500) game.release('KeyF')
+    if (tick === 1335 || tick === 1350) game.press('ArrowUp')
+    if (tick === 1340 || tick === 1355) game.release('ArrowUp')
+  }
+}
+
+// Build height on two ordinary bounces, hold the back exit for 155 ms,
+// then tap into a half, tuck and tap again on opening. No preset spin.
+const triff = {...contactRun, label: 'Build height', seconds: 7.15,
+  labelAt: jump => jump < 3 ? 'Build height' : 'Triff half in half out',
+  input(game) {
+    const tick = Math.round(game.total / game.stepSize)
+    if (!tick) game.press('Space')
+    if (tick === 812) game.press('ArrowLeft')
+    if (tick === 900) {
+      game.release('ArrowLeft')
+      game.press('Shift')
+    }
+    if (tick === 968) {
+      game.release('Shift')
+      game.press('KeyS')
+    }
+    if (tick === 1204) game.release('KeyS')
+    if (tick === 953 || tick === 1204) game.press('ArrowUp')
+    if (tick === 960 || tick === 1211) game.release('ArrowUp')
+  }
+}
+
 export const examples = {
   contact: contactRun,
+  shapes,
+  triff,
   twist: twists,
   under: backPair('Under-rotated back', 78, 75),
   over: backPair('Over-rotated back', 87, 66)
+}
+
+export function entryExample(sample) {
+  return {...contactRun, seconds: sample === 'layout' ? 4.85 : 2.75,
+    label: sample === 'layout' ? 'Late layout release' : 'Visible entry', input: game => trialInput(game, sample)}
 }
 
 // Measure rotation separately from the small bend in the set. A straight
@@ -72,10 +124,18 @@ function bodyLine(rig, pose) {
   return radToDeg(Math.atan2(a[12] - b[12], b[13] - a[13]))
 }
 
+// The spring already supplies the flip. Keep each held exit centered on
+// the ankle-to-shoulder line so the pose contributes no extra rotation.
+function normalizedExit(rig, direction) {
+  const pose = exitPose(direction)
+  const line = bodyLine(rig, pose)
+  return {...pose, hip: pose.hip - line, lean: pose.lean + line}
+}
+
 // Until a flip is committed, push vertically over the same toe pad.
 // A foot already behind the hips can extend farther than one out in
 // front. Finish the point in the air once the foot is free to travel.
-function verticalPush(exit, rig, upright, standing, air) {
+function verticalPush(exit, rig, upright, reach, air) {
   const first = exit[0], last = exit.at(-1)
   const advance = Math.sign(Math.cos(first.yaw)) * (last.x - first.plantX)
   // Leave a little heel speed at toe-off even with no flip queued.
@@ -91,9 +151,10 @@ function verticalPush(exit, rig, upright, standing, air) {
     if (!i) return first
     const t = i / (exit.length - 1)
     const u = roll(t)
-    const pose = {...blendPose(first.pose, upright, standing ? smoothstep(t, 0, .68) : u)}
-    if (standing) {
-      for (const key of ['shoulder', 'spread', 'elbow']) pose[key] = frame.pose[key]
+    const pose = {...blendPose(first.pose, upright, reach ? smoothstep(t, 0, .68) : u)}
+    if (reach) {
+      const swing = smoothstep(t, 0, .8)
+      for (const key of ['shoulder', 'spread', 'elbow']) pose[key] = lerp(first.pose[key], reach[key], swing)
     }
     // Use the same leg drive in both paths, including on a late input.
     pose.hip += .49 * (frame.pose.knee - pose.knee)
@@ -110,6 +171,10 @@ function verticalPush(exit, rig, upright, standing, air) {
 function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant) {
   if (Math.abs(Math.cos(game.yaw)) < .999) return
   const sim = previewFlight(game)
+  // Forecast every visible feet approach, including misses outside the
+  // entire slider range. Only the real spring judges the landing. Stop
+  // at the boundary where a front or back drop needs its own surface.
+  if (game.settings.entryTime) sim.settings = {...game.settings, entryLimit: feetApproachLimit}
   const step = game.stepSize
   // A charge changes the final few supported ticks, after the solver
   // starts rotation but before the socks clear the bed. Reuse the
@@ -139,13 +204,31 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   let first = touch - lead
   let entry
   if (landing?.ok && landing.jump === count && landing.to === 'feet' &&
-      landing.flip >= .5 && Number.isInteger(landing.twist * 2) && lead * step >= .07 && low > touch) {
+      landing.flip >= .5 && Number.isInteger(landing.twist * 2) && lead > 0 && low > touch) {
     const direction = entrySide(landing)
-    // A front can unfold almost completely before the studio window.
-    // Catch that motion at release, while the legs are still moving.
-    const opening = direction === 'blind' ? frames[0] : frames[first]
-    if (openingFold(opening.pose, direction)) first = 0
-    entry = matchEntry({direction, step, contact: touch - first, frames: frames.slice(first, low + 1)}, tracks[direction], rig)
+    const {entryTime, entryStart: angle} = game.settings
+    if (entryTime) {
+      first = entryStart(frames, touch, step, entryTime, angle)
+    } else {
+      // Older recordings used a fixed window extended by an opening fold.
+      const opening = direction === 'blind' ? frames[0] : frames[first]
+      if (openingFold(opening.pose, direction)) first = 0
+    }
+    if (first < touch && (entryTime || lead * step >= .07)) {
+      const approach = frames.slice(first, low + 1)
+      // The controller holds a straight shape for Shift. The visual
+      // release can still be in progress when the entry gates open.
+      if (game.flipInput && exitAmount(game.exitInput, time + first * step)) {
+        const back = game.flipInput.request * Math.cos(game.startYaw) > 0
+        const held = normalizedExit(rig, back ? 'backward' : 'forward')
+        for (let j = 0; j < touch - first; j++) {
+          const amount = exitAmount(game.exitInput, time + (first + j) * step)
+          if (!amount) break
+          approach[j] = {...approach[j], pose: blendPose(approach[j].pose, held, amount)}
+        }
+      }
+      entry = matchEntry({direction, step, contact: touch - first, frames: approach}, tracks[direction], rig)
+    }
   }
   if (!entry && low > touch && (!count || landing?.flip < .05) &&
       Math.abs(pitchOf(frames[touch])) < 12 && frames[touch].pose.knee < 3) {
@@ -161,23 +244,25 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   }
   // Leave the last few degrees for the first airborne frames. The
   // standalone exit ends at toe-off and shows the complete point.
-  const exit = reboundFrames(frames.slice(low), 'backward', rig, entry, poses.takeoff.ankle - 2.8)
+  const forward = sim.flipped && sim.flipInput?.request * Math.cos(sim.startYaw) < 0 && !sim.flipInput.airborne
+  const exit = reboundFrames(frames.slice(low), forward ? 'forward' : 'backward', rig, entry, poses.takeoff.ankle - 2.8)
   const last = exit.at(-1)
-  fitRelease(exit, rig)
+  fitRelease(exit, rig, forward ? t => smoothstep(t, .36, 1) : undefined)
   const line = bodyLine(rig, last.pose)
   const previousFrame = exit.at(-2)
   const turning = line + pitchOf(last) - bodyLine(rig, previousFrame.pose) - pitchOf(previousFrame)
   const impulse = Math.abs(radToDeg(last.spin * step))
-  const lag = impulse > 0 ? clamp(1 - turning / impulse, 0, .8) : 0
+  const lag = impulse > 0 ? clamp(1 - (forward ? -turning : turning) / impulse, 0, .8) : 0
   const tilt = entry ? pitchOf(exit[0]) : 0
   const neutral = {...poses.takeoff, hip: flatHip * (1 - air) - tilt, lean: tilt}
-  const push = entry && verticalPush(exit, rig, neutral, entry.direction === 'straight', air)
+  const push = entry && verticalPush(exit, rig, neutral, entry.reach, air)
   const upright = push ? push.at(-1).pose : neutral
   // The sheet can still be accelerating when the sock releases.
   // Carry its last relative speed briefly into the free flight.
   const gap = frame => contactLevel(frame.hullY) - frame.airY
   const liftRate = clamp((gap(last) - gap(previousFrame)) / step, -1, 2)
-  return {entry, exit, count, time, frames, touch, line, lag, priorPlant, start: time + first * step, bottom: time + low * step,
+  return {entry, exit, forward, count, time, frames, touch, line, lag, priorPlant, tilt: sim.contactTilt,
+    start: time + first * step, bottom: time + low * step,
     lift: time + (frames.length - 1) * step, push, upright, liftRate, air, coast}
 }
 
@@ -204,7 +289,7 @@ function sample(frames, index) {
 
 function incoming(plan, frame, pose, step) {
   const {entry, start} = plan
-  if (!entry || frame.time < start) return
+  if (!entry || frame.time < start - 1e-7) return
   const {frames, contact, levels} = entry
   const i = (frame.time - start) / step
   const next = sample(frames, i)
@@ -222,10 +307,68 @@ function incoming(plan, frame, pose, step) {
   return next.pose
 }
 
+// Replay the same jumps as the playable page. Cache the raw
+// spring stroke, then re-fit only the last part of the turn as the user
+// drags. Outside the landing window stop at the first touch, without
+// borrowing a successful compression from a different jump.
+export function entryTrials(practice, athlete) {
+  const rig = castRig(athlete)
+  const tracks = entryTracks(rig)
+  const trials = new Map()
+  function capture(sample) {
+    const game = practice()
+    Object.assign(game.settings, {controlledTravel: true, entryTime: entryControls.time.max,
+      entryStart: entryControls.start.max, entryLimit: entryControls.limit.max})
+    const count = sample === 'layout' ? 2 : 1
+    const held = []
+    while (game.contactInputs?.[0].count !== count) {
+      trialInput(game, sample)
+      game.step()
+      if (game.count === count && game.v < 0 && sample === 'layout') held.push(game.previousFrame)
+      if (game.total > 5 || game.fall) throw Error('Could not record visible entry')
+    }
+    const plan = project(game, rig, tracks)
+    const step = game.stepSize
+    const end = Math.round((plan.bottom - plan.time) / step)
+    const prefix = held.slice(-Math.round(.35 / step))
+    return {step, speed: game.timeScale, frames: [...prefix, ...plan.frames.slice(0, end + 1)],
+      contact: prefix.length + plan.touch, release: prefix.length, tilt: plan.tilt}
+  }
+  return ({sample, time, start, limit}) => {
+    if (!trials.has(sample)) trials.set(sample, capture(sample))
+    const raw = trials.get(sample)
+    const {step, frames, contact, tilt, release} = raw
+    const accepted = landingSurface(tilt, 0, 'open', 'open', 0, limit).to === 'feet'
+    const first = Math.max(release, entryStart(frames, contact, step, time, start))
+    const entry = first < contact && matchEntry({
+      direction: 'visible', step, contact: contact - first, frames: frames.slice(first)
+    }, tracks.visible, rig)
+    const plan = {entry, start: first * step}
+    const shown = frames.slice(0, accepted && entry ? frames.length : contact + 1).map((source, i) => {
+      if (!entry || i < first) return source
+      const frame = {...source, time: i * step}
+      frame.pose = incoming(plan, frame, source.pose, step) ?? source.pose
+      return frame
+    })
+    return {...raw, id: 'entry', direction: 'visible', lift: null, frames: shown,
+      trial: {sample, time, start, limit, first, accepted, matched: !!entry, startKey: entry?.startKey}}
+  }
+}
+
 function setWeight(run, time) {
-  const {plan: {entry, bottom, lift}, armedAt, strength} = run
+  const {plan: {entry, bottom, lift, forward}, armedAt, strength} = run
   if (armedAt == null) return 0
   if (entry && armedAt <= bottom) return strength
+  // A late release used to crossfade into an arch already in progress,
+  // multiplying two rises and cramming the bend into a handful of ticks.
+  // Re-time the bend once, from commitment to toe-off. A short push
+  // earns only part of the arch. Only the foot can finish in the air.
+  if (entry && !forward && armedAt < lift) {
+    const peak = strength * smoothstep(lift - armedAt, 0, .145)
+    if (time <= armedAt) return 0
+    if (time < lift) return peak * smoothstep(time, armedAt, lift) / smoothstep(time, bottom, lift)
+    return lerp(peak, strength, smoothstep(time - lift, 0, .12))
+  }
   const duration = entry ? lerp(.06, .12, smoothstep(armedAt - lift, -.10, 0)) : .10
   // If a late release leaves only part of a set, ease to that amount
   // at toe-off. Only the local shape can keep blending in flight.
@@ -319,13 +462,14 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   // Hand the body back to the existing shape clip as it folds. Do
   // not carry the takeoff arch into a finished tuck.
   const release = Math.max(lift, run.armedAt ?? lift)
-  const amount = weight * open * (1 - smoothstep(time - release, 0, .16))
+  const unload = plan.forward ? .30 : .16
+  const amount = (plan.forward ? launchWeight : weight) * open * (1 - smoothstep(time - release, 0, unload))
   if (!amount) return pose
   const rest = entry?.reach ?? poses.takeoff
   for (const key in poses.takeoff) pose[key] += amount * (last.pose[key] - rest[key])
   // Only the arch already present at toe-off can carry into flight.
   // A late input still finishes the point around the same body line.
-  const arch = launchWeight * open * (1 - smoothstep(age, 0, .16))
+  const arch = launchWeight * open * (1 - smoothstep(age, 0, unload))
   let line = amount * plan.line
   if (amount > arch) {
     const flat = {...last.pose, lumbar: 0, middle: 0, chest: 0, neck: 0}
@@ -358,8 +502,6 @@ function outgoing(run, frame, ordinary, rig) {
   const open = run.foldAt == null ? 1 : 1 - smoothstep(time - run.foldAt, 0, blendTime)
   if (!weight && !base) return
   if (age > 1e-7) return followThrough(run, frame, ordinary, rig, weight, open)
-  // Forward exits return to the usual overhead
-  // takeoff without replaying the old arm downswing after compression.
   const progress = pushProgress(plan, time)
   const index = progress * (exit.length - 1)
   const target = sample(exit, index)
@@ -444,25 +586,27 @@ function carryLaunch(run, game, frame, input) {
 
 // A new shape or twist cancels this approach. Start the fade at the
 // last predicted pose on the input clock, even if it wasn't drawn.
-function interrupt(run, time, frame, ordinary, step) {
+function interrupt(run, time, step) {
   const plan = run?.plan
-  if (!plan || time < plan.start) return
-  const u = smoothstep(frame.time - time, 0, .09)
-  if (u === 1) return
-  if (run.interruption?.time !== time) {
-    const key = plan.frames[Math.round((time - plan.time) / step)]
-    if (!key) return
-    const at = {...key, time}
-    const pose = incoming(plan, at, at.pose, step)
-    if (!pose) return
-    run.interruption = at.planted && run.support ? {...run.support, time} :
-      {time, pose, dy: (at.approachY ?? at.airY) - at.airY}
-  }
-  const last = run.interruption
-  frame.approachY = frame.airY + last.dy * (1 - u)
+  if (!plan || time < plan.start || run.interruption?.time === time) return
+  const key = plan.frames[Math.round((time - plan.time) / step)]
+  if (!key) return
+  const at = {...key, time}
+  const pose = incoming(plan, at, at.pose, step)
+  if (!pose) return
+  const from = fadeEntry(run.interruption, at, pose)
+  run.interruption = at.planted && run.support ? {...run.support, time} :
+    {time, pose: from, dy: (at.approachY ?? at.airY) - at.airY}
+}
+
+// Finish easing away from the old key even when the player has
+// released again. The new target can be another entry or free flight.
+function fadeEntry(last, frame, pose) {
+  if (!last || frame.time >= last.time + entryFade) return pose
+  const u = smoothstep(frame.time - last.time, 0, entryFade)
+  frame.approachY = lerp(frame.airY + last.dy, frame.approachY ?? frame.airY, u)
   if (last.dx && !frame.clearance) frame.stanceX = frame.x + last.dx * (1 - u)
-  frame.pose = blendPose(last.pose, ordinary, u)
-  return {pose: frame.pose, place: placeContact}
+  return blendPose(last.pose, pose, u)
 }
 
 function display(run, frame, pose) {
@@ -480,14 +624,62 @@ function display(run, frame, pose) {
   }}
 }
 
+// Free Play adds the first shape's spin in a single tick. Build part of
+// that speed as the arms leave the set, then the rest by the grip. The
+// area under these two ramps equals the game's extra turn, so the angles
+// and speeds agree again without correcting a player's landing.
+function gatherTurn(t, impulse, length) {
+  if (t <= 0 || t >= length || impulse <= 0) return 0
+  const reach = Math.min(.050, impulse)
+  const speed = 1 - (2 * impulse - reach) / length
+  const gain = t < reach ? speed * t * t / (2 * reach)
+    : speed * (t - reach / 2) + (1 - speed) * (t - reach) ** 2 / (2 * (length - reach))
+  return gain - Math.max(0, t - impulse)
+}
+
+// Keep the set and foot roll of this particular jump. The Studio clock
+// starts at the later of toe-off and the accepted press. A second key
+// hands control back to the live transition from the visible partial fold.
+function liveShape(game, lift, frame, set, ordinary) {
+  const {name, time, stop, boost} = game.shapeInput
+  const start = Math.max(lift, time)
+  const age = Math.max(0, frame.time - start)
+  const elapsed = stop == null ? 0 : clamp(frame.time - stop, 0, age)
+  const remaining = duration[name] - (age - elapsed)
+  if (remaining <= 1e-7) return ordinary
+  // A quick switch can leave the hands overhead while the controller
+  // is already in a grip. Allow the remaining travel, slowing the
+  // first reach to a stop without ever running its clock backwards.
+  const travel = Math.max(blendTime, remaining * .8)
+  if (elapsed >= travel) return ordinary
+  const join = smoothstep(elapsed, 0, travel)
+  const impulse = time + blendTime - game.stepSize - start
+  // In layout the legs stay long. Let the arms start down before
+  // increasing the rate, and finish the change at shoulder height.
+  const turn = name === 'straight' ? gatherTurn(age - .045, impulse - .045, .135)
+    : gatherTurn(age, impulse, duration[name])
+  frame.visualAngle += boost * turn * (1 - join)
+  const t = age - elapsed ** 2 / (2 * travel)
+  const forward = game.flipInput.request * Math.cos(game.startYaw) < 0
+  const pose = shapePose(name, set, poses[name], t, t, forward)
+  return blendPose({...pose, ankle: set.ankle}, ordinary, join)
+}
+
 export function contactMotion(athlete) {
   const rig = castRig(athlete)
   const tracks = entryTracks(rig)
   const runs = new WeakMap()
+  const backHold = normalizedExit(rig, 'backward'), frontHold = normalizedExit(rig, 'forward')
 
   function refresh(run, source) {
     const old = run.plan
     const time = source.total
+    if (source.contactStop != null) {
+      interrupt(run, source.contactStop, source.stepSize)
+      run.plan = project(source, rig, tracks)
+      run.armed = source.armed
+      return
+    }
     if (old && time >= old.lift - 1e-7) return
     const next = project(source, rig, tracks, old)
     run.armed = source.armed
@@ -528,11 +720,7 @@ export function contactMotion(athlete) {
     return run
   }
 
-  return (game, frame, ordinary, enabled = true) => {
-    if (game.phase === 'ready' || game.fall || game.outBounce) {
-      runs.delete(game)
-      return
-    }
+  function current(game) {
     const inputs = game.contactInputs
     let run = runs.get(game)
     if (inputs) {
@@ -547,41 +735,84 @@ export function contactMotion(athlete) {
         refresh(run, run.last)
       }
     }
-    if (game.contactStop != null) {
-      return enabled && interrupt(run, game.contactStop, frame, ordinary, game.stepSize)
+    return run
+  }
+
+  // Reconstruct the last supported tick even if no draw saw it. A miss
+  // keeps the incoming velocity and the sheet already under the socks.
+  // Starting the fall in the controller's open pose drops the arms and
+  // moves the feet through the bed in a single tick.
+  function entryFall(game) {
+    if (game.notice !== 'Rotation unfinished' || game.contactStop != null) return
+    const run = current(game)
+    if (run?.count !== game.count || run.plan?.entry?.direction !== 'visible') return
+    const frame = {...game.previousFrame, time: game.total - game.stepSize}
+    const pose = incoming(run.plan, frame, frame.pose, game.stepSize)
+    if (!pose || !frame.planted) return
+    const {yaw, visualAngle: angle, plantX} = frame
+    const level = Math.min(0, frame.supportLevel ?? contactLevel(frame.hullY))
+    const {vx, v, rotation, gravity, safetyPlatforms} = game
+    return bodyMeter(rig).sole(pose, -yaw, angle, (body, center, sole) => {
+      const x = plantX - (body.joints.ankle.matrixWorld.elements[12] - center.x)
+      const fall = new Fall({pose, angle, yaw, x, airY: sole.height + level, vx, v, rotation, gravity, safetyPlatforms}, null, level)
+      fall.matchedEntry = true
+      return fall
+    })
+  }
+
+  function draw(game, frame, ordinary, enabled = true) {
+    if (game.phase === 'ready' || game.fall || game.outBounce) {
+      runs.delete(game)
+      return
     }
+    let run = current(game)
     if (run?.coast && frame.time < run.plan?.start) run = run.coast
     const bed = game.phase === 'bed' && game.support === 'feet'
     const input = (game.flipped || game.queuedFlip) && game.flipInput
     const facing = Math.cos(game.startYaw)
     const backward = input && Math.abs(facing) > .999 && input.request * facing > 0
+    const amount = enabled && input && game.phase === 'air' ? exitAmount(game.exitInput, frame.time) : 0
+    const held = backward ? backHold : frontHold
+    if (game.contactStop != null) interrupt(run, game.contactStop, game.stepSize)
+    const fading = enabled && run?.interruption && frame.time < run.interruption.time + entryFade
+    const free = amount ? blendPose(ordinary, held, amount) : ordinary
+    function airborne() {
+      if (!amount && !fading) return
+      frame.pose = fading ? fadeEntry(run.interruption, frame, free) : free
+      return {pose: frame.pose, place: placeContact}
+    }
+    if (game.contactStop != null) return airborne()
     if (backward && game.phase === 'air' && game.v > 0 && game.t < .24 && game.liftoffSupport === 'feet' &&
         (!run?.plan || run.count !== game.count - 1)) {
+      const inputs = game.contactInputs
       run = {count: game.count - 1, cursor: inputs?.length, last: inputs?.at(-1), plan: airborneExit(game, frame, rig)}
       runs.set(game, run)
     }
     const plan = run?.plan
-    if (!plan || game.count > run.count + 1 || frame.time < plan.start) return
+    if (!plan || game.count > run.count + 1 || frame.time < plan.start - 1e-7) return airborne()
     // Use the facing and release of this push, even after a half twist
     // or a late input replay. Never borrow the incoming flip.
     const launched = game.count === run.count + 1 && game.flipped
-    const twist = launched && backward && liveTwist(run, game)
-    if (!twist && frame.time >= plan.lift + .54) return
+    const shape = launched && (backward || plan.forward) && game.shapeInput
+    const twist = launched && backward && !shape && liveTwist(run, game)
+    if (!twist && frame.time >= plan.lift + .54 &&
+        (!shape || frame.time >= shape.time + duration[shape.name] + blendTime)) return airborne()
     const committed = bed ? game.queuedFlip : launched
     // A release between the last bed draw and the first air draw leaves
     // a neutral forecast. Keep its stance and add only an airborne set.
     const earliest = launched && !run.armed ? plan.lift : plan.bottom
-    run.armedAt = committed && backward ? Math.max(earliest, input.time) : undefined
-    run.strength = backward ? smoothstep(Math.abs(input.request), 0, .4) : 0
+    const directed = backward || (plan.forward && input && input.request * facing < 0)
+    run.armedAt = committed && directed ? Math.max(earliest, input.time) : undefined
+    run.strength = directed ? smoothstep(Math.abs(input.request), 0, .4) : 0
     run.onRise = committed && input.airborne
-    if (launched && !twist && game.action !== 'takeoff' && run.foldAt == null) {
+    if (launched && !twist && !shape && game.action !== 'takeoff' && run.foldAt == null) {
       run.foldAt = game.total - (game.activeShape === 'open' ? game.blendElapsed : game.t)
     }
     if (!enabled) return
     if (game.phase === 'bed' && game.support !== 'feet') return
     let pose = frame.time <= plan.bottom
       ? incoming(plan, frame, ordinary, game.stepSize)
-      : outgoing(run, frame, twist ? poses.takeoff : ordinary, rig)
+      : outgoing(run, frame, twist || shape ? poses.takeoff : ordinary, rig)
     if (run.coast && plan.entry?.direction === 'straight' && !frame.planted) {
       pose = followCoast(run, frame, ordinary, pose, rig, game.stepSize)
     }
@@ -595,10 +826,23 @@ export function contactMotion(athlete) {
       }
     }
     if (launched && (pose || backward)) carryLaunch(run, game, frame, input)
+    // Preserve the actual toe-off, including a short set on a late
+    // commit. During a new reach, use the held exit as its starting pose.
+    const age = frame.time - plan.lift
+    const weight = amount && age > 1e-7 ? amount * lerp(setWeight(run, plan.lift), 1, smoothstep(age, 0, .12)) : 0
+    const fromHold = weight && (!shape || shape.time >= game.exitInput.time)
+    if (fromHold) {
+      const target = pose && age < .12 ? {...held, ankle: pose.ankle} : held
+      pose = blendPose(pose ?? ordinary, target, weight)
+    }
     if (twist && frame.time > plan.lift) pose = twist(frame, pose ?? poses.takeoff, ordinary)
+    if (shape && frame.time > plan.lift) pose = liveShape(game, plan.lift, frame, pose ?? poses.takeoff, ordinary)
+    if (weight && !fromHold) pose = blendPose(pose ?? ordinary, held, weight)
+    if (fading) pose = fadeEntry(run.interruption, frame, pose ?? free)
     if (!pose) return
     return display(run, frame, pose)
   }
+  return Object.assign(draw, {entryFall})
 }
 
 export function installPreview(look, athlete, invalidate) {
@@ -611,4 +855,5 @@ export function installPreview(look, athlete, invalidate) {
     for (const button of modes) button.setAttribute('aria-pressed', String(mode === button))
     invalidate()
   }
+  return game => active ? preview.entryFall(game) : undefined
 }

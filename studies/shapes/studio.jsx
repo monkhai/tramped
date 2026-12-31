@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowRight, ArrowUpLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Eye, EyeOff, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, X} from 'lucide-react'
+import {ArrowRight, ArrowUpLeft, ArrowUpRight, Check, ChevronDown, ChevronRight, Eye, EyeOff, Focus, Keyboard, Link2, Minimize2, RotateCcw, RotateCw, SlidersHorizontal, X} from 'lucide-react'
 import mark from '../../web/home/assets/mark.svg'
 import {readAthlete} from '../../web/home/options.js'
 import {icon} from '../../pose/icons.js'
@@ -11,6 +11,8 @@ import {Timeline} from './timeline.jsx'
 import {clamp, directions, entries, groupName, isBackwardTakeoff, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
 import {frameLink, readPosition, takePath} from './links.js'
 import {workspaces} from './workspace.js'
+import {entryControls, entryQuery, entrySettings} from './entry-settings.js'
+import {entryAngle} from './live-entry.js'
 
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
@@ -86,6 +88,8 @@ const choice = {
   backward: <><RotateCcw />Backward</>
 }
 const entryChoice = {blind: <><EyeOff />Blind</>, visible: <><Eye />Visible</>}
+const samples = {short: 'Short', center: 'Center', long: 'Long', layout: 'High layout'}
+const defaults = entrySettings(new URLSearchParams())
 const cameras = [undefined, {azimuth: 0, polar: Math.PI / 2, zoom: 1},
   {azimuth: Math.PI / 2, polar: Math.PI / 2, zoom: 1}]
 
@@ -101,6 +105,44 @@ function normalizeAddress(link) {
   // Back/Forward should resume this take after the reviewer has scrubbed
   // away from a ticket's starting frame. A newly opened link stays exact.
   history.replaceState({shapeStudio: true}, '', hash)
+}
+
+function EntryEditor({take, cursor, change}) {
+  const {trial, tilt} = take
+  if (!trial) return <div className="tune-entry">
+    <Button variant="ghost" onClick={() => change(defaults)}><SlidersHorizontal />Tune entry</Button>
+  </div>
+  const {sample, first, accepted, matched, startKey} = trial
+  const angle = -entryAngle(take.frames[cursor], take.frames[take.contact])
+  const ms = Math.round((take.contact - cursor) * take.step * 1000)
+  const wait = cursor < take.release ? 'Layout held' : ms >= trial.time ? 'Waiting for time' : 'Waiting for angle'
+  const phase = ms <= 0 ? !accepted ? 'Outside limit' : ms ? 'Compression' : 'First contact'
+    : cursor < first ? wait : matched ? 'Entry from key ' + Math.round(startKey) : 'Free flight'
+  const verdict = !accepted ? 'Outside limit' : matched ? 'Feet landing' : 'No entry'
+  return <section className="entry-editor" aria-label="Visible entry settings">
+    <div className="entry-options">
+      <Choices label="Test jump" options={samples} value={sample} onChange={sample => change({...trial, sample})} />
+      <div className="entry-result" data-match={accepted && matched} aria-live="polite">
+        {Math.abs(tilt).toFixed(1)}° {tilt < 0 ? 'short' : 'over'} · <b>{verdict}</b>
+      </div>
+      <div className="entry-actions">
+        <Tool name="Reset entry" hint="Reset timing and angles" onClick={() => change({...defaults, sample})}><RotateCcw /></Tool>
+        <a href={'contact.html?demo=entry&' + entryQuery(trial) + '&athlete=' + athlete} target="_blank" rel="noopener">Free Play <ArrowUpRight /></a>
+        <Tool name="Return to reference" hint="Return to the reference entry" onClick={() => change()}><X /></Tool>
+      </div>
+    </div>
+    <div className="entry-angles">
+      {Object.entries(entryControls).map(([key, {label, min, max, step, hint}]) =>
+        <label key={key}>
+          <span>{label} <b>{trial[key]}{key === 'time' ? ' ms' : '°'}</b></span>
+          <input type="range" min={min} max={max} step={step} value={trial[key]} aria-label={label}
+            aria-valuetext={trial[key] + (key === 'time' ? ' milliseconds' : ' degrees')}
+            onChange={e => change({...trial, [key]: +e.target.value})} />
+          <small>{hint}</small>
+        </label>)}
+    </div>
+    <div className="entry-phase">{ms > 0 && <>{ms} ms to contact · {Math.abs(angle).toFixed(1)}° {angle > 0 ? 'to' : 'past'} upright · </>}{phase}</div>
+  </section>
 }
 
 function Studio() {
@@ -131,7 +173,7 @@ function Studio() {
     if (!playing && (position.fresh || frame === last)) seek(0)
     setPlaying(!playing)
   }
-  function changeTakeoff(changes, commit) {
+  function changeSettings(changes, commit) {
     setPlaying(false)
     setPosition(p => ({...p, ...changes}))
     if (commit) {
@@ -139,8 +181,15 @@ function Studio() {
       history.replaceState({shapeStudio: true}, '', new URL(link).hash)
     }
   }
+  function changeTrial(trial) {
+    const next = library.resolve({...position, trial})
+    const reset = trial?.sample !== position.trial?.sample
+    const frame = reset ? trial ? Math.round((next.trial.first + next.contact) / 2) : next.contact
+      : Math.min(position.frame, next.frames.length - 1)
+    changeSettings({trial, frame, fresh: reset || position.fresh}, true)
+  }
   function setKeyTime(keyMs, commit) {
-    changeTakeoff({keyMs}, commit)
+    changeSettings({keyMs}, commit)
   }
   function switchTake(next, message = '') {
     library.remember(position, view.current?.camera())
@@ -286,7 +335,7 @@ function Studio() {
             <div className="twist-options">
               {picker}
               <Choices label="Twist arms" className="twist-arms" options={{straight: 'Straight arms', bent: 'Bent arms'}}
-                value={take.arms} onChange={arms => changeTakeoff({arms}, true)} />
+                value={take.arms} onChange={arms => changeSettings({arms}, true)} />
             </div>
           ) : picker}
           <div className="actions">
@@ -301,6 +350,7 @@ function Studio() {
             onClick={() => setFocus(false)}><Minimize2 /></Tool>}
           {notice && <div role="status">{notice}</div>}
         </Stage>
+        {study === 'entry/visible' && !focus && <EntryEditor take={take} cursor={frame} change={changeTrial} />}
         <Timeline {...{take, athlete, seek, playing, play, loop, setLoop, rate, track, setKeyTime}} cursor={frame}
           setRate={value => setPosition(p => ({...p, rate: value}))} />
       </main>

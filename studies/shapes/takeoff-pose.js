@@ -11,7 +11,7 @@ import {figure} from './figure.js'
 import {isTakeoff, keyStep, maxKeyMs, validKeyTime, validTwistArms} from './motion.js'
 
 const {lerp, smoothstep: ease} = MathUtils
-const duration = {straight: .270, pike: .310, tuck: .245}
+export const duration = {straight: .270, pike: .310, tuck: .245}
 
 function arc(t, start, peak, end) {
   return ease(t, start, peak) - ease(t, peak, end)
@@ -32,7 +32,7 @@ function setPose(start, carry, arch) {
 
 // age is time in flight, t is time since the key press. Close the hips
 // and knees independently of the reach so the hands clear the shins.
-function shapePose(name, start, end, t, age) {
+export function shapePose(name, start, end, t, age, forward = false) {
   const length = duration[name]
   if (t >= length) return end
   const pike = name === 'pike', tuck = name === 'tuck'
@@ -43,13 +43,15 @@ function shapePose(name, start, end, t, age) {
   const close = t + (tuck ? .027 : pike ? .010 : 0) * gather
   const reach = pike ? close : t
   const folding = pike || tuck
-  const carry = extension(age, t, .270, pike ? .055 : tuck ? .090 : .125)
-  const arch = extension(age, t, .235, folding ? .060 : .085)
-  if (!t) return setPose(start, carry, arch)
   // A held key starts gathering on the very first airborne tick. Only
   // the elbow bend waits for the hands to sweep past the shoulders.
   const fold = ease(close, 0, length)
   const trunk = ease(close, 0, length - .01)
+  // A forward set is already flexed. Carry that flexion into the
+  // reach instead of opening it like a back arch and closing again.
+  const carry = forward ? 1 - fold : extension(age, t, .270, pike ? .055 : tuck ? .090 : .125)
+  const arch = forward ? 1 - trunk : extension(age, t, .235, folding ? .060 : .085)
+  if (!t) return setPose(start, carry, arch)
   const swing = ease(reach, 0, length)
   const bend = ease(reach, pike ? .083 : .105, length)
   const pose = {...end}

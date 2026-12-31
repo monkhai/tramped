@@ -48,6 +48,12 @@ const exits = {
   backward: {thigh: 7.5, hip: -3.5, lumbar: 0, middle: -6, chest: -20, neck: 17, shoulder: 180}
 }
 
+// Airborne version of the same toe-off key, without a bed constraint.
+export function exitPose(direction) {
+  const {thigh, hip, lean, ...upper} = exits[direction]
+  return {...poses.takeoff, ...upper, hip: thigh, lean: lean ?? hip - thigh}
+}
+
 // Approximate the turn of the shoulder-to-ankle line due to shape alone.
 // The torso and shin span 38% and 30% of that line in the straight rig.
 function turnFromBend(flexion, knee) {
@@ -220,13 +226,14 @@ export function reboundFrames(frames, direction, rig, entry, extension = poses.t
     const tilt = pitchOf(frame)
     // Open the ribs from the bottom of the stroke. The arch reaches
     // its peak as the toes leave, while the whole body keeps turning.
-    const rise = direction === 'backward' ? MathUtils.smootherstep(t, 0, 1) : turn
+    const rise = direction === 'backward' ? smoothstep(t, 0, 1) : turn
     for (const key of ['lumbar', 'middle', 'chest', 'neck']) {
       pose[key] = lerp(start.pose[key], target[key], rise)
     }
     if (standing) {
       const swing = smoothstep(t, 0, .8)
       for (const key of ['shoulder', 'spread', 'elbow']) pose[key] = lerp(start.pose[key], entry.reach[key], swing)
+      if (direction === 'forward') pose.shoulder = lerp(pose.shoulder, target.shoulder, t * t)
     } else {
       pose.shoulder = lerp(start.pose.shoulder, target.shoulder, t * t)
       pose.elbow = lerp(start.pose.elbow, 0, push)

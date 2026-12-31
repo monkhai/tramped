@@ -40,6 +40,21 @@ export function matchingFrame(angles, angle) {
   return i - 1 + (angle - angles[i - 1]) / (angles[i] - angles[i - 1])
 }
 
+// Measure from the upright of the final turn, even when a high jump
+// still has more than 180° to go. Keep the gate, key and readout aligned.
+export function entryAngle(frame, touch) {
+  return pitchOf(touch) + Math.sign(Math.cos(touch.yaw)) * radToDeg(frame.visualAngle - touch.visualAngle)
+}
+
+// recordApproach starts a new forecast at the first unheld tick.
+export function entryStart(frames, contact, step, time, maxAngle) {
+  const ticks = Math.ceil(time / (step * 1000)) - 1
+  for (let i = Math.max(0, contact - ticks); i < contact; i++) {
+    if (Math.abs(entryAngle(frames[i], frames[contact])) < maxAngle) return i
+  }
+  return contact
+}
+
 function sample(frames, index) {
   const a = frames[Math.floor(index)], b = frames[Math.ceil(index)]
   return {pose: blendPose(a.pose, b.pose, index % 1), pitch: lerp(pitchOf(a), pitchOf(b), index % 1)}
@@ -204,11 +219,21 @@ function approachPose(matched, live, contact, blend, direction) {
   const start = fittedPose(live[0].pose).shoulder
   const speed = (matched[contact].pose.shoulder - start) / contact
   const late = blind ? smoothstep(speed, 2.6, 4) : smoothstep(speed, 3.3, 4.6)
-  const end = contact + (blind ? .68 : .6) * (matched.length - 1 - contact)
+  const bottom = matched.length - 1
+  // A smoothstep reaches 1.5 times the mean rate. Allow the arms to
+  // use the whole compression on a short approach (about 7.5°/tick).
+  const swing = Math.abs(matched[bottom].pose.shoulder - start)
+  const end = Math.min(bottom, Math.max(contact + (blind ? .68 : .6) * (bottom - contact), swing / 5))
+  const finish = Math.min(14, bottom)
   for (const [i, frame] of matched.entries()) {
     if (i < contact) {
       const pose = blendPose(live[i].pose, frame.pose, smoothstep(i, 0, blend))
       frame.pose = folded ? blendPose(pose, unfold(live, matched[contact], contact, i), folded) : {...pose}
+    }
+    // Continue a very late opening on the loaded sheet. Do this before
+    // fitting the shoulder so the arm swing only accelerates once.
+    if (contact < finish && i > 0 && i < finish) {
+      frame.pose = blendPose(live[Math.min(i, contact - 1)].pose, frame.pose, smoothstep(i, 0, finish))
     }
     if (late) {
       const reach = lerp(start, matched.at(-1).pose.shoulder, smoothstep(i, 0, end))
@@ -280,11 +305,10 @@ export function matchEntry(take, track, rig) {
   if (!(travel > 0)) return
   const tilt = pitchOf(touch)
   const facing = Math.sign(Math.cos(touch.yaw))
-  const phase = frame => matchingFrame(angles,
-    sign * (tilt + facing * radToDeg(frame.visualAngle - touch.visualAngle)))
+  const phase = frame => matchingFrame(angles, sign * entryAngle(frame, touch))
   // Match the angle on entry. Give the clock more weight as the feet
   // approach the bed, leaving room to finish opening during compression.
-  const first = phase(frames[0])
+  const first = Math.max(0, phase(frames[0]))
   const last = phase(touch)
   const expected = lerp(last, hit, .7)
   const angularArrival = clamp(expected, hit - 7, hit + 7)
@@ -320,6 +344,7 @@ export function matchEntry(take, track, rig) {
   // A very late opening leaves time to go straight to the next key.
   // Don't replay a full 215 ms fold in the last few ticks of a layout.
   const room = smoothstep(contact, 17, 32)
+  const startKey = clamp(lerp(arrival, first, room), 0, arrival)
   const matched = frames.map((frame, i) => {
     let pose
     if (i < contact) {
@@ -329,7 +354,7 @@ export function matchEntry(take, track, rig) {
       // A fast layout can lose most of its spin as it opens. Measure
       // progress along the remaining turn so the arms never rewind.
       const progress = last > first ? lerp(time, (angular - first) / (last - first), .3) : time
-      const index = clamp(lerp(lerp(arrival, first, room), arrival, progress), 0, arrival)
+      const index = clamp(lerp(startKey, arrival, progress), startKey, arrival)
       const source = sample(keys, index)
       const flat = smoothstep(time, .65, 1)
       const knee = index >= hit ? keys[hit].pose.knee : lerp(source.pose.knee, keys[hit].pose.knee, flat)
@@ -370,7 +395,7 @@ export function matchEntry(take, track, rig) {
     if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1))
   }
   liftChest(rig, matched, contact, sign)
-  return {...take, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
+  return {...take, startKey, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
 }
 
 // The planted foot fixes one end of the rebound. The solver's horizontal

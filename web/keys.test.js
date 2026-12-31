@@ -37,3 +37,11 @@ test('A has no default action and cannot be assigned as an action',()=>{
   assert.equal(lookup(standard,'KeyA'),undefined)
   assert.throws(()=>assign(standard,'KeyA','KeyB'),RangeError)
 })
+
+test('both Shift keys map to the exit hold only in the contact study',()=>{
+  for(const code of ['ShiftLeft','ShiftRight']){
+    assert.equal(lookup(standard,code,true),'Shift')
+    assert.equal(lookup(standard,code),undefined)
+    assert.equal(bindable(code),false)
+  }
+})
