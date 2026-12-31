@@ -51,8 +51,8 @@ export async function buildStudio({minify = !process.argv.includes('--dev')} = {
   const clips = await savedClips()
 
   const result = await build({
-    entryPoints: [join(here, 'app.js')],
-    outfile: join(outDir, 'app.js'),
+    entryPoints: [join(here, 'app.js'), join(here, 'uv-proof.js')],
+    outdir: outDir,
     bundle: true,
     minify,
     sourcemap: process.argv.includes('--dev') ? 'inline' : false,
@@ -77,6 +77,7 @@ export async function buildStudio({minify = !process.argv.includes('--dev')} = {
   })
 
   await copyFile(join(here, 'index.html'), join(outDir, 'index.html'))
+  await copyFile(join(here, 'uv-proof.html'), join(outDir, 'uv-proof.html'))
   await copyFile(join(here, 'studio.css'), join(outDir, 'studio.css'))
 
   // Also emit a tiny convenience redirect at dist/realism-v2.html -> realism-v2/index.html
@@ -94,7 +95,11 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
   '.json': 'application/json; charset=utf-8',
   '.wasm': 'application/wasm',
   '.bin': 'application/octet-stream'
