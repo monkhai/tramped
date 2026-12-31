@@ -33,15 +33,30 @@ test('restoring keys preserves custom bindings, including A assigned to tuck',()
   assert.equal(lookup(restored,'KeyA'),'KeyS')
 })
 
-test('A has no default action and cannot be assigned as an action',()=>{
+test('the standard game leaves A free and has no Exit action',()=>{
   assert.equal(lookup(standard,'KeyA'),undefined)
   assert.throws(()=>assign(standard,'KeyA','KeyB'),RangeError)
+  assert.throws(()=>assign(standard,'Shift','KeyA'),RangeError)
 })
 
-test('both Shift keys map to the exit hold only in the contact study',()=>{
+test('the contact preview maps A to the recorded exit action and ignores both Shift keys',()=>{
+  const preview=restoreBindings(null,true)
+  assert.equal(lookup(preview,'KeyA'),'Shift')
+  assert.equal(label(preview.Shift),'A')
   for(const code of ['ShiftLeft','ShiftRight']){
-    assert.equal(lookup(standard,code,true),'Shift')
+    assert.equal(lookup(preview,code),undefined)
     assert.equal(lookup(standard,code),undefined)
     assert.equal(bindable(code),false)
   }
+})
+
+test('Exit keeps existing A bindings usable and participates in saved key swaps',()=>{
+  const custom={...standard,KeyS:'KeyA'}
+  const preview=restoreBindings(custom,true)
+  assert.deepEqual(preview,{...custom,Shift:'KeyS'})
+  assert.deepEqual(restoreBindings({...custom,Shift:'KeyA'},true),preview)
+  const swapped=assign(preview,'Shift','KeyA')
+  assert.deepEqual(swapped,{...standard,Shift:'KeyA'})
+  assert.deepEqual(restoreBindings(swapped,true),swapped)
+  assert.deepEqual(restoreBindings(swapped),standard)
 })

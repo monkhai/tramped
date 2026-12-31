@@ -123,7 +123,7 @@ The [nine reference sheets](design/reference-turns/README.md) are original artwo
 
 ## Shape Studio
 
-Try [Pike, Tuck, Straight and Twist in Free Play](http://127.0.0.1:5276/contact.html?demo=shapes) after launching `npm run shapes`. In this preview, hold **Shift** or **Exit** to keep the takeoff shape at 90% of layout rotation. Each **↑** adds a half twist. [Watch a triff half in half out](http://127.0.0.1:5276/contact.html?demo=triff) or [tune the entry timing and angles](http://127.0.0.1:5276/shapes.html#entry/visible?sample=short&time=220&start=62&limit=25).
+Try [Pike, Tuck, Straight and Twist in Free Play](http://127.0.0.1:5276/contact.html?demo=shapes) after launching `npm run shapes`. In this preview, hold **A** or **Exit** to keep the takeoff shape at 90% of layout rotation. Each **↑** adds a half twist. [Watch a triff half in half out](http://127.0.0.1:5276/contact.html?demo=triff) or [tune the entry timing and angles](http://127.0.0.1:5276/shapes.html#entry/visible?sample=short&time=220&start=62&limit=25).
 
 Run `npm ci` and `npm run shapes`, then open [Blind entry](http://127.0.0.1:5276/shapes.html#entry/blind) or [Visible entry](http://127.0.0.1:5276/shapes.html#entry/visible) at first contact. Follow the rebound from full compression to liftoff with [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) or [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward).
 

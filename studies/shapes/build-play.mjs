@@ -16,9 +16,9 @@ const demos = `<div id="shapeDemos" role="group" aria-label="Free Play demos">
   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 5l4 3-4 3M21 8H10a6 6 0 0 0 0 12h3a4 4 0 0 0 0-8H9"/></svg>
   Twists
 </button>
-<button id="watchTriff" aria-label="Watch triff" title="Hold Shift, half twist in, tuck, half twist out">Triff</button>
+<button id="watchTriff" aria-label="Watch triff">Triff</button>
 </div>`
-const hold = `<button data-key="Shift" title="Hold the takeoff posture at 90% of layout rotation. Keep holding through landing."><kbd>Shift</kbd><span>Exit</span></button>`
+const hold = `<button data-key="Shift" title="Hold the takeoff posture at 90% of layout rotation. Keep holding through landing."><kbd data-bind="Shift">A</kbd><span>Exit</span></button>`
 const editor = `<a id="entryEditor" target="_blank" rel="noopener">Tune entry timing and angles ↗</a>`
 const style = `<style>
 #entryEditor{display:inline-block;font-size:14px;color:var(--mint);padding:10px 0}
@@ -60,7 +60,7 @@ const style = `<style>
 }
 </style>`
 const html = page.replace('</head>', style + '</head>')
-  .replace('<button data-key="Space">', hold + '<button data-key="Space">')
+  .replace('<button data-key="KeyS">', hold + '<button data-key="KeyS">')
   .replace('<div class="panel" id="play">', '<div class="panel" id="play">' + editor)
   .replace('<title>Tramped · Free Play</title>', '<title>Free Play · Shape Studio</title>')
   .replace('<nav aria-label="Game">', mode + demos + '<nav aria-label="Game">')

@@ -1055,7 +1055,7 @@ async function playableShapes() {
   assert.deepEqual(await skills.allTextContents(), ['Triff half in half out tuck'])
   await snap(page, 'free-play-triff')
   await page.close()
-  console.log('Free Play · four connected landings and a Shift triff from two height bounces')
+  console.log('Free Play · four connected landings and a triff from two height bounces')
 }
 
 async function playableTwists(touch) {
@@ -1067,6 +1067,9 @@ async function playableTwists(touch) {
   const watch = role(page, 'button', 'Watch twists')
   const mode = page.locator('#mode')
   const canvas = page.locator('canvas[data-phase]')
+  const exit = touch ? 'Shift' : 'KeyA'
+  const keys = page.locator('.pads kbd')
+  assert.deepEqual(await keys.allTextContents(), ['A', 'S', 'D', 'F', 'Space', '←', '↑', '→'])
   if (!touch) await watch.click({force: true})
   assert.equal(await mode.textContent(), 'Bent arms')
   assert.equal(await watch.isHidden(), true)
@@ -1128,23 +1131,17 @@ async function playableTwists(touch) {
   await key('ArrowLeft', true)
   await wait(690)
   await key('ArrowLeft', false)
-  await key(touch ? 'Shift' : 'ShiftLeft', true)
+  await key(exit, true)
   await wait(375)
   assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
   assert.ok(Number(await canvas.getAttribute('data-flip-rate')) > 0)
   await snap(page, touch ? 'free-play-touch-exit' : 'free-play-exit')
-  if (!touch) {
-    await key('ShiftRight', true)
-    await key('ShiftLeft', false)
-    await wait(20)
-    assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
-  }
   await key('ArrowUp', true)
   await wait(30)
   await key('ArrowUp', false)
   await wait(460)
   assert.equal(await canvas.getAttribute('data-twist'), '180')
-  await key(touch ? 'Shift' : 'ShiftRight', false)
+  await key(exit, false)
   await wait(35)
   assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
   await key('Space', false)
@@ -1156,7 +1153,7 @@ async function playableTwists(touch) {
   await key('ArrowLeft', true)
   await wait(690)
   await key('ArrowLeft', false)
-  await key(touch ? 'Shift' : 'ShiftLeft', true)
+  await key(exit, true)
   await wait(2400)
   assert.equal(await canvas.getAttribute('data-phase'), 'bed')
   assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
@@ -1165,8 +1162,26 @@ async function playableTwists(touch) {
   assert.equal(await canvas.getAttribute('data-phase'), 'air')
   assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
   assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(), ['Double back layout'])
-  await key(touch ? 'Shift' : 'ShiftLeft', false)
+  await key(exit, false)
   await key('Space', false)
+  if (!touch) {
+    for (const shift of ['ShiftLeft', 'ShiftRight']) {
+      await key(shift, true)
+      await wait(45)
+      assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
+      await key(shift, false)
+    }
+    await page.keyboard.press('Escape')
+    await page.locator('[data-page="keys"]').click({force: true})
+    await role(page, 'button', 'Assign Exit').click({force: true})
+    await page.keyboard.press('KeyS')
+    assert.deepEqual((await keys.allTextContents()).slice(0, 2), ['S', 'A'])
+    assert.match(await page.locator('#help').textContent(), /Hold S to keep the takeoff posture/)
+    assert.match(await page.locator('#watchTriff').getAttribute('title'), /^Hold S,/)
+    await page.locator('#restoreKeys').click({force: true})
+    assert.deepEqual((await keys.allTextContents()).slice(0, 2), ['A', 'S'])
+    assert.match(await page.locator('#watchTriff').getAttribute('title'), /^Hold A,/)
+  }
   await page.close()
 }
 
@@ -1187,7 +1202,7 @@ try {
     await playableShapes()
     await playableTwists(false)
     await playableTwists(true)
-    console.log('Live twists · two full layouts, replay and a held exit through landing on keyboard and touch')
+    console.log('Live twists · two full layouts, replay, A and touch through landing, Exit key swaps and reset')
   }
   assert.deepEqual(errors, [])
 } finally {

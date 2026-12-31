@@ -21,7 +21,7 @@ import {strongHeightRun,seatDrop} from './spring-demo.js'
 import {entrySettings,entryQuery} from '../studies/shapes/entry-settings.js'
 import {session} from '../transition/session.js'
 import {Score,formatDifficulty} from './score.js'
-import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
+import {actions as gameActions,lookup,assign,restoreBindings,bindable,label} from './keys.js'
 
 const $=id=>document.getElementById(id)
 const all=s=>[...document.querySelectorAll(s)]
@@ -30,14 +30,17 @@ const {start:startFrames,invalidate}=frameLoop(canvas)
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const flipPads=pads.filter(button=>button.dataset.flip)
-const name='tramped.controls.v1'
+const actions=__CONTACT_REVIEW__?{Shift:'Exit',...gameActions}:gameActions
+const gameKeys='tramped.controls.v1'
+const name=__CONTACT_REVIEW__?'tramped.controls.contact.v1':gameKeys
 const demoLink=new URLSearchParams(location.search).get('demo')
 const entry=__CONTACT_REVIEW__?entrySettings(new URLSearchParams(location.search)):null
 const demoLabel=$('demo').getAttribute('aria-label')
 let exampleRun=strongHeightRun
 let startPreview,entryFall
-let map=restoreBindings()
-try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
+let savedKeys
+try{savedKeys=JSON.parse((__CONTACT_REVIEW__&&localStorage.getItem(name))||localStorage.getItem(gameKeys))}catch{/* Local file storage is optional. */}
+let map=restoreBindings(savedKeys,__CONTACT_REVIEW__)
 const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
 let clock=practiceClock,ranked
 const arenas=arenaPicker('trampoline',()=>{
@@ -210,7 +213,7 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    (__CONTACT_REVIEW__?'Shift holds the takeoff posture at 90% of layout rotation. You can keep it held through landing. ':'')+
+    (__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' to keep the takeoff posture at 90% of layout rotation. You can keep it held through landing. ':'')+
     'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
@@ -220,6 +223,7 @@ function displayKeys(){
     'For a seat drop, hold '+label(map.KeyD)+' through an upright landing.'
   $('camera').title='Camera settings ('+label(map.KeyC)+')'
   $('reset').title='Recenter ('+label(map.KeyR)+')'
+  if(__CONTACT_REVIEW__)$('watchTriff').title='Hold '+label(map.Shift)+', half twist in, tuck, half twist out'
 }
 function saveKeys(next,message){
   map=next
@@ -235,7 +239,7 @@ for(const [action,title] of Object.entries(actions)){
   row.append(title,b)
   $('bindings').append(row)
 }
-$('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
+$('restoreKeys').onclick=()=>saveKeys(restoreBindings(null,__CONTACT_REVIEW__),'Default keys restored.')
 
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
@@ -310,7 +314,7 @@ addEventListener('keydown',e=>{
     saveKeys(assign(map,capturing,e.code),msg)
     return
   }
-  const action=lookup(map,e.code,run.game.settings.controlledTravel)
+  const action=lookup(map,e.code)
   if(!action)return
   e.preventDefault()
   if(e.repeat||physical.has(e.code))return
