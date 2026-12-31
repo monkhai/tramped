@@ -188,6 +188,19 @@ function recordPush(g){
   g.contactInputs=[...g.contactInputs,previewFlight(g)]
 }
 
+// Keep the first airborne tick of a turn from the overhead set. A
+// renderer can miss that tick or see both taps in a single draw. Later
+// taps replace the arm plan, but never change this first impulse.
+function recordTwist(g,dt){
+  const turn=g.turns[0]
+  if(!turn||turn.from){g.twistInput=null;return}
+  if(!g.flipped||turn.entry.shoulder!==poses.takeoff.shoulder||turn.targets[0]!==.5||
+     g.t-turn.start+turn.delay>dt+1e-9)return
+  const input=previewFlight(g)
+  input.turns=[turn]
+  g.twistInput=input
+}
+
 // A checkpoint can be retained for a late key release. Never recycle a
 // mutable spring array under a replay. Pose objects are already immutable.
 export class PlayableSpring extends SpringFlight {
@@ -200,6 +213,7 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.outBounce=null
     this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
+    this.twistInput=null
     this.previousFrame=null
     this.bedRelease=null
     this.openingToSeat=false
@@ -253,7 +267,10 @@ export class PlayableSpring extends SpringFlight {
     const opening=this.nextShape==='open'||this.nextShape==='straight'
     if(this.phase!=='air'||this.activeShape!=='pike'||!opening)this.openingToSeat=false
     else if(wasPike)this.openingToSeat=opensOnSeat(this)
-    if(this.settings.controlledTravel&&!this.predicting)recordApproach(this,dt)
+    if(this.settings.controlledTravel&&!this.predicting){
+      recordTwist(this,dt)
+      recordApproach(this,dt)
+    }
   }
 }
 

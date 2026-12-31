@@ -42,6 +42,7 @@ function playback(t, athlete = 'male') {
       if (!draw(i)) continue
       game.buffer = fraction * game.stepSize
       const frame = springFrame(game)
+      const yaw = frame.yaw
       const {stroke, count, incomingSpin} = game
       Object.assign(frame, surface(frame), {time: game.total - game.stepSize * (1 - fraction),
         stroke, count, incomingSpin, touchPose: stroke?.touch})
@@ -55,6 +56,8 @@ function playback(t, athlete = 'male') {
       const facing = Math.sign(Math.cos(frame.yaw))
       game.buffer = 0
       frames.push({i, count, x: position.x, y: position.y, solverX: frame.x, facing, spin: game.spin,
+        turn: (frame.yaw - game.startYaw) * 180 / Math.PI, rawTurn: (yaw - game.startYaw) * 180 / Math.PI,
+        elbow: pose.elbow, pull: pose.twistPull ?? 0,
         alignment: (frame.visualAngle - frame.angle) * 180 / Math.PI,
         ...checkSole && sole(),
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
@@ -180,7 +183,7 @@ function sameDraws(dense, sparse) {
   for (const f of sparse) {
     const expected = dense[f.i - dense[0].i]
     assert.equal(f.planted, expected.planted, 'different support at ' + f.i)
-    for (const k of ['line', 'chest', 'shoulder', 'ankle', 'toeX', 'x', 'y', 'alignment']) {
+    for (const k of ['line', 'chest', 'shoulder', 'elbow', 'turn', 'pull', 'ankle', 'toeX', 'x', 'y', 'alignment']) {
       assert.ok(Math.abs(f[k] - expected[k]) < 1e-6, k + ' changes at tick ' + f.i)
     }
   }
@@ -346,6 +349,61 @@ test('only committed backward input starts an exit, even on sparse draws or a re
     assert.equal(frames.some(f => f.point > 0 && f.fold < -1), active)
     if (release >= 151) assert.ok(frames.every(f => !f.upperChest), 'no second arch on a late release')
     if (release) assert.ok(frames.every(f => f.i >= release || !f.point))
+  }
+})
+
+for (const athlete of ['male', 'female']) {
+  test(athlete + ' plays two live back fulls with a flip-paced start and different arm finishes', t => {
+    const play = playback(t, athlete)
+    const {game, frames} = play(examples.twist.input, 950)
+    for (const count of [1, 2]) {
+      const flight = frames.filter(f => f.count === count)
+      const first = flight.find(f => f.turn > 0)
+      const quarter = flight.find(f => f.turn >= 90)
+      const half = flight.find(f => f.turn >= 180)
+      const full = flight.find(f => f.turn >= 360 - 1e-6)
+      assert.ok(first && quarter && half && full)
+      assert.ok(first.turn < 1 && !first.planted && first.shoulder > 175)
+      assert.ok(flight.some(f => f.turn > 20 && f.rawTurn === 0), 'visible turn starts during preparation')
+      assert.ok(Math.abs(quarter.upperChest) < .1)
+      assert.ok(quarter.shoulder > 80 && quarter.shoulder < 115)
+      assert.ok(count === 1 ? half.elbow > 120 && half.upperChest > 3.9 : half.elbow < 4 && !half.upperChest)
+      for (let i = first.i; i <= full.i; i++) {
+        const f = frames[i]
+        assert.ok(f.turn > frames[i - 1].turn, 'stalled twist at ' + i)
+        if (i >= half.i) assert.equal(f.turn, f.rawTurn)
+      }
+    }
+    const log = runLog(game.snapshot())
+    const landings = log.trim().split('\n').map(JSON.parse).filter(r => r.type === 'contact' && r.landing)
+    assert.deepEqual(landings.map(r => [r.landing.skill, r.landing.to]), [['Full', 'feet'], ['Full', 'feet']])
+    const replay = replayRun(log, meter, clips)
+    for (const field of ['x', 'angle', 'yaw', 'airY', 'spin', 'count', 'lastLanding']) {
+      assert.deepEqual(replay[field], game[field])
+    }
+  })
+}
+
+test('single and chained taps survive missed draws, including an airborne arm change', t => {
+  const play = playback(t)
+  for (const taps of [[145], [145, 156], [145, 156, 170, 182], [195, 225]]) {
+    const first = back(100)
+    const input = (g, i) => {
+      first(g, i)
+      if (taps.includes(i)) g.press('ArrowUp')
+      if (taps.includes(i - 4)) g.release('ArrowUp')
+    }
+    const dense = play(input, 310, i => i >= 135, .35).frames
+    const sparse = play(input, 310, i => i >= 135 && i % 7 === 0, .35).frames
+    sameDraws(dense, sparse)
+    assert.ok(dense.some(f => f.turn > 10 && !f.rawTurn))
+    assert.ok(dense.every(f => f.i >= taps[0] || !f.turn))
+    for (let j = 1; j < dense.length; j++) {
+      const a = dense[j - 1], b = dense[j]
+      assert.ok(Math.abs(b.elbow - a.elbow) < 14, 'arm restarted on tick ' + b.i)
+      assert.ok(b.turn >= a.turn && b.turn <= taps.length * 180 + 1e-6)
+    }
+    assert.ok(Math.abs(dense.at(-1).turn - taps.length * 180) < 1e-6)
   }
 })
 

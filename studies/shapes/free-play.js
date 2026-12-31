@@ -7,6 +7,7 @@ import {armReach, contactLevel} from '../../web/visuals/contact.js'
 import {blendPose, previewFlight} from '../../web/visuals/spring-frame.js'
 import {ankleTravel, flatHip, flatPitch, pitchOf, placeContact, reboundFrames} from './contact-pose.js'
 import {entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
+import {liveTwist} from './live-twist.js'
 import {entrySide, lowest} from './motion.js'
 
 const {clamp, degToRad, lerp, radToDeg, smoothstep} = MathUtils
@@ -37,8 +38,26 @@ function backPair(label, first, second) {
   }}
 }
 
+// Two back fulls. The first two taps are queued on the bed. The next
+// pair comes on the rise, far enough apart to keep the elbows straight.
+// Hold layout briefly after each wrap and open before landing.
+const twists = {...contactRun, label: 'Bent arms', seconds: 4.75,
+  labelAt: jump => jump < 2 ? 'Bent arms' : 'Straight arms',
+  input(game) {
+    const tick = Math.round(game.total / game.stepSize)
+    if (!tick) game.press('Space')
+    if (tick === 10 || tick === 380) game.press('ArrowLeft')
+    if (tick === 113 || tick === 483) game.release('ArrowLeft')
+    if ([115, 130, 510, 540].includes(tick)) game.press('ArrowUp')
+    if ([120, 135, 515, 545].includes(tick)) game.release('ArrowUp')
+    if (tick === 136 || tick === 546) game.press('KeyF')
+    if (tick === 280 || tick === 630) game.release('KeyF')
+  }
+}
+
 export const examples = {
   contact: contactRun,
+  twist: twists,
   under: backPair('Under-rotated back', 78, 75),
   over: backPair('Over-rotated back', 87, 66)
 }
@@ -542,10 +561,12 @@ export function contactMotion(athlete) {
       runs.set(game, run)
     }
     const plan = run?.plan
-    if (!plan || game.count > run.count + 1 || frame.time < plan.start || frame.time >= plan.lift + .54) return
+    if (!plan || game.count > run.count + 1 || frame.time < plan.start) return
     // Use the facing and release of this push, even after a half twist
     // or a late input replay. Never borrow the incoming flip.
     const launched = game.count === run.count + 1 && game.flipped
+    const twist = launched && backward && liveTwist(run, game)
+    if (!twist && frame.time >= plan.lift + .54) return
     const committed = bed ? game.queuedFlip : launched
     // A release between the last bed draw and the first air draw leaves
     // a neutral forecast. Keep its stance and add only an airborne set.
@@ -553,14 +574,14 @@ export function contactMotion(athlete) {
     run.armedAt = committed && backward ? Math.max(earliest, input.time) : undefined
     run.strength = backward ? smoothstep(Math.abs(input.request), 0, .4) : 0
     run.onRise = committed && input.airborne
-    if (launched && game.action !== 'takeoff' && run.foldAt == null) {
+    if (launched && !twist && game.action !== 'takeoff' && run.foldAt == null) {
       run.foldAt = game.total - (game.activeShape === 'open' ? game.blendElapsed : game.t)
     }
     if (!enabled) return
     if (game.phase === 'bed' && game.support !== 'feet') return
     let pose = frame.time <= plan.bottom
       ? incoming(plan, frame, ordinary, game.stepSize)
-      : outgoing(run, frame, ordinary, rig)
+      : outgoing(run, frame, twist ? poses.takeoff : ordinary, rig)
     if (run.coast && plan.entry?.direction === 'straight' && !frame.planted) {
       pose = followCoast(run, frame, ordinary, pose, rig, game.stepSize)
     }
@@ -574,6 +595,7 @@ export function contactMotion(athlete) {
       }
     }
     if (launched && (pose || backward)) carryLaunch(run, game, frame, input)
+    if (twist && frame.time > plan.lift) pose = twist(frame, pose ?? poses.takeoff, ordinary)
     if (!pose) return
     return display(run, frame, pose)
   }

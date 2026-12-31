@@ -91,7 +91,12 @@ function twistPose(start, end, arms, age, action, length, yaw) {
   const block = 1 - ease(turn, 0, .5)
   const pose = setPose(start, (1 - ease(age, 0, .270)) * block, extension(age, action, .235, .300) * block)
   if (!action) return pose
+  const sweep = twistSweep(pose, end, arms, action, length, yaw)
+  return arms === 'straight' ? sweep : blendPose(sweep, end, ease(turn, .78, 1))
+}
 
+export function twistSweep(pose, end, arms, action, length, yaw) {
+  const turn = yaw / Math.PI
   // The hands start high together. Most of the sweep follows the turn.
   const path = arms === 'straight' ? armSweep(turn, .44, .73) : armSweep(turn, .50, .80)
   const sweep = .13 * ease(action, 0, length) + .87 * path
@@ -110,12 +115,18 @@ function twistPose(start, end, arms, age, action, length, yaw) {
   // fitArms squares the pull. Ease into that diagonal early, then
   // settle into the exact recorded pose as the fists come together.
   pose.twistPull = 1 - (1 - sweep) ** 2.4
-  return blendPose(pose, end, ease(turn, .78, 1))
+  return pose
+}
+
+// Let the upper ribs follow the hands forward. Keep the hips long
+// and release with the game's arm hold.
+export function roundBack(pose, curl) {
+  return curl ? {...pose, middle: 4 * curl, chest: 4 * curl, upperChest: 4 * curl, neck: -3 * curl} : pose
 }
 
 // Use the same flip for the body and the twist. A centered 50 ms
 // average spreads the game's one-tick flip boost across both motions.
-function continuousTurn(flight, press, half, step) {
+export function continuousTurn(flight, press, half, step) {
   const pitch = flight.map(f => f.visualAngle)
   const radius = Math.round(.025 / step)
   for (let i = press + radius; i <= half - radius; i++) {
@@ -165,11 +176,9 @@ function twistMotion(flight, release, arms, delay, step) {
   return {eighth, quarter, half, full, at(tick, t, action) {
     const f = flight[tick]
     let pose = tick < half ? twistPose(start, end, arms, t, action, length, turn[tick]) : f.pose
-    // As the bent elbows come in, let the upper ribs follow the hands
-    // forward. Keep the hips long and release with the game's arm hold.
     if (arms === 'bent' && tick >= quarter) {
       const curl = tick < half ? ease(turn[tick], Math.PI / 2, Math.PI) : f.pose.twistPull
-      if (curl) pose = {...pose, middle: 4 * curl, chest: 4 * curl, upperChest: 4 * curl, neck: -3 * curl}
+      pose = roundBack(pose, curl)
     }
     const weight = 1 - ease(t, 0, .070)
     if (weight) {

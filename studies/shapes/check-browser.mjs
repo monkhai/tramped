@@ -960,6 +960,73 @@ async function contactPreview() {
   console.log('Contact preview · near-center sequence, over/under links, motion switch, speed, jump and reset')
 }
 
+async function playableTwists(touch) {
+  const page = await open(touch)
+  await page.clock.install()
+  await page.goto(new URL('../contact.html' + (touch ? '?demo=twist' : ''), url).href)
+  await page.locator('canvas[data-phase]').waitFor()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500))
+  const watch = role(page, 'button', 'Watch twists')
+  const mode = page.locator('#mode')
+  const canvas = page.locator('canvas[data-phase]')
+  if (!touch) await watch.click({force: true})
+  assert.equal(await mode.textContent(), 'Bent arms')
+  assert.equal(await watch.isHidden(), true)
+  if (!touch) {
+    for (let i = 0; i < 72; i++) {
+      await page.clock.fastForward(100)
+      if (await canvas.getAttribute('data-bounce') === '3') break
+    }
+    assert.equal(await mode.textContent(), 'Straight arms')
+    assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(), ['Full layout', 'Full layout'])
+    await role(page, 'button', 'End demo').click({force: true})
+    await watch.click({force: true})
+  }
+
+  // A real key or finger takes over immediately. Keep Jump held while
+  // the other finger releases Flip left and taps Twist twice.
+  const device = touch && await page.context().newCDPSession(page)
+  async function key(code, down) {
+    if (!touch) return down ? page.keyboard.down(code) : page.keyboard.up(code)
+    const {x, y, width, height} = await page.locator('button[data-key="' + code + '"]').boundingBox()
+    const id = code === 'Space' ? 1 : 2
+    await device.send('Input.dispatchTouchEvent', {
+      type: down ? 'touchStart' : 'touchEnd', touchPoints: [{id, x: x + width / 2, y: y + height / 2}]
+    })
+  }
+  const wait = async ms => {
+    while (ms > 0) {
+      const dt = Math.min(ms, 65)
+      await page.clock.fastForward(dt)
+      ms -= dt
+    }
+  }
+  await key('Space', true)
+  await wait(65)
+  assert.ok(await watch.isVisible())
+  assert.equal(await page.locator('#playback').isHidden(), true)
+  await key('ArrowLeft', true)
+  await wait(690)
+  assert.equal(await canvas.getAttribute('data-phase'), 'bed')
+  await key('ArrowLeft', false)
+  for (const gap of [42, 68]) {
+    await wait(gap)
+    await key('ArrowUp', true)
+    await wait(35)
+    await key('ArrowUp', false)
+  }
+  await wait(245)
+  assert.equal(await canvas.getAttribute('data-bounce'), '1')
+  assert.ok(Number(await canvas.getAttribute('data-flip-rate')) > 0)
+  assert.equal(await canvas.getAttribute('data-twist-shape'), 'straight')
+  await wait(90)
+  await snap(page, touch ? 'free-play-touch-twist' : 'free-play-twist')
+  await wait(275)
+  assert.equal(await canvas.getAttribute('data-twist'), '360')
+  await key('Space', false)
+  await page.close()
+}
+
 try {
   await compareGame()
   await bedStudies()
@@ -971,7 +1038,12 @@ try {
   await desktop()
   if (!process.argv.includes('--desktop')) await mobile()
   await offline()
-  if (process.argv.includes('--play')) await contactPreview()
+  if (process.argv.includes('--play')) {
+    await contactPreview()
+    await playableTwists(false)
+    await playableTwists(true)
+    console.log('Live twists · two full layouts, replay, keyboard takeover and simultaneous touch controls')
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

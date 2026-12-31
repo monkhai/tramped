@@ -33,7 +33,7 @@ const name='tramped.controls.v1'
 const demoLink=new URLSearchParams(location.search).get('demo')
 const demoLabel=$('demo').getAttribute('aria-label')
 let exampleRun=strongHeightRun
-let startPreview=false
+let startPreview
 let map=restoreBindings()
 try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
 const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
@@ -71,6 +71,7 @@ function change(next){
   clear()
   run=next
   const demo=Boolean(run.example)
+  if(__CONTACT_REVIEW__)$('watchTwists').hidden=demo
   const action=demo?'End demo':demoLabel
   $('demo').setAttribute('aria-label',action)
   $('demo').title=action
@@ -392,6 +393,7 @@ function advance(seconds){
   }
   const before=s.count,resting=s.fall?.settled
   advanceSession(run,seconds)
+  if(__CONTACT_REVIEW__&&example?.labelAt&&s.count!==before)$('mode').textContent=example.labelAt(s.count)
   // Before takeoff the arrow can charge, but the standing pose and camera
   // stay still. Input and resize still request a fresh frame.
   if(!run.started){
@@ -415,8 +417,9 @@ async function init(){
   if(__CONTACT_REVIEW__){
     const {installPreview,examples}=await import('../studies/shapes/free-play.js')
     installPreview(look,arenas.athlete,invalidate)
-    startPreview=Object.hasOwn(examples,demoLink)
-    exampleRun=startPreview?examples[demoLink]:examples.contact
+    startPreview=Object.hasOwn(examples,demoLink)?examples[demoLink]:null
+    exampleRun=demoLink==='twist'?examples.contact:startPreview??examples.contact
+    $('watchTwists').onclick=()=>startDemo(examples.twist)
   }
   const world=await stage(canvas,false,arenas,arenas.athlete,look)
   const perf=__PREVIEW_STATS__&&previewMeter(canvas)
@@ -488,7 +491,7 @@ async function init(){
     ranked=game
     pictureOnly(canvas,ranked,()=>{resize();invalidate()})
     if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
-    if(startPreview)startDemo(exampleRun)
+    if(startPreview)startDemo(startPreview)
   })
   startFrames(frame,performance.now())
 }
