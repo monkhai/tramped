@@ -113,40 +113,44 @@ function twistPose(start, end, arms, age, action, length, yaw) {
   return blendPose(pose, end, ease(turn, .78, 1))
 }
 
-// Start turning over the first 10 ms, while the arms are still high.
-// Then build speed as they close. For a quadratic increase in speed,
-// the mean is (2 * initial + final) / 3. Solve for the initial rate
-// from the game's half turn so we arrive at its exact angle and speed.
+// Use the same flip for the body and the twist. A centered 50 ms
+// average spreads the game's one-tick flip boost across both motions.
 function continuousTurn(flight, press, half, step) {
-  const yaw = flight.map(f => f.yaw)
-  const ramp = .010 / step
-  const duration = half - press - ramp / 2
-  const mean = yaw[half] / duration
-  const final = (yaw[half + 1] - yaw[half - 1]) / 2
-  const initial = (3 * mean - final) / 2
-  for (let i = press + 1; i < half; i++) {
-    const age = i - press
-    const time = age < ramp ? age * age / (2 * ramp) : age - ramp / 2
-    yaw[i] = time * (initial + (mean - initial) * (time / duration) ** 2)
+  const pitch = flight.map(f => f.visualAngle)
+  const radius = Math.round(.025 / step)
+  for (let i = press + radius; i <= half - radius; i++) {
+    // Only average windows that contain the boost. The first angular
+    // step in the window ends one tick after its first sample.
+    if (flight[i + radius].spin <= flight[i - radius + 1].spin) continue
+    let sum = 0
+    for (let j = i - radius; j <= i + radius; j++) sum += flight[j].visualAngle
+    pitch[i] = sum / (2 * radius + 1)
   }
-  return yaw
-}
 
-// The controller also applies the flip boost in one tick. A centered
-// 30 ms window smooths that impulse without delaying the flip. Either
-// side of the boost, constant angular speed gives the original pitch.
-function turnPitch(flight, tick, step) {
-  const radius = Math.min(tick, Math.round(.015 / step))
-  let sum = 0
-  for (let i = tick - radius; i <= tick + radius; i++) sum += flight[i].visualAngle
-  return sum / (2 * radius + 1)
+  // Measure twist per radian of flip. Ease in over the first 10 ms
+  // of flip travel, then increase that ratio as the arms come in.
+  // Smoothstep averages the two endpoint ratios, so we can solve for
+  // the starting ratio and meet the game's angle and speed at halfway.
+  const yaw = flight.map(f => f.yaw)
+  const ramp = pitch[press + Math.round(.010 / step)] - pitch[press]
+  const span = pitch[half] - pitch[press] - ramp / 2
+  const final = (yaw[half + 1] - yaw[half - 1]) / (pitch[half + 1] - pitch[half - 1])
+  const initial = 2 * yaw[half] / span - final
+  for (let i = press + 1; i < half; i++) {
+    const travel = pitch[i] - pitch[press]
+    const flip = travel < ramp ? travel ** 2 / (2 * ramp) : travel - ramp / 2
+    const p = flip / span
+    // Integral of the smoothstep ratio over the flip so far.
+    yaw[i] = flip * lerp(initial, final, p * p * (1 - p / 2))
+  }
+  return {pitch, yaw}
 }
 
 function twistMotion(flight, release, arms, delay, step) {
   const half = flight.findIndex(f => f.yaw >= Math.PI)
   const full = flight.findIndex(f => f.yaw >= 2 * Math.PI)
   if (!(delay < half && half < full)) throw Error('Incomplete backward twist')
-  const turn = continuousTurn(flight, delay, half, step)
+  const {pitch: flip, yaw: turn} = continuousTurn(flight, delay, half, step)
   const eighth = turn.findIndex(yaw => yaw >= Math.PI / 4)
   const quarter = turn.findIndex(yaw => yaw >= Math.PI / 2)
   const length = (half - delay) * step
@@ -172,9 +176,8 @@ function twistMotion(flight, release, arms, delay, step) {
       pose.hip -= pitch * weight
       pose.lean += pitch * weight
     }
-    const angle = tick > delay && tick < quarter ? turnPitch(flight, tick, step) : f.visualAngle
     return {pose, spin: f.spin, yaw: f.yaw, visualYaw: turn[tick], angle: f.angle + turns,
-      visualAngle: angle + turns + offset * weight}
+      visualAngle: flip[tick] + turns + offset * weight}
   }}
 }
 

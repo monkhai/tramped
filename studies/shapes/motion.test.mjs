@@ -138,9 +138,8 @@ test('both backward arm paths follow Free Play yaw and flip from the first tap t
       assert.ok(Math.abs(frame.angle - live.angle - 2 * Math.PI) < 1e-9)
       if (i - lift >= 14) {
         const error = Math.abs(frame.visualAngle - live.visualAngle - 2 * Math.PI)
-        const boost = i > first + 15 && i < first + 23
-        // The tiny drift in cruise spin also enters the centered average.
-        assert.ok(error < (boost ? Math.PI / 180 : quarter ? 1e-9 : 1e-6))
+        const boost = i >= first + 15 && i <= first + 23
+        assert.ok(error < (boost ? Math.PI / 180 : 1e-9))
         const flip = frame.visualAngle - take.frames[index - 1].visualAngle
         if (boost) assert.ok(Math.abs(flip - flipSpeed) < .003, 'smooth flip boost at ' + index)
         flipSpeed = flip
@@ -152,8 +151,8 @@ test('both backward arm paths follow Free Play yaw and flip from the first tap t
         const limit = i <= first + 3 ? .024 : .004
         assert.ok(Math.abs(change - speed) < limit, 'no step into cruise speed at ' + index)
       }
-      if (i === first + 5) assert.ok(frame.visualYaw > .16 && frame.visualYaw < .21, 'visible twist after 25 ms')
-      if (i === first + 11) assert.ok(frame.visualYaw > .42 && frame.visualYaw < .49, 'turn through the arch at 55 ms')
+      if (i === first + 5) assert.ok(frame.visualYaw > .10 && frame.visualYaw < .14, 'visible twist after 25 ms')
+      if (i === first + 11) assert.ok(frame.visualYaw > .27 && frame.visualYaw < .32, 'turn through the arch at 55 ms')
       if (live.yaw >= Math.PI) assert.equal(frame.visualYaw, live.yaw)
       yaw = frame.visualYaw
       speed = change

@@ -129,6 +129,7 @@ function checkFlight(take, athlete, t) {
   assert.ok(dx < 0, 'drift is backward at liftoff')
   const folding = take.id === 'takeoff-pike' || take.id === 'takeoff-tuck'
   let last, velocity, lastLocal, localVelocity, previousLeg, previousArch, previousFold, previousChest
+  let previousAxis
   for (let i = lift - 1; i < frames.length; i++) {
     const {position, state, fitted} = actor.place(frames[i])
     if (folding && i >= lift && i <= take.arrival) {
@@ -144,9 +145,22 @@ function checkFlight(take, athlete, t) {
       if (i > lift + 1) assert.ok(delta.every((d, j) => d.distanceTo(localVelocity[j]) < .018), 'twist joint jump at ' + i)
       lastLocal = local
       localVelocity = delta
-      const chest = point(rig.sides[0].shoulder).lerp(point(rig.sides[1].shoulder), .5).sub(point(rig.joints.hip))
+      const shoulders = point(rig.sides[0].shoulder).lerp(point(rig.sides[1].shoulder), .5)
+      const chest = shoulders.clone().sub(point(rig.joints.hip))
       if (i > lift) assert.ok(previousChest.cross(chest).z > 0, 'chest keeps rotating at ' + i)
       previousChest = chest
+      // Unwinding the arch changes how much of the flip is visible.
+      // Measure the shoulder-to-ankle line in profile, even on a late tap.
+      if (i >= take.keyFrame && i <= take.quarterTwist) {
+        const ankles = point(rig.sides[0].ankle).lerp(point(rig.sides[1].ankle), .5)
+        const axis = shoulders.sub(ankles).setZ(0)
+        if (previousAxis) {
+          const flip = Math.atan2(previousAxis.x * axis.y - previousAxis.y * axis.x, previousAxis.dot(axis))
+          const twist = state.visualYaw - (frames[i - 1].visualYaw ?? 0)
+          assert.ok(twist > 0 && twist < 2.4 * flip, 'twist should follow the visible flip at ' + i)
+        }
+        previousAxis = axis
+      }
     }
     const arch = Math.max(0, -(fitted.upperChest ?? 0))
     if (i === lift) {
