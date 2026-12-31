@@ -9,7 +9,7 @@ import {fitLeotard} from '../../web/arenas/fabric.js'
 import {gym as gymArena} from '../../web/arenas/catalog.js'
 import {lighting as v1Lighting} from '../../web/visuals/athlete.js'
 import {setBaselineLighting} from './theories/shared-env.js'
-import {createUVPhotorealGymnast, createPhotorealEnvMap} from './uv-proof-loader.js'
+import {createMHRV2Gymnast} from './mhr-v2-loader.js'
 
 const POSE_MAP = {
   standing,
@@ -22,8 +22,8 @@ const POSE_MAP = {
 
 const CAM_PRESETS = {
   full: {eye: [2.75, 0.25, 1.35], target: [0.0, -0.02, 0.0], fov: 36},
-  portrait: {eye: [1.18, 0.62, 0.52], target: [0.0, 0.50, 0.0], fov: 34},
-  arm: {eye: [0.95, 0.34, 0.72], target: [0.02, 0.26, 0.22], fov: 32},
+  portrait: {eye: [1.14, 0.61, 0.48], target: [0.0, 0.52, 0.0], fov: 33},
+  arm: {eye: [0.92, 0.36, 0.68], target: [0.02, 0.28, 0.20], fov: 31},
   trousers: {eye: [1.75, -0.35, 0.85], target: [0.0, -0.38, 0.0], fov: 34},
   tuckHero: {eye: [1.55, 0.12, 1.15], target: [0.0, 0.02, 0.0], fov: 36},
   gymFlight: {eye: [0.0, 2.35, 5.45], target: [0.0, 2.15, 0.0], fov: 37},
@@ -33,10 +33,9 @@ const CAM_PRESETS = {
 function buildStudioBackdrop(scene) {
   const g = new THREE.Group()
   g.name = 'StudioBackdrop'
-  // Subtle warm studio floor receiving crisp soft contact shadow
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(6, 48),
-    new THREE.ShadowMaterial({opacity: 0.26})
+    new THREE.ShadowMaterial({opacity: 0.24})
   )
   floor.rotation.x = -Math.PI / 2
   floor.position.y = -0.945
@@ -44,57 +43,6 @@ function buildStudioBackdrop(scene) {
   g.add(floor)
   scene.add(g)
   return g
-}
-
-function setupPhotorealLights(scene, mode) {
-  const group = new THREE.Group()
-  group.name = 'PhotorealLights'
-
-  const hemi = new THREE.HemisphereLight(
-    mode === 'gym' ? 0xf5f8ff : 0xfff8f0,
-    mode === 'gym' ? 0x996040 : 0x947e68,
-    mode === 'gym' ? 0.34 : 0.28
-  )
-  group.add(hemi)
-
-  // Tight 2048x2048 character-tracking key directional light -> crisp photographic shadows & rich contrast!
-  const key = new THREE.DirectionalLight(0xfff5e8, mode === 'gym' ? 2.15 : 2.25)
-  key.position.set(2.8, 4.2, 2.2)
-  key.castShadow = true
-  key.shadow.mapSize.set(2048, 2048)
-  key.shadow.camera.near = 0.5
-  key.shadow.camera.far = 14.0
-  const span = 1.35
-  key.shadow.camera.left = -span
-  key.shadow.camera.right = span
-  key.shadow.camera.top = span
-  key.shadow.camera.bottom = -span
-  key.shadow.bias = -0.00035
-  key.shadow.normalBias = 0.009
-  key.shadow.radius = 2.4
-  group.add(key)
-  group.add(key.target)
-
-  // Crisp cool-white rim light separating dark hair curls, ears, shoulders & satin from background
-  const rim = new THREE.DirectionalLight(0xdcebff, mode === 'gym' ? 1.10 : 1.15)
-  rim.position.set(-2.6, 3.0, -2.0)
-  group.add(rim)
-
-  // Subtle warm bounce fill (keeps shadows rich and sculptural!)
-  const fill = new THREE.DirectionalLight(mode === 'gym' ? 0xffcfa8 : 0xffe4cc, mode === 'gym' ? 0.32 : 0.28)
-  fill.position.set(-1.4, -1.8, 2.8)
-  group.add(fill)
-
-  scene.add(group)
-  return {
-    group,
-    key,
-    trackTarget(pos) {
-      key.target.position.copy(pos)
-      key.position.set(pos.x + 2.8, pos.y + 4.2, pos.z + 2.2)
-      key.target.updateMatrixWorld()
-    }
-  }
 }
 
 async function createPane(canvas, kind, initialSceneMode) {
@@ -108,20 +56,15 @@ async function createPane(canvas, kind, initialSceneMode) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.outputColorSpace = THREE.SRGBColorSpace
-
-  // Use identical ACESFilmic tone-mapping on both panes so the real gym arena matches v1 bit-for-bit!
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = kind === 'uv' ? 0.94 : 1.0
+  // Tramped's exact shipped renderer default: NoToneMapping (recordedColour runs once inside materials!)
+  renderer.toneMapping = THREE.NoToneMapping
 
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(36, 1, 0.08, 90)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = false
 
-  const envStudio = createPhotorealEnvMap(renderer, 'studio')
-  const envGym = createPhotorealEnvMap(renderer, 'gym')
-
-  // Build real Tramped gym + trampoline for the `gym` mode!
+  // Real Tramped gym + trampoline venue
   const gymRoot = createGym()
   const trampoline = createTrampoline()
   const gymGroup = new THREE.Group()
@@ -130,39 +73,38 @@ async function createPane(canvas, kind, initialSceneMode) {
 
   const studioBackdrop = buildStudioBackdrop(scene)
 
-  // Lights
-  let v1Aim = null
-  let uvLights = null
-  if (kind === 'v1') {
-    v1Aim = v1Lighting(scene, renderer, true)
-  } else {
-    uvLights = setupPhotorealLights(scene, initialSceneMode)
-  }
+  // EXACT IDENTICAL Tramped gym lighting on BOTH panes (zero saturation or exposure drift!)
+  const aimLight = v1Lighting(scene, renderer, true)
 
-  // Mount athlete
   let rig = null
-  let v1Body = null
-  let v1Fitted = null
-  let v1Frame = null
+  let body = null
+  let fitted = null
+  let frame = null
   const person = new THREE.Group()
+
   if (kind === 'v1') {
     rig = castRig('male')
-    v1Body = await appearance('male')
+    body = await appearance('male')
     const dress = fitLeotard(rig)
-    v1Fitted = v1Body.fit(rig, () => v1Frame)
+    fitted = body.fit(rig, () => frame)
     dress(gymArena)
-    setBaselineLighting(v1Body, 'gym')
+    setBaselineLighting(body, 'gym')
+    body.balance(scene)
     person.add(rig.root)
   } else {
-    rig = await createUVPhotorealGymnast('./uv-assets')
+    const res = await createMHRV2Gymnast('./mhr-v2-assets', () => frame)
+    rig = res.rig
+    body = res.body
+    fitted = res.fitted
+    setBaselineLighting(body, 'gym')
+    body.balance(scene)
     person.add(rig.root)
   }
   scene.add(person)
 
-  // Subtle shadow-casting ground contact plane on trampoline bed in gym mode
   const bedShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(4.2, 2.2),
-    new THREE.ShadowMaterial({opacity: 0.34})
+    new THREE.ShadowMaterial({opacity: 0.30})
   )
   bedShadow.rotation.x = -Math.PI / 2
   bedShadow.position.y = TRAMPOLINE.height + 0.008
@@ -171,7 +113,6 @@ async function createPane(canvas, kind, initialSceneMode) {
 
   let currentMode = initialSceneMode
   let currentPose = 'standing'
-  let inFlightAngle = 0
 
   function applyMode(mode) {
     currentMode = mode
@@ -179,20 +120,15 @@ async function createPane(canvas, kind, initialSceneMode) {
     gymGroup.visible = isGym
     studioBackdrop.visible = !isGym
     scene.background = new THREE.Color(isGym ? 0xf3e8d9 : 0xede6de)
-    if (kind === 'uv') {
-      scene.environment = isGym ? envGym : envStudio
-    }
     updatePlacement()
   }
 
   function updatePlacement() {
     if (currentMode === 'gym') {
       if (currentPose === 'tuck' || currentPose === 'pike') {
-        // Mid-air in-flight over the actual red-padded trampoline!
         person.position.set(0, TRAMPOLINE.height + 1.55, 0)
         person.rotation.set(0, 0, currentPose === 'tuck' ? 2.02 : -0.18, 'ZYX')
       } else {
-        // Standing directly on the trampoline webbing bed!
         person.position.set(0, TRAMPOLINE.height + 0.955, 0)
         person.rotation.set(0, Math.PI * 0.16, 0)
       }
@@ -201,19 +137,14 @@ async function createPane(canvas, kind, initialSceneMode) {
       person.rotation.set(0, 0, 0)
     }
     person.updateMatrixWorld(true)
-    if (uvLights) uvLights.trackTarget(person.position)
-    if (v1Aim) v1Aim(person.position)
+    aimLight(person.position)
   }
 
   function setPose(name) {
     currentPose = name
     const p = POSE_MAP[name] || standing
-    if (kind === 'v1') {
-      v1Frame = {state: {pose: p, t: 0, phase: 'air'}, fitted: rig.applyPose(p)}
-      v1Fitted.apply()
-    } else {
-      rig.applyPose(p, false)
-    }
+    frame = {state: {pose: p, t: 0, phase: 'air'}, fitted: rig.applyPose(p)}
+    fitted.apply()
     updatePlacement()
   }
 
@@ -221,9 +152,10 @@ async function createPane(canvas, kind, initialSceneMode) {
     const c = CAM_PRESETS[presetName] || CAM_PRESETS.full
     camera.fov = c.fov
     camera.updateProjectionMatrix()
-    const base = currentMode === 'gym' && presetName !== 'gymFlight' && presetName !== 'gymStanding'
-      ? person.position
-      : new THREE.Vector3(0, 0, 0)
+    const base =
+      currentMode === 'gym' && presetName !== 'gymFlight' && presetName !== 'gymStanding'
+        ? person.position
+        : new THREE.Vector3(0, 0, 0)
     camera.position.set(c.eye[0] + base.x, c.eye[1] + base.y, c.eye[2] + base.z)
     controls.target.set(c.target[0] + base.x, c.target[1] + base.y, c.target[2] + base.z)
     controls.update()
@@ -280,13 +212,12 @@ async function boot() {
   const statsV1 = document.getElementById('stats-v1')
   const statsUV = document.getElementById('stats-uv')
 
-  statusEl.textContent = 'Loading v1 & Real-UV 2K photographic gymnast…'
-  const [paneV1, paneUV] = await Promise.all([
+  statusEl.textContent = 'Loading v1 & MHR-Anchored Photoreal v2…'
+  const [paneV1, paneV2] = await Promise.all([
     createPane(cLeft, 'v1', 'studio'),
-    createPane(cRight, 'uv', 'studio')
+    createPane(cRight, 'v2', 'studio')
   ])
 
-  // Sync OrbitControls cleanly between left (v1) and right (Real-UV)
   let syncing = false
   function syncFrom(src, dst) {
     if (syncing) return
@@ -298,8 +229,8 @@ async function boot() {
     dst.controls.update()
     syncing = false
   }
-  paneV1.controls.addEventListener('change', () => syncFrom(paneV1, paneUV))
-  paneUV.controls.addEventListener('change', () => syncFrom(paneUV, paneV1))
+  paneV1.controls.addEventListener('change', () => syncFrom(paneV1, paneV2))
+  paneV2.controls.addEventListener('change', () => syncFrom(paneV2, paneV1))
 
   const selScene = document.getElementById('sel-scene')
   const selPose = document.getElementById('sel-pose')
@@ -309,24 +240,24 @@ async function boot() {
     if (sceneMode) {
       selScene.value = sceneMode
       paneV1.applyMode(sceneMode)
-      paneUV.applyMode(sceneMode)
+      paneV2.applyMode(sceneMode)
     }
     if (pose) {
       selPose.value = pose
       paneV1.setPose(pose)
-      paneUV.setPose(pose)
+      paneV2.setPose(pose)
     }
     if (cam) {
       selCam.value = cam
       paneV1.setCamera(cam)
-      paneUV.setCamera(cam)
+      paneV2.setCamera(cam)
     }
     paneV1.resize()
-    paneUV.resize()
+    paneV2.resize()
     const ms1 = paneV1.render()
-    const ms2 = paneUV.render()
+    const ms2 = paneV2.render()
     const s1 = paneV1.getStats()
-    const s2 = paneUV.getStats()
+    const s2 = paneV2.getStats()
     statsV1.textContent = `${s1.drawCalls} draws · ${(s1.triangles / 1000).toFixed(0)}k tris · ${ms1.toFixed(1)} ms`
     statsUV.textContent = `${s2.drawCalls} draws · ${(s2.triangles / 1000).toFixed(0)}k tris · ${ms2.toFixed(1)} ms`
   }
@@ -337,39 +268,41 @@ async function boot() {
   })
   selPose.addEventListener('change', () => {
     const p = selPose.value
-    const cam = selScene.value === 'gym'
-      ? (p === 'tuck' || p === 'pike' ? 'gymFlight' : 'gymStanding')
-      : (p === 'tuck' || p === 'pike' ? 'tuckHero' : selCam.value)
+    const cam =
+      selScene.value === 'gym'
+        ? p === 'tuck' || p === 'pike'
+          ? 'gymFlight'
+          : 'gymStanding'
+        : p === 'tuck' || p === 'pike'
+          ? 'tuckHero'
+          : selCam.value
     setAll({pose: p, cam})
   })
   selCam.addEventListener('change', () => setAll({cam: selCam.value}))
   window.addEventListener('resize', () => {
     paneV1.resize()
-    paneUV.resize()
+    paneV2.resize()
   })
 
-  // Animation loop
   function tick() {
     paneV1.render()
-    paneUV.render()
+    paneV2.render()
     requestAnimationFrame(tick)
   }
   setAll({sceneMode: 'studio', pose: 'standing', cam: 'full'})
-  statusEl.textContent = 'Ready · Real-UV Photographic Gymnast (17-joint rig untouched)'
+  statusEl.textContent = 'Ready · MHR-Anchored Photoreal v2 (same male.bin rig, shapes & gym lighting)'
   requestAnimationFrame(tick)
 
-  // Automation hook for headless M2 Chrome renders & benchmarks
   window.__UV_PROOF__ = {
     ready: true,
     setState(opts) {
       setAll(opts)
-      // Render twice so shadow maps & mipmaps settle cleanly
       paneV1.render()
-      paneUV.render()
-      return {v1: paneV1.getStats(), uv: paneUV.getStats()}
+      paneV2.render()
+      return {v1: paneV1.getStats(), uv: paneV2.getStats()}
     },
     setCustomCamera(eye, target, fov = 36) {
-      for (const pane of [paneV1, paneUV]) {
+      for (const pane of [paneV1, paneV2]) {
         pane.camera.fov = fov
         pane.camera.updateProjectionMatrix()
         pane.camera.position.set(...eye)
@@ -383,7 +316,7 @@ async function boot() {
       const tUV = []
       for (let i = 0; i < frames; i++) {
         tV1.push(paneV1.render())
-        tUV.push(paneUV.render())
+        tUV.push(paneV2.render())
         await new Promise((r) => requestAnimationFrame(r))
       }
       const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length
@@ -391,7 +324,7 @@ async function boot() {
         v1AvgMs: +avg(tV1).toFixed(2),
         uvAvgMs: +avg(tUV).toFixed(2),
         v1: paneV1.getStats(),
-        uv: paneUV.getStats()
+        uv: paneV2.getStats()
       }
     }
   }
