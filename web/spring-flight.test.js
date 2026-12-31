@@ -31,17 +31,17 @@ function exitFlight(key,{powered=true,onRise=false,arrow='ArrowLeft'}={}){
   return g
 }
 
-test('the exit hold gets 90% of the total layout rate on passive and powered flips',()=>{
-  for(const powered of [false,true])for(const onRise of [false,true]){
-    const options={powered,onRise,arrow:onRise?'ArrowRight':'ArrowLeft'}
+test('the exit hold gets 105% of the total layout rate on passive and powered flips',()=>{
+  for(const powered of [false,true])for(const onRise of [false,true])for(const arrow of ['ArrowLeft','ArrowRight']){
+    const options={powered,onRise,arrow}
     const exit=exitFlight('Shift',options),layout=exitFlight('KeyF',options)
     for(let i=0;i<45;i++){
       exit.step()
       layout.step()
       assert.equal(exit.powered,powered)
       assert.ok(exit.flipped&&exit.exitHeld)
-      near(exit.rotation,.9*layout.rotation,2e-6)
-      near(exit.angle-exit.startAngle,.9*(layout.angle-layout.startAngle),2e-6)
+      near(exit.rotation,1.05*layout.rotation,2e-6)
+      near(exit.angle-exit.startAngle,1.05*(layout.angle-layout.startAngle),2e-6)
       assert.equal(exit.kicks,layout.kicks)
     }
     assert.equal(exit.kicks,1)
@@ -56,10 +56,12 @@ test('the exit hold gets 90% of the total layout rate on passive and powered fli
   assert.equal(normal.exitHeld,false)
 })
 
-test('Shift alone can stay down across the bed without requiring a shape release',()=>{
+test('Exit can stay down across the bed without requiring a shape release',()=>{
   for(const arrow of [null,'ArrowLeft','ArrowRight']){
     const g=flight({...trampolineSettings,controlledTravel:true,entryLimit:25})
     g.press('Space')
+    // A 360 ms charge in simulation time lands a double with Exit held.
+    until(g,()=>g.total>=.18)
     if(arrow)g.press(arrow)
     until(g,()=>g.total>=.54)
     if(arrow)g.release(arrow)
@@ -67,25 +69,24 @@ test('Shift alone can stay down across the bed without requiring a shape release
     until(g,()=>g.count===2)
     assert.equal(g.lastLanding.ok,true)
     assert.equal(g.lastLanding.to,'feet')
+    if(arrow)near(g.lastLanding.flip,2,.03)
     assert.equal(g.exitHeld,true)
     assert.equal(g.heldShape,undefined)
   }
 })
 
-test('holding Shift does not excuse a bad rotation or another selected shape',()=>{
+test('holding Exit does not excuse an over-rotation or another selected shape',()=>{
   for(const key of [null,'KeyF','KeyS']){
     const g=flight({...trampolineSettings,controlledTravel:true})
     g.press('Space')
-    if(!key){
-      until(g,()=>g.total>=.30)
-      g.press('ArrowLeft')
-    }
+    if(!key)g.press('ArrowLeft')
     until(g,()=>g.total>=.54)
     if(!key)g.release('ArrowLeft')
     g.press('Shift')
     if(key)g.press(key)
     until(g,()=>g.phase==='miss',550)
     assert.equal(g.notice,key?'Release the shape before landing':'Rotation unfinished')
+    if(!key)assert.ok(g.lastLanding.flip>2.4)
   }
 })
 
@@ -101,7 +102,7 @@ test('switching between exit and layout holds shares one kick and releases into 
   exit.step()
   layout.step()
   assert.equal(exit.exitHeld,true)
-  near(exit.rotation,.9*layout.rotation,2e-6)
+  near(exit.rotation,1.05*layout.rotation,2e-6)
   assert.equal(exit.kicks,1)
   exit.press('KeyD')
   layout.press('KeyD')

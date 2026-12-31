@@ -141,9 +141,15 @@ test('exit holds round-trip in contact logs and old quarter taps still replay',(
   g.release('ArrowLeft')
   while(!g.count)g.step()
   g.advance(.2)
-  const held=runLog(g.snapshot())
+  const snapshot=g.snapshot()
+  const held=runLog(snapshot)
   assert.ok(read(held).some(r=>r.key==='Shift'&&r.down))
   assert.equal(compare(g,held).exitHeld,true)
+  assert.equal(read(held)[0].settings.exitRate,1.05)
+  // The same input sequence from an untagged preview used 90% of layout.
+  delete snapshot.header.settings.exitRate
+  const legacy=replayRun(runLog(snapshot),meter,clips)
+  assert.ok(Math.abs(legacy.rotation/g.rotation-.9/1.05)<1e-6)
   g.release('Shift')
   g.advance(.1)
   assert.equal(compare(g,runLog(g.snapshot())).exitHeld,false)

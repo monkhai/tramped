@@ -33,7 +33,7 @@ const impactPose=side=>side==='seat'?seat:drops[side]?.touch??poses.straight
 const contactPose=side=>side==='seat'?seatBend:drops[side]?.bent??bend
 const landingTarget=a=>horizontal(a)?Math.sign(a)*90:0
 const supportScale={feet:1,back:.5,front:.35,seat:.35}
-const exitRate=.9
+export const exitRate=1.05
 
 // Screen right is +x. Positive roll (degrees) leans left, while positive
 // rotation (rad/s) sweeps the feet right. Neither sign changes with yaw.
@@ -538,6 +538,7 @@ export class SpringFlight extends TwistFlight {
     if(this.phase==='miss')return
     this.t+=dt
     const previousTwist=this.twist
+    const rate=this.settings.exitRate??exitRate
     if(this.phase==='bed')this.bedPose()
     else if(this.count){
       // Spend the straight shape's normal impulse budget before scaling
@@ -551,13 +552,13 @@ export class SpringFlight extends TwistFlight {
       const exiting=this.exitSpinReference!==null&&!this.heldShape&&
         (activeShape!=='open'||nextShape!=='open')
       this.exitSpinReference=this.exitHeld||exiting?spin:null
-      this.spin=this.exitSpinReference===null?spin:exitRate*spin
+      this.spin=this.exitSpinReference===null?spin:rate*spin
     }
     this.integrate(dt,previousTwist)
     if(this.exitSpinReference!==null){
       // Mirror the solver's rounding in free flight so the yaw clock sees
       // exactly the same reference spin. Feed back any physical contact.
-      this.exitSpinReference=this.touching?this.spin/exitRate:stableValue(this.exitSpinReference)
+      this.exitSpinReference=this.touching?this.spin/rate:stableValue(this.exitSpinReference)
     }
   }
 }

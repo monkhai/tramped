@@ -13,6 +13,7 @@ import {rankedSpring} from './film/ranked-picture.js'
 import {advanceSession,inputClock,postureKey} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
+import {exitRate} from './spring-flight.js'
 import {RecordedFlight,runLog} from './run-log.js'
 import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
@@ -209,11 +210,13 @@ function displayKeys(){
     el.classList.toggle('long',key.length>2)
   }
   const flipKeys=label(map.ArrowLeft)+' or '+label(map.ArrowRight)
+  const exitHelp=__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' to keep the takeoff posture at '+
+    Math.round(exitRate*100)+'% of the layout flip rate. You can keep it held through landing.':''
   $('help').textContent='Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height. '+
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    (__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' to keep the takeoff posture at 90% of layout rotation. You can keep it held through landing. ':'')+
+    (exitHelp?exitHelp+' ':'')+
     'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
@@ -223,7 +226,10 @@ function displayKeys(){
     'For a seat drop, hold '+label(map.KeyD)+' through an upright landing.'
   $('camera').title='Camera settings ('+label(map.KeyC)+')'
   $('reset').title='Recenter ('+label(map.KeyR)+')'
-  if(__CONTACT_REVIEW__)$('watchTriff').title='Hold '+label(map.Shift)+', half twist in, tuck, half twist out'
+  if(__CONTACT_REVIEW__){
+    pads.find(b=>b.dataset.key==='Shift').title=exitHelp
+    $('watchTriff').title='Hold '+label(map.Shift)+', half twist in, tuck, half twist out'
+  }
 }
 function saveKeys(next,message){
   map=next

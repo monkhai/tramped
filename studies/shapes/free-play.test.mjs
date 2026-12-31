@@ -273,7 +273,7 @@ test('interrupted shapes keep the joints and centre moving continuously through 
       ['Space', 188, 168], ['KeyD', 181, 185], ['KeyS', 185, 236]]],
     ['exit to tuck', 255, 292, [['ArrowRight', 105, 138], ['Shift', 163, 263], ['KeyS', 263, 269]]],
     ['seat to front', 422, 448, [['ArrowLeft', 25, 110], ['KeyD', 423]]],
-    ['late tuck', 429, 459, [['ArrowLeft', 32, 110], ['Shift', 430, 434], ['KeyS', 434, 466]]],
+    ['late tuck', 429, 459, [['ArrowLeft', 34, 110], ['Shift', 430, 434], ['KeyS', 434, 466]]],
     ['exit to layout', 431, 448, [['ArrowLeft', 31, 110], ['Shift', 414, 433], ['KeyF', 433]]],
     ['seat under exit', 440, 453, [['ArrowRight', 29, 110], ['Shift', 422, 424], ['KeyD', 423, 424]]],
     ['queued twist', 500, 515, [['ArrowLeft', 27, 110], ['ArrowUp', 443, 445], ['Shift', 445, 465],
@@ -294,7 +294,7 @@ test('interrupted shapes keep the joints and centre moving continuously through 
 
 test('a second jump can change direction without moving the planted foot', t => {
   const play = playback(t, 'female')
-  const input = preview(sequence(['ArrowLeft', 11, 111], ['Shift', 111, 442], ['ArrowRight', 398, 476],
+  const input = preview(sequence(['ArrowLeft', 39, 111], ['Shift', 111, 442], ['ArrowRight', 398, 476],
     ['KeyS', 447, 448], ['KeyD', 460, 492], ['ArrowUp', 473, 573]), {entryTime: 80})
   const {frames} = play(input, 478, i => i >= 474, .85)
   assert.ok(frames.every(f => f.planted && f.draft))
@@ -325,14 +325,14 @@ test('late pikes and drop transitions follow the visible support through contact
     ['female', 436, 451, .5, {entryTime: 80, entryStart: 100}, [['ArrowRight', 33, 110], ['KeyS', 437, 460]], 1],
     ['male', 857, 873, 0, {entryTime: 125}, [['ArrowRight', 31, 113], ['ArrowLeft', 468, 515],
       ['KeyD', 805, 828], ['KeyF', 837, 839], ['KeyD', 857, 877]]],
-    ['female', 855, 865, 0, {entryTime: 125, entryStart: 100}, [['ArrowLeft', 11, 111], ['Shift', 111, 502],
+    ['female', 855, 865, 0, {entryTime: 125, entryStart: 100}, [['ArrowLeft', 36, 111], ['Shift', 111, 502],
       ['ArrowLeft', 462, 523], ['KeyS', 805, 837], ['ArrowUp', 806, 825], ['Shift', 826, 832], ['KeyD', 850, 860]]],
     ['male', 855, 865, 0, {entryTime: 400}, [['ArrowUp', 94, 99],
       ['ArrowRight', 403, 497], ['KeyS', 805, 824], ['KeyD', 848, 869], ['KeyS', 862, 881]]],
     ['female', 858, 871, .85, {entryTime: 80, entryStart: 100}, [['ArrowLeft', 31, 113],
       ['ArrowRight', 476, 541], ['ArrowUp', 805, 837], ['KeyD', 855, 955]]],
     ['male', 878, 887, .2, {entryTime: 400, entryLimit: 35}, [['ArrowLeft', 31, 109],
-      ['KeyS', 109, 335], ['ArrowRight', 412, 497], ['ArrowUp', 805, 809],
+      ['KeyS', 109, 335], ['ArrowRight', 413, 497], ['ArrowUp', 805, 809],
       ['KeyS', 806, 808], ['Shift', 809, 832], ['KeyS', 832, 838]]]
   ]) {
     const play = playback(t, athlete)
@@ -361,7 +361,7 @@ test('changing support in the air never adds a bounce before touchdown', t => {
 
 test('a late pike release anchors the ankle after the over-rotation fit', t => {
   const play = playback(t, 'female')
-  const input = preview(sequence(['ArrowLeft', 28, 110], ['Shift', 411, 434],
+  const input = preview(sequence(['ArrowLeft', 29, 110], ['Shift', 411, 434],
     ['KeyD', 416, 435], ['Shift', 436]), {entryStart: 35, entryLimit: 15})
   const {frames} = play(input, 451, i => i >= 448, .85)
   const touch = frames.findIndex(f => f.planted)
@@ -545,12 +545,13 @@ test('Shift holds each toe-off pose without a dip, then lets go on the replay cl
 test('a held exit can enter, land and rebound on the live and replay clocks', t => {
   const play = playback(t)
   for (const arrow of ['ArrowLeft', 'ArrowRight']) {
-    const input = preview(somersault(arrow, 100, 'Shift'))
+    const input = preview(somersault(arrow, 72, 'Shift'))
     const {game, frames} = play(input, 525, i => i >= 370, .25)
     const touch = frames.find(f => f.planted)
     assert.ok(touch?.draft && touch.knee > 0)
     assert.equal(game.count, 2)
     assert.equal(game.lastLanding.to, 'feet')
+    assert.ok(Math.abs(game.lastLanding.flip - 2) < .03)
     assert.ok(game.exitHeld)
     const replay = replayRun(runLog(game.snapshot()), meter, clips)
     assert.deepEqual(replay.lastLanding, game.lastLanding)
@@ -584,6 +585,7 @@ test('the triff uses an exit hold and two separate half twists, including on a s
   assert.ok(Math.abs(at(1265).turn - 360) < 1e-6)
   assert.equal(game.lastLanding.skill, 'Triff half in half out')
   assert.equal(game.lastLanding.shape, 'tuck')
+  assert.ok(Math.abs(game.lastLanding.flip - 3) < .01)
   sameDraws(frames, play(input, 1340, i => i >= 850 && i % 11 === 0, .25).frames)
 })
 

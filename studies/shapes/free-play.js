@@ -90,7 +90,7 @@ const triff = {...contactRun, label: 'Build height', seconds: 7.15,
   input(game) {
     const tick = Math.round(game.total / game.stepSize)
     if (!tick) game.press('Space')
-    if (tick === 812) game.press('ArrowLeft')
+    if (tick === 815) game.press('ArrowLeft')
     if (tick === 900) {
       game.release('ArrowLeft')
       game.press('Shift')
