@@ -88,7 +88,8 @@ async function routine() {
       return +c.dataset.bounce===i && c.dataset.phase==='air'
     },i,{timeout:7000})
     await page.waitForTimeout(380)
-    await page.keyboard.press('ArrowUp',{delay:90})
+    // Holding Shift must still send one ordinary half twist to ranked.
+    await page.keyboard.press(i===1?'Shift+ArrowUp':'ArrowUp',{delay:90})
     // Reading a WebGL frame can stall a busy renderer past the live clock
     // limit. Check progress in the DOM and take screenshots at rest.
     if (i===6) assert.equal(await page.locator('#skillTally li').count(),5)
@@ -215,7 +216,7 @@ async function cancelAndRestart(touch,tap) {
   // another key press. Start again while the first upgrade is still held.
   const court = touch.locator('canvas[data-bounce]')
   await court.waitFor()
-  await touch.locator('[data-key="Space"]').tap()
+  await tap('Jump')
   await touch.waitForFunction(() => document.querySelector('canvas[data-phase=bed],canvas[data-phase=air]'))
   const hold = await db.connect()
   try {
@@ -239,17 +240,26 @@ async function cancelAndRestart(touch,tap) {
 }
 
 async function touchControls() {
-  const touch = await browser.newPage({viewport:{width:844,height:390},isMobile:false,hasTouch:true})
+  const touch = await browser.newPage({viewport:{width:844,height:390}})
+  // Dispatch finger taps on desktop. Touch-only device emulation would
+  // navigate to the mobile landing page before either game loads.
+  const session = await touch.context().newCDPSession(touch)
   countReservations(touch)
   touch.on('pageerror',error=>errors.push(error.message))
-  const tap = name => touch.getByRole('button',{name,exact:true}).tap()
+  async function tap(name) {
+    const control = name==='Jump' ? touch.locator('[data-key="Space"]') : touch.getByRole('button',{name,exact:true})
+    await control.click({trial:true})
+    const {x,y,width,height} = await control.boundingBox()
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+width/2,y:y+height/2}]})
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  }
   const snapshot = name => output && touch.screenshot({path:output+'/touch-'+name+'.png'})
   try {
     await touch.goto(origin+'/trampoline.html')
     await cancelAndRestart(touch,tap)
     await centered(touch)
     assert.ok(await touch.locator('[data-key="KeyA"]').isHidden())
-    await touch.locator('[data-key="Space"]').tap()
+    await tap('Jump')
     await touch.waitForTimeout(500)
     await snapshot('routine')
     await tap('End attempt')
@@ -270,7 +280,6 @@ async function touchControls() {
     await centered(touch)
     await tap('Run')
     await touch.locator('#primary[aria-label=Jump]').waitFor()
-    const session = await touch.context().newCDPSession(touch)
     const pad = touch.locator('[data-key="ArrowLeft"]')
     const box = await pad.boundingBox()
     await session.send('Input.dispatchTouchEvent',{type:'touchStart',

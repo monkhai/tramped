@@ -263,15 +263,15 @@ function primary(time){
     invalidate()
   }
 }
-function send(key,down,at,twist){
+function send(key,down,at){
   if(!ready||review||game.ended)return false
   if(down){
     if(game.phase==='ready'||game.keys.has(key)||arenas.open||$('guide').open)return false
     if(ranked?.active){
-      if(key==='ArrowUp')clock.twist(game,at,twist)
+      if(key==='ArrowUp')clock.twist(game,at)
       else{clock.at(at,true);clock.press(game,key)}
       if(!game.keys.has(key))return false
-    }else if(!pressed(key,clock.press(game,key,at,null,twist)))return false
+    }else if(!pressed(key,clock.press(game,key,at)))return false
   }else if(arenas.open||$('guide').open)game.release(key)
   else clock.release(game,key,at)
   invalidate()
@@ -358,7 +358,7 @@ addEventListener('keydown',e=>{
     invalidate()
     return
   }
-  if(send(key,true,e.timeStamp,key==='ArrowUp'&&e.shiftKey?.25:undefined)!==false)keyboard.add(key)
+  if(send(key,true,e.timeStamp)!==false)keyboard.add(key)
 })
 addEventListener('keyup',e=>{
   if(e.code==='Space'){actionHeld=false;invalidate()}

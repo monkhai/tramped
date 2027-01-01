@@ -47,8 +47,8 @@ export class Attempt {
     this.result = null
   }
   get count() { return this.landings.length }
-  input(key, down, quarter = false) {
-    if (down) this.game.press(key, quarter ? .25 : undefined)
+  input(key, down) {
+    if (down) this.game.press(key)
     else this.game.release(key)
   }
   end(reason) {

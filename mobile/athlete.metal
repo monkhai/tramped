@@ -11,7 +11,7 @@ struct Frame {
     float4 ink;          // edge ink, printed kit
     float4 eye;          // camera position, fitted women's cut
     float4 contacts[44];
-    float4 bones[94];    // 47 real/dual quaternion pairs, XYZW
+    float4 bones[96];    // 48 real/dual quaternion pairs, XYZW
 };
 struct Plate { float4 color, flags; };
 struct Binding { uchar4 joint, a, b, c; int row; };
@@ -86,6 +86,7 @@ inline float3 sampleCap(const device short4 *data,float4 k){
 }
 inline void deform(thread float3 &p,thread float3 &n,Binding skin,float4 weight,
                    const device short4 *samples,constant Frame &frame){
+    const float upper=smoothstep(.385f,.515f,p.y);
     if(skin.row!=0){
         const device short4 *data=samples+16*(abs(skin.row)-1);
         if(skin.row<0){
@@ -100,8 +101,15 @@ inline void deform(thread float3 &p,thread float3 &n,Binding skin,float4 weight,
     float4 r=0,d=0;
     for(int j=0;j<4;j++){
         int k=2*skin.joint[j];
-        r+=weight[j]*frame.bones[k];
-        d+=weight[j]*frame.bones[k+1];
+        float w=weight[j];
+        if(k==6){
+            float ribs=w*upper;
+            r+=ribs*frame.bones[94];
+            d+=ribs*frame.bones[95];
+            w-=ribs;
+        }
+        r+=w*frame.bones[k];
+        d+=w*frame.bones[k+1];
     }
     float scale=2./max(dot(r,r),1.e-12);
     float3 u=cross(r.xyz,p)+d.xyz;

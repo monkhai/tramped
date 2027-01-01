@@ -14,8 +14,8 @@ import {figure} from './figure.js'
 import {record, studies} from './motion.js'
 
 function matrices(rig) {
-  const {hip, chest, head} = rig.joints
-  return [hip, chest, head, ...rig.sides.flatMap(s =>
+  const {hip, chest, upperChest, head} = rig.joints
+  return [hip, chest, upperChest, head, ...rig.sides.flatMap(s =>
     [s.shoulder, s.elbow, s.wrist, s.hand, s.knee, s.ankle, s.toe])]
     .flatMap(joint => joint.matrixWorld.elements)
 }

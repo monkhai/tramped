@@ -40,6 +40,21 @@ export function matchingFrame(angles, angle) {
   return i - 1 + (angle - angles[i - 1]) / (angles[i] - angles[i - 1])
 }
 
+// Measure from the upright of the final turn, even when a high jump
+// still has more than 180° to go. Keep the gate, key and readout aligned.
+export function entryAngle(frame, touch) {
+  return pitchOf(touch) + Math.sign(Math.cos(touch.yaw)) * radToDeg(frame.visualAngle - touch.visualAngle)
+}
+
+// recordApproach starts a new forecast at the first unheld tick.
+export function entryStart(frames, contact, step, time, maxAngle) {
+  const ticks = Math.ceil(time / (step * 1000)) - 1
+  for (let i = Math.max(0, contact - ticks); i < contact; i++) {
+    if (Math.abs(entryAngle(frames[i], frames[contact])) < maxAngle) return i
+  }
+  return contact
+}
+
 function sample(frames, index) {
   const a = frames[Math.floor(index)], b = frames[Math.ceil(index)]
   return {pose: blendPose(a.pose, b.pose, index % 1), pitch: lerp(pitchOf(a), pitchOf(b), index % 1)}
@@ -68,13 +83,23 @@ function rotate(pose, angle, roll = 0) {
   pose.ankle += angle * (1 - roll)
 }
 
+// Measure rotation separately from the small bend in the set. A straight
+// pose at this angle has the same ankle-to-shoulder line as the draft.
+export function bodyLine(rig, pose) {
+  rig.root.rotation.set(0, 0, 0)
+  rig.applyPose(pose, true)
+  const a = rig.joints.ankle.matrixWorld.elements
+  const b = rig.joints.shoulder.matrixWorld.elements
+  return radToDeg(Math.atan2(a[12] - b[12], b[13] - a[13]))
+}
+
 // Close the horizontal chain from the foot to the mass centre. Preserve
 // the joint fold and use the ankle for the last few degrees of balance.
-function balanceAt(frame, meter, facing, offset) {
+function balanceAt(frame, meter, facing, offset, weight = 1) {
   const {dx, depth} = foot(meter, frame)
   const target = (frame.plantX - frame.x - offset) / Math.hypot(dx, depth)
   const angle = Math.asin(clamp(target, -1, 1)) - Math.atan2(dx, depth)
-  rotate(frame.pose, clamp(facing * radToDeg(angle), -9, 9))
+  rotate(frame.pose, weight * clamp(facing * radToDeg(angle), -9, 9))
 }
 
 // Integrate a positive speed between the incoming turn and the first
@@ -204,11 +229,21 @@ function approachPose(matched, live, contact, blend, direction) {
   const start = fittedPose(live[0].pose).shoulder
   const speed = (matched[contact].pose.shoulder - start) / contact
   const late = blind ? smoothstep(speed, 2.6, 4) : smoothstep(speed, 3.3, 4.6)
-  const end = contact + (blind ? .68 : .6) * (matched.length - 1 - contact)
+  const bottom = matched.length - 1
+  // A smoothstep reaches 1.5 times the mean rate. Allow the arms to
+  // use the whole compression on a short approach (about 7.5°/tick).
+  const swing = Math.abs(matched[bottom].pose.shoulder - start)
+  const end = Math.min(bottom, Math.max(contact + (blind ? .68 : .6) * (bottom - contact), swing / 5))
+  const finish = Math.min(14, bottom)
   for (const [i, frame] of matched.entries()) {
     if (i < contact) {
       const pose = blendPose(live[i].pose, frame.pose, smoothstep(i, 0, blend))
       frame.pose = folded ? blendPose(pose, unfold(live, matched[contact], contact, i), folded) : {...pose}
+    }
+    // Continue a very late opening on the loaded sheet. Do this before
+    // fitting the shoulder so the arm swing only accelerates once.
+    if (contact < finish && i > 0 && i < finish) {
+      frame.pose = blendPose(live[Math.min(i, contact - 1)].pose, frame.pose, smoothstep(i, 0, finish))
     }
     if (late) {
       const reach = lerp(start, matched.at(-1).pose.shoulder, smoothstep(i, 0, end))
@@ -271,6 +306,29 @@ function loadSheet(frames, contact, step, meter) {
   return {correction, levels}
 }
 
+// The single can run out of keys when the gymnast opens past upright or
+// turns farther than the recorded compression. Keep the arm and knee
+// motion, but centre the body on the live turn until the bed takes over.
+function carryThroughContact(frames, contact, loaded, weight, rig) {
+  const touch = frames[contact], tilt = pitchOf(touch)
+  const start = bodyLine(rig, frames[0].pose)
+  // Even the legs can already be past the final pitch on a steep back.
+  // Leave enough of that lean to keep turning as the body straightens.
+  const travel = tilt - entryAngle(frames[0], touch)
+  const lead = chestAngle(rig, frames[0]) < 0 ? Math.max(0, start - travel / 2) : 0
+  const speed = tilt - entryAngle(frames[contact - 1], touch)
+  const duration = Math.max(1, loaded - contact)
+  for (let i = 1; i < frames.length - 1; i++) {
+    const frame = frames[i]
+    // Integrate a linear slowdown about the planted foot while the
+    // controller confirms contact. Only then can the stance recover.
+    const t = Math.min(1, (i - contact) / duration)
+    const target = i < contact ? lerp(start, lead, smoothstep(i, 0, contact))
+      : lead + tilt + speed * duration * t * (1 - t / 2) - pitchOf(frame)
+    rotate(frame.pose, weight(i) * (target - bodyLine(rig, frame.pose)), 1 - smoothstep(i / contact, .65, 1))
+  }
+}
+
 export function matchEntry(take, track, rig) {
   const {contact, frames} = take
   const {angles, sign, frames: keys, contact: hit} = track
@@ -280,11 +338,10 @@ export function matchEntry(take, track, rig) {
   if (!(travel > 0)) return
   const tilt = pitchOf(touch)
   const facing = Math.sign(Math.cos(touch.yaw))
-  const phase = frame => matchingFrame(angles,
-    sign * (tilt + facing * radToDeg(frame.visualAngle - touch.visualAngle)))
+  const phase = frame => matchingFrame(angles, sign * entryAngle(frame, touch))
   // Match the angle on entry. Give the clock more weight as the feet
   // approach the bed, leaving room to finish opening during compression.
-  const first = phase(frames[0])
+  const first = Math.max(0, phase(frames[0]))
   const last = phase(touch)
   const expected = lerp(last, hit, .7)
   const angularArrival = clamp(expected, hit - 7, hit + 7)
@@ -300,7 +357,7 @@ export function matchEntry(take, track, rig) {
     const {dx, depth} = foot(meter, frame)
     // On a short return the feet need more room to come under the hips
     // or the toe will have to slide forward as the heel lifts.
-    const balance = clamp(-.6 * radToDeg(Math.atan2(dx * facing + .04, depth)), -8, 11)
+    const balance = clamp(-2 / 3 * radToDeg(Math.atan2(dx * facing + .04, depth)), -8, 13)
     return {index, residual, balance, chest: sign * (chestAngle(rig, frame) - balance)}
   }
   let key = landing(angularArrival)
@@ -320,6 +377,7 @@ export function matchEntry(take, track, rig) {
   // A very late opening leaves time to go straight to the next key.
   // Don't replay a full 215 ms fold in the last few ticks of a layout.
   const room = smoothstep(contact, 17, 32)
+  const startKey = clamp(lerp(arrival, first, room), 0, arrival)
   const matched = frames.map((frame, i) => {
     let pose
     if (i < contact) {
@@ -329,7 +387,7 @@ export function matchEntry(take, track, rig) {
       // A fast layout can lose most of its spin as it opens. Measure
       // progress along the remaining turn so the arms never rewind.
       const progress = last > first ? lerp(time, (angular - first) / (last - first), .3) : time
-      const index = clamp(lerp(lerp(arrival, first, room), arrival, progress), 0, arrival)
+      const index = clamp(lerp(startKey, arrival, progress), startKey, arrival)
       const source = sample(keys, index)
       const flat = smoothstep(time, .65, 1)
       const knee = index >= hit ? keys[hit].pose.knee : lerp(source.pose.knee, keys[hit].pose.knee, flat)
@@ -356,6 +414,18 @@ export function matchEntry(take, track, rig) {
     rotate(frame.pose, balance * reach)
   }
   approachPose(matched, frames, contact, blend, take.direction)
+  // A linear stop needs half the angular travel of an unbraked turn.
+  // Reserve those keys after the last angle the controller observes.
+  const loaded = Math.max(contact, matched.findIndex((frame, i) => i >= contact && frame.phase === 'bed'))
+  const confirmed = matched[loaded + 1] ?? touch
+  const stop = phase(confirmed) + (loaded - contact) / 2
+  const upright = matchingFrame(angles, 0)
+  const carry = sign > 0 && tilt > 0 ? Math.max(
+    smoothstep(first, hit, upright),
+    smoothstep(stop, bottom - (upright - hit), bottom)
+  ) : 0
+  const weight = i => carry * (1 - smoothstep(i, loaded, matched.length - 1))
+  if (carry) carryThroughContact(matched, contact, loaded, weight, rig)
   // Pin the ankle exactly where this approach puts it. There must be no
   // airborne translation to the centre of a different recorded stance.
   const {dx} = foot(meter, matched[contact])
@@ -367,10 +437,30 @@ export function matchEntry(take, track, rig) {
   for (let i = contact; i < matched.length; i++) {
     const frame = matched[i]
     frame.plantX = plantX
-    if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1))
+    if (i > contact) balanceAt(frame, meter, facing, offset * smoothstep(i, contact, matched.length - 1), 1 - weight(i))
   }
-  liftChest(rig, matched, contact, sign)
-  return {...take, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
+  const stopAt = carry && loaded + 1 < matched.length ? loaded : contact
+  liftChest(rig, matched, stopAt, sign)
+  // Carrying an over-rotation through loading can adjust the free leg
+  // at first touch. Anchor the finished pose, including that adjustment.
+  if (stopAt > contact) {
+    const anchor = touch.x + foot(meter, matched[contact]).dx
+    for (let i = contact; i < matched.length; i++) matched[i].plantX = anchor
+    // The carried turn and the ankle balance both unwind after loading.
+    // Their independent fades can swing the centre past its final stance
+    // and back. Fit one path between the finished poses about the same foot.
+    const displacement = frame => anchor - foot(meter, frame).dx - frame.x
+    // Find the reachable bottom stance before blending by carry, so a
+    // partial carry applies the same correction at the last two keys.
+    const balanced = {...end, pose: {...end.pose}}
+    balanceAt(balanced, meter, facing, 0)
+    const from = displacement(matched[loaded]), to = displacement(balanced)
+    for (let i = loaded + 1; i < matched.length; i++) {
+      const u = smoothstep(i, loaded, matched.length - 1)
+      balanceAt(matched[i], meter, facing, lerp(from, to, u), carry)
+    }
+  }
+  return {...take, startKey, carry, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
 }
 
 // The planted foot fixes one end of the rebound. The solver's horizontal

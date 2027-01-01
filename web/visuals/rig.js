@@ -38,7 +38,7 @@ export function displayRig(athlete,{deferStudy=false,capture}={}){
   const state={female,capture}
   const binding=math?.bindMesh?{}:null
   const rig=createAthlete({
-    sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,
+    sock:(...args)=>fitSock(...args,state),leg:(...args)=>fitLeg(...args,state),arms:fitArms,tailored:true,upperSpine:true,
     // Keep the one-piece waist overlap on the pelvis in deep folds.
     waistStart:female?.105:undefined,pelvis:female?pelvis:null,
     binding,deferStudy,body:(m,j,s)=>{
@@ -68,7 +68,7 @@ export function displayRig(athlete,{deferStudy=false,capture}={}){
 export function castRig(athlete){
   const state={female:athlete==='female',contactOnly:true},feet=[]
   const rig=createAthlete({
-    contactsOnly:true,arms:fitArms,
+    contactsOnly:true,arms:fitArms,upperSpine:true,
     sock(mesh,ankle,side){
       feet.push(fitSock(mesh,ankle,side,state))
     }

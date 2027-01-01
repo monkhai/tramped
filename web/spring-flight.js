@@ -1,11 +1,12 @@
 import {TwistFlight} from './twist-flight.js'
+import {coastSpin,impulseRate} from './timed-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
 import {earlyRelease,poses,signed} from './flight.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
 import {TRAMPOLINE} from '../studies/trampoline/dimensions.js'
-import {SpringBed,standingPlane,matTop,loadFit,tuckPlane} from './spring-bed.js'
+import {SpringBed,standingPlane,matTop,loadFit,tuckPlane,stableValue} from './spring-bed.js'
 import {noSomersaults,saltoName} from './skills.js'
 
 export const springDefaults=Object.freeze({...releaseDefaults,strictness:.0980392})
@@ -21,7 +22,11 @@ const rad=Math.PI/180
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 const within=(value,target,width)=>target-width<value&&value<=target+width
-const horizontal=a=>within(a,90,28)||within(a,-90,28)
+const flatTolerance=28
+// A feet approach can still miss. Beyond this range the controller
+// tests a front or back drop instead, with a different contact surface.
+export const feetApproachLimit=90-flatTolerance
+const horizontal=a=>within(a,90,flatTolerance)||within(a,-90,flatTolerance)
 const closed=s=>s==='straight'||s==='twist'||s==='tuck'
 const seated=s=>s==='pike'||s==='seat'
 const bend={...poses.straight,ankle:-21,hip:33,knee:55,lean:12,lumbar:6,neck:-16,shoulder:-40,spread:6,elbow:7}
@@ -33,6 +38,8 @@ const impactPose=side=>side==='seat'?seat:drops[side]?.touch??poses.straight
 const contactPose=side=>side==='seat'?seatBend:drops[side]?.bent??bend
 const landingTarget=a=>horizontal(a)?Math.sign(a)*90:0
 const supportScale={feet:1,back:.5,front:.35,seat:.35}
+// A long, arms-up set adds a fifth of the arrow charge while held.
+const setRate=1.2
 
 // Screen right is +x. Positive roll (degrees) leans left, while positive
 // rotation (rad/s) sweeps the feet right. Neither sign changes with yaw.
@@ -84,12 +91,13 @@ export function highBounceLaunch(speed,y,peak,work,opening,gravity){
 
 // Inputs are degrees. Test the last completed pose and the blend target
 // independently so that starting to open before touchdown matters.
-export function landingSurface(angle,yaw,current,target,remaining=0){
+export function landingSurface(angle,yaw,current,target,remaining=0,feetLimit=23){
   if(remaining>15+1e-8)return {reason:'Twist unfinished'}
   if(closed(current)&&closed(target))return {reason:'Release the shape before landing'}
-  if(within(angle,0,23))return {to:seated(current)||seated(target)?'seat':'feet'}
+  const sitting=seated(current)||seated(target)
+  if(within(angle,0,sitting?23:feetLimit))return {to:sitting?'seat':'feet'}
   if(!horizontal(angle))return {reason:'Rotation unfinished'}
-  if(seated(current)||seated(target))return {reason:'Open the pike before landing flat'}
+  if(sitting)return {reason:'Open the pike before landing flat'}
   return {to:Math.sin(angle*rad)*Math.cos(yaw*rad)>=0?'back':'front'}
 }
 
@@ -150,6 +158,55 @@ export class SpringFlight extends TwistFlight {
   get surface(){return this.dynamics.surface}
   get x(){return this.freeX}
   set x(value){this.freeX=value}
+  press(key,twist){
+    if(key!=='Shift')return super.press(key,twist)
+    if(this.settings.controlledTravel&&this.phase!=='miss')this.keys.add(key)
+  }
+  get exitHeld(){
+    if(!this.settings.controlledTravel||!this.keys.has('Shift'))return false
+    let selected
+    for(const key of this.keys){
+      if(key==='Shift'||key==='KeyF'||key==='KeyS'||key==='KeyD')selected=key
+    }
+    return selected==='Shift'
+  }
+  // Set keeps the open silhouette. The impulse clock follows a layout
+  // so closing into a grip can use exactly the same earned rotation.
+  get heldShape(){return this.exitHeld?undefined:super.heldShape}
+  get impulseShape(){
+    if(this.exitHeld&&!this.turns.length&&(this.flipped||this.settings.exitRate!=null))return 'straight'
+    return super.impulseShape
+  }
+  resetShapes(){
+    super.resetShapes()
+    this.exitSpinReference=null
+    this.setCharge=null
+    this.setBlend=0
+  }
+  changeSpin(from,to){
+    // Opening a Set brakes the actual turn. Braking the reserved layout
+    // rate instead could accelerate a lightly charged flip on release.
+    if(this.setBlend&&from==='straight'&&to==='open')this.spin=this.rotation
+    super.changeSpin(from,to)
+  }
+  // Keep the layout kick in reserve while the arms are up. On a pull,
+  // blend into that same layout clock, without making up any lost angle.
+  setScale(spin,dt){
+    const {activeShape,nextShape}=this.spinBlend
+    const opening=this.exitSpinReference!==null&&!this.heldShape&&
+      (activeShape!=='open'||nextShape!=='open')
+    // Previous recordings applied a fixed multiplier, even during a twist.
+    if(this.settings.exitRate!=null)return this.exitHeld||opening?this.settings.exitRate:1
+    if(!this.flipped)return 1
+    // Keep the long position moving until its first impulse is ready.
+    // Even a pull one tick early mustn't slow down before it accelerates.
+    if(!this.turns.length&&(this.exitHeld||opening))this.setBlend=clamp(this.setBlend+dt/blendTime)
+    else if(!this.heldShape&&!this.turns.length)this.setBlend=0
+    else if(this.kicks)this.setBlend=clamp(this.setBlend-dt/blendTime)
+    if(!this.setBlend||!spin)return 1
+    const scale=setRate*Math.min(1,Math.abs(this.setCharge/spin))
+    return 1+(scale-1)*ease(this.setBlend)
+  }
   get openNow(){
     if(!this.flipped)return false
     if(!this.settings.unload||this.activeShape!=='tuck'||this.impulseShape!=='tuck'||!this.spin)
@@ -208,7 +265,7 @@ export class SpringFlight extends TwistFlight {
   // Airborne twists start after the first takeoff, once the practice drop ends.
   get canStartTwist(){return this.count>0&&super.canStartTwist}
   // Each tap starts at toe-off. Keep the original spacing for the arms
-  // and each individual amount for mixed quarter and half twists.
+  // and the recorded amounts for historical inputs.
   get canQueueTwist(){return this.phase==='bed'}
   get twistQueued(){return this.bedTwists?.length??super.twistQueued}
   requestTwist(amount=.5){
@@ -276,21 +333,30 @@ export class SpringFlight extends TwistFlight {
     this.lastLanding=this.result('feet',reason)
     this.notice=reason
     this.phase='miss'
-    this.fall=new Fall(this)
+    // A preview can hand the supported pose to the fall solver once
+    // the verdict is final. A forecast must never start another one.
+    this.fall=(!this.predicting&&this.entryFall?.(this))||new Fall(this)
     this.turns.length=0
   }
   touchdown(){
     const a=signed(this.jointAngle)/rad
     const orientation=Math.round(this.yaw/(90*rad))%4*90
     const remaining=this.twistRemainingAtLanding()
-    // Posture can lag the last yaw sample by one tick.
-    const opening=this.activeShape==='twist'&&this.nextShape==='twist'&&
-      this.twistShape==='straight'&&!this.heldShape
+    // A tap can finish closing on the contact tick after Shift has
+    // taken over. Yaw can also finish one tick ahead of the posture.
+    const opening=(this.exitHeld&&closed(this.nextShape))||
+      (this.activeShape==='twist'&&this.nextShape==='twist'&&
+        this.twistShape==='straight'&&!this.heldShape)
     const arrived=this.phase==='air'
     // Touchdown resets the airborne shapes. If the feet briefly lose
     // contact during a late fold, the same seat drop is still in progress.
     const current=!arrived&&this.stroke?.foldStart!=null?this.stroke.support:this.activeShape
-    const verdict=landingSurface(a,orientation,current,opening?'open':this.nextShape,remaining)
+    // Only the unranked Studio preview can vary a visible feet landing.
+    // A half twist swaps visible and blind, even on the same flip.
+    const visible=arrived&&this.flipped&&orientation%180===0&&
+      (this.angle-this.startAngle)*Math.cos(orientation*rad)>=Math.PI
+    const limit=this.settings.controlledTravel&&visible?this.settings.entryLimit:undefined
+    const verdict=landingSurface(a,orientation,current,opening?'open':this.nextShape,remaining,limit)
     if(verdict.reason)return this.crash(verdict.reason)
     if(arrived&&this.count){
       this.lastTurn=(this.angle-this.startAngle)/(2*Math.PI)
@@ -538,12 +604,25 @@ export class SpringFlight extends TwistFlight {
     if(this.phase==='miss')return
     this.t+=dt
     const previousTwist=this.twist
+    let rate=1
     if(this.phase==='bed')this.bedPose()
     else if(this.count){
+      this.spin=this.exitSpinReference??this.spin
+      if(this.settings.controlledTravel&&this.flipped&&this.settings.exitRate==null){
+        this.setCharge=stableValue(coastSpin(this.setCharge??impulseRate(this),dt))
+      }
       this.posture(dt)
       this.turnBody()
-      this.spin=this.rotationStep(dt)
+      const spin=this.rotationStep(dt)
+      if(this.settings.controlledTravel)rate=this.setScale(spin,dt)
+      this.exitSpinReference=rate===1?null:spin
+      this.spin=rate*spin
     }
     this.integrate(dt,previousTwist)
+    if(this.exitSpinReference!==null){
+      // Mirror the solver's rounding in free flight so the yaw clock sees
+      // exactly the same reference spin. Feed back any physical contact.
+      this.exitSpinReference=this.touching?this.spin/rate:stableValue(this.exitSpinReference)
+    }
   }
 }

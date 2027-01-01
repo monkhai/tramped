@@ -261,3 +261,23 @@ test('a delayed Up from the bed cannot become a tap on the new flight',()=>{
   clock.twist(game,now+5)
   assert.equal(game.twistGoal,.5)
 })
+
+test('a bed tap delivered after takeoff keeps its queued time and an earlier drop tap is ignored',()=>{
+  const game=new SpringFlight({...maxStats,speed:1},()=>1)
+  const clock=inputClock(dt=>game.advance(dt),()=>game)
+  let now=0
+  game.press('Space')
+  clock.at(now)
+  while(game.phase!=='bed'&&now<1000)clock.at(now+=5)
+  assert.equal(game.phase,'bed')
+  clock.twist(game,now-10)
+  clock.release(game,'ArrowUp',now-5)
+  assert.equal(game.twistQueued,0)
+  while(!game.count&&now<1500)clock.at(now+=5)
+  assert.equal(game.count,1)
+  clock.twist(game,now-10)
+  clock.release(game,'ArrowUp',now-5)
+  assert.equal(game.twistGoal,.5)
+  assert.ok(game.turns[0].tap<0)
+  assert.ok(!game.keys.has('ArrowUp'))
+})

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch,releaseGrace,lateRelease} from './spring-flight.js'
+import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch,trampolineSettings,releaseGrace,lateRelease} from './spring-flight.js'
+import {poses} from './flight.js'
 import {springDemo,tripleTuck,twistDemo,heightRun} from './spring-demo.js'
 import {Score} from './score.js'
 import {inputClock} from './input-clock.js'
@@ -16,6 +17,253 @@ function until(g,check,limit=2500){
   }
   assert.fail('Stopped at '+g.stage+' on jump '+g.count+' '+g.notice)
 }
+
+function setFlight(key,{powered=true,onRise=false,arrow='ArrowLeft'}={}){
+  const g=flight({...trampolineSettings,controlledTravel:true})
+  g.press('Space')
+  if(!powered)g.release('Space')
+  g.press(arrow)
+  until(g,()=>g.phase==='bed')
+  if(onRise)until(g,()=>g.count===1)
+  if(key)g.press(key)
+  g.release(arrow)
+  if(!onRise)until(g,()=>g.count===1)
+  return g
+}
+
+test('releasing a flip arrow on the bed or on the rise does not hold Set or spend a shape boost',()=>{
+  for(const onRise of [false,true])for(const arrow of ['ArrowLeft','ArrowRight']){
+    const g=setFlight(null,{onRise,arrow})
+    for(let i=0;i<45;i++){
+      g.step()
+      assert.ok(g.flipped&&g.rotation!==0)
+      assert.equal(g.exitHeld,false)
+      assert.equal(g.kicks,0)
+      assert.equal(g.spinBlend.nextShape,'open')
+    }
+  }
+})
+
+test('Set stays open and adds only 20% of the arrow charge, even after a full buildup',()=>{
+  for(const powered of [false,true])for(const onRise of [false,true])for(const arrow of ['ArrowLeft','ArrowRight']){
+    const options={powered,onRise,arrow}
+    const set=setFlight('Shift',options),open=setFlight(null,options)
+    for(let i=0;i<55;i++){
+      set.step()
+      open.step()
+      assert.equal(set.powered,powered)
+      assert.ok(set.flipped&&set.exitHeld)
+      const ratio=set.rotation/open.rotation
+      assert.ok(ratio>=1&&ratio<=1.200001)
+      if(i>=19)near(ratio,1.2,2e-6)
+    }
+    assert.equal(set.kicks,1)
+    assert.equal(set.spinBlend.nextShape,'straight')
+    assert.equal(set.nextShape,'open')
+    assert.equal(set.motionShape,undefined)
+    assert.equal(set.action,'takeoff')
+  }
+  const normal=flight(trampolineSettings)
+  normal.press('Shift')
+  assert.equal(normal.keys.has('Shift'),false)
+  assert.equal(normal.exitHeld,false)
+})
+
+test('Set can stay down across the bed without requiring a shape release',()=>{
+  for(const arrow of [null,'ArrowLeft','ArrowRight']){
+    const g=flight({...trampolineSettings,controlledTravel:true,entryLimit:25})
+    g.press('Space')
+    // A 350 ms charge lands a single with Set held.
+    until(g,()=>g.total>=.19)
+    if(arrow)g.press(arrow)
+    until(g,()=>g.total>=.54)
+    if(arrow)g.release(arrow)
+    g.press('Shift')
+    until(g,()=>g.count===2)
+    assert.equal(g.lastLanding.ok,true)
+    assert.equal(g.lastLanding.to,'feet')
+    if(arrow)near(g.lastLanding.flip,1,.03)
+    assert.equal(g.exitHeld,true)
+    assert.equal(g.heldShape,undefined)
+  }
+})
+
+test('holding Set does not excuse an over-rotation or another selected shape',()=>{
+  for(const key of [null,'KeyF','KeyS']){
+    const g=flight({...trampolineSettings,controlledTravel:true})
+    g.press('Space')
+    if(!key)g.press('ArrowLeft')
+    until(g,()=>g.total>=.54)
+    if(!key)g.release('ArrowLeft')
+    g.press('Shift')
+    if(key)g.press(key)
+    until(g,()=>g.phase==='miss',550)
+    assert.equal(g.notice,key?'Release the shape before landing':'Rotation unfinished')
+    if(!key)assert.ok(g.lastLanding.flip>1.4)
+  }
+})
+
+test('a full Set earns the same grip speed as layout without recovering the angle spent setting',()=>{
+  for(const arrow of ['ArrowLeft','ArrowRight'])for(const key of ['KeyD','KeyS','KeyF']){
+    const set=setFlight('Shift',{arrow}),layout=setFlight('KeyF',{arrow})
+    for(let i=0;i<40;i++){set.step();layout.step()}
+    assert.ok(Math.abs(set.rotation)<.7*Math.abs(layout.rotation))
+    const lost=Math.abs(layout.angle-set.angle)
+    set.press(key)
+    set.release('Shift')
+    layout.press(key)
+    for(let i=0;i<60;i++){
+      set.step()
+      layout.step()
+      assert.ok(Math.abs(set.rotation)<=Math.abs(layout.rotation)+1e-6)
+      if(i>=19)near(set.rotation,layout.rotation,2e-6)
+    }
+    assert.ok(Math.abs(layout.angle-set.angle)>=lost)
+    assert.equal(set.kicks,key==='KeyF'?1:2)
+    assert.equal(set.kicks,layout.kicks)
+    assert.equal(set.exitHeld,false)
+    assert.equal(set.activeShape,layout.activeShape)
+  }
+})
+
+test('a partial Set earns a gradual bonus into tuck or pike at one-tick intervals',()=>{
+  for(const key of ['KeyS','KeyD']){
+    let previous,first
+    for(let age=0;age<=22;age++){
+      const g=setFlight(null)
+      if(age)g.press('Shift')
+      for(let i=0;i<age;i++)g.step()
+      const held=Math.abs(g.rotation)
+      g.release('Shift')
+      g.press(key)
+      for(let i=0;i<65;i++){
+        g.step()
+        assert.ok(Math.abs(g.rotation)>=held-.001,'brake at '+age+' ticks')
+      }
+      const rate=Math.abs(g.rotation)*180/Math.PI
+      const angle=Math.abs(g.angle-g.startAngle)*180/Math.PI
+      if(previous){
+        assert.ok(rate>=previous.rate-.01&&rate-previous.rate<6,'rate jump at '+age+' ticks')
+        assert.ok(Math.abs(angle-previous.angle)<5,'angle jump at '+age+' ticks')
+      }else first=rate
+      if(age===20)assert.equal(g.kicks,2)
+      previous={rate,angle}
+    }
+    assert.ok(previous.rate-first>(key==='KeyS'?19:64))
+  }
+})
+
+test('alternating Set and layout cannot stack boosts',()=>{
+  const set=setFlight('Shift'),layout=setFlight('KeyF')
+  for(let i=0;i<150;i++){
+    if(i%50===25)set.press('KeyF')
+    if(i%50===0)set.release('KeyF')
+    set.step()
+    layout.step()
+    assert.equal(set.kicks,layout.kicks)
+    if(i%50===24)assert.ok(set.rotation<.7*layout.rotation)
+    if(i%50===49)near(set.rotation,layout.rotation,2e-6)
+  }
+})
+
+test('opening a Set brakes the actual speed even on a two-tick arrow tap',()=>{
+  for(const arrow of ['ArrowLeft','ArrowRight'])for(const ticks of [2,10,50,100]){
+    const g=flight({...trampolineSettings,controlledTravel:true})
+    g.press('Space')
+    for(let i=0;i<110;i++){
+      if(i===110-ticks)g.press(arrow)
+      g.step()
+    }
+    g.release(arrow)
+    g.press('Shift')
+    until(g,()=>g.count&&g.t>.15)
+    const heldRate=Math.abs(g.rotation)
+    assert.ok(heldRate>0)
+    g.release('Shift')
+    for(let i=0;i<24;i++){
+      g.step()
+      assert.ok(Math.abs(g.rotation)<=heldRate)
+    }
+    near(Math.abs(g.rotation)/heldRate,.2,1e-4)
+    assert.equal(g.activeShape,'open')
+    assert.equal(g.kicks,1)
+  }
+})
+
+test('Set keeps the arms overhead and mixed layout/Set taps complete the same full twist',()=>{
+  const exit=setFlight('Shift'),layout=setFlight('KeyF')
+  for(let i=0;i<25;i++){exit.step();layout.step()}
+  exit.press('ArrowUp')
+  layout.press('ArrowUp')
+  assert.equal(exit.turns[0].entry.shoulder,poses.takeoff.shoulder)
+  for(const g of [exit,layout]){
+    assert.equal(g.twistGoal,.5)
+    g.release('ArrowUp')
+  }
+  for(let i=0;i<18;i++){
+    exit.step()
+    layout.step()
+    assert.equal(exit.yaw,layout.yaw)
+  }
+  exit.press('KeyF')
+  exit.release('Shift')
+  for(const g of [exit,layout]){
+    g.press('ArrowUp')
+    g.release('ArrowUp')
+    assert.equal(g.twistGoal,1)
+  }
+  until(exit,()=>exit.twist===1)
+  until(layout,()=>layout.twist===1)
+  assert.equal(exit.t,layout.t)
+  assert.equal(exit.count,layout.count)
+  assert.equal(exit.yaw,layout.yaw)
+})
+
+test('a half twist carries the first Set into a tuck or pike across the 100 ms boundary',()=>{
+  function run(tap,shape,arrow){
+    const g=setFlight('Shift',{arrow})
+    for(let i=0;i<150;i++){
+      if(i===tap)g.press('ArrowUp')
+      if(i===tap+10)g.release('ArrowUp')
+      if(i===32)g.press(shape)
+      if(i===38)g.release('Shift')
+      g.step()
+    }
+    assert.equal(g.twist,.5)
+    assert.equal(g.activeShape,shape==='KeyS'?'tuck':'pike')
+    assert.equal(g.kicks,2)
+    return {rate:Math.abs(g.rotation)*180/Math.PI,angle:Math.abs(g.angle-g.startAngle)*180/Math.PI}
+  }
+  for(const arrow of ['ArrowLeft','ArrowRight'])for(const shape of ['KeyS','KeyD']){
+    let last=run(0,shape,arrow)
+    const direct=last.rate
+    for(let i=1;i<=21;i++){
+      const next=run(i,shape,arrow)
+      assert.ok(Math.abs(next.rate-last.rate)<10,'speed jump at '+i)
+      assert.ok(Math.abs(next.angle-last.angle)<10,'turn jumps at '+i)
+      last=next
+    }
+    assert.ok(last.rate>direct+100,'a full set still earns more than an immediate wrap')
+  }
+})
+
+test('a late Set hold rewinds its edges on the same clock as the flight',()=>{
+  function timed(late){
+    const g=setFlight()
+    const clock=inputClock(dt=>g.advance(dt),()=>g)
+    clock.at(0)
+    if(late)clock.at(95)
+    assert.ok(clock.press(g,'Shift',12))
+    clock.release(g,'Shift',85)
+    clock.at(120)
+    return g
+  }
+  const expected=timed(false),late=timed(true)
+  assert.equal(late.exitHeld,false)
+  assert.deepEqual(late.spinBlend,expected.spinBlend)
+  assert.equal(late.angle,expected.angle)
+  assert.equal(late.rotation,expected.rotation)
+})
 
 test('the gym has a moving 10 × 6 spring grid and a 70 kg airborne athlete',()=>{
   const g=flight()

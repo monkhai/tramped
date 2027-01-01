@@ -89,11 +89,11 @@ test('display fractions on opposite sides of the linked twist threshold never en
       const now=origin+at*tickMs
       clock.at(now)
       if(draw)springFrame(picture(clock.pictureFraction(now)))
-      clock.twist(game,now,.25)
+      clock.twist(game,now)
       clock.release(game,'ArrowUp',now)
       assert.equal(game.turns[0].tap,game.t)
     }
-    assert.equal(game.twistGoal,.5)
+    assert.equal(game.twistGoal,1)
     return {packets,turns:game.turns}
   }
   assert.deepEqual(taps(true),taps(false))

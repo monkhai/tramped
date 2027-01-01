@@ -3,7 +3,7 @@ import {bindSoleSheet} from '../../engine/surface.js'
 import {poses} from '../flight.js'
 import {drops} from '../drops.js'
 import {feetBend,seatPose} from '../spring-flight.js'
-import {frontRadius} from './front.js'
+import {frontRadius,frontChestRadius} from './front.js'
 import {seatSupport} from './seat.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
@@ -42,7 +42,8 @@ export function contactSheet(trampoline,frameHeight){
   const surface={columns:10,rows:6,heights:new Float64Array(60)}
   const room=frameHeight-.04-.9
   return state=>{
-    const {x,hullY,surface:{columns,rows,heights}}=state
+    const {hullY,surface:{columns,rows,heights}}=state
+    const x=state.supportX??state.x
     if(columns!==surface.columns||rows!==surface.rows||heights.length!==surface.heights.length)
       throw new TypeError('Expected the 10 × 6 trampoline grid')
     const level=state.supportLevel??contactLevel(hullY)
@@ -107,7 +108,7 @@ export function soleSupport(rig,bed){
 // Transfer the collision gap to the lowest part of the posed athlete.
 export function springSupport(rig,{bed,heightAt}){
   const supportSocks=soleSupport(rig,bed)
-  const trunk=[['lumbar',.105],['middle',.117],['chest',.132],['head',.096]]
+  const trunk=[['lumbar',.105],['middle',.117],['head',.096]]
   const limbs=[['elbow',.042],['wrist',.030],['hand',.024],['knee',.058]]
   return ({x,clearance,airY,frontWeight=0},minY)=>{
     let extent=-minY,height=-Infinity
@@ -118,6 +119,7 @@ export function springSupport(rig,{bed,heightAt}){
       height=Math.max(height,heightAt(x+m[12],m[14])+reach)
     }
     support(rig.joints.hip,lerp(.115,frontRadius(rig.female),frontWeight))
+    support(rig.joints.chest,lerp(.132,frontChestRadius(rig.female),frontWeight))
     for(const [key,radius] of trunk)support(rig.joints[key],radius)
     for(const side of rig.sides)for(const [key,radius] of limbs)support(side[key],radius)
     if(clearance<.8||airY<=2)height=supportSocks(x,height)
@@ -210,18 +212,60 @@ export function localClearance(level,extent,support){
   return Math.max(0,level+extent-support)
 }
 
+const tuckStart=12,tuckEnd=64
+
+// In a late pike the collision shape can shorten while the feet are
+// still swinging through vertical. Let the sheet move under the socks.
+// Sample the actual blend again if a new input interrupted the approach.
+export function pikeSupport(frame,meter,pose=frame.pose){
+  if(frame.v>=0||frame.airY>=1.6||!meter?.sole)return
+  // A late shape change can reach the bed before the limbs finish
+  // moving. Carry their support into the first part of compression.
+  const load=frame.phase==='air'?1:frame.phase==='bed'?1-smoothstep(frame.t,0,.08):0
+  if(!load)return
+  // The key may already be up or a tuck selected while the back is
+  // still rounded and the knees are straight. Give way to drop poses.
+  const {hip,knee,lumbar}=pose
+  const drop=Math.max(frame.seatWeight,frame.frontWeight,frame.backWeight)
+  const fold=smoothstep(hip,5,28)*smoothstep(lumbar??0,0,6)*(1-smoothstep(knee,tuckStart,tuckEnd))*(1-drop)
+  // When the entry is interrupted, its legs can still extend far below
+  // the new tuck. Fade their support even as the last bit of pike goes.
+  const carry=1-smoothstep(frame.freeWeight??1,.5,1)
+  const weight=Math.max(fold,carry)*load*(1-smoothstep(frame.airY,1.3,1.6))
+  if(!weight)return
+  const foot=meter.sole(pose,-frame.yaw,frame.visualAngle)
+  const level=frame.supportLevel??contactLevel(frame.hullY)
+  const difference=level+foot.height-(frame.approachY??frame.airY)
+  if(difference>0)frame.supportLevel=level-difference*weight
+  frame.pikeWeight=weight
+}
+
 export function springPlacement(state,joints,heightAt,sit,{height:support,extent}){
   if(state.planted)return {height:support,plant:0}
   // A knee or a hand can land half a metre from the centre. Compute the
   // gap to the same support that sets the height. Mixing in the motion of
   // a different patch adds a second, unrelated impulse.
-  const localGap=localClearance(contactLevel(state.hullY),extent,support)
+  const localGap=localClearance(state.supportLevel??contactLevel(state.hullY),extent,support)
   // The collision ellipsoid can reach the sheet while the gymnast is
   // opening a tuck and the real socks are still in the air. Do not pull
   // the mass centre down to make up that missing leg length.
-  const upright=smoothstep(Math.cos(state.angle),.65,.95)
-  const weight=upright*smoothstep(state.hullY,-.60,-.30)
-  const gap=soleClearance(localGap,state.airY,support,weight)
+  // An inverted gymnast can also shorten the visible reach by bringing
+  // the hands down. Keep that motion independent of the falling centre.
+  const vertical=smoothstep(Math.abs(Math.cos(state.angle)),.65,.95)
+  // Touchdown can restore the standing collision radius in a single
+  // tick while the knees are still against the chest. Wait for the
+  // actual legs to extend before following that deeper support.
+  const folding=state.phase==='air'&&state.nextShape==='tuck'
+  const folded=smoothstep(state.pose?.knee??0,folding?tuckStart:60,folding?tuckEnd:110)
+  // When the chest levels out ahead of the collision body, its lower
+  // edge can rise again while the gymnast is still falling. Keep the
+  // airborne centre until the body comes down to front-drop height.
+  const front=state.v<0?smoothstep(state.frontWeight??0,0,.5)*smoothstep(state.airY,.45,1):0
+  const weight=Math.max(front,Math.min(1,folded+(state.pikeWeight??0)),vertical*smoothstep(state.hullY,-.60,-.30))
+  // The legs can swing through the vertical during a last-second
+  // pike. Use their actual distance from the sheet while they fold.
+  // Carrying the collision gap on top of that reach lifts the body twice.
+  const gap=lerp(soleClearance(localGap,state.airY,support,weight),Math.max(0,state.airY-support),state.pikeWeight??0)
   // Compute the two support heights independently. A late pike moves
   // the feet away from the sheet before the pelvis can take the load.
   const normal=releaseHeight(support+gap,state.airY,gap)

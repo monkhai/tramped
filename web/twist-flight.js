@@ -21,6 +21,7 @@ export class TwistFlight extends TimedFlight {
     this.flipCost=null
     this.wrapStart=null
     this.wrapGain=1
+    this.wrapWeight=1
     this.bedTapTimes=[]
     this.straightLead=0
     this.foldBrake=null
@@ -62,6 +63,18 @@ export class TwistFlight extends TimedFlight {
     if(!pull)return
     this.wrapArms(pull,0,0)
   }
+  // Set earns the straight impulse, but the arms are still overhead.
+  // Starting a wrap used to discard the entire set until the last tick
+  // of the blend. Keep the completed share on its original clock.
+  pendingExit(){
+    if(this.exitSpinReference==null||this.settings.exitCarry===false||!this.flipped||this.kicks)return
+    const {activeShape,nextShape,blendElapsed}=this.spinBlend
+    if(activeShape!=='open'||nextShape!=='straight')return
+    const weight=MathUtils.smoothstep(blendElapsed,this.stepSize,blendTime)
+    if(!weight)return
+    return {weight,due:this.t+blendTime-blendElapsed,
+      impulse:Math.sign(this.exitSpinReference)*this.shapeBoost('straight')*weight}
+  }
   planTwist(amount,last){
     const plan=super.planTwist(amount,last)
     const {turn,chain}=plan
@@ -70,7 +83,12 @@ export class TwistFlight extends TimedFlight {
       if(turn.curve===layoutCurve){
         // Sample before the wrap adds its temporary flip boost. Reopening
         // the arms or releasing F can't buy a faster clock on this bounce.
-        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(this))/layoutRate)**2
+        // A set slows somersault rotation but shares the layout
+        // clock for yaw, including the cost sampled before a wrap.
+        const setup=!last&&this.pendingExit()
+        if(setup)turn.exitSetup=setup
+        const entry=setup?{pendingSpin:this.pendingSpin+setup.impulse}:this
+        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(entry,this.exitSpinReference??this.spin))/layoutRate)**2
         turn.cruise+=this.flipCost/2
         turn.end+=this.flipCost*amount
       }
@@ -97,27 +115,41 @@ export class TwistFlight extends TimedFlight {
     this.yaw=this.startYaw+2*Math.PI*this.twist
   }
   updateShape(dt){
-    const before=this.spinBlend
-    if(this.impulseShape!=='pike')this.straightLead=0
-    else if(this.flipped&&before.activeShape==='open'&&before.nextShape==='straight'&&
-        Math.abs(this.t-dt-before.blendElapsed)<1e-9){
+    const setup=this.turns[0]?.exitSetup
+    if(setup&&!this.kicks&&this.t+1e-9>=setup.due){
+      this.pendingSpin+=setup.impulse
+      this.kicks=1
+    }
+    const before=this.spinBlend,desired=this.impulseShape
+    // A partial Set has the same clock as the existing layout-to-pike
+    // lead, including for tuck and for sets started after toe-off.
+    const setting=this.exitSpinReference!=null&&this.settings.exitRate==null
+    if(!folded(desired)||before.nextShape!==desired)this.straightLead=0
+    if(this.flipped&&folded(desired)&&before.activeShape==='open'&&before.nextShape==='straight'&&
+        (setting||desired==='pike'&&Math.abs(this.t-dt-before.blendElapsed)<1e-9)){
       // The first sampled tick belongs to toe-off itself.
       this.straightLead=MathUtils.smoothstep(before.blendElapsed,dt,blendTime)
     }
     super.updateShape(dt)
-    if(this.straightLead&&this.activeShape==='pike'){
+    if(this.straightLead&&this.activeShape===desired){
       // Only the completed part of the straight setup gets a second
       // impulse. Spend the same fraction of the remaining shape budget.
       const {spin,pendingSpin,kicks}=this
-      const folded={spin,pendingSpin,kicks}
-      super.changeSpin('straight','pike',folded)
-      this.pendingSpin=MathUtils.lerp(pendingSpin,folded.pendingSpin,this.straightLead)
-      this.kicks=MathUtils.lerp(kicks,folded.kicks,this.straightLead)
+      const grip={spin,pendingSpin,kicks}
+      super.changeSpin('straight',this.activeShape,grip)
+      this.pendingSpin=MathUtils.lerp(pendingSpin,grip.pendingSpin,this.straightLead)
+      this.kicks=MathUtils.lerp(kicks,grip.kicks,this.straightLead)
       this.straightLead=0
     }
   }
   changeWrap(from,to){
-    if(this.flipped&&from==='straight'&&to==='twist'&&this.turns[0]?.shape==='straight'){
+    const turn=this.turns[0]
+    const setup=from==='open'&&turn?.exitSetup
+    if(this.flipped&&(from==='straight'||setup)&&to==='twist'&&turn?.shape==='straight'){
+      // The uncompleted share follows a direct twist. Together the
+      // set and wrap spend exactly one kick, even with linked taps.
+      this.wrapWeight=setup?.weight??1
+      if(setup)this.pendingSpin+=Math.sign(setup.impulse)*this.shapeBoost('twist')*(1-setup.weight)
       // One short boost per completed wrap, regardless of taps in the queue.
       this.wrapStart=this.t
       return
@@ -126,8 +158,11 @@ export class TwistFlight extends TimedFlight {
       this.spin/=this.wrapGain
       this.wrapGain=1
       this.wrapStart=null
-      // Returning to layout simply removes the temporary boost.
-      if(to==='straight')return
+      // Only the direct-twist share brakes on a return to layout.
+      if(to==='straight'){
+        this.spin*=MathUtils.lerp(shapeFraction,1,this.wrapWeight)
+        return
+      }
     }
     super.changeSpin(from,to)
   }
@@ -164,7 +199,7 @@ export class TwistFlight extends TimedFlight {
     }
     this.wrapExit=null
     this.foldBrake=null
-    if(this.straightLead&&from==='open'&&to==='pike'){
+    if(this.straightLead&&from==='open'&&folded(to)){
       const {spin,pendingSpin,kicks}=this
       const layout={spin,pendingSpin,kicks}
       super.changeSpin(from,'straight',layout)
@@ -179,7 +214,7 @@ export class TwistFlight extends TimedFlight {
     // Only the normal shape blend after the last turn can open the flip.
     if(this.wrapStart!==null){
       const age=this.t-this.wrapStart
-      const gain=1+.06*(1-MathUtils.smoothstep(age,.18,.33))
+      const gain=1+.06*this.wrapWeight*(1-MathUtils.smoothstep(age,.18,.33))
       this.spin*=gain/this.wrapGain
       this.wrapGain=gain
     }

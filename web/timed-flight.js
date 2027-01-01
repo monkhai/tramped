@@ -8,10 +8,13 @@ import {earlyRelease,poses} from './flight.js'
 // Apply this once at the joint, never on the 0.8 or 0.2 speed reductions.
 const impulseResponse=.9986
 const dragPerSecond=.0003
+export const openSpinFraction=.2
 
-export function impulseRate({spin,pendingSpin}){
-  return spin+pendingSpin*impulseResponse
+export function impulseRate({spin,pendingSpin},reference=spin){
+  return reference+pendingSpin*impulseResponse
 }
+
+export const coastSpin=(spin,dt)=>spin*Math.exp(-dragPerSecond*dt)
 
 function advanceBlend(state,desired,turn,dt,fullPikeMotion){
   const {activeShape:from,nextShape:to}=state
@@ -114,13 +117,14 @@ export class TimedFlight extends ReleaseFlight {
       this.spinBlend=next
       if(spin.activeShape!==next.activeShape)this.changeSpin(spin.activeShape,next.activeShape)
     }
-    // The pose and collision shape always get the full pike movement.
-    advanceBlend(this,desired,turn,dt,true)
+    // The pose and collision shape follow the player's actual shape.
+    // A posture hold can share a flip impulse without closing the body.
+    advanceBlend(this,this.shapeTarget,turn,dt,true)
   }
   shapeBoost(to){return this.fullSpin*boost[to]}
   changeSpin(from,to,state=this){
     if(to==='open'){
-      state.spin*=.2
+      state.spin*=openSpinFraction
     }else if(this.flipped){
       if(rank[to]<rank[from]){
         state.spin*=.8
@@ -136,7 +140,7 @@ export class TimedFlight extends ReleaseFlight {
     }
   }
   rotationStep(dt){
-    this.spin=impulseRate(this)*Math.exp(-dragPerSecond*dt)
+    this.spin=coastSpin(impulseRate(this),dt)
     this.pendingSpin=0
     return this.spin
   }

@@ -15,8 +15,7 @@ export function moveArms(sides, pose) {
   }
 }
 
-export function bodySampler() {
-  const rig = createAthlete({contactsOnly:true, arms:moveArms})
+export function bodySampler(rig = createAthlete({contactsOnly:true, arms:moveArms})) {
   const segments = []
   function add(joints, table) {
     for (const [a,b,fraction,f,radius] of table) {

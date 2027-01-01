@@ -20,8 +20,9 @@ export const loadFit=Object.freeze({
 const mass=70
 // Round only at the solver boundary. Native math libraries differ in
 // their last bits and repeated contacts can amplify tiny tilt differences.
+export const stableValue=value=>Math.round(value*1e7)/1e7
 export function stable(v){
-  for(let i=0;i<v.length;i++)v[i]=Math.round(v[i]*1e7)/1e7
+  for(let i=0;i<v.length;i++)v[i]=stableValue(v[i])
 }
 const inertia=([x,y,z])=>[y*y+z*z,x*x+z*z,x*x+y*y].map(v=>v*mass/12)
 // Collision radii, then local X and Y offsets. Yaw mirrors the offset,

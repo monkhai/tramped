@@ -10,14 +10,23 @@ const arrow={ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}
 export const label=code=>arrow[code]||code.replace(/^(Key|Digit)/,'')
 export const standard=Object.freeze(Object.fromEntries(ids.map(k=>[k,k])))
 export const bindable=code=>typeof code==='string'&&/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space)$/.test(code)
-export function restoreBindings(map){
+export function restoreBindings(map,setEnabled=false){
   if(!map||!ids.every(k=>bindable(map[k]))||new Set(ids.map(k=>map[k])).size!==ids.length)
-    return {...standard}
-  return Object.fromEntries(ids.map(k=>[k,map[k]]))
+    map=standard
+  const restored=Object.fromEntries(ids.map(k=>[k,map[k]]))
+  if(setEnabled){
+    // Keep the action ID used by recorded runs. If an older key map
+    // already uses A, give Set a free key without displacing that action.
+    const used=new Set(Object.values(restored))
+    restored.Shift=[map.Shift,'KeyA',...ids].find(code=>bindable(code)&&!used.has(code))
+  }
+  return restored
 }
-export const lookup=(map,code)=>ids.find(action=>map[action]===code)
+export function lookup(map,code){
+  return Object.keys(map).find(action=>map[action]===code)
+}
 export function assign(map,action,code){
-  if(!ids.includes(action)||!bindable(code))throw new RangeError('Unsupported key')
+  if(!Object.hasOwn(map,action)||!bindable(code))throw new RangeError('Unsupported key')
   const next={...map},other=lookup(map,code)
   if(other)next[other]=map[action]
   next[action]=code

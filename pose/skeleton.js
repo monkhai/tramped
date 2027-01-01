@@ -19,16 +19,22 @@ export function createSkeleton(finish,addBody,addLeg) {
   const lumbar=node(base,0,.155)
   const middle=node(lumbar,0,.105)
   const chest=node(middle,0,.11)
-  const neck=node(chest,0,.22)
+  // Split the rib-to-shoulder span on the fitted gymnast. Keep the neck
+  // and clavicle fits in their existing local coordinates. The physics
+  // rig and saved pose format still use the original spine channels.
+  const upperChest=finish?.upperSpine&&node(chest,0,.08)
+  const collar=upperChest?node(upperChest,0,-upperChest.position.y):chest
+  const neck=node(collar,0,.22)
   const head=node(neck, .013, .28)
   const joints={hip,lumbar,middle,chest,neck,head}
+  if(upperChest)joints.upperChest=upperChest
   const bend=[]
   const sides = [1,-1].map(s=>{
     const thigh=node(base,0,0,s*.078)
     const knee=node(thigh,0,-.445,-s*.021)
     const ankle=node(knee,0,-.43,-s*.016)
     const toe=node(ankle,.18,-.055,0)
-    const shoulder=node(chest,0,.16,.188*s)
+    const shoulder=node(collar,0,.16,.188*s)
     const elbow=node(shoulder,0,-.30)
     const wrist=node(elbow,0,-.255)
     const hand=node(wrist,0,-.179)
@@ -50,6 +56,7 @@ export function createSkeleton(finish,addBody,addLeg) {
     for(const key of ['lumbar','middle','chest','neck']){
       joints[key].rotation.set(a(key+'Side'),a(key+'Twist'),-a(key),'ZXY')
     }
+    if(upperChest)upperChest.rotation.z=-a('upperChest')
     // Let each clavicle rise on an arc during the overhead reach. The
     // chest-to-shoulder distance stays fixed, including during scrubbing.
     const lift=.064*smooth(a('shoulder'),65*rad,175*rad)

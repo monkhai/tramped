@@ -40,12 +40,14 @@ await writeFile(out, html)
 console.log('Built the standalone Shape Studio in dist/shapes.html')
 
 if (process.argv.includes('--serve')) {
+  // The entry editor and the practice floor link to one another.
+  await import('./build-play.mjs')
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0]
     if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end()
-    if (path !== '/' && path !== '/shapes.html') return res.writeHead(404).end()
+    if (!['/', '/shapes.html', '/contact.html'].includes(path)) return res.writeHead(404).end()
     let page
-    try { page = await readFile(out) }
+    try { page = await readFile(path === '/contact.html' ? file('../../dist/contact.html') : out) }
     catch { return res.writeHead(503).end('Rebuild Shape Studio and refresh.') }
     res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'})
     res.end(req.method === 'HEAD' ? undefined : page)

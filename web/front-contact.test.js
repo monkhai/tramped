@@ -38,17 +38,19 @@ function contactProbe(athlete){
     pivot.updateMatrixWorld(true)
 
     const gaps=[Infinity,Infinity,Infinity]
+    let lowest=Infinity
     for(let i=0;i<p.count;i++){
       const h=b.getY(i),arm=b.getW(i)
       point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
       const gap=point.y-bed.heightAt(point.x,point.z)
-      assert.ok(gap>-.01,'through the sheet by '+(-gap)+' m')
+      lowest=Math.min(lowest,gap)
       if(arm<.15&&h>=.135&&h<=.31)gaps[0]=Math.min(gaps[0],gap)
       if(arm>.75&&h>=-.02&&h<=.215){
         const side=b.getZ(i)>0?1:2
         gaps[side]=Math.min(gaps[side],gap)
       }
     }
+    assert.ok(lowest>-.002,'through the sheet by '+(-lowest)+' m')
     assert.ok(gaps[0]<.015&&gaps[1]<.025&&gaps[2]<.025,'contact gaps in metres '+gaps)
     assert.ok(pose.lumbar<0&&pose.middle<0&&pose.chest<0)
     return pose
@@ -57,8 +59,9 @@ function contactProbe(athlete){
 
 // The short charge used to balance on the knees. After a half twist,
 // a longer charge could instead balance on the fingertips.
-for(const [athlete,arrow,charge] of [['male','ArrowRight',60],['female','ArrowLeft',105]]){
-  test(athlete+' front drop stays on the sheet through a tilted landing and the next bounce',()=>{
+for(const athlete of ['male','female'])for(const [arrow,charge] of [['ArrowRight',60],['ArrowLeft',105]]){
+  const entry=arrow==='ArrowLeft'?'half-twist':'direct'
+  test(athlete+' '+entry+' front drop stays on the sheet through a tilted landing and the next bounce',()=>{
     const g=createPracticeFlight(bodyMeter()),probe=contactProbe(athlete)
     const exit=arrow==='ArrowLeft'?'ArrowRight':'ArrowLeft'
     const contacts=new Set()
@@ -84,7 +87,7 @@ for(const [athlete,arrow,charge] of [['male','ArrowRight',60],['female','ArrowLe
       g.buffer=g.stepSize/2
       const f=springFrame(g)
       g.buffer=0
-      const loaded=g.phase==='bed'&&f.t>=.08&&f.hullY<=-.25&&tick%8===0
+      const loaded=g.phase==='bed'&&f.t>=.08&&f.hullY<=-.25
       const pose=probe(f,loaded)
       if(previous){
         // At 5 ms per tick the old 75 ms correction moved up to 2.75°

@@ -4,6 +4,8 @@ import {trampolineSettings} from './spring-flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {rulesVersion} from './ranked/version.js'
+import {validEntrySetting} from '../studies/shapes/entry-settings.js'
+import {contactMotion} from '../studies/shapes/free-play.js'
 
 const tickMs=releaseTick*1000
 const format='tramped.trampoline',version=1
@@ -70,7 +72,12 @@ export class RecordedFlight extends PlayableSpring {
     const revision=typeof __GAME_REVISION__==='string'?__GAME_REVISION__:undefined
     const header={type:'run',format,version,rulesVersion,revision,tickMs,arena,athlete,view,
       safetyPlatforms:this.initialPlatforms,settings:trampolineSettings}
-    if(this.settings.controlledTravel)header.settings={...trampolineSettings,controlledTravel:true}
+    if(this.settings.controlledTravel){
+      const {entryTime,entryStart,entryLimit,exitRate,exitCarry}=this.settings
+      const rotation=exitRate==null?{setVersion:1}:{exitRate,exitCarry:exitCarry!==false}
+      header.settings={...trampolineSettings,controlledTravel:true,...rotation,entryTime,entryStart,entryLimit}
+      if(this.fall?.matchedEntry)header.settings.matchedEntry=true
+    }
     const at=tick(this)
     const end={type:ended||this.fall?'result':'paused',at,ms:at*tickMs,offsetSeconds:this.buffer,
       ...position(this),keys:[...this.keys],heldShape:this.heldShape,charge:this.charge,
@@ -86,34 +93,81 @@ export function runLog({header,log,end}){
   return rows.reverse().map(row=>JSON.stringify(row)).join('\n')+'\n'
 }
 
+// A Studio review saved before the release window can contain a flip
+// anywhere on the rise. Preserve that rule only for its replay cursor.
+class StudioReplayV4 extends PlayableSpring {
+  get inReleaseGrace(){return this.phase==='air'&&this.stage==='rise'}
+}
+
 // Only controls and venue changes drive playback. Recorded contacts and
 // the final state are observations to compare against a fresh simulation.
-export function replayRun(text,meter,clips,onTick){
+export function openRun(text,meter,clips,{review=false}={}){
   const [header,...rows]=text.trim().split('\n').map(line=>JSON.parse(line))
-  if(header.format!==format||header.version!==version||header.rulesVersion!==rulesVersion||
+  const legacy=review&&rulesVersion===5&&header.rulesVersion===4&&header.settings?.controlledTravel===true
+  if(header.format!==format||header.version!==version||(!legacy&&header.rulesVersion!==rulesVersion)||
       header.tickMs!==tickMs||!['paused','result'].includes(rows.at(-1)?.type))
     throw Error('Expected a complete Trampoline run from this version.')
-  const g=createPracticeFlight(meter,clips)
-  if(header.settings?.controlledTravel===true)g.settings.controlledTravel=true
+  const g=legacy?new StudioReplayV4(trampolineSettings,meter,clips):createPracticeFlight(meter,clips)
+  if(header.settings?.controlledTravel===true){
+    g.settings.controlledTravel=true
+    // Preview runs saved before the rate was recorded used 90% of layout.
+    const {entryTime,entryStart,entryLimit,exitRate,setVersion}=header.settings
+    if(setVersion!==1){
+      g.settings.exitRate=exitRate===1.05?1.05:.9
+      // Earlier previews dropped an unfinished Exit on the first twist.
+      g.settings.exitCarry=header.settings.exitCarry===true
+    }
+    if(validEntrySetting('time',entryTime))g.settings.entryTime=entryTime
+    if(validEntrySetting('start',entryStart))g.settings.entryStart=entryStart
+    if(validEntrySetting('limit',entryLimit))g.settings.entryLimit=entryLimit
+    if(g.settings.entryTime&&header.settings.matchedEntry===true)
+      g.entryFall=contactMotion(header.athlete==='female'?'female':'male').entryFall
+  }
   g.setSafetyPlatforms(header.safetyPlatforms)
   let at=0
   for(const row of rows){
     if(!Number.isSafeInteger(row.at)||row.at<at)throw Error('Invalid replay tick.')
-    while(at<row.at){
-      onTick?.(g,at)
-      g.buffer=0
-      g.step()
-      at++
-    }
+    if(row.offsetSeconds!==undefined&&(!Number.isFinite(row.offsetSeconds)||row.offsetSeconds<0||row.offsetSeconds>releaseTick+1e-9))
+      throw Error('Invalid replay input time.')
+    if(row.type==='input'&&!row.cancel&&!commands.includes(row.key)&&!(row.key==='Shift'&&g.settings.controlledTravel))
+      throw Error('Unknown replay control.')
+    at=row.at
+  }
+  return {header,rows,game:g,at:0,index:0,end:at}
+}
+
+// A seek and a full replay consume the same events in the same order.
+// The cursor includes all inputs accepted at this tick, even a short tap.
+export function advanceRun(cursor,to,onTick){
+  const {game:g,rows}=cursor
+  if(!Number.isSafeInteger(to)||to<cursor.at||to>cursor.end)throw Error('Invalid replay target.')
+  while(cursor.index<rows.length&&rows[cursor.index].at<=to){
+    const row=rows[cursor.index]
+    stepTo(row.at)
+    cursor.index++
     // Fractional tap spacing determines whether the arms fold at 175 ms.
     if(row.offsetSeconds!==undefined)g.buffer=row.offsetSeconds
     if(row.type==='platforms')g.setSafetyPlatforms(row.enabled)
     if(row.type!=='input')continue
     if(row.cancel)g.clearKeys()
-    else if(!commands.includes(row.key))throw Error('Unknown replay control.')
     else if(row.down)g.press(row.key,row.twist)
     else g.release(row.key)
   }
-  onTick?.(g,at)
+  stepTo(to)
+  onTick?.(g,cursor.at)
   return g
+
+  function stepTo(tick){
+    while(cursor.at<tick){
+      onTick?.(g,cursor.at)
+      g.buffer=0
+      g.step()
+      cursor.at++
+    }
+  }
+}
+
+export function replayRun(text,meter,clips,onTick){
+  const cursor=openRun(text,meter,clips)
+  return advanceRun(cursor,cursor.end,onTick)
 }

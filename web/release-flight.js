@@ -159,7 +159,8 @@ export class ReleaseFlight extends Flight {
     const {clip,offset}=this.curve
     return dt*(clip.frames-offset)/fps/blendTime
   }
-  get impulseShape(){return this.turns.length?'twist':this.heldShape||'open'}
+  get shapeTarget(){return this.turns.length?'twist':this.heldShape||'open'}
+  get impulseShape(){return this.shapeTarget}
   posture(dt){
     this.updateShape(dt)
     super.posture(dt)

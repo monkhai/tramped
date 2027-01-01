@@ -10,7 +10,7 @@ import {gameLighting} from './visuals/game-light.js'
 import {stage} from './scene.js'
 import {pictureOnly} from './film/picture.js'
 import {rankedSpring} from './film/ranked-picture.js'
-import {advanceSession,inputClock} from './input-clock.js'
+import {advanceSession,inputClock,postureKey} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {RecordedFlight,runLog} from './run-log.js'
@@ -18,9 +18,10 @@ import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {strongHeightRun,seatDrop} from './spring-demo.js'
+import {entrySettings,entryQuery} from '../studies/shapes/entry-settings.js'
 import {session} from '../transition/session.js'
 import {Score,formatDifficulty} from './score.js'
-import {actions,lookup,assign,restoreBindings,standard,bindable,label} from './keys.js'
+import {actions as gameActions,lookup,assign,restoreBindings,bindable,label} from './keys.js'
 
 const $=id=>document.getElementById(id)
 const all=s=>[...document.querySelectorAll(s)]
@@ -29,13 +30,17 @@ const {start:startFrames,invalidate}=frameLoop(canvas)
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const flipPads=pads.filter(button=>button.dataset.flip)
-const name='tramped.controls.v1'
+const actions=__CONTACT_REVIEW__?{Shift:'Set',...gameActions}:gameActions
+const gameKeys='tramped.controls.v1'
+const name=__CONTACT_REVIEW__?'tramped.controls.contact.v1':gameKeys
 const demoLink=new URLSearchParams(location.search).get('demo')
+const entry=__CONTACT_REVIEW__?entrySettings(new URLSearchParams(location.search)):null
 const demoLabel=$('demo').getAttribute('aria-label')
 let exampleRun=strongHeightRun
-let startPreview=false
-let map=restoreBindings()
-try{map=restoreBindings(JSON.parse(localStorage.getItem(name)))}catch{/* Local file storage is optional. */}
+let startPreview,entryFall,review
+let savedKeys
+try{savedKeys=JSON.parse((__CONTACT_REVIEW__&&localStorage.getItem(name))||localStorage.getItem(gameKeys))}catch{/* Local file storage is optional. */}
+let map=restoreBindings(savedKeys,__CONTACT_REVIEW__)
 const practiceClock=inputClock(advance,()=>!run.example&&!run.board.ended?run.game:null)
 let clock=practiceClock,ranked
 const arenas=arenaPicker('trampoline',()=>{
@@ -55,7 +60,10 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   // The demo uses its own controller and score so the live session can resume.
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     new RecordedFlight(meter,clips)
-  if(__CONTACT_REVIEW__)game.settings.controlledTravel=true
+  if(__CONTACT_REVIEW__){
+    Object.assign(game.settings,{controlledTravel:true,entryTime:entry.time,entryStart:entry.start,entryLimit:entry.limit})
+    game.entryFall=state=>entryFall?.(state)
+  }
   game.setSafetyPlatforms(arenas.competing)
   example?.warmUp?.(game)
   return {game,board,elapsed:0,started:false,example,hold:0}
@@ -71,6 +79,7 @@ function change(next){
   clear()
   run=next
   const demo=Boolean(run.example)
+  if(__CONTACT_REVIEW__)$('shapeDemos').hidden=demo
   const action=demo?'End demo':demoLabel
   $('demo').setAttribute('aria-label',action)
   $('demo').title=action
@@ -86,10 +95,12 @@ function change(next){
   clock.reset()
 }
 function startDemo(example){
+  if(__CONTACT_REVIEW__)review?.suspend()
   change(createRun(0,example))
   closeMenu()
 }
 function start(minutes){
+  if(__CONTACT_REVIEW__)review?.reset()
   player.board.reset({minutes})
   player=createRun(minutes,null,player.board)
   change(player)
@@ -97,6 +108,7 @@ function start(minutes){
 }
 function recenter(retry=false){
   if(ranked?.active)return ranked.abort('Attempt ended')
+  if(__CONTACT_REVIEW__)review?.reset()
   const keepJump=retry&&!run.example&&run.game.phase==='miss'
   if(run.example)change(player)
   if(run.board.ended){start(run.board.minutes);return}
@@ -156,6 +168,7 @@ function tab(id){
 function openMenu(){
   if(!ready||menu.open||ranked?.active||ranked?.open)return
   pausedRun=snapshot()
+  if(__CONTACT_REVIEW__)review?.paused(pausedRun)
   $('savePaused').hidden=!pausedRun
   clear()
   chooseMinutes(player.board.minutes)
@@ -200,11 +213,14 @@ function displayKeys(){
     el.classList.toggle('long',key.length>2)
   }
   const flipKeys=label(map.ArrowLeft)+' or '+label(map.ArrowRight)
+  const setHelp=__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' for Set. Keep the arms up and turn slowly. '+
+    'Pull into tuck or pike after 100 ms for the full boost. Switching to layout gives normal layout speed.':''
   $('help').textContent='Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height. '+
     'Hold '+flipKeys+' to charge. Release on the bed (or within a brief grace right after takeoff) to flip. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
+    (setHelp?setHelp+' ':'')+
+    'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
   $('dropHelp').textContent='For a front or back drop, use a short arrow charge and open near horizontal. Hold '+
@@ -213,6 +229,10 @@ function displayKeys(){
     'For a seat drop, hold '+label(map.KeyD)+' through an upright landing.'
   $('camera').title='Camera settings ('+label(map.KeyC)+')'
   $('reset').title='Recenter ('+label(map.KeyR)+')'
+  if(__CONTACT_REVIEW__){
+    pads.find(b=>b.dataset.key==='Shift').title=setHelp
+    $('watchTriff').title='Hold '+label(map.Shift)+', half twist in, tuck, half twist out'
+  }
 }
 function saveKeys(next,message){
   map=next
@@ -228,16 +248,22 @@ for(const [action,title] of Object.entries(actions)){
   row.append(title,b)
   $('bindings').append(row)
 }
-$('restoreKeys').onclick=()=>saveKeys({...standard},'Default keys restored.')
+$('restoreKeys').onclick=()=>saveKeys(restoreBindings(null,__CONTACT_REVIEW__),'Default keys restored.')
 
 // Keyboard and pointer inputs share actions. Releasing one input must not
 // cancel a hold from another finger or a physical keyboard.
-function press(action,timestamp,twist){
+function press(action,timestamp){
   if(action==='KeyC'){camera.setOpen(!camera.open);return}
   if(action==='KeyR'){recenter();return}
+  if(action==='Shift'&&!run.game.settings.controlledTravel)return
   if(run.example)change(player)
   if(action==='ArrowUp'&&!run.board.ended&&run.game.phase!=='miss'){
-    clock.twist(run.game,timestamp,twist)
+    clock.twist(run.game,timestamp)
+    invalidate()
+    return
+  }
+  if(!ranked?.active&&postureKey(action)&&!run.board.ended&&run.game.phase!=='miss'){
+    clock.press(run.game,action,timestamp)
     invalidate()
     return
   }
@@ -246,7 +272,7 @@ function press(action,timestamp,twist){
   if(run.game.phase==='miss')recenter(true)
   if(action==='Space')run.jumpArena=arenas.current
   if(ranked?.active)clock.press(run.game,action)
-  else run.game.press(action,twist)
+  else run.game.press(action)
   invalidate()
 }
 function release(action,timestamp){
@@ -279,6 +305,12 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
+  if(__CONTACT_REVIEW__&&review?.active)return
+  if(__CONTACT_REVIEW__&&e.code==='KeyV'&&!lookup(map,e.code)&&!capturing&&!run.example&&!e.repeat){
+    e.preventDefault()
+    review.open()
+    return
+  }
   if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom,#camera,#cameraPanel,#saveRun'))return
   if(e.target.matches?.('#cameraPanel input')&&e.code.startsWith('Arrow'))return
   if(e.code==='Escape'){
@@ -301,7 +333,7 @@ addEventListener('keydown',e=>{
   if(!action)return
   e.preventDefault()
   if(e.repeat||physical.has(e.code))return
-  press(action,e.timeStamp,action==='ArrowUp'&&e.shiftKey?.25:undefined)
+  press(action,e.timeStamp)
   physical.set(e.code,action)
 })
 addEventListener('keyup',e=>{
@@ -310,6 +342,7 @@ addEventListener('keyup',e=>{
   release(action,e.timeStamp)
 })
 function interrupt(){
+  if(__CONTACT_REVIEW__&&review?.active){review.pause();return}
   if(ranked?.active||ranked?.open)return
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
   else clear()
@@ -376,6 +409,10 @@ function display(stats){
   attr(canvas,'data-bounce',s.count)
   attr(canvas,'data-release-zone',s.canRelease)
   attr(canvas,'data-flip-rate',s.phase==='air'?s.rotation*180/Math.PI:0)
+  if(__CONTACT_REVIEW__){
+    attr(canvas,'data-exit-held',String(s.exitHeld))
+    review.showAction(run===player&&!retry.hidden)
+  }
   attr(canvas,'data-twist',Math.round(s.twist*360))
   attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')
   attr(canvas,'data-preparing',s.preparing?s.turns[0].shape:'')
@@ -393,6 +430,7 @@ function advance(seconds){
   }
   const before=s.count,resting=s.fall?.settled
   advanceSession(run,seconds)
+  if(__CONTACT_REVIEW__&&example?.labelAt&&s.count!==before)$('mode').textContent=example.labelAt(s.count)
   // Before takeoff the arrow can charge, but the standing pose and camera
   // stay still. Input and resize still request a fresh frame.
   if(!run.started){
@@ -414,10 +452,17 @@ async function init(){
   displayKeys()
   const look=await gameLighting(arenas.athlete,{entry:arenas.current})
   if(__CONTACT_REVIEW__){
-    const {installPreview,examples}=await import('../studies/shapes/free-play.js')
-    installPreview(look,arenas.athlete,invalidate)
-    startPreview=Object.hasOwn(examples,demoLink)
-    exampleRun=startPreview?examples[demoLink]:examples.contact
+    const {installPreview,examples,entryExample}=await import('../studies/shapes/free-play.js')
+    entryFall=installPreview(look,arenas.athlete,invalidate)
+    const {installReview}=await import('../studies/shapes/review.js')
+    review=installReview({look,canvas,menu,meter,clips,camera,invalidate,openMenu,athlete:arenas.athlete,
+      current:()=>run===player?player.game:null,bindings:()=>map})
+    startPreview=demoLink==='entry'?entryExample(entry.sample):Object.hasOwn(examples,demoLink)?examples[demoLink]:null
+    exampleRun=['over','under','entry','set','exit'].includes(demoLink)?startPreview:examples.contact
+    $('entryEditor').href='shapes.html?athlete='+arenas.athlete+'#entry/visible?'+entryQuery(entry)
+    $('watchShapes').onclick=()=>startDemo(examples.shapes)
+    $('watchTwists').onclick=()=>startDemo(examples.twist)
+    $('watchTriff').onclick=()=>startDemo(examples.triff)
   }
   const world=await stage(canvas,false,arenas,arenas.athlete,look)
   const perf=__PREVIEW_STATS__&&previewMeter(canvas)
@@ -435,10 +480,19 @@ async function init(){
     world.resize(w,h)
     return true
   }
-  new ResizeObserver(()=>{if(resize())invalidate()}).observe(canvas)
+  new ResizeObserver(()=>{
+    // Switching decks changes the CSS box. Don't clear an already drawn
+    // review frame between animation callbacks, especially while paused.
+    if(__CONTACT_REVIEW__&&review.active)invalidate()
+    else if(resize())invalidate()
+  }).observe(canvas)
   resize()
   function frame(now,updated){
     if(menu.open||arenas.open||document.hidden)return
+    if(__CONTACT_REVIEW__&&review.active){
+      if((updated||density!==devicePixelRatio)&&resize())updated=true
+      return review.draw(world,now,updated)
+    }
     if(__PREVIEW_STATS__)perf?.start()
     if(density!==devicePixelRatio&&resize())updated=true
     // A capped display may skip a draw but never the underlying clock.
@@ -489,7 +543,8 @@ async function init(){
     ranked=game
     pictureOnly(canvas,ranked,()=>{resize();invalidate()})
     if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
-    if(startPreview)startDemo(exampleRun)
+    if(startPreview)startDemo(startPreview)
+    if(__CONTACT_REVIEW__&&!startPreview&&new URLSearchParams(location.search).get('review')==='example')review.open()
   })
   startFrames(frame,performance.now())
 }

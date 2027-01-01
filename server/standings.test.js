@@ -40,13 +40,14 @@ async function fixture(db,session,points,inputs=[randomUUID()],event='trampoline
 const post = (db,session,card,nickname='Skybound') => publish(db,card.id,session,card.ticket,nickname)
 const board = async (db,event='trampoline',platform) => (await standings(db,event,platform)).entries
 
-postgres('new physics starts separate boards with the same posting and review settings',async db=>{
+postgres('new physics and release zones start separate boards with the same posting and review settings',async db=>{
   const boards=async rules=>(await db.query(
     'SELECT platform,event,enabled,review_at FROM boards WHERE rules=$1 ORDER BY platform,event',[rules]
   )).rows
   const previous=await boards(3)
   assert.equal(previous.length,4)
   assert.deepEqual(await boards(4),previous)
+  assert.deepEqual(await boards(5),previous)
 })
 
 postgres('a verified post reserves one normalized nickname and leaves a conflicting scorecard usable',async db => {
@@ -61,7 +62,7 @@ postgres('a verified post reserves one normalized nickname and leaves a conflict
   assert.equal(results[0].rank,1)
   // The pre-launch reset must never run again on subsequent deploys.
   await migrate(db)
-  assert.deepEqual((await db.query('SELECT DISTINCT rules FROM boards ORDER BY rules')).rows,[{rules:2},{rules:3},{rules:4}])
+  assert.deepEqual((await db.query('SELECT DISTINCT rules FROM boards ORDER BY rules')).rows,[{rules:2},{rules:3},{rules:4},{rules:5}])
   await assert.rejects(post(db,me,first,'Renamed'),{status:409})
   await discard(db,first.id,me,first.ticket)
   assert.deepEqual(await board(db),[{nickname:'Skybound',points:3210,rank:1}])

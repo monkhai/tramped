@@ -1,15 +1,70 @@
 import {useLayoutEffect, useRef, useState} from 'react'
-import {Pause, Play, Repeat, StepBack, StepForward} from 'lucide-react'
-import {clamp, isStudy} from './motion.js'
+import {GripVertical, Pause, Play, Repeat, StepBack, StepForward} from 'lucide-react'
+import {clamp, isStudy, isTakeoff, keyStep, maxKeyMs, takeoffKey} from './motion.js'
 import {speeds} from './links.js'
 import {filmstrip} from './view.js'
 import {Select, Tool} from './controls.jsx'
 
-function Track({take, cursor, seek, athlete, track}) {
+function KeyMarker({take, moveKey, left}) {
+  const drag = useRef(null)
+  const grip = useRef(null)
+  const {id, lift, keyFrame, keyMs} = take
+  const key = takeoffKey(id)
+  const symbol = key === 'ArrowUp' ? '↑' : key.slice(-1)
+  const atLift = key === 'ArrowUp' ? 'Queued' : 'Held'
+  const last = lift + maxKeyMs / keyStep
+  function startDrag(e) {
+    if (!e.isPrimary || e.button !== 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const pixels = rect.width / (take.frames.length - 1)
+    // Preserve the grab point on the tab. Pressing the track itself
+    // places the key directly under the pointer and starts a drag.
+    const frame = grip.current.contains(e.target) ? keyFrame : Math.round((e.clientX - rect.left) / pixels)
+    drag.current = {id: e.pointerId, frame, x: e.clientX, pixels}
+    grip.current.setPointerCapture(e.pointerId)
+    grip.current.focus({preventScroll: true})
+    moveKey(frame)
+  }
+  function move(e, commit = false) {
+    const start = drag.current
+    if (!start || start.id !== e.pointerId) return
+    const steps = Math.round((e.clientX - start.x) / start.pixels)
+    moveKey(start.frame + steps, commit)
+    if (commit) drag.current = null
+  }
+  function adjust(e) {
+    const step = e.shiftKey ? 5 : 1
+    const target = {Home: lift, End: last, ArrowLeft: keyFrame - step, ArrowRight: keyFrame + step,
+      ArrowDown: keyFrame - step, ArrowUp: keyFrame + step}[e.key]
+    if (target === undefined) return
+    e.preventDefault()
+    moveKey(target, true)
+  }
+  return <div className="key-rail rail" onPointerDown={startDrag}>
+    <div className="key-span" style={{left: left(lift), width: left(last - lift)}}
+      title={'Place the key from liftoff to +' + maxKeyMs + ' ms'} />
+    <div className="key-line" style={{left: left(keyFrame)}}>
+      <div ref={grip} className="key-grip" role="slider" tabIndex={0} aria-label="Key press"
+        aria-valuemin={lift} aria-valuemax={last} aria-valuenow={keyFrame}
+        aria-valuetext={symbol + ' at frame ' + keyFrame + ', ' + (keyMs ? keyMs + ' ms after liftoff' : atLift + ' at liftoff')}
+        title="Drag to set the key press. Double-click to reset to liftoff."
+        onKeyDown={adjust} onDoubleClick={() => moveKey(lift, true)}
+        onPointerMove={e => move(e)} onPointerUp={e => move(e, true)}
+        onPointerCancel={() => { drag.current = null; moveKey(keyFrame, true) }}>
+        <GripVertical /><kbd>{symbol}</kbd>
+        <b>{keyFrame}</b>
+        <span>{keyMs ? '+' + keyMs + ' ms' : atLift + ' · 0 ms'}</span>
+      </div>
+    </div>
+  </div>
+}
+
+function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime}) {
   const canvas = useRef(null)
   const [width, setWidth] = useState(720)
   const last = take.frames.length - 1
   const marker = take.contact ?? take.lift
+  const editable = take.keyFrame !== undefined
   const count = Math.min(last + 1, clamp(Math.round(width / 78), 5, 17))
   const left = f => (f / last * 100) + '%'
   useLayoutEffect(() => {
@@ -20,59 +75,84 @@ function Track({take, cursor, seek, athlete, track}) {
   useLayoutEffect(() => {
     filmstrip(canvas.current, take, count, athlete)
   }, [take, count, width, athlete])
-  function scrub(e) {
+  function moveKey(frame, commit = false) {
+    setKeyTime(clamp((frame - take.lift) * keyStep, 0, maxKeyMs), commit)
+  }
+  function frameAt(e) {
     const rect = e.currentTarget.getBoundingClientRect()
     const inset = rect.width / (count * 2)
-    seek(Math.round((e.clientX - rect.left - inset) / (rect.width - 2 * inset) * last))
+    return Math.round((e.clientX - rect.left - inset) / (rect.width - 2 * inset) * last)
   }
   return <>
-    {isStudy(take.id) && <Landmarks {...{take, cursor, seek, count}} />}
-    <div ref={track} className="strip" role="slider" tabIndex={0} aria-label="Frame" aria-valuenow={cursor}
-      aria-valuemin={0} aria-valuemax={last} aria-valuetext={'Frame ' + cursor + ' of ' + last}
-      onPointerDown={e => {
-        if (e.button === 0 && e.isPrimary) {
-          e.currentTarget.setPointerCapture(e.pointerId)
-          scrub(e)
-        }
-      }}
-      onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e) }}
-      style={{'--columns': count}}>
-      <canvas ref={canvas} aria-hidden />
-      <div className="rail">
-        {marker !== null && <span className="lift-mark" style={{left: left(marker)}} />}
-        <div className="playhead" style={{left: left(cursor)}} />
+    {landmarks && <Landmarks {...{take, cursor, seek, count}} />}
+    <div className="film" data-editable={editable} style={{'--columns': count}}>
+      <div ref={track} className="strip" role="slider" tabIndex={0} aria-label="Frame" aria-valuenow={cursor}
+        aria-valuemin={0} aria-valuemax={last} aria-valuetext={'Frame ' + cursor + ' of ' + last}
+        onPointerDown={e => {
+          if (e.button === 0 && e.isPrimary) {
+            if (editable && e.shiftKey) return moveKey(frameAt(e), true)
+            e.currentTarget.setPointerCapture(e.pointerId)
+            seek(frameAt(e))
+          }
+        }}
+        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(frameAt(e)) }}>
+        <canvas ref={canvas} aria-hidden />
+        <div className="rail">
+          {marker !== null && <span className="lift-mark" style={{left: left(marker)}} />}
+          {take.trial?.matched && <span className="shape-mark" style={{left: left(take.trial.first)}} />}
+          {editable && <span className="shape-mark" style={{left: left(take.arrival)}} />}
+          <div className="playhead" style={{left: left(cursor)}} />
+        </div>
       </div>
+      {editable && <KeyMarker {...{take, moveKey, left}} />}
     </div>
   </>
 }
 
+const arrival = {straight: 'Straight', pike: 'Pike grip', tuck: 'Tuck grip', twist: 'Half twist'}
+
 function Landmarks({take, cursor, seek, count}) {
   const end = take.frames.length - 1
-  const marks = take.id === 'entry'
+  const marks = take.fullTwist
+    ? [['Full compression', 0, 'Compression'], ['Liftoff · Peak arch', take.lift, 'Liftoff'],
+       ['Eighth twist', take.eighthTwist, '45°'], ['Quarter twist', take.quarterTwist, '90°'],
+       ['Half twist', take.arrival, '180°'], ['Full twist', take.fullTwist, '360°']]
+    : take.trial
+    ? [['Approach', 0], ['First contact', take.contact]]
+    : take.id === 'entry'
     ? [['Prep start', 0], ['First contact', take.contact], ['Full compression', end]]
-    : [['Full compression', 0], ['Liftoff', end]]
-  const at = take.contact && (0.5 + (count - 1) * take.contact / end) / count * 100 + '%'
-  return <div className="landmarks" style={{'--contact': at}}>
-    {marks.map(([name, frame]) =>
-      <button key={name} aria-current={cursor === frame ? 'step' : undefined}
-        title={name + ' · Frame ' + frame} onClick={() => seek(frame)}>{name}</button>)}
+    : [['Full compression', 0], [take.arch === take.lift ? 'Liftoff · Peak arch' : 'Liftoff', take.lift]]
+  if (isTakeoff(take.id) && !take.fullTwist) marks.push([arrival[take.id.split('-')[1]], take.arrival ?? end])
+  if (take.trial?.matched) {
+    marks.splice(1, 0, ['Entry starts', take.trial.first])
+    if (end > take.contact) marks.push(['Full compression', end, 'Compression'])
+  }
+  // Two turn markers can be just seven frames apart. Keep the buttons
+  // evenly spaced when their labels would collide on the time axis.
+  const at = frame => (0.5 + (count - 1) * frame / end) / count * 100 + '%'
+  return <div className="landmarks" data-align={!take.trial && !take.fullTwist && (count >= 10 || take.arch === undefined)}>
+    {marks.map(([name, frame, short]) =>
+      <button key={name} style={{'--at': at(frame)}} aria-current={cursor === frame ? 'step' : undefined}
+        aria-label={name} data-arrival={frame === take.arrival || undefined} title={name + ' · Frame ' + frame}
+        onClick={() => seek(frame)}>{short && count < 9 ? short : name}</button>)}
   </div>
 }
 
 export function Timeline({playing, play, loop, setLoop, rate, setRate, ...props}) {
   const {take, cursor, seek} = props
   const last = take.frames.length - 1
-  const study = isStudy(take.id)
-  const ms = Math.round((cursor - (take.id === 'entry' ? last : 0)) * take.step * 1000)
-  return <footer data-study={study}>
-    <Track {...props} />
+  const takeoff = isTakeoff(take.id)
+  const landmarks = isStudy(take.id) || takeoff
+  const zero = takeoff ? take.lift : take.trial ? take.contact : take.id === 'entry' ? last : 0
+  const ms = Math.round((cursor - zero) * take.step * 1000)
+  const yaw = take.frames[cursor].visualYaw ?? take.frames[cursor].yaw
+  return <footer data-study={landmarks}>
+    <Track {...props} landmarks={landmarks} />
     <div className="transport">
       <div className="readout">
         <output aria-label="Current frame">Frame <b>{cursor}</b> / {last}</output>
-        {study && <span className="timing" title="Time relative to full compression">{ms > 0 ? '+' : ''}{ms} ms</span>}
-        {!study && take.lift !== null &&
-          <Tool name="Liftoff" hint={'Jump to liftoff · Frame ' + take.lift + ' (T)'} size="sm"
-            className="lift" onClick={() => seek(take.lift)}>Liftoff</Tool>}
+        {landmarks && <span className="timing" title={'Time relative to ' + (takeoff ? 'liftoff' : take.trial ? 'first contact' : 'full compression')}>{ms > 0 ? '+' : ''}{ms} ms</span>}
+        {take.fullTwist && <span className="timing twist-angle">{Math.round(yaw * 180 / Math.PI)}° twist</span>}
       </div>
       <div className="player">
         <Tool name="Previous frame" hint="Previous frame (←)" disabled={cursor === 0} onClick={() => seek(cursor - 1)}>

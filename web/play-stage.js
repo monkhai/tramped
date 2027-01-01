@@ -63,6 +63,9 @@ export function playStage(view,trampoline,gym,rig,aim){
   let lastPose,fitted,body
   function render(state,azimuth=0,zoom=1,shot){
     const game=state
+    // The contact reviewer can redraw the actual pose delivered to the
+    // renderer, including a frame that preceded a late input correction.
+    const recorded=typeof __CONTACT_REVIEW__!=='undefined'&&__CONTACT_REVIEW__&&game.picture
     const wide=!shot&&look&&zoom<1
     const scale=look?(canvas.magnification??1):1
     const sample=look&&!shot?{
@@ -75,7 +78,8 @@ export function playStage(view,trampoline,gym,rig,aim){
     rig.root.position.set(0,0,0)
     person.updateMatrixWorld(true)
     const surface=state.surface&&!state.fall
-    if(surface){
+    if(recorded)state={...recorded}
+    else if(surface){
       const frame=springFrame(state)
       if(look){
         frame.finishing=!!state.outBounce?.pose
@@ -100,11 +104,11 @@ export function playStage(view,trampoline,gym,rig,aim){
     if(wide||tracking)look?.prepare(renderer,scene,camera)
     if(surface)Object.assign(state,fitSurface(state))
     const motion=state.fall??state
-    const sourcePose=state.fall?motion.pose:state.frontWeight?
+    const sourcePose=recorded?recorded.pose:state.fall?motion.pose:state.frontWeight?
       frontView(state,trampoline.heightAt,rig.female):seatView(state,trampoline.heightAt)
-    const ordinary=!surface||!sample?sourcePose:state.firstDrop?
+    const ordinary=recorded||!surface||!sample?sourcePose:state.firstDrop?
       look.firstDrop(sourcePose,sample.time):look.reach(sourcePose,state)
-    const draft=surface&&sample&&look.previewContact?.(game,state,ordinary)
+    const draft=!recorded&&surface&&sample&&look.previewContact?.(game,state,ordinary)
     // A matched foot can finish unfolding ahead of the collision pose.
     if(draft&&state.supportLevel!=null)Object.assign(state,fitSurface(state))
     const pose=draft?.pose??ordinary
@@ -122,14 +126,15 @@ export function playStage(view,trampoline,gym,rig,aim){
       if(draft||sourcePose===pose)body=measure(rig,'center')
       lastPose=pose
     }
-    rig.root.position.copy(body.center).negate()
+    rig.root.position.copy(recorded?recorded.center:body.center).negate()
     // In rig space +X is forward and +Z is the athlete's right.
     person.rotation.set(0,-motion.yaw,motion.visualAngle??motion.angle,'ZYX')
     // Evaluate the actual rotated contact patch relative to the mass
     // center, including toe roll. This is independent of the camera.
     person.updateMatrixWorld(true)
     const {footX:dx,minY}=sockSupport(rig)
-    let bedX
+    let bedX,handPlant
+    const cameraX=state.x
     if(state.fall){
       bedX=motion.bedX
       trampoline.setDeflection(motion.depth,bedX)
@@ -137,11 +142,13 @@ export function playStage(view,trampoline,gym,rig,aim){
     }else if(state.surface){
       if(state.phase==='bed')bedX=state.x
       // Keep the rigid body's horizontal position through impact and exit.
-      const {height,plant}=draft
+      const {height,plant}=recorded||(draft
         ? draft.place(state,rig,springHeight,minY,trampoline.heightAt,fitted.sit)
-        : springPlacement(state,rig.joints,trampoline.heightAt,fitted.sit,springHeight(state,minY))
+        : springPlacement(state,rig.joints,trampoline.heightAt,fitted.sit,springHeight(state,minY)))
+      if(recorded)state.x=recorded.placedX
       person.position.set(state.x,height,0)
       if(plant){
+        handPlant=plant
         person.updateMatrixWorld(true)
         rig.plantHands?.(trampoline.heightAt,plant)
       }
@@ -175,6 +182,9 @@ export function playStage(view,trampoline,gym,rig,aim){
       shadows()
       aim?.(person.position,camera,trampoline.root,person,changed)
       renderer.render(scene,camera)
+    }
+    if(typeof __CONTACT_REVIEW__!=='undefined'&&__CONTACT_REVIEW__){
+      look?.reviewFrame?.(game,state,pose,body.center,person.position,handPlant,cameraX,camera,rig)
     }
     return {com:person.position.y,depth:-trampoline.heightAt(bedX??x,0),x,footX:x+dx,bedX,angle:motion.angle}
   }

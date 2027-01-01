@@ -47,7 +47,7 @@ The top-right tally lists skills completed in the current pass and clears when y
 | Space | Press once to run and again to jump. The bed handles each rebound. Press after a result to start a new run. |
 | ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a mount. Release as the bed loads (or within a 100 ms grace right after takeoff). The game can save a release up to 230 ms before contact. Releasing earlier in the hurdle or later in midair gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
-| ↑ or Shift + ↑ | Tap in flight for a half twist or hold Shift for a quarter twist with straight arms. Taps on the bed queue turns for takeoff. Tuck and pike open to straight. |
+| ↑ | Tap in flight for a half twist. Taps on the bed queue turns for takeoff. Tuck and pike open to straight. |
 | − or + | Change zoom from 0.7× to 2× during a pass or replay. Scrolling over the picture also works. Click the value to reset to 1×. |
 | R | Reset the pass. |
 | A, H | Toggle the optional synthesized sounds or show the controls. Sound starts off. |

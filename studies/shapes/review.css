@@ -1,0 +1,206 @@
+/* Keep the live canvas, lens and arena in place while the review deck takes over. */
+.review-entry,.review-title,.review-files,.review-modes,.review-bar,.review-bed,.review-transport,.review-mark,
+.review-bottom,#reviewEdit,#reviewKeys,#reviewList>div,.review-readout>div:first-child{display:flex;align-items:center;gap:8px}
+.review-entry{flex-wrap:wrap}
+.review-entry button{flex:1;white-space:nowrap;font-size:14px;padding:8px}
+#reviewRun,#reviewMiss,#reviewSave{color:var(--ink);background:var(--mint);border-color:var(--mint)}
+#reviewRun kbd{border:1px solid #153b4b66;border-radius:4px;padding:1px 4px}
+#reviewReturn{flex-basis:100%;color:var(--mint)}
+#reviewError{color:#ffac89}
+#reviewMiss{padding:8px 14px}
+@media(pointer:coarse){#reviewRun kbd{display:none}}
+@media(max-width:485px){
+  .run-actions:has(#reviewMiss:not([hidden])){flex-wrap:wrap;justify-content:center}
+  #reviewMiss+#saveRun{font-size:12px;padding:6px 10px;gap:5px}
+  #reviewMiss,#retry{padding-inline:10px;font-size:14px}
+}
+main:not(.reviewing) .review-only,main.reviewing :is(.brand,#contactMode,#shapeDemos,.pads,
+  .stage-status,.feedback,.preview-stats,#demo,#reset,#pause,.arena-controls,#loopJumps){display:none}
+main.reviewing header{display:flex;gap:10px;padding-inline:clamp(12px,2vw,32px);min-width:0}
+main.reviewing nav{width:auto;justify-content:flex-end;margin-left:auto}
+main.reviewing #camera{display:none}
+main.reviewing #reviewFocus{width:auto;padding:0 13px;font-size:14px}
+#reviewFocus[aria-pressed=true]{color:var(--mint);border-color:#548a88;background:#183f50}
+main.reviewing canvas:not(.positioning){cursor:crosshair;touch-action:manipulation}
+main.reviewing .deck{padding-block:13px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.review-title{gap:18px}
+.review-title strong{font-size:21px;letter-spacing:-.6px}
+.review-modes,.review-bed{gap:0;background:#0a192e;border:1px solid var(--line);border-radius:24px;padding:3px}
+.review-modes button,.review-bed button{background:none;border:none;min-height:36px;font-size:14px;color:var(--fog);padding:6px 14px}
+.review-modes [aria-pressed=true]{background:#314b6a;color:white}
+.review-modes :disabled{opacity:.5}
+#reviewImport,#reviewLoop,#reviewBack{background:transparent}
+#reviewImport{padding:10px;width:44px}
+#reviewBack{padding-inline:12px 16px;gap:4px}
+.review-counter,.review-readout,#reviewList,#reviewMessage{
+  position:absolute;top:18px;max-width:calc(100% - 24px);border:1px solid #fff2;color:white;
+  border-radius:14px;background:#0c192eed;box-shadow:0 3px 16px #14213012
+}
+.review-counter,.review-readout{pointer-events:none;display:grid;gap:5px;padding:12px 15px;font-size:14px;color:#c1d2e7}
+.review-counter{right:18px;text-align:right}
+#reviewMass{pointer-events:auto;min-height:34px;padding:5px 10px;font-size:13px;gap:6px;margin-top:2px}
+#reviewMass svg{width:16px;height:16px}
+#reviewMass[aria-pressed=true]{background:#17444d;color:var(--mint);border-color:#53948e}
+#reviewMeasure{font-size:12px;font-variant-numeric:tabular-nums}
+#reviewMeasure div{display:flex;justify-content:space-between;margin-block:3px;color:white}
+#reviewMeasure div span:first-child{color:#66ffdc}
+#reviewDelta{display:block;white-space:pre-line}
+#reviewTrail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.review-readout{left:18px}
+.review-counter strong,.review-readout strong{font-size:17px;letter-spacing:-.25px;color:white}
+.review-readout strong{color:var(--mint)}
+#reviewKeys{font-size:13px;gap:4px;flex-wrap:wrap;max-width:350px}
+#reviewKeys b{padding:3px 6px;color:#ffe0a3;background:#574329;border-radius:5px}
+#reviewPoint{
+  width:32px;height:32px;border-radius:100%;border:3px solid #ffcb63;position:absolute;
+  box-shadow:0 0 0 2px #31210299,inset 0 0 0 2px #31210299;transform:translate(-50%,-50%);pointer-events:none
+}
+#reviewPoint::after{content:"";width:4px;height:4px;background:#ffc552;border-radius:50%;position:absolute;left:11px;top:11px}
+#reviewList{inset:auto 18px 14px auto;width:min(360px,calc(100% - 24px));max-height:calc(100% - 28px);
+  display:flex;flex-direction:column;padding:12px;gap:8px;z-index:2;box-shadow:0 8px 32px #06132342}
+#reviewList>div{justify-content:space-between;padding-left:8px}
+#reviewList ol{margin:0;padding:0;overflow:auto;list-style:none;overscroll-behavior:contain}
+#reviewItems button{width:100%;display:grid;text-align:left;justify-content:stretch;gap:4px;background:none;
+  border-radius:9px;padding:10px;font-size:14px;border:1px solid transparent;overflow-wrap:anywhere}
+#reviewItems button:hover,#reviewItems [aria-current=true]{background:#293e5a;border-color:#405573}
+#reviewItems span{color:var(--sun);font-size:13px}
+#reviewItems small{font-size:14px;font-weight:400;white-space:pre-wrap}
+#reviewMessage{top:16px;left:50%;transform:translateX(-50%);width:max-content;padding:10px 15px;
+  font-size:14px;pointer-events:none;text-align:center;z-index:3}
+#reviewDeck{max-width:1320px;margin:auto;font-size:14px}
+.review-bar{justify-content:space-between;gap:12px}
+#reviewDeck select{
+  font:600 14px/1.2 "Helvetica Neue",Arial,sans-serif;border-radius:24px;border:1px solid var(--line);
+  background:#1a3050;min-height:42px;padding:0 9px;color:white;cursor:pointer
+}
+#reviewDeck select:focus-visible,#reviewScrub:focus-visible{outline:2px solid var(--sun);outline-offset:1px}
+#reviewDeck option{color:white;background:#172e48}
+.review-bed button{width:36px;padding:0}
+#reviewDeck #reviewRange{border:none;padding-inline:6px;background:transparent;min-height:36px;width:142px}
+.review-bed button:disabled,#reviewDeck :disabled{opacity:.38}
+.review-transport button,#reviewDismiss,#reviewRemove{min-height:42px;width:42px;padding:0;background:transparent}
+#reviewPlay{background:var(--mint);border-color:var(--mint);color:var(--ink);width:48px}
+#reviewLoop[aria-pressed=true],#reviewMarks[aria-expanded=true]{color:var(--mint);border-color:#69b3a5;background:#183f50}
+#reviewFlag{color:var(--sun);background:#3c342f;border-color:#8c6940}
+#reviewFlag[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:var(--ink)}
+#reviewMarks b{color:var(--sun)}
+#reviewRail{position:relative;height:56px;margin:6px 10px 0;--accent:#85edd3;--played:0%}
+#reviewBeds,#reviewPins{position:absolute;inset:0;pointer-events:none}
+#reviewBeds::before,#reviewBeds::after{content:"";position:absolute;left:0;right:0;top:28px;background:#435977;height:5px;border-radius:4px}
+#reviewBeds::after{right:auto;width:var(--played);background:var(--accent)}
+#reviewBeds i{position:absolute;height:18px;top:21px;border-inline:1px solid #76d5de;border-radius:3px;background:#72dcdf3b}
+#reviewBeds button,#reviewPins button{position:absolute;min-height:20px;transform:translateX(-50%);background:none;
+  border:none;font-size:12px;color:#adcede;padding:0 3px;pointer-events:auto;white-space:nowrap}
+#reviewBeds button{top:0}
+#reviewPins button{top:37px;color:var(--sun);min-width:18px}
+#reviewPins button::before{content:"";width:9px;height:9px;background:currentColor;transform:rotate(45deg);border:2px solid #102039}
+#reviewPins [aria-current=true]::before{border-color:white}
+#reviewScrub{appearance:none;position:absolute;top:17px;left:-10px;cursor:ew-resize;margin:0;
+  width:calc(100% + 20px);height:27px;background:none;touch-action:none;accent-color:var(--mint)}
+#reviewScrub::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border:3px solid #102039;
+  background:var(--accent);border-radius:100%;box-shadow:0 0 0 2px var(--accent)}
+#reviewScrub::-moz-range-thumb{width:16px;height:16px;border:2px solid #102039;background:var(--accent);border-radius:100%}
+.review-bottom{color:var(--fog);height:40px;font-size:14px;padding-inline:2px}
+#reviewEdit{flex:1;min-width:0;color:var(--sun)}
+#reviewEdit label{white-space:nowrap;font-weight:600}
+#reviewNote{border:1px solid #466084;border-radius:10px;background:#0b1a2e;padding:9px 12px;
+  font:inherit;color:white;flex:1;min-width:0;max-width:670px;user-select:text}
+#reviewNote:focus{outline:2px solid var(--mint)}
+#reviewNote::placeholder{color:var(--fog)}
+#reviewRemove{min-height:36px;width:36px;border:none;color:var(--fog)}
+#reviewLocation{margin-left:auto;white-space:nowrap;font-size:13px}
+@media(max-width:960px){
+  .review-title{gap:8px}.review-title strong,#reviewBack span,.review-mark #reviewFlag span{display:none}
+  #reviewBack,#reviewFlag{padding:8px;width:42px}
+  #reviewDeck #reviewRange{width:127px}
+  .review-transport,.review-files,.review-mark{gap:5px}
+  #reviewHint span{display:none}
+}
+@media(max-width:740px){
+  #reviewMass{font-size:12px;padding-inline:6px;gap:4px}
+  #reviewMessage{top:92px;padding:7px 12px;font-size:12px}
+  main.reviewing #reviewFocus{font-size:13px;padding-inline:9px}
+  main.reviewing header{gap:6px;padding:6px 8px}
+  .review-modes button,#reviewSave,#reviewMarks{font-size:13px;padding:6px 9px;gap:5px}
+  main.reviewing #camera{width:38px}
+  .review-bar{display:grid;grid-template-columns:1fr auto;gap:5px}
+  .review-transport{grid-column:1/-1;grid-row:2;justify-content:center;gap:10px}
+  .review-bed{justify-self:start}
+  .review-mark #reviewFlag span{display:inline}#reviewFlag{width:auto;font-size:13px;gap:5px}
+  #reviewLocation{display:none}
+  #reviewDeck #reviewRange{width:116px;font-size:13px}
+  .review-counter,.review-readout{font-size:12px;padding:9px 10px;top:10px}
+  .review-counter{right:9px}.review-readout{left:9px}
+  .review-counter strong,.review-readout strong{font-size:14px}
+  #reviewKeys{font-size:11px;max-width:156px}
+  .review-readout>div:first-child{gap:4px;flex-wrap:wrap}
+  #reviewNote{font-size:16px;padding-inline:9px}
+  #reviewEdit{gap:4px}
+  #reviewHint{margin:auto;font-size:13px}
+  #reviewList{right:12px}
+}
+@media(max-width:640px){
+  main.reviewing header{display:grid;grid-template-columns:1fr auto}
+  main.reviewing header nav{grid-row:2;grid-column:1/3;margin:0;justify-content:center}
+  .review-files{gap:3px}
+  #reviewImport,#reviewBack{width:34px;min-height:38px;padding:6px}
+  #reviewSave{min-height:38px}
+  .review-title{gap:4px}
+  .review-mark #reviewFlag span{display:none}
+  #reviewFlag{width:40px}
+  .review-mark{gap:4px}
+  .review-bed button{width:31px}
+  #reviewKeys{max-width:134px}
+  .review-readout>div:first-child{flex-direction:column;align-items:start}
+}
+@media(max-width:360px){
+  .review-modes button,#reviewSave,#reviewMarks{padding-inline:6px;font-size:12px}
+  #reviewSave svg,#reviewImport{display:none}
+  #reviewDeck #reviewRange{width:92px}.review-bed button{width:27px}
+  .review-transport{gap:6px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  main.reviewing #reviewFocus{font-size:13px;padding-inline:9px}
+  #reviewMessage{top:7px;max-width:40vw;font-size:12px;padding:6px}
+  main.reviewing header{padding-block:2px}
+  main.reviewing .deck{padding-block:4px max(4px,env(safe-area-inset-bottom))}
+  .review-bar{display:flex;gap:4px}
+  .review-transport{gap:4px}
+  #reviewDeck #reviewRange{width:100px}
+  .review-mark #reviewFlag span,#reviewHint span,#reviewLocation{display:none}
+  #reviewFlag{width:40px}
+  /* Keep one row below the timeline for notes. Stepping across a mark
+     must leave both the camera and the transport buttons in place. */
+  .review-bottom{height:36px}
+  #reviewHint{margin:auto;font-size:13px}
+  #reviewNote{font-size:16px;padding-block:6px}
+  #reviewRail{margin-top:0}
+  .review-counter,.review-readout{padding:6px 9px;top:7px;font-size:12px}
+}
+@media(max-width:640px) and (max-height:540px) and (orientation:landscape){
+  main.reviewing header{display:flex}
+  main.reviewing header nav{margin-left:auto}
+  main.reviewing .camera-zoom button{width:30px}
+  #reviewFocus svg,#reviewSave svg{display:none}
+  .review-modes button,#reviewSave,#reviewMarks{padding-inline:6px;font-size:12px}
+  #reviewDeck select{padding-inline:4px;font-size:12px}
+  #reviewDeck #reviewRange{width:88px}
+  #reviewDeck .review-transport button{width:35px;min-height:36px}
+  .review-bed button{width:26px}
+}
+@media(max-width:539px) and (orientation:landscape){
+  main.reviewing #reviewFocus{font-size:0;gap:0}
+  #reviewFocus svg{display:block}
+  .review-bed button,main.reviewing .camera-zoom button:nth-child(2){display:none}
+}
+@media(max-width:470px) and (orientation:landscape){
+  main.reviewing .camera-zoom,#reviewImport{display:none}
+  .review-transport{gap:1px}
+  .review-mark{gap:2px}
+  #reviewDeck #reviewLoop{display:none}
+}
+@media(max-width:389px) and (orientation:landscape){
+  main.reviewing #reviewFocus{display:none}
+  #reviewMarks{font-size:0;gap:0;min-width:32px}
+  #reviewMarks b{font-size:13px}
+}
