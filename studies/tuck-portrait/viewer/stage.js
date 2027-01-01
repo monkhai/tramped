@@ -1,4 +1,4 @@
-import {Box3, LoadingManager, OrthographicCamera, Vector3, WebGLRenderer} from 'three'
+import {Box3, LoadingManager, OrthographicCamera, Raycaster, Vector3, WebGLRenderer} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js'
 import {finish} from './finish.js'
@@ -29,6 +29,9 @@ export function createStage(canvas, assets) {
   renderer.setClearColor(0xfcf3eb)
   renderer.autoClear = false
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.05, 12)
+  const overview = camera.clone()
+  const ray = new Raycaster()
+  let lastPick
   const manager = new LoadingManager()
   manager.setURLModifier(url => url.endsWith('.wasm') ? assets.wasm : assets.wrapper)
   const draco = new DRACOLoader(manager).setWorkerLimit(2)
@@ -57,15 +60,30 @@ export function createStage(canvas, assets) {
     return models.get(shape)
   }
 
+  // Keep a selected point on the mesh as we orbit. A click in the
+  // margin selects that height on the centre line of the overview.
+  function pick(model, x, y) {
+    ray.setFromCamera({x,y},overview)
+    // Wheel events zoom the detail without changing the overview ray.
+    // A new angle, position or pose must pick again.
+    if (model === lastPick?.model && ray.ray.equals(lastPick.ray)) return lastPick.point
+    const hit = ray.intersectObject(model.scene)[0]
+    const point = hit?.point ?? new Vector3(0,y,model.center.clone().project(overview).z).unproject(overview)
+    lastPick = {model,point,ray:ray.ray.clone()}
+    return point
+  }
+
   let width, height, density
   function draw(items, view, area, split) {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    // Supersample thin curls, fingernails and the edge of the uniform on
+    // 1x screens. Bound the drawing buffer on large Retina monitors.
+    const coverage = Math.sqrt(4_000_000 / Math.max(1, area.width * area.height))
+    const ratio = Math.min(2, coverage, Math.max(1.5, window.devicePixelRatio || 1))
     if (width !== area.width || height !== area.height || density !== ratio) {
       width = area.width
       height = area.height
       density = ratio
-      renderer.setPixelRatio(density)
-      renderer.setSize(width, height, false)
+      renderer.setDrawingBufferSize(width, height, density)
     }
     renderer.setScissorTest(false)
     renderer.clear()
@@ -104,11 +122,26 @@ export function createStage(canvas, assets) {
       camera.position.copy(eye).multiplyScalar(5).add(focus)
       camera.lookAt(focus)
       if (!fixed) {
-        camera.translateX(-view.x * full/h)
-        camera.translateY(view.y * full/h + (split?.rise ?? 0))
+        let x = -view.x * full/h
+        let y = view.y * full/h
+        if (split) {
+          if (view.anchor) {
+            const pin = view.anchor.clone().project(overview)
+            x += pin.x * split.overview * split.w / (2*h)
+            y += pin.y * split.overview / 2
+          } else y += split.rise
+          // As the figure turns end-on, the pan range shrinks with it.
+          const maxX = Math.max(0, (radius - 0.9*full*w/h)/2)
+          const maxY = Math.max(0, (field - 0.9*full)/2)
+          x = Math.max(-maxX,Math.min(maxX,x))
+          y = Math.max(-maxY,Math.min(maxY,y))
+        }
+        camera.translateX(x)
+        camera.translateY(y)
       }
       renderer.render(scene, camera)
+      if (fixed) overview.copy(camera)
     }
   }
-  return {prepare, draw}
+  return {prepare, draw, pick}
 }

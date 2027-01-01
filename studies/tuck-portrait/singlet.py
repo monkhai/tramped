@@ -4,7 +4,10 @@ from itertools import pairwise
 
 import bpy
 import numpy as np
-from forms import ORIGIN, UNIT, bell, drawing, mesh, piping, step, world
+from forms import ORIGIN, UNIT, bell, drawing, mesh, piping, spline, step, world
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from waist import hem
 
 # These rows run from the middle of the back to the underarm, then round
@@ -18,13 +21,16 @@ BODICE = [
         (102, 309, 54.7),
         (108.66, 305, 60.4),
         (120.3, 301, 62.41),
-        (137, 296, 63.1),
-        (152, 291, 58),
-        (165, 286, 52.5),
-        (174, 281, 46),
-        (180, 279, 33),
-        (182, 279, 17),
-        (183, 279, 0),
+        # Continue each hem column towards the ribs. The waistband
+        # climbs sharply here, leaving little room for the lining if
+        # the next row slides across the hip instead of up the torso.
+        (134.7, 293.5, 63.6),
+        (149.5, 286.7, 63.3),
+        (164.5, 281.1, 59.9),
+        (174, 277.1, 51.7),
+        (179.2, 275.2, 37.9),
+        (181.8, 274.8, 20.4),
+        (182.9, 275, 0),
     ],
     [
         (89, 286, 0),
@@ -225,51 +231,137 @@ def binding(vest, *, cutoff=160):
     piping('Bound edges', loops, 'Tangerine', 'Kit', cyclic=True)
 
 
-def panels(obj):
-    """Lay the contrast panels directly on the subdivision cage. The
-    interpolated crossing forms a smooth cut following the curled trunk."""
-    attr = obj.data.attributes.new('Panel', 'FLOAT', 'POINT')
-    for i, vertex in enumerate(obj.data.vertices):
-        x, w, h = np.array(vertex.co) / UNIT
-        x, y = x + ORIGIN[0], ORIGIN[1] - h
-        z = abs(w)
-        # Strap and binding taper around the front of the shoulder. The
-        # far strap flows into a diagonal sash low across the rib cage.
-        if x > 175:
-            edge = 170.45 + 0.361 * (z - 36) + 0.021 * (z - 36) ** 2
-            mask = min((edge - y) * 0.087, (z - 37.33) * 0.135)
-            # Continue the near shoulder panel around the front edge of
-            # the armhole and taper under the arm where the binding turns.
-            if w < 0 and y > 155:
-                border = 49.46 + 0.269 * (y - 170) + 0.0039 * max(0, y - 197) ** 2
-                mask = max(mask, min((z - border) * 0.123, (223 - y) * 0.12))
-            if w > 0 and y > 170:
-                mask = max(mask, min(0.105 * (z - (48.6 - 0.59 * (y - 187))), 0.15 * (y - 173)))
-            if y > 222:
-                mask = max(mask, min((y - 245 + 0.207 * w) * 0.086, (279 - y - 0.19 * w) * 0.082))
-        else:
-            mask = min((152.8 - y + 0.92 * (z - 44)) * 0.127, (z - 34.0) * 0.142)
-        # Carry the sash smoothly under the far arm. Its edge is visible
-        # in the narrow gap between the upper arm and the ribs.
-        if w > 0 and y > 200:
-            border = 170 + 0.007 * (y - 246) ** 2
-            mask = max(mask, min(0.1 * (x - border), 0.12 * (y - 211), 0.12 * (z - 40)))
-        # Side inserts flare from the base of the underarm to the waist.
-        if x < 170 and y > 199:
-            # The back edge wraps over the lats, then returns to the
-            # hip. The other edge follows the direction of the obliques.
-            rear = 102.05 + 0.00486 * (y - 270) ** 2 + 2.49 * step(y, 254, 213)
-            front = 147.8 - 19.75 * step(y, 206, 279) + 0.0069 * max(0, y - 286.0) ** 2
-            mask = max(
-                mask,
-                min(
-                    (x - rear) * 0.085,
-                    (front - x) * 0.085,
-                    (y - 208 - 0.55 * (135 - x)) * 0.093,
-                    (z - 37.2) * 0.17,
-                ),
-            )
-        attr.data[i].value = np.clip(mask, -1.0, 1.0)
+def fit_binding(scene):
+    """Roll the binding over both the fabric edge and the posed skin.
+
+    The shoulder is remeshed after the pattern is cut. Use the final
+    surface to set the width of the return around tight curves.
+    """
+    deps = bpy.context.evaluated_depsgraph_get()
+    trim = scene.objects['Bound edges']
+    arms = (scene.objects['Arm and hand'], scene.objects['Arm and hand.001'])
+    pieces = {np.sign(obj.matrix_world[1][1]): obj for obj in arms}
+    pieces[0] = scene.objects['Head and neck']
+    for path in trim.data.splines:
+        points = np.array([pt.co.xyz[:] for pt in path.points])
+        side = 1 if points[:, 1].min() > 0 else -1 if points[:, 1].max() < 0 else 0
+        skin = pieces[side]
+        transform = skin.matrix_world.inverted() @ trim.matrix_world
+        back = transform.inverted()
+        tree = BVHTree.FromObject(skin, deps)
+        near = np.array([back @ tree.find_nearest(transform @ Vector(p))[0] for p in points])
+        del tree
+        step_to_skin = near - points
+        distance = np.linalg.norm(step_to_skin, axis=1)
+        # Leave the pattern alone where the original roll already fits.
+        pull = np.clip((distance - 0.00162) / np.maximum(distance, 1e-6), 0, 0.46)
+        shift = step_to_skin * pull[:, None]
+        # Blend the offset along the closed loop to avoid tracing individual
+        # facets of the remeshed shoulder. Keep the patterned edge smooth.
+        for _ in range(3):
+            shift = (np.roll(shift, 1, 0) + 2 * shift + np.roll(shift, -1, 0)) / 4
+        centres = points + shift
+        contact = np.linalg.norm(near - centres, axis=1)
+        # Seat the cord by 0.38 mm and cap its radius at 2.72 mm. A
+        # genuinely detached garment should fail the fit check.
+        width = np.maximum(0.81 * UNIT, contact + 0.00038)
+        for _ in range(3):
+            width = np.maximum(width, 0.5 * (np.roll(width, -1) + np.roll(width, 1)))
+        for pt, p, r in zip(path.points, centres, width, strict=True):
+            pt.co.xyz = p
+            pt.radius = min(r, 0.00272) / UNIT
+
+
+def panel_cut(x, y, lateral):
+    """Signed distance across each colour break, positive on orange."""
+
+    def borders(stations):
+        row, left, right = spline(stations, 12).T
+        return np.interp(y, row, left), np.interp(y, row, right)
+
+    # Cut the two straps on the same bias. The orange narrows over the
+    # upper chest and runs out into the binding behind the deltoid.
+    rear, front = borders(
+        [
+            (128, 21, 21),
+            (145, 33, 25),
+            (161, 51, 32),
+            (173, 64, 45.5),
+            (183, 73, 54.5),
+            (196, 81, 59),
+            (208, 87, 62.5),
+            (219, 91, 68),
+            (235, 98, 86),
+        ]
+    )
+    strap = abs(lateral) - (rear + step(x, 150, 179) * (front - rear))
+
+    # The back edge sweeps onto the lats, then returns over the hip.
+    # Carry the insert below the tilted waistband so the cut ends inside it.
+    back, chest = borders(
+        [
+            (192, 151, 140),
+            (212, 126, 150),
+            (231, 113, 141),
+            (256, 103, 129),
+            (278, 101, 123),
+            (301, 106, 127),
+            (319, 114, 135),
+            (340, 124, 148),
+        ]
+    )
+    insert = np.minimum(x - back, chest - x)
+
+    # Unwrap the front of the torso to draw the diagonal as a single
+    # ribbon from the left strap across the sternum to the right hip.
+    axis = 148 - 12 * step(y, 243, 315)
+    angle = np.arctan2(lateral, x - axis)
+    low, high = borders(
+        [
+            (145, 1.36, 1.02),
+            (164, 0.98, 1.22),
+            (179, 0.67, 1.37),
+            (196, 0.54, 1.39),
+            (218, 0.35, 1.27),
+            (235, 0.09, 0.97),
+            (251, -0.37, 0.62),
+            (269, -0.82, 0.12),
+            (285, -1.08, -0.38),
+            (303, -1.25, -0.75),
+            (323, -1.43, -0.92),
+        ]
+    )
+    sash = 49 * np.minimum(angle - low, high - angle)
+    # Round the inside corner where the diagonal joins the strap.
+    panel = np.maximum(strap, insert)
+    fillet = np.maximum(0, 9 - abs(panel - sash))
+    return np.maximum(panel, sash) + fillet**2 / 36
+
+
+def edge_distance(data):
+    """Distance to the actual sewn openings and hem in drawing units."""
+    loops = np.empty(len(data.loops), np.int32)
+    data.loops.foreach_get('edge_index', loops)
+    edges = np.empty((len(data.edges), 2), np.int32)
+    data.edges.foreach_get('vertices', edges.ravel())
+    rim = edges[np.bincount(loops, minlength=len(edges)) == 1]
+    # Include the spans between knots so a narrow seam does not scallop
+    # where the control grid stretches across the crown of the shoulder.
+    samples = (0, 0.25, 0.5, 0.75, 1)
+    tree = KDTree(len(rim) * len(samples))
+    for i, (a, b) in enumerate(rim):
+        start, end = data.vertices[int(a)].co, data.vertices[int(b)].co
+        for t in samples:
+            tree.insert(start.lerp(end, t), i)
+    tree.balance()
+    return np.array([tree.find(v.co)[2] for v in data.vertices]) / UNIT
+
+
+def shoulder_seam(edge, seam):
+    """Pressed return along the binding and a narrow join across the strap."""
+    pressed = 0.14 * bell(edge - 5.9, 2.1) - 0.21 * bell(edge - 3.8, 1.28)
+    join = 0.23 * bell(seam + 2.1, 2.45) - 0.32 * bell(seam, 1.56)
+    return pressed + join
 
 
 def back_relief(y, lateral):
@@ -308,36 +400,51 @@ def tension(vest):
         return v.reshape((-1, 3)).astype(float)
 
     p = read('co')
-    x, w, h = p.T / UNIT
-    x, y, z = x + ORIGIN[0], ORIGIN[1] - h, abs(w)
-    side = step(z, 39, 68) * step(x, 91, 109) * step(x, 179, 159) * step(y, 328, 311)
-    d = np.zeros(size)
-    for at, slope, width, depth in [
-        (252, 0.32, 3.1, 1.53),
-        (271, 0.55, 2.5, 2.24),
-        (281, 0.41, 3.0, 2.2),
-        (287, 0.53, 2.26, 1.3),
-        (302, 0.56, 3.11, 2.04),
-        (312, 0.31, 2.7, 1.5),
+    x, y, w = drawing(p).T
+    z = abs(w)
+    # Cut before displacing the fabric so each border follows its folds.
+    cut = panel_cut(x, y, w)
+    attr = data.attributes.new('Panel', 'FLOAT', 'POINT')
+    attr.data.foreach_set('value', np.clip(cut * 0.1, -1, 1).astype(np.float32))
+
+    # Place the shoulder join on a bias across the top of the trapezius.
+    edge = edge_distance(data)
+    seam = x - 163 + 0.46 * (z - 45)
+    d = shoulder_seam(edge, seam) * step(y, 218, 168)
+    d -= 0.16 * bell(cut, 1.74) * step(z, 27, 45)
+
+    # Short folds fan out from the compressed side of the waist. Their
+    # ends flatten early on the stretched back and stagger on either hip.
+    side = step(z, 39, 64) * step(x, 92, 111) * step(x, 157, 139) * step(y, 328, 311)
+    offset = x - 130
+    for at, slope, width, depth, reach, shift in [
+        (250, 0.19, 3.8, 1.12, 24, -1.7),
+        (266, 0.37, 3.1, 1.68, 39, 1.9),
+        (275, 0.26, 2.5, 1.39, 25, 0.8),
+        (288, 0.51, 3.4, 1.69, 31, -1.4),
+        (302, 0.58, 2.6, 1.89, 34, 1.1),
+        (311, 0.34, 2.3, 1.26, 23, 0.5),
     ]:
-        r = (y - at + slope * (x - 130) + 0.004 * (x - 130) ** 2) / width
-        d += depth * side * (0.84 * bell(r - 0.98, 1.16) - bell(r, 0.87)) * bell(x - 144, 29.0)
-    # Slight lines of tension at the shoulder blades and sternum.
-    # Keep these strokes inside the collar, armhole and trouser seams.
+        r = (y - at + slope * offset + 0.005 * offset**2 + shift * w / 65) / width
+        fold = 0.73 * bell(r - 1.15, 1.34) - bell(r, 0.91)
+        d += side * depth * fold * bell(x - 133, reach)
+
+    # The blades spread in flexion. A few shallow pulls leave each
+    # armhole and die away before the taut fabric over the spine.
     back = step(x, 137, 99) * step(y - 0.37 * z, 131, 153) * step(y, 347, 298)
     bound = step(z, 68, 55) + step(z, 55, 68) * step(y, 231, 254)
-    d += 0.44 * back * bound * back_relief(y, w)
-    # Very shallow diagonals pull away from the armhole under tension.
-    for at, slope, radius, strength in [
-        (205, -0.57, 4.32, 0.76),
-        (227, -0.66, 3.05, 0.45),
-        (258, -0.51, 5.65, 0.78),
-        (302, -0.71, 4.45, 0.69),
-        (307, -0.79, 3.16, 0.38),
-        (335, -0.55, 3.5, 0.84),
+    d += 0.55 * back * bound * back_relief(y, w)
+    for at, slope, radius, depth, shift in [
+        (210, 0.51, 4.8, 0.54, 3.7),
+        (230, 0.68, 3.3, 0.49, 0.9),
+        (266, 0.36, 5.4, 0.64, -4.3),
+        (300, 0.62, 3.9, 0.72, 2.2),
+        (310, 0.77, 3.2, 0.39, 1.4),
     ]:
-        u = (y - at - slope * (z - 29) + 0.0044 * (z - 29) ** 2) / radius
-        d += 0.86 * back * bound * strength * (bell(u + 1.11, 1.18) - bell(u, 0.97)) * bell(z - 39, 24)
+        r = (y - at + slope * (z - 37) + 0.004 * (z - 37) ** 2 + shift * w / 55) / radius
+        pull = bell(r + 1.16, 1.47) - bell(r, 0.98)
+        d += back * bound * depth * pull * bell(z - 52, 19)
+
     # The rear hem stays stretched. At the flanks the fabric gathers
     # a little before disappearing under the elastic.
     top = y + 0.52 * (x - 111) + 0.0061 * z**2
@@ -348,6 +455,7 @@ def tension(vest):
     # The lower edge is held by the elastic, even in front where the
     # torso is folded over the legs.
     d *= step(y + 0.006 * z**2 + 0.72 * np.maximum(x - 113, 0), 351, 339)
+    d *= step(edge, 1.8, 3.8)
     p += d[:, None] * UNIT * read('normal')
     data.vertices.foreach_set('co', p.astype(np.float32).ravel())
     data.update()
@@ -391,13 +499,11 @@ def singlet():
     # open garment ambiguous. Its centre back should face rearwards.
     if vest.data.polygons[0].normal.x > 0:
         vest.data.flip_normals()
-    # Refine the pattern so the printed stripe has enough vertices
-    # to describe its turn without kinking at the armpit.
+    # Fit the armholes before tracing the binding on the finer surface.
     bpy.context.view_layer.objects.active = vest
     vest.modifiers[0].levels = 2
     bpy.ops.object.modifier_apply(modifier=vest.modifiers[0].name)
     fit_armholes(vest)
-    panels(vest)
     sub = vest.modifiers.new('Fabric surface', 'SUBSURF')
     sub.levels, sub.render_levels = 1, 1
     binding(vest)

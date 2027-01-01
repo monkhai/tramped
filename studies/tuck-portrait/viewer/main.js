@@ -37,7 +37,7 @@ for (const pose of shapes) {
 drawIcons()
 
 let viewer, split, generation = 0, current, mode, models = []
-const view = {yaw:28, tilt:0, x:0, y:0, zoom:1}
+const view = {yaw:28, tilt:0, x:0, y:0, zoom:1, anchor:null}
 const full = () => mode === 'compare'
 const homeAngle = () => full() ? 35 : current.id === 'pike' ? 28 : current.id === 'tuck' ? 45 : 43
 const centered = () => view.yaw === homeAngle() && view.tilt === 0
@@ -169,6 +169,7 @@ function draw(now) {
     split = framing(items,view,area)
     if (Boolean(split) !== hadDetail) {
       stage.classList.toggle('split', Boolean(split))
+      view.anchor = null
       view.x = view.y = 0
       instructions()
     }
@@ -191,6 +192,7 @@ function fit(home = false) {
   stop()
   view.x = view.y = 0
   view.zoom = 1
+  view.anchor = null
   if (home) {
     view.yaw = homeAngle()
     view.tilt = 0
@@ -204,7 +206,7 @@ function limitPan() {
   const h = stage.clientHeight * extent
   view.x = clamp(view.x,-w,w)
   const extra = split ? (split.overview-split.detail)*split.h/split.detail*view.zoom : 0
-  view.y = clamp(view.y,-h-extra,h)
+  view.y = clamp(view.y,-h-extra,view.anchor ? h+extra : h)
 }
 
 // Project a hit in the overview onto the inspection camera.
@@ -212,10 +214,10 @@ function inspectPoint(x,y) {
   if (!split || x === undefined) return false
   const r = stage.getBoundingClientRect()
   if (x-r.left >= split.w) return false
-  const scale = view.zoom / split.detail
-  view.x = (split.w/2-(x-r.left))*split.overview*scale
-  view.y = ((split.h/2-(y-r.top))*split.overview-split.rise*split.h)*scale
-  limitPan()
+  const u = 2*(x-r.left)/split.w - 1
+  const v = 1 - 2*(y-r.top)/split.h
+  view.anchor = viewer.pick(models[0].model,u,v)
+  view.x = view.y = 0
   requestDraw()
   return true
 }
@@ -314,7 +316,12 @@ document.addEventListener('keydown', e => {
     if (mode === 'studio' || e.shiftKey) move(-dx*36,dy*36,true)
     else {
       view.yaw += dx*15
-      view.tilt = clamp(view.tilt+dy*10,-88,88)
+      if (dy) {
+        // Step back onto the 10° grid after a drag or the 88° end stop.
+        const angle = view.tilt / 10
+        const next = dy > 0 ? Math.floor(angle) + 1 : Math.ceil(angle) - 1
+        view.tilt = clamp(10 * next,-88,88)
+      }
       requestDraw()
     }
   } else return

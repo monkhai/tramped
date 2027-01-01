@@ -219,48 +219,87 @@ def sections(pike):
     return data
 
 
+def waist_gathers(t, a, side, pike):
+    """Small pinches held by the elastic, measured along the half belt."""
+    s = a * (17 * 20 / (2 * pi))
+    free = step(abs(s - 80), 14, 38)
+    drop = t * (11 if pike else 22 - 4 * free)
+    # Follow the pattern into the hip. Each pinch dies out at a different
+    # depth, leaving a much quieter area across the belly and the seat.
+    across = s + side * (0.9 * sin(s * 0.23) + 0.11 * drop)
+    gather = np.zeros_like(across)
+    for start, drift, length, width, depth in [
+        (10, -3, 13, 1.6, 1.0),
+        (20, 4, 20, 2.1, 1.35),
+        (27, 1, 11, 1.5, 0.8),
+        (39, -7, 25, 2.4, 1.65),
+        (48, -3, 17, 1.7, 1.15),
+        (57, 5, 13, 1.9, 0.86),
+        (72, 7, 24, 2.2, 1.28),
+        (89, -4, 15, 1.8, 0.94),
+        (101, 6, 17, 1.8, 1.18),
+        (109, 4, 11, 1.6, 0.8),
+        (121, 8, 21, 2.1, 1.36),
+        (134, -3, 14, 1.8, 1.04),
+        (146, 3, 18, 2.0, 1.19),
+        (153, 1, 10, 1.5, 0.77),
+    ]:
+        gather += fold(across, drop, (start, -2), (start + drift, length), width, depth, peak=0.33)
+    if pike:
+        gather *= step(s, 54, 83)
+    else:
+        # Keep the side panel flat against the wrist. The longer pinches
+        # fall from the front of the band and fan out over the seat.
+        gather *= 1.08 + 0.56 * free
+    return gather * step(drop, 0, 3.5) * step(s, 160, 155)
+
+
 def seat_drape(z, y, side):
     """Ease over the hip, then pick up the back of the thigh at the fold."""
-    v = y + side * (1.72 * bell(z - 34, 23) + 1.18 * sin(0.07 * y))
-    mass = 6.8 * bell(v + 4.83, 16.7) * bell(z - 27, 22.8)
-    seam = 1.38 * bell(z, 1.96) * bell(y - 5, 23)
-    under = 5.7 * bell(v - 32 + 0.013 * (z - 17) ** 2, 6.7) * bell(z - 21, 24)
-    under += 4.12 * bell(v - 39, 17.8) * bell(z - 25, 29.3)
+    # Share the rise exactly at the centre seam. Lower down, the tight
+    # arc under the seat opens into longer, softer folds on the outside.
+    v = y + side * step(z, 0, 12) * (1.4 * bell(z - 34, 23) + 1.16 * sin(0.07 * y))
+    mass = 7.15 * bell(v - 1.5, 22.8) * bell(z - 25, 24.6)
+    seam = 1.64 * bell(z, 1.92) * bell(y - 3, 25)
+    under = 3.83 * bell(v - 33 + 0.014 * (z - 13) ** 2, 5.2) * bell(z - 17, 20.5)
+    under += 3.36 * bell(v - 43, 16) * bell(z - 24, 28)
     relief = mass - under - seam
-    for a, b, width, height, arc_height in [
-        ((-5, 36), (26, 3), 2.96, 1.18, 0.61),
-        ((-5, 33), (45, 14), 3.43, 2.88, -5.77),
-        ((6, 47), (47, 9), 3.06, 2.65, -2.86),
-        ((21, 56), (54, 14), 4.77, 2.91, -2.58),
-        ((26, 67), (48, 37), 2.7, 1.21, 1.99),
-        ((3, 20), (22, 2), 2.41, 1.12, -1.12),
-        ((40, 162), (63, 112), 4.2, 2.63, -4.51),
-        ((8, 156), (56, 131), 3.71, 2.25, -6.14),
-        ((14, 181), (50, 137), 2.98, 2.58, -6.8),
-        ((-3, 139), (34, 172), 4.07, 2.44, 4.81),
+    for row in [
+        ((0, 3), (18, -10), 1.83, 0.84, -0.86, 0.32),
+        ((0, 15), (24, -1), 2.06, 1.05, -1.32, 0.34),
+        ((2, 34), (36, 15), 2.68, 2.12, -3.72, 0.36),
+        ((7, 47), (44, 13), 2.62, 2.56, -3.63, 0.49),
+        ((22, 70), (52, 19), 3.38, 2.74, -4.67, 0.53),
     ]:
-        relief += fold(z, v, a, b, width, height, arc_height)
-    return relief * step(y, -35, -12) * step(z, 59, 43)
+        relief += fold(z, v, *row)
+    return relief * step(y, -35, -12) * step(z, 61, 46)
 
 
 def knee_folds(u, v, side):
-    # At full extension the patella pulls the front panel taut. Ease the
-    # excess cloth back on a diagonal from the quadriceps to the hamstring.
-    across = u + 1.78 * side * bell(v - 192, 22)
-    along = v + side * (3.44 * bell(u + 16, 22) - 3.22 * bell(u + 51, 15))
+    # In the flat pattern the patella is at -44, the outseam at zero
+    # and the hollow of the knee at +44. Keep the cap under tension.
+    across = u + side * (1.8 * bell(v - 154, 28) - 1.35 * bell(v - 193, 19))
+    along = v + side * (4.6 * bell(u + 14, 22) - 3.1 * bell(u - 38, 25) + 2.8 * bell(u + 60, 16))
     d = np.zeros_like(u)
-    for a, b, width, depth, arc_height in [
-        ((-38, 87), (12, 172), 5.82, 1.52, 3.68),
-        ((-31, 106), (22, 187), 4.95, 2.41, 8.63),
-        ((-34, 139), (17, 192), 3.55, 2.19, 5.51),
-        ((-19, 174), (22, 195), 3.21, 1.39, 2.54),
-        ((-40, 147), (-19, 181), 3.24, 0.75, 1.5),
-        ((-81, 168), (-35, 204), 5.74, 1.31 + 0.23 * side, 7.17 + 1.38 * side),
-        ((-77, 182), (-39, 218), 5.1, 0.92 - 0.36 * side, 8.13),
-        ((-80, 137), (-51, 185), 4.63, 1.09, 5.3),
-        ((-32, 178), (-11, 208), 3.64, 1.12, -1.49),
+    for row in [
+        # Load the diagonal on the front of the thigh before it crosses
+        # the side seam. Its shorter return wraps underneath the first.
+        ((-31, 83), (24, 187), 4.53, 2.48, 4.76, 0.49),
+        ((-31, 135), (13, 191), 3.07, 2.08, 2.09, 0.58),
+        # Unequal lengths keep the two back panels from stacking in rings.
+        ((2, 108), (52, 178), 4.25, 2.36, -5.83, 0.65),
+        ((12, 146), (44, 198), 2.67, 1.86, -3.19, 0.55),
+        ((76, 130), (41, 181), 3.82, 1.87, 2.73, 0.61),
+        ((69, 161), (54, 201), 2.58, 1.42, 1.93),
+        # Release the cloth on the medial side below the knee.
+        ((-80, 151), (-43, 204), 3.66, 1.95 + 0.17 * side, 3.41, 0.52),
+        ((-32, 163), (-8, 212), 3.82, 1.51 - 0.11 * side, 1.85, 0.55),
+        # Short breaks at the inner knee fan out beneath the patella.
+        ((-73, 170), (-24, 193), 3.13, 1.88, 4.17 - side, 0.45),
+        ((-70, 193), (-47, 215), 2.38, 1.61, 2.75, 0.48),
+        ((-41, 180), (-2, 224), 3.64, 1.23, -2.1, 0.56),
     ]:
-        d += fold(across, along, a, b, width, depth, arc_height)
+        d += fold(across, along, *row)
     return d
 
 
@@ -271,54 +310,32 @@ def ankle_folds(u, v, side):
     along = v + side * (1.94 + 2.37 * sin(across / 13.6))
     d = np.zeros_like(u)
     for a, b, width, depth, arc_height in [
-        ((-27, 253), (18, 331), 4.51, 1.8, -4.98),
-        ((-37, 269), (-2, 334), 3.65, 1.56, -6.82),
-        ((8, 221), (30, 320), 5.71, 1.67, 5.8),
-        ((21, 242), (45, 313), 4.58, 1.84, 3.51),
-        ((-11, 284), (29, 338), 4.82, 1.87, -4.53),
-        ((-29, 307), (4, 333), 3.34, 1.79, -2.93),
-        ((3, 309), (51, 335), 3.77, 2.17, 2.28),
-        ((-21, 320), (13, 342), 2.6, 1.47, 0.36),
-        ((-4, 329), (50, 342), 2.54, 2.38, 2.23),
-        ((-34, 343), (12, 339), 2.41, 1.73, 0.57),
-        ((11, 341), (35, 344), 1.76, 1.12, -1.09),
+        ((-34, 222), (6, 335), 4.28, 2.34, -5.64),
+        ((-32, 293), (-3, 338), 3.19, 1.42, -3.7),
+        ((9, 223), (30, 320), 4.68, 1.63, 5.2),
+        ((43, 254), (4, 325), 4.11, 2.58, -5.6),
+        ((-29, 302), (9, 336), 3.21, 2.29, -3.3),
+        ((3, 296), (47, 335), 3.15, 2.32, 3.38),
+        ((-25, 324), (16, 342), 2.6, 1.9, 0.84),
+        ((-4, 330), (47, 341), 2.29, 2.07, 2.23),
+        ((-29, 343), (2, 339), 2.27, 1.47, 0.57),
+        ((8, 340), (46, 343), 1.94, 1.45, -1.09),
     ]:
         d += fold(across, along, a, b, width, depth, arc_height)
+    # Long bias on the back panel breaks into a single tuck at the heel.
+    d += fold(u, along, (6, 232), (33, 322), 5.2, 1.48, 3.3)
+    d += fold(u, along, (50, 253), (18, 335), 3.86, 1.73, 4.8, 0.61)
+    d += fold(u, along, (2, 305), (43, 340), 3.23, 2.67, -4.6)
+    d += fold(u, along, (-4, 334), (35, 344), 2.05, 1.76, 2.43)
+    d += fold(u, along, (65, 311), (33, 342), 2.72, 1.82, 2.65, 0.62)
     return d
 
 
-def drape(p, t, a, side, pike):
-    x, y, z = p.transpose(2, 0, 1)
-    along = x if pike else y
-    front = -y if pike else x
-    phase = a - 0.11 * step(along, 130, 45)
-    across = arc(phase - pi / 2) * 28
-    u = across + side * 0.85
-    v = along + 0.75 * side * sin(phase + 0.018 * along)
-
-    # Tension over the quadriceps, kneecap, and two heads of the calf.
-    def pad(where, w, angle, span):
-        return bell(along - where, w) * bell(arc(phase - angle), span)
-
-    d = 2.66 * pad(104, 39, 0.48, 0.54) + 2.35 * pad(143, 20, -0.62, 0.56)
-    d -= 1.52 * pad(123, 35, 0.78 + 0.005 * (along - 120), 0.23)
-    d += 2.03 * pad(172, 11, 0.08, 0.59) - 1.3 * pad(183, 4.7, -0.09, 0.55)
-    d += 2.64 * pad(219, 29, 2.7, 0.54) - 2.1 * pad(240, 41, 2.08, 0.35) + 1.43 * pad(251, 39, 0.88, 0.34)
-    d += 0.63 * pad(269, 37, 0.52 + 0.004 * (along - 260), 0.26)
-    # Shallow, overlapping release folds behind the knee. Shorter folds
-    # make the gathered fabric above the elastic at the ankle.
-    if pike:
-        tension = 1 - 0.76 * step(v, 174, 217) * step(v, 336, 293)
-    else:
-        # Most of the slack belongs on the back panel when the legs are
-        # together. Let the main diagonal cross the outseam without an X.
-        v = v + side * (1.92 * sin(0.038 * v + phase) + 0.45 * sin(0.152 * v + phase * 1.9))
-        front_panel = step(u, 31, -11)
-        tension = 1 - step(v, 92, 138) * front_panel * 0.98
-        tension *= 1 - 0.68 * bell(v - 177, 37) * step(u, 55, 9)
-        tension *= 1 - 0.43 * step(v, 246, 294) * step(u, 47, 14)
-        d += knee_folds(u, v, side) + 0.92 * ankle_folds(u, v, side)
-    for a0, b0, w, h, bow in [
+def pike_folds(u, v):
+    """Keep the underside of the calf quiet where the hands support it."""
+    tension = 1 - 0.76 * step(v, 174, 217) * step(v, 336, 293)
+    d = np.zeros_like(u)
+    for row in [
         ((-34, 46), (-23, 116), 4.81, 1.08, 3.3),
         ((-7, 57), (-27, 150), 4.1, 1.57, -1.16),
         ((-19, 77), (-2, 131), 3.55, 0.92, 3.61),
@@ -331,6 +348,7 @@ def drape(p, t, a, side, pike):
         ((-50, 164), (-13, 181), 2.42, 1.72, -2),
         ((-64, 179), (-9, 188), 2.31, 1.66, -6),
         ((-30, 193), (19, 181), 3.51, 1.91, -4),
+        ((-16, 191), (10, 282), 3.73, 2.07, -3.87, 0.58),
         ((15, 214), (7, 298), 5.51, 1.2, -4),
         ((-2, 237), (-26, 318), 3.91, 1.74, 4),
         ((-42, 261), (2, 331), 5.66, 2.22, 6),
@@ -347,29 +365,81 @@ def drape(p, t, a, side, pike):
         ((13, 321), (53, 339), 3.04, 2.58, 2.1),
         ((21, 327), (50, 341), 1.83, 1.84, -3.2),
     ]:
-        d += tension * fold(u, v, a0, b0, w, h, bow)
+        d += tension * fold(u, v, *row)
+    for row in [
+        ((12, 189), (1, 236), 3.44, 1.49, 4),
+        ((15, 205), (4, 276), 3.66, 1.01, 4.7),
+        ((-24, 215), (7, 285), 3.41, 1.19, -1.7),
+        ((19, 256), (-19, 334), 3.23, 1.68, 2.2),
+    ]:
+        d += fold(u, v, *row)
+    return d
+
+
+def outseam_angle(t, pike):
+    """Use the same pattern line for the channel and its fitted thread."""
+    # Work in the unstrained pattern. Neither the waist drop nor the
+    # displacement under the fingers should move the stitch off its bed.
+    stations = np.array([row[0] for row in STATIONS])
+    along = np.interp(t - (5 if pike else 4), np.arange(len(stations)), stations)
+    angle = pi / 2 + 0.11 * step(along, 130, 45) - 0.071 * cos(along / 55)
     if pike:
-        for a0, b0, w, h, bow in [
-            ((12, 189), (1, 236), 3.44, 1.49, 4),
-            ((15, 205), (4, 276), 3.66, 1.01, 4.7),
-            ((-24, 215), (7, 285), 3.41, 1.19, -1.7),
-            ((19, 256), (-19, 334), 3.23, 1.68, 2.2),
-        ]:
-            d += fold(u, v, a0, b0, w, h, bow)
-    # Run the piping along a shallow pressed channel in the cloth.
-    seam = arc(phase - pi / 2 + 0.071 * cos(v / 55))
-    d += 0.67 * bell(seam, 0.057) - 0.53 * bell(abs(seam) - 0.086, 0.057)
+        # Across the extended calf the side seam spans the bulge, then
+        # comes back to the middle of the binding at the instep.
+        angle -= 0.33 * bell(along - 235, 46) + 0.074 * bell(along - 293, 28)
+        angle += 0.063 * step(along, 313, 339)
+        angle += 0.27 * bell(t - 3.85, 1.18)
+    return angle + step(t, 3, 0) * (4 * 2 * pi / 17 - angle)
+
+
+def drape(p, t, a, side, pike):
+    x, y, z = p.transpose(2, 0, 1)
+    along = x if pike else y
+    front = -y if pike else x
+    phase = a - 0.11 * step(along, 130, 45)
+    u = arc(phase - pi / 2) * 28 + side * 0.85
+    v = along + 0.75 * side * sin(phase + 0.018 * along)
+
+    # Tension over the quadriceps, kneecap, and two heads of the calf.
+    def pad(where, w, angle, span):
+        return bell(along - where, w) * bell(arc(phase - angle), span)
+
+    d = 2.66 * pad(104, 39, 0.48, 0.54) + 2.35 * pad(143, 20, -0.62, 0.56)
+    d -= 1.52 * pad(123, 35, 0.78 + 0.005 * (along - 120), 0.23)
+    d += 2.64 * pad(219, 29, 2.7, 0.54) - 2.1 * pad(240, 41, 2.08, 0.35) + 1.43 * pad(251, 39, 0.88, 0.34)
+    d += 0.63 * pad(269, 37, 0.52 + 0.004 * (along - 260), 0.26)
+    if pike:
+        d += 2.03 * pad(172, 11, 0.08, 0.59) - 1.3 * pad(183, 4.7, -0.09, 0.55)
+        d += pike_folds(u, v)
+    else:
+        # The knee pulls a broad, uninterrupted plane down the front.
+        # The medial head drops lower than the lateral sweep of the thigh.
+        d += 1.78 * pad(171, 15, 0.04, 0.57) + 0.83 * pad(192, 23, 0.21, 0.34)
+        d += 0.82 * pad(151, 18, -0.83, 0.49) + 0.96 * pad(127, 29, 1.16, 0.48)
+        d -= 0.62 * pad(163, 17, 0.85, 0.35) + 1.17 * pad(176, 14, 3.04, 0.64)
+        d += 1.06 * pad(238, 26, -2.64, 0.44) + 1.12 * pad(246, 39, 0.12, 0.43)
+        # The bias from the fork fades before the kneecap. On the outside
+        # keep the broader plane under the palm and draw it down to the hem.
+        d += fold(u, v, (-65, 39), (-49, 148 + 7 * side), 4.64, 1.74, 2.9 - 0.61 * side, 0.52)
+        d += fold(u, v, (-26, 52), (-14, 163 + 6 * side), 3.52, 1.37, -4.1, 0.61)
+        d += fold(u, v, (-3, 109), (32, 189), 2.83, 1.43, -4.53, 0.47)
+        d += fold(u, v, (-6, 59), (-26, 143), 4.3, 1.47, -1.9)
+        d += fold(u, v, (21, 68), (38, 150), 5.1, 1.49, 4.7)
+        d += knee_folds(u, v, side) + ankle_folds(u, v, side)
+    seam = arc(a - outseam_angle(t, pike))
+    d += 0.58 * bell(seam, 0.053) - 0.42 * bell(abs(seam) - 0.085, 0.057)
     # A narrow set pressed into the front and back of each leg.
     # Allow it to wander with the knee and disappear under the cuff.
     if not pike:
-        line = arc(phase + 0.024 * sin(v / 17 + 0.37 * side) - 0.083 * step(v, 152, 114))
+        line = arc(phase + 0.036 * sin(v / 25 + 0.42 * side) - 0.083 * step(v, 152, 114))
         crease = np.minimum(abs(line), pi - abs(line))
         d += (
-            (1.41 * bell(crease, 0.065) - 0.45 * bell(crease - 0.093, 0.079))
-            * step(v, 340, 303)
-            * (1 - 0.41 * bell(v - 178, 28))
+            (1.24 * bell(crease, 0.055) - 0.49 * bell(crease - 0.083, 0.063))
+            * step(v, 339, 303)
+            * (1 - 0.31 * bell(v - 178, 24))
         )
-        d += 1.37 * bell(v - 338.4, 4.44) - 0.69 * bell(v - 344.1, 2.79)
+        roll = v - 338.4 - 1.75 * sin(phase + side * 0.45)
+        d += 1.19 * bell(roll, 4.17) - 0.58 * bell(roll - 5.3, 2.54)
     d *= step(v, 35, 90) * step(v, 347, 339)
     front += d * cos(phase)
     z += d * sin(phase)
@@ -379,62 +449,52 @@ def drape(p, t, a, side, pike):
         # The compressed thigh meets the underside of the ribs just
         # beyond the waistband and then tapers into the knee.
         y -= 4.95 * bell(x - 79, 24) * step(x, 55, 69) * step(y, -8, -27) * step(z, 46, 35)
-    near = step(t, 0, 0.9) * step(t, 5.9, 3.15)
-    # The folds fan out from the crotch and the small of the back.
-    u = x if pike else z
-    strength = 0.9 + 0.075 * side
+    # Pinches are anchored to the waistband in pattern space. The first
+    # half-ring runs from the centre front around to the small of the back.
+    gathers = waist_gathers(t, a, side, pike)
+    waist_angle = a * 17 / 16
+    x += gathers * cos(waist_angle)
+    z += gathers * sin(waist_angle)
     if pike:
-        hip = [
-            ((-27, -5), (21, -51), 2.7, 2.06, -6),
-            ((-18, 17), (21, -38), 2.03, 1.84, -6.6),
-            ((0, 22), (50, -35), 4.4, 2.51, 5.91),
-            ((-17, -1), (16, -53), 2.5, 3.31, -4),
-            ((-14, 8), (35, -46), 3.85, 2.5, -4),
-            ((0, 1), (31, -43), 2.21, 2.68, 6),
-            ((9, 2), (54, -47), 2.49, 3.3, -3.6),
-            ((22, 5), (79, -46), 3.7, 2.58, -3.7),
-            ((50, -25), (93, -49), 2.12, 1.92, 3),
-        ]
+        # A continuous seam seats the stretched back panel. Let the cloth
+        # turn underneath the pelvis before losing the paired pressed lines.
+        rear = step(x, -9, -32) * step(y, -51, -40) * step(y, 46, 27)
+        line = z - 25 - 0.055 * (y + 23)
+        welt = 0.82 * bell(line, 1.39) - 0.36 * bell(abs(line) - 2.05, 1.44)
+        welt += 0.51 * bell(z - 2.52, 1.58) - 1.23 * bell(z, 1.73)
+        x -= rear * welt
+        y += rear * welt * step(y, -4, 39) * 0.78
+        # The waistband catches the long bias across the hip. Let it
+        # break into short gathers where the side seam turns upwards.
+        load = step(t, 0, 0.92) * step(t, 7.1, 4)
+        u = x + side * 1.63 * bell(y + 17, 24)
+        hip = fold(u, y, (-22, 22), (38, -41), 3.0, 2.4, -6.22, 0.57)
+        hip += fold(u, y, (-12, -5), (32, -43), 1.68, 1.83, -4.16, 0.66)
+        hip += fold(u, y, (13, 2), (39, -41), 1.53, 1.98, 4.53, 0.54)
+        hip += fold(u, y, (28, -32), (121, -9), 3.47, 2.33, 8.37)
+        hip += fold(u, y, (-24, 32), (105, 6), 5.03, 2.96, -4.36)
+        hip += fold(u, y, (-25, 36), (91, 19), 3.35, 1.89, -3.72)
+        z += load * step(z, 38, 59) * hip
     else:
-        hip = [
-            ((1, 41), (55, -50), 3.67, 3.32, 4),
-            ((12, 53), (48, -52), 2.9, 2, -4),
-            ((2, 24), (23, -50), 2.8, 1.96, -4),
-            ((10, -11), (51, -48), 2.61, 1.92, -1),
-            ((39, -24), (49, -58), 1.84, 1.68, 2),
-            ((9, -9), (19, -57), 1.91, 1.61, 2.4),
-        ]
-    pleat = near * strength * sum(fold(u, y, *row) for row in hip)
-    if pike:
-        load = step(t, 0, 1.24) * step(t, 7.1, 4)
-        z += pleat * step(z, 28, 57) * 1.39
-        z += (
-            load
-            * step(z, 42, 61)
-            * (
-                fold(x, y, (18, -34), (104, -10), 3.47, 2.22, 7.71)
-                + fold(x, y, (-24, 32), (105, 6), 5.53, 2.34, -2.88)
-                + fold(x, y, (29, -41), (62, -19), 2.41, 2.08, -2.11)
-            )
-        )
-    else:
-        # Soft gathers pull away from the lower edge of the elastic.
-        gathered = near * step(t, 0, 0.61) * step(y, 25, -11)
-        ripples = 0.62 * sin(0.61 * z - 0.12 * y) + 0.59 * sin(0.98 * z + 0.16 * y + side)
-        pleat += gathered * ripples * step(z, 4, 16) * 0.65
+        near = step(t, 0, 0.9) * step(t, 5.9, 3.15)
+        u = z + 1.65 * side * bell(y - 10, 27)
+        pleat = fold(u, y, (2, 45), (40, -39), 3.74, 1.95, 3.58, 0.44)
+        pleat += fold(u, y, (5, 48 - 6 * side), (46 + 3 * side, 2), 3.08, 0.96, -3.23, 0.43)
+        pleat += fold(u, y, (9, 33), (20, -42), 2.46, 1.59, -3.71, 0.7)
+        pleat += fold(u, y, (31, 6), (52, -41), 2.8, 1.67, 1.88, 0.69)
+        pleat *= near * (1 - 0.13 * side)
         front_set = z - 30 - 0.031 * y + 0.42 * sin(v * 0.062)
-        ironed = 0.68 * bell(front_set, 1.34) - 0.41 * bell(abs(front_set) - 2.32, 1.71)
-        pressed = pleat * 0.64 + ironed * near * step(y, 98, 54)
+        ironed = 0.86 * bell(front_set, 1.48) - 0.47 * bell(abs(front_set) - 2.32, 1.71)
+        pressed = pleat + ironed * near * step(y, 98, 54)
         pressed -= 1.19 * bell(z, 1.66) * step(y, -43, -21) * step(y, 46, 22)
+        pressed -= 2.86 * bell(y - 18, 53) * step(y, -44, -19) * step(z, 48, 32)
         x += pressed * step(x, 5, 31)
-        x -= (seat_drape(z, y, side) + 0.44 * gathered * ripples) * step(x, -9, -37)
-        z += pleat * step(z, 41, 65) * 0.55
+        x -= seat_drape(z, y, side) * step(x, -9, -37)
     # Press the medial faces together. At the shared seam the first row
     # is already welded and must stay in its exact plane.
     z -= 6.66 * bell(along - 65, 27) * step(z, 28, 6) * step(t, 0.13, 2.42)
     if not pike:
         z -= 4.1 * bell(y - 48, 21) * step(z, 24, 6) * step(t, 0, 0.83)
-    if not pike:
         # A tailored leg has a long outside line. Keep the loaded inside
         # close to the opposite leg and take the width out of the hips.
         z -= 4.77 * step(z, 27, 62) * bell(y - 49, 65) * step(y, -42, 2)
@@ -442,8 +502,14 @@ def drape(p, t, a, side, pike):
         x += step(y, -40, 0) * bell(y - 35, 82) * 6.28
         x += step(x, -14, -32) * bell(y - 49, 41) * 2.64
         x += step(x, 7, 30) * bell(y + 6, 44) * step(y, -46, -22) * 1.88
-        x -= step(x, -7, -25) * bell(y - 198, 44) * 3.55
+        # Keep the line behind the locked knee, then take the excess
+        # depth out of the calf without shifting the shin or ankle.
+        hollow = 3.55 * bell(y - 198, 44)
+        calf = 4.48 * bell(y - 226, 39) * step(y, 177, 208) * step(y, 318, 282)
+        x += step(x, -7, -25) * (calf - hollow)
         z -= 1.26 * step(z, 16, 47) * bell(y - 88, 33)
+        # A little ease over the lateral calf. Keep the ankle trim fixed.
+        z += 2.12 * step(z, 24, 45) * bell(y - 237, 59) * step(y, 327, 289)
     z[:] = 0.07 + 0.5 * (z + np.sqrt(z * z + 0.32))
     z[0, len(z[0]) * 8 // 17 :] = 0
     z[0, 0] = 0
@@ -502,7 +568,7 @@ def press_fabric(p, arm, pike, block):
     tree = BVHTree.FromObject(arm, bpy.context.evaluated_depsgraph_get())
     x, y, z = p.transpose(2, 0, 1)
     if pike:
-        valid = (x > 87) & (x < 304) & (z > 1.5) & (y > -19)
+        valid = (x > 87) & (x < 319) & (z > 1.5) & (y > -19)
         # Inside the elbow the arm rests against the outer thigh. At
         # the hand the fabric yields towards the axis of the calf.
         angle = step(x, 180, 221)
@@ -546,22 +612,27 @@ def finish_trousers(legs, t, a, block, pike):
     cloth = mesh('Competition trousers', points[used] + ORIGIN, remap[both].tolist(), 'Pearl', 'Kit', 1)
     seams = BVHTree.FromObject(cloth, bpy.context.evaluated_depsgraph_get())
     elastic(pike)
+
+    def stitch(name, xyz, gauge, side):
+        # Project onto the final subdivided surface. Even a short chord
+        # can stand away from the garment where a gathered fold turns.
+        visible = gauge > 0.02
+        pts = world(mirror(xyz[visible] + ORIGIN, side))
+        fitted = drawing([seams.find_nearest(Vector(pos))[0] for pos in pts])
+        piping(name, [np.column_stack((fitted, gauge[visible]))], 'Welt', 'Kit', bevel=1)
+
+    # Continue from the back of the belt along the welded edge, tapering
+    # away under the seat before the two inside legs separate.
+    centre = legs[1][0, 8 * m // 17 : 14 * m // 17 + 1]
+    distance = np.linspace(0, 6, len(centre))
+    stitch('Centre seam', centre, 0.22 * step(distance, 0, 0.21) * step(distance, 5.95, 4.6), 1)
+    path = outseam_angle(t[:, 0], pike) * m / (2 * pi)
+    j = path.astype(int)
     for side, leg in legs.items():
-        # Follow the long curve of the outseam, including the change in
-        # direction where the trousers fold around the hips.
-        along = leg[..., 0 if pike else 1].mean(axis=1)
-        path = (pi / 2 + 0.11 * step(along, 130, 45) - 0.071 * cos(along / 55)) * m / (2 * pi)
-        path += step(t[:, 0], 4, 0) * (4 * m / 17 - path)
-        j = path.astype(int)
         xyz = leg[np.arange(n), j] + (path - j)[:, None] * (leg[np.arange(n), j + 1] - leg[np.arange(n), j])
-        # Place the stitch on the final subdivided surface, where the
-        # outseam can change direction sharply inside a gathered fold.
         guide = spline(np.column_stack((xyz, t)), 4)
         gauge = 0.191 * step(guide[:, 3], 0.05, 0.53)
-        visible = gauge > 0.02
-        pts = world(mirror(guide[visible, :3] + ORIGIN, side))
-        fitted = drawing([seams.find_nearest(Vector(pos))[0] for pos in pts])
-        piping('Outseam', [np.column_stack((fitted, gauge[visible]))], 'Welt', 'Kit', bevel=1)
+        stitch('Outseam', guide[:, :3], gauge, side)
         end = leg[-1]
         s = np.mean(end, axis=0)
         down = np.array([1, 0, 0] if pike else [0, 1, 0])

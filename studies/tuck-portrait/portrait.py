@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from figure import build
 from flight import flight_figure, flight_views
 from forms import UNIT, group, world
+from singlet import fit_binding
 from surfaces import palette
 
 # Paintings on the sheet are individually composed, with nominal bearings.
@@ -70,29 +71,32 @@ def area(label, xyz, w, h, watts, color, target=(0, 0, 0.11)):
 
 
 def full_length_lighting():
-    # Back the lights away from the crown when the athlete is upright.
-    # The main source spans the hands and shoulders in both arm positions.
-    area('Key · silk', (1.49, -1.83, 2.36), 1.65, 2.08, 98.3, (1.0, 0.945, 0.901), (0, 0, 0.42))
-    area('Fill · pearl', (1.51, 1.07, 1.04), 1.67, 1.79, 29.8, (0.962, 0.971, 1.0), (0, 0, 0.34))
-    area('Edge · strip', (-1.27, -0.32, 1.47), 0.42, 1.75, 26.41, (0.964, 0.978, 1.0), (0, 0, 0.38))
-    area('Glint · curls', (0.46, -0.28, 1.57), 0.63, 0.44, 4.11, (1.0, 0.883, 0.71), (0, 0, 0.74))
-    area('Fill · back', (-1.34, 0.61, 0.14), 1.46, 2.07, 15.69, (0.965, 0.977, 1.0))
-    area('Bounce · legs', (1.36, -1.06, -0.31), 1.68, 1.41, 14.7, (1.0, 0.945, 0.893), (0, 0, -0.36))
-    area('Bounce · socks', (0.53, -0.72, -1.03), 0.88, 0.92, 2.21, (1.0, 0.949, 0.881), (0, 0, -0.93))
-    area('Edge · seam', (0.32, 0.96, -0.17), 0.29, 1.83, 3.09, (1.0, 0.92, 0.892))
-    area('Rim · outside', (-0.56, -0.67, -0.15), 0.27, 1.88, 2.53, (0.912, 0.944, 1.0))
+    # The key grazes the shoulder cap. A narrow return reveals the
+    # crease of the near elbow and the extensor plane below it.
+    area('Key · silk', (-0.56, -2.09, 2.16), 0.76, 1.05, 72.4, (1.0, 0.945, 0.901), (0, 0, 0.42))
+    area('Fill · pearl', (1.68, 0.52, 0.98), 1.06, 1.54, 19.4, (0.962, 0.971, 1.0), (0, 0, 0.34))
+    area('Edge · strip', (-1.26, 0.16, 1.34), 0.32, 1.61, 12.3, (0.964, 0.978, 1.0), (0, 0, 0.38))
+    area('Glint · curls', (0.46, -0.28, 1.57), 0.59, 0.43, 2.77, (1.0, 0.883, 0.71), (0, 0, 0.74))
+    area('Fill · back', (-1.34, 0.61, 0.14), 1.46, 2.07, 9.12, (0.965, 0.977, 1.0))
+    area('Bounce · legs', (1.36, -1.06, -0.31), 1.68, 1.41, 9.13, (1.0, 0.945, 0.893), (0, 0, -0.36))
+    area('Bounce · socks', (0.53, -0.72, -1.03), 0.88, 0.92, 2.32, (0.961, 0.981, 1.0), (0, 0, -0.93))
+    area('Fill · instep', (0.42, -0.5, -1.48), 0.73, 0.6, 1.79, (0.95, 0.965, 1.0), (0, 0, -1.03))
+    area('Edge · seam', (0.32, 0.96, -0.17), 0.29, 1.83, 1.66, (1.0, 0.92, 0.892))
+    area('Rim · outside', (-0.56, -0.67, -0.15), 0.27, 1.88, 1.72, (0.912, 0.944, 1.0))
+    area('Bounce · heel', (-0.61, 0.23, -1.22), 0.59, 0.65, 2.41, (0.968, 0.984, 1), (0, 0, -0.91))
+    area('Edge · return', (0.97, -0.1, 0.97), 0.16, 1.27, 3.52, (1, 0.84, 0.71), (0, -0.11, 0.32))
 
 
 def folded_lighting():
-    area('Key · silk', (1.23, -1.47, 1.82), 1.14, 1.37, 52.1, (1.0, 0.948, 0.915))
-    area('Fill · pearl', (1.43, 0.94, 0.97), 1.36, 1.28, 20.17, (0.946, 0.961, 1.0))
-    area('Edge · strip', (-1.21, -0.22, 1.32), 0.46, 1.43, 17.2, (0.942, 0.958, 1.0))
+    area('Key · silk', (0.37, -1.72, 2.01), 0.68, 1.15, 48.7, (1.0, 0.948, 0.915))
+    area('Fill · pearl', (1.48, 0.87, 0.82), 1.17, 1.14, 19.02, (0.946, 0.961, 1.0))
+    area('Edge · strip', (-1.18, -0.02, 1.33), 0.32, 1.35, 16.72, (0.942, 0.958, 1.0))
     area('Bounce · hands', (1.3, -0.95, -0.19), 1.45, 1.52, 4.66, (1.0, 0.975, 0.98))
-    area('Rim · forearm', (-0.73, -0.47, 0.032), 0.22, 0.87, 0.83, (0.88, 0.917, 1.0), (-0.05, -0.18, 0.045))
+    area('Rim · forearm', (-0.73, -0.47, 0.032), 0.22, 0.87, 1.29, (0.88, 0.917, 1.0), (-0.05, -0.18, 0.045))
     area('Edge · fingers', (0.51, 0.68, 0.185), 0.195, 0.46, 1.7, (1.0, 0.83, 0.71), (0.21, 0, 0))
     area('Bounce · shoulder', (0.33, -1.1, 0.33), 0.57, 0.64, 1.62, (1.0, 0.935, 0.823), (0.04, -0.2, 0.185))
-    area('Fill · back', (-1.49, 0.37, -0.05), 1.76, 1.93, 17.9, (0.95, 0.969, 1.0), (-0.17, 0, -0.14))
-    area('Glint · curls', (0.42, -0.15, 0.90), 0.41, 0.24, 2.94, (1.0, 0.814, 0.664), (0.14, 0, 0.37))
+    area('Fill · back', (-1.49, 0.37, -0.05), 1.76, 1.93, 13.76, (0.95, 0.969, 1.0), (-0.17, 0, -0.14))
+    area('Glint · curls', (0.42, -0.15, 0.90), 0.41, 0.24, 2.51, (1.0, 0.814, 0.664), (0.14, 0, 0.37))
     area('Bounce · socks', (0.397, -0.32, -0.695), 0.58, 0.44, 1.16, (0.99, 0.942, 0.952), (0.13, 0, -0.441))
 
 
@@ -127,7 +131,7 @@ def studio(scene, args):
     tree = scene.world.node_tree
     bg = tree.nodes.get('Background')
     paper = tree.nodes.new('ShaderNodeMixRGB')
-    paper.inputs[1].default_value = (0.067, 0.063, 0.073, 1)
+    paper.inputs[1].default_value = (0.049, 0.046, 0.052, 1)
     paper.inputs[2].default_value = (0.977, 0.899, 0.834, 1)
     tree.links.new(tree.nodes.new('ShaderNodeLightPath').outputs['Is Camera Ray'], paper.inputs[0])
     tree.links.new(paper.outputs[0], bg.inputs['Color'])
@@ -193,21 +197,15 @@ def main():
         build(args.block)
     else:
         flight_figure(args.pose, args.block)
+    fit_binding(scene)
     scene['pose'] = args.pose
     studio(scene, args)
-    if args.pose != 'tuck':
+    if args.pose == 'pike':
+        # Follow the horizontal extension without blowing out the toes.
         for lamp in scene.objects:
-            if lamp.type != 'LIGHT':
-                continue
-            if args.pose == 'pike':
+            if lamp.type == 'LIGHT':
                 lamp.location.x += 0.47
                 lamp.data.energy *= 0.94 if lamp.name.startswith('Key') else 0.84
-            else:
-                # Follow the longer line of the body. Leave room in the
-                # highlights for raised palms and the forehead.
-                lamp.data.energy *= 0.78 if lamp.name.startswith('Key') else 0.69
-                if lamp.name.startswith('Rim'):
-                    lamp.data.energy *= 1.4
     for i, view in enumerate(args.views):
         compose(scene, view, args.width, args.cameras)
         if i == 0 and args.save:

@@ -58,12 +58,12 @@ async function snap(page,name) {
 
 // Check the actual browser output. Re-upload the screenshot locally to a
 // 2D canvas so the WebGL renderer can discard its drawing buffer normally.
-async function sample(page, name, fit = true) {
+async function sample(page, name, {fit = true, aspect, detail = false} = {}) {
   await page.waitForSelector('#canvas')
   await redraw(page)
   const rect = await page.locator('#canvas').boundingBox()
   const bytes = await page.screenshot({clip:rect})
-  const stats = await page.evaluate(async encoded => {
+  const stats = await page.evaluate(async ({encoded,silhouette}) => {
     const img = new Image()
     img.src = 'data:image/png;base64,' + encoded
     await img.decode()
@@ -76,31 +76,50 @@ async function sample(page, name, fit = true) {
     const stage = document.getElementById('stage')
     const split = stage.classList.contains('split')
     const cut = split ? Math.round(parseFloat(stage.style.getPropertyValue('--line'))*width/stage.clientWidth) : width
+    const fullRight = split ? cut-2 : width-1
     let ink = 0, orange = 0, navy = 0, edge = 0, mark = 0, detail = 0
+    let left = width, right = -1, top = height, bottom = -1
     for (let i=0; i<data.length; i+=4) {
       const [r,g,b] = [data[i],data[i+1],data[i+2]]
-      if (Math.min(r,g,b) > 211) continue
+      // Include pale socks in the outline by sampling the paper in the corner.
+      const paper = silhouette ? Math.max(Math.abs(r-data[0]),Math.abs(g-data[1]),Math.abs(b-data[2])) < 8 :
+        Math.min(r,g,b) > 211
+      if (paper) continue
       ink++
       const x = i/4 % width, y = Math.floor(i/4/width)
       // Only the close-up may crop the figure at the top or bottom.
       if (split && Math.abs(x-cut) < 2) continue
-      if (x > cut) detail++
-      if (!x || x === width-1 || (x < cut && (!y || y === height-1))) edge++
+      if (x > cut) {
+        detail++
+        if (x === width-1) edge++
+      } else {
+        if (!x || x === fullRight || !y || y === height-1) edge++
+        left = Math.min(left,x)
+        right = Math.max(right,x)
+        top = Math.min(top,y)
+        bottom = Math.max(bottom,y)
+      }
       if (r > 140 && r-g > 73 && b < 85) orange++
       if (b > 35 && b-r > 14 && r < 66) navy++
       mark = (Math.imul(mark,31)+i+r)|0
     }
-    return {ink, orange, navy, edge, mark, split, detail}
-  },bytes.toString('base64'))
+    // Undo the nonuniform resize when measuring the full figure.
+    const span = (right-left+1)*img.width/width
+    const rise = (bottom-top+1)*img.height/height
+    return {ink, orange, navy, edge, mark, split, detail, aspect:span/rise}
+  },{encoded:bytes.toString('base64'),silhouette:aspect !== undefined})
   const context = name + ' ' + JSON.stringify(stats)
   assert.ok(stats.ink > 430 && stats.ink < 54200, context)
+  if (detail) assert.ok(stats.split && stats.detail > 500, context)
   if (fit) {
     assert.equal(stats.edge, 0, context)
     if (stats.split) {
       assert.ok(stats.detail > 3000, context)
       assert.ok(stats.ink - stats.detail > 650, context)
     }
-    assert.ok(stats.orange > 3 && stats.navy > 3, context)
+    // The shins can hide the singlet head-on. Check both colours at home.
+    if (aspect === undefined) assert.ok(stats.orange > 3 && stats.navy > 3, context)
+    else assert.ok(Math.abs(stats.aspect/aspect - 1) < .2, context + ' expected aspect ' + aspect)
   }
   return stats.mark
 }
@@ -115,6 +134,45 @@ async function save(page, button, extension, pose) {
     new URL('../../design/renders/flight/' + pose.toLowerCase() + '.' + extension,import.meta.url))
   assert.ok(actual.equals(expected),'Different bytes in ' + pose + '.' + extension)
   await result.delete()
+  return actual
+}
+
+// The study replaces the material after loading. Check what a regular
+// glTF viewer gets from the download, including the baked vertex colours.
+function modelSize(bytes, pose) {
+  assert.equal(bytes.toString('ascii',0,4),'glTF',pose)
+  assert.equal(bytes.readUInt32LE(4),2,pose)
+  assert.equal(bytes.readUInt32LE(8),bytes.length,pose)
+  assert.equal(bytes.toString('ascii',16,20),'JSON',pose)
+  const doc = JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)))
+  assert.ok(doc.extensionsUsed.includes('KHR_draco_mesh_compression'),pose)
+  assert.ok(doc.extensionsUsed.includes('KHR_materials_unlit'),pose)
+  assert.equal(doc.meshes.length,1,pose)
+  const [mesh] = doc.meshes
+  assert.equal(mesh.name,pose)
+  assert.equal(mesh.primitives.length,1,pose)
+  const [part] = mesh.primitives
+  const draco = part.extensions?.KHR_draco_mesh_compression
+  assert.ok(doc.bufferViews[draco?.bufferView]?.byteLength > 0,pose + ' Draco buffer')
+  const position = doc.accessors[part.attributes.POSITION]
+  const ids = new Set()
+  for (const [name,type] of Object.entries({POSITION:'VEC3', NORMAL:'VEC3', COLOR_0:'VEC4'})) {
+    const id = draco.attributes?.[name]
+    const accessor = doc.accessors[part.attributes[name]]
+    assert.ok(Number.isInteger(id) && id >= 0 && !ids.has(id),pose + ' Draco ' + name)
+    ids.add(id)
+    assert.equal(accessor?.type,type,pose + ' ' + name)
+    assert.equal(accessor.count,position.count,pose + ' ' + name)
+  }
+  assert.ok(Number.isInteger(part.material),pose + ' material binding')
+  const material = doc.materials?.[part.material]
+  assert.equal(material?.doubleSided,true,pose)
+  assert.equal(material.alphaMode ?? 'OPAQUE','OPAQUE',pose)
+  assert.deepEqual(material.extensions?.KHR_materials_unlit,{},pose)
+  const pbr = material.pbrMetallicRoughness
+  assert.equal(pbr?.baseColorTexture,undefined,pose)
+  assert.deepEqual(pbr?.baseColorFactor ?? [1,1,1,1],[1,1,1,1],pose)
+  return position.max.map((n,i) => n-position.min[i])
 }
 
 async function rotate(page) {
@@ -143,11 +201,36 @@ async function inspect() {
     if (i === 2) {
       const stage = await page.locator('#stage').boundingBox()
       await page.mouse.click(stage.x+stage.width*0.18,stage.y+stage.height*0.81)
-      assert.notEqual(await sample(page,'lower body',false),mark)
+      assert.notEqual(await sample(page,'lower body',{fit:false,detail:true}),mark)
+      // A fixed offset in pixels sends the detail camera off the toes
+      // as the camera tilts. The selected region must survive the turn.
+      await page.click('[data-angle="90"]')
+      await redraw(page)
+      await page.mouse.click(stage.x+stage.width*.18,stage.y+stage.height*.932)
+      const feet = await sample(page,'feet',{fit:false,detail:true})
+      for (let turn=0; turn<9; turn++) await page.keyboard.press('ArrowUp')
+      assert.notEqual(await sample(page,'overhead',{fit:false,detail:true}),feet)
+      for (let turn=0; turn<9; turn++) await page.keyboard.press('ArrowDown')
+      assert.equal(await sample(page,'return to feet',{fit:false,detail:true}),feet)
       await page.click('#reset')
       assert.equal(await sample(page,'overview reset'),mark)
+      const initial = page.viewportSize()
+      await page.setViewportSize({width:3840,height:2880})
+      await redraw(page)
+      const pixels = await page.locator('#canvas').evaluate(canvas => canvas.width * canvas.height)
+      assert.ok(pixels > 0 && pixels <= 4_000_000, 'Oversized drawing buffer ' + pixels)
+      await page.setViewportSize(initial)
+      assert.equal(await sample(page,'restored size'),mark)
     }
-    await save(page,'file','glb',pose)
+    const [x,y,z] = modelSize(await save(page,'file','glb',pose),pose)
+    // Orthographic profile and front project the mesh onto XY and ZY.
+    for (const [angle,span] of [[0,x],[90,z]]) {
+      await page.click('[data-angle="' + angle + '"]')
+      const view = pose + ' ' + angle + '°'
+      marks.add(await sample(page,view,{aspect:span/y}))
+      assert.equal(await page.textContent('#angle'),angle + '°',view)
+      assert.equal(await page.textContent('#scale'),'100%',view)
+    }
     await page.click('[data-view=studio]')
     await page.waitForSelector('#still')
     await page.click('#in')
@@ -155,7 +238,7 @@ async function inspect() {
     await save(page,'photo','webp',pose)
     await page.click('[data-view=model]')
   }
-  assert.equal(marks.size,poses.length)
+  assert.equal(marks.size,poses.length*3)
   await page.keyboard.press('2')
   await page.waitForSelector('#canvas')
   const before = await sample(page,'pike')

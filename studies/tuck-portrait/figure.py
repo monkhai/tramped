@@ -54,11 +54,13 @@ def collar():
     p[..., 1] -= 1.92 * bell(rings - 1.64, 0.62) * trap
     p[..., 2] += np.sign(p[..., 2]) * trap * bell(rings - 1.51, 0.48) * 0.65
     x, y, z = p.transpose(2, 0, 1)
+    # Seat the base of the neck under the binding. The sternomastoid
+    # emerges above the rolled edge, leaving the contact line continuous.
     lip = bell(rings - 1, 0.46)
-    z -= np.sign(z) * lip * step(abs(z), 20, 30) * (0.9 + 1.12 * step(x, 166, 190))
+    z -= np.sign(z) * lip * step(abs(z), 20, 30) * (0.9 + 0.47 * step(x, 166, 190))
     x += (1.66 * step(x, 162, 142) + 0.54 * step(x, 186, 209) * step(abs(z), 29, 16)) * lip
     scm = x - 202 + 0.235 * (y - 137)
-    w = step(abs(z), 7, 26) * step(y, 105, 120) * step(y, 181, 156)
+    w = step(abs(z), 7, 26) * step(y, 105, 120) * step(y, 181, 156) * step(rings, 0.86, 1.7)
     z += np.sign(z) * w * (1.84 * bell(scm, 5.4) - 1.29 * bell(scm + 8, 5.2) + 1.07 * bell(scm + 15, 4.9))
     y -= 0.87 * bell(y - 122 + 0.32 * (x - 178), 4.9) * bell(x - 179, 22)
     # Under the hair the nape narrows. The trapezius spreads gradually

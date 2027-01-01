@@ -121,29 +121,32 @@ def inspect_armholes(scene):
     for loop in trim.data.splines:
         # The neck loop alone straddles the centre of the body.
         sides = {np.sign(point.co.y) for point in loop.points}
-        if len(sides) == 1:
-            openings[sides.pop()] = loop
-    assert set(openings) == {-1, 1}
+        openings[sides.pop() if len(sides) == 1 else 0] = loop
+    assert len(trim.data.splines) == 3 and set(openings) == {-1, 0, 1}
     clearances, gaps = [], []
-    backing = vest.modifiers['Folded fabric'].thickness
-    for name in ('Arm and hand', 'Arm and hand.001'):
-        arm = scene.objects[name]
-        to_arm = arm.matrix_world.inverted()
-        transform = to_arm @ trim.matrix_world
-        tree = BVHTree.FromObject(arm, deps)
-        loop = openings.pop(np.sign(transform[1][1]))
+    for name in ('Arm and hand', 'Arm and hand.001', 'Head and neck'):
+        skin = scene.objects[name]
+        local = skin.matrix_world.inverted()
+        transform = local @ trim.matrix_world
+        tree = BVHTree.FromObject(skin, deps)
+        shell = BVHTree.FromPolygons([local @ v for v in vertices], faces)
+        side = 0 if name == 'Head and neck' else np.sign(transform[1][1])
+        loop = openings.pop(side)
         assert loop.use_cyclic_u
         for p, radius in seam_samples(loop, transform, trim.data.bevel_depth):
-            nearest, normal, _, _ = tree.find_nearest(p)
+            nearest, normal, _, distance = tree.find_nearest(p)
             clearance = (p - nearest).dot(normal)
-            gap = clearance - radius
+            gap = distance - radius
             assert clearance >= 0, f'{name} covers the binding centre by {-clearance * 1000:.2f} mm'
-            assert gap <= backing, f'{name} lifted away from its binding by {gap * 1000:.2f} mm'
-            clearances.append(clearance * 1000)
-            gaps.append(gap * 1000)
-        # Skin can emerge below the armhole even when the entire binding fits.
-        shell = BVHTree.FromPolygons([to_arm @ v for v in vertices], faces)
-        assert not tree.overlap(shell), f'{name} crosses the outer surface of the singlet'
+            assert gap <= 0, f'{name} lifted away from its binding by {gap * 1000:.2f} mm'
+            assert shell.find_nearest(p)[3] <= radius, f'Binding at {name} misses the jersey'
+            if side:
+                clearances.append(clearance * 1000)
+                # A negative gap is the margin still seated in the piping.
+                gaps.append(gap * 1000)
+        # An arm can emerge through a panel even when the entire binding fits.
+        if side:
+            assert not tree.overlap(shell), f'{name} crosses the outer surface of the singlet'
         del tree, shell
     return {
         'armholes.samples': len(gaps),
@@ -154,25 +157,34 @@ def inspect_armholes(scene):
 
 def inspect_stitching(scene, trousers, tree):
     """The distance to the cloth must stay within the radius of the thread."""
-    for name in ('Outseam', 'Outseam.001'):
+    for name in ('Outseam', 'Outseam.001', 'Centre seam'):
         thread = scene.objects[name]
         transform = trousers.matrix_world.inverted() @ thread.matrix_world
         (path,) = thread.data.splines
-        for point, radius in seam_samples(path, transform, thread.data.bevel_depth):
+        for i, (point, radius) in enumerate(seam_samples(path, transform, thread.data.bevel_depth)):
             _, _, _, gap = tree.find_nearest(point)
-            assert gap <= radius, f'{name} missed the cloth by {1000 * (gap - radius):.3f} mm'
+            assert gap <= radius, f'{name} missed the cloth by {1000 * (gap - radius):.3f} mm at sample {i}'
 
 
 def inspect_crown(scene):
-    """Check that the skull stays covered and both raised arms clear the head."""
+    """Keep the scalp behind the ear bowls and hair and clear of the raised arms."""
     pose = scene.get('pose', 'tuck')
-    if pose == 'tuck':
-        return
     deps = bpy.context.evaluated_depsgraph_get()
     head = scene.objects['Head and neck']
-    cap = scene.objects['Hairline']
     local = head.matrix_world.inverted()
     tree = BVHTree.FromObject(head, deps)
+    for name in ('Ear', 'Ear.001'):
+        ear = scene.objects[name]
+        to_head = local @ ear.matrix_world
+        bowl = ear.vertex_groups['Concha'].index
+        points = [to_head @ v.co for v in ear.data.vertices if any(g.group == bowl for g in v.groups)]
+        assert points, f'{name} has no bowl samples'
+        for p in points:
+            q, n, _, _ = tree.find_nearest(p)
+            assert (p - q).dot(n) > 0, f'Skull breaks through the bowl of {name}'
+    if pose == 'tuck':
+        return
+    cap = scene.objects['Hairline']
     transform = local @ cap.matrix_world
     crown = cap.vertex_groups['Crown'].index
     vertices = [transform @ v.co for v in cap.data.vertices if any(g.group == crown for g in v.groups)]
@@ -292,19 +304,29 @@ def inspect_grip(scene, trousers, tree, deps):
         obj.to_mesh_clear()
         # Select the part of the arm that can reach the trousers.
         if pose == 'pike':
-            nearby = np.flatnonzero((xyz[:, 0] > 0.201) & (xyz[:, 0] < 0.77))
+            nearby = np.flatnonzero((xyz[:, 0] > 0.201) & (xyz[:, 0] < 0.8))
         elif pose == 'straight':
-            nearby = np.flatnonzero((xyz[:, 2] < 0.02) & (xyz[:, 2] > -0.245))
+            nearby = np.flatnonzero(xyz[:, 2] < 0.02)
         else:
             nearby = np.flatnonzero((xyz[:, 0] > -0.096) & (xyz[:, 2] < 0.142) & (xyz[:, 2] > -0.149))
         distances = np.full(len(xyz), np.inf)
+        contact_z = []
         for i in nearby:
             point = Vector(xyz[i])
-            nearest, normal, _, _ = tree.find_nearest(point, 0.004)
+            nearest, normal, _, gap = tree.find_nearest(point, 0.004)
             if nearest is not None:
                 distances[i] = (point - nearest).dot(normal) * 1000.0
+                if pose == 'straight' and gap < 0.001:
+                    contact_z.append(point.z)
         if pose == 'straight':
-            assert np.count_nonzero(distances < 1) >= 3, f'{side} hand is floating away from the thigh'
+            # The wrist and knuckles sit about 60 and 150 mm below the hip.
+            # Exclude the wrist blend and allow the finger webs to lift.
+            palm = [z for z in contact_z if -0.150 < z < -0.100]
+            tips = [z for z in contact_z if z < -0.190]
+            for label, patch in (('palm', palm), ('fingertips', tips)):
+                assert len(patch) >= 3 and max(patch) - min(patch) >= 0.010, (
+                    f'Expected 3 contacts spanning 10 mm between the {side} {label} and thigh'
+                )
         report[side + '.samples'] = int(np.isfinite(distances).sum())
         assert distances.min() >= -0.001, f'{side} arm broke through the trousers'
         report[side + '.arm_mm'] = round(float(distances.min()), 3)

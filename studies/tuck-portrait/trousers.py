@@ -155,8 +155,8 @@ def loaded_shin(t, a, y, side):
         ((-22, 254), (2, 241), 1.11, 0.68, -1.3, 0.42),
         ((-4, 298), (23, 316 + 3 * side), 1.37, 0.92, -1.46, 0.42),
         ((-14, 294), (14, 310), 1.51, 0.73, 1.63, 0.36),
-        ((21, 299), (-12, 345), 1.93, 1.58 + 0.29 * side, -4.3, 0.36),
-        ((28, 300), (11, 329 + 4 * side), 1.46, 1.11, -1.82, 0.49),
+        ((21, 296), (-14, 352), 2.06, 2.03 + 0.29 * side, -4.77, 0.41),
+        ((28, 300), (11, 333 + 4 * side), 1.46, 1.31, -1.82, 0.49),
         ((-15, 299), (-19, 335), 1.25, 0.51, 2.49, 0.39),
     ]:
         relief += fold(u, v, *row)
@@ -180,25 +180,21 @@ def finish(p, t, a, side):
     x += 1.91 * bell(y - 266, 11) * bell(x - 255, 13) * bell(z - 46, 6.7)
     x += (1.73 * bell(z - 36.5, 7.68) - 0.76 * bell(z - 20.3, 3.19)) * bell(y - 376, 15) * bell(x - 237, 13.2)
     outer = step(sin(a), -0.035, 0.70)
-    # Tension at the hip runs out rapidly on the broad face of the thigh.
+    # The hip crease loads the outer thigh. The two deeper folds run
+    # under the forearm. The shorter ones release well above the seat.
     gathers = [
-        ((182, 299), (119, 371), 1.89, 2.27, -7.3, 0.52),
-        ((179, 300), (140, 392), 1.69, 2.9, -9.22, 0.57),
-        ((183, 302), (156, 390), 2.24, 3.82, -8.5, 0.46),
-        ((181, 301), (175, 390), 1.87, 2.57, -9, 0.56),
-        ((187, 304), (195, 375), 2.32, 3.55, -5, 0.39),
-        ((185, 304), (218, 380), 2.42, 3.47, -3.92, 0.41),
-        ((182, 302), (236, 365), 2.24, 1.85, -3, 0.43),
-        ((158, 312), (122, 370), 2.37, 2.46, -5, 0.37),
-        ((144, 316), (119, 349), 1.37, 1.86, -2, 0.46),
-        ((131, 320), (183, 346), 1.38, 0.79, -6.1, 0.30),
+        ((144, 315), (121, 349), 1.44, 1.25, -2.2, 0.42),
+        ((161, 311), (124, 371), 2.27, 1.91, -4.9, 0.36),
+        ((174, 305), (137, 375), 1.51, 2.13, -6.2, 0.54),
+        ((180, 297), (155, 389), 2.11, 3.24, -7.6, 0.42),
+        ((180, 314), (174, 363), 1.54, 1.26, -4.6, 0.36),
+        ((185, 300), (193 + 3 * side, 389), 1.86, 3.61, -5.91, 0.49),
+        ((190, 307), (215, 380 + 4 * side), 2.02, 2.59, -3.21, 0.49),
+        ((198, 308), (210, 354), 1.53, 1.87, -3.36, 0.42),
+        ((193, 311), (230, 342), 1.87, 0.98, -2.9, 0.44),
     ]
     d = sum(fold(x, y, *row) for row in gathers) * outer * step(t, 6.3, 4.5) * step(t, 0.1, 0.87)
-    d += fold(x, y, (187, 299), (216, 376), 1.59, 1.2, -3.61, 0.56) * outer * step(t, 6, 4) * step(t, 0.3, 1.4)
-    # Short pleats radiate from the elastic. They fade across the seat
-    # and bend towards the long tension lines on the outside of the leg.
-    # The long diagonal creases turn towards the outseam before they
-    # reach the back. Below the elastic the gathers are short and finer.
+    # Below the elastic the gathers become shorter and finer.
     d *= 1.0 - 0.58 * step(x, 158, 129) * step(y, 326, 355)
     rear = step(x, 155, 128) * step(y, 309, 344) * step(y, 412, 386)
     edge = y - 356 + 0.0057 * z * z
@@ -219,7 +215,7 @@ def finish(p, t, a, side):
     ]:
         u = (spread - at) / width
         pleats += weight * (0.41 * bell(u - 1.5, 1.24) - bell(u, 0.93)) * step(edge, length, 1.9)
-    d += 1.7 * rear * step(edge, -0.14, 2.3) * pleats
+    d += 2.07 * rear * step(edge, -0.14, 2.3) * pleats
     d += 1.54 * rear * bell(z - 30, 21) * bell(y - 378, 19)
     # Seat seam tension flattens the high point at the sacrum, then
     # draws the cloth into a shallow valley below the turned pelvis.
@@ -227,26 +223,19 @@ def finish(p, t, a, side):
     d -= seat * (0.81 * bell(z, 3.52) + 2.07 * bell(z, 13.61))
     d += seat * 1.48 * bell(z - 27, 18.5)
     d -= 0.28 * bell(z, 1.33) * bell(y - 379, 32) * step(x, 177, 130)
-    # Shape a fan of compression folds leading into the crook. A
-    # displacement along the lateral axis leaves the very close opposing
-    # surfaces of the shin and thigh free to slide past one another.
+    # Two deep pleats turn into the bend of the knee, with a shorter
+    # break on the calf. Stop the folds at the tape so the patella stays
+    # taut. Displace laterally to keep thigh and calf free to slide.
     pleat = [
-        ((255.1, 266.7), (247, 218), 1.77, 1.43, -1.23, 0.61),
-        ((252.7, 264), (259.6, 207), 1.51, 1.77, -1.67, 0.59),
-        ((254.1, 266.1), (269.2, 196), 1.53, 2.78, -2.87, 0.56),
-        ((253.4, 264.9), (274.74, 198), 1.54, 3.36, -1.83, 0.61),
-        ((254.7, 260.5), (286.8, 202.3), 1.39, 2.98, 1.4, 0.55),
-        ((254.1, 259.6), (293.7, 207.6), 1.62, 2.66, 0.75, 0.48),
-        ((255.9, 253.3), (292.8, 228.3), 1.28, 0.99, 1.83, 0.58),
-        ((254.5, 265.5), (305.4, 225.8), 2.01, 1.98, 3.11, 0.44),
-        ((260.2, 248.9), (277.1, 258.2), 1.1, 0.69, 1.46, 0.31),
-        ((249.6, 218.9), (251.6, 250.3), 1.08, 0.82, -2.44, 0.46),
+        ((251.8, 258), (265 + 3 * side, 203), 1.57, 2.59, -3.86, 0.51),
+        ((254.5, 255), (286, 204 + 4 * side), 1.46, 2.73, 2.08, 0.46),
+        ((257, 250), (301, 229), 1.63, 1.51 - 0.29 * side, 3.65, 0.47),
+        ((259, 238), (302, 214), 1.22, 0.85, 2.2, 0.36),
+        ((250.2, 254), (239, 206), 1.57, 0.93, -1.4, 0.56),
     ]
-    # The outseam resists bending across the knee. Ease wrinkles into
-    # the tape, then let them fan out below it as the cloth compresses.
     seam_dist = arc(a - side_seam(t)) * np.interp(t, [0, 5, 10, 15, 20], [57, 43, 32, 28, 20])
     fan = sum(fold(x, y, *row) for row in pleat)
-    fan *= 0.86 - 0.60 * bell(seam_dist, 5.5)
+    fan *= 0.74 * step(seam_dist, 0, 8)
     lateral = step(t, 4.1, 5.3) * step(t, 13.5, 12.2) * step(z, 45, 60)
     # The outer face bridges the space between thigh and calf. The
     # fabric goes taut there, leaving one narrow pressed line.
@@ -257,33 +246,27 @@ def finish(p, t, a, side):
     # Fabric breaks at the ankle and pools on the stiffer turned cuff.
     w = 22 * arc(a - 0.46)
     breaks = [
-        ((46, 363), (-5, 309), 3.12, 3.99, 5.56, 0.52),
-        ((49, 371), (2, 318), 4.3, 4.52, 6.2, 0.46),
-        ((56, 372), (8, 338), 2.55, 2.31, 5.57, 0.58),
-        ((43, 369), (12, 349), 1.93, 2.71, 4.13, 0.52),
-        ((41, 356), (15, 374), 2.32, 4.16, -2.61, 0.43),
-        ((29, 377), (45, 361), 1.97, 2.92, 2.25, 0.50),
-        ((39, 370), (15, 386), 2.24, 3.95, 1.26, 0.48),
-        ((27, 386), (-17, 369), 3.14, 3.13, -3.95, 0.42),
-        ((26, 380), (-16, 364), 3.17, 1.75, 1.97, 0.45),
-        ((14, 381), (-32, 376), 1.74, 2.68, -1.62, 0.48),
-        ((-30, 371), (-6, 386), 2.2, 3.1, 1.72, 0.44),
-        ((-49, 377), (-21, 366), 2.2, 2.8, 4.4, 0.61),
-        ((-19, 360), (-52, 344), 2.7, 2.99, -4.7, 0.55),
-        ((-7, 370), (-40, 359), 2.18, 2.81, 1.16, 0.62),
-        ((-10, 339), (-53, 358), 4.58, 3.13, 3.11, 0.65),
+        ((46, 365), (-6, 307), 3.62, 2.96, 4.9, 0.55),
+        ((46, 372), (5, 331), 2.59, 2.42, 5.1, 0.38),
+        ((43, 357), (13, 375), 2.65, 3.44, -2.6, 0.47),
+        ((39, 368), (11, 386), 2.13, 3.64, 1.26, 0.45),
+        ((26, 381), (-20, 364), 3.22, 2.31, -2.4, 0.39),
+        ((14, 381), (-32, 376), 1.94, 2.43, -1.62, 0.52),
+        ((-44, 379), (-19, 364), 2.49, 2.32, 3.1, 0.59),
+        ((-9, 369), (-42, 357), 2.24, 2.36, 1.6, 0.51),
+        ((-13, 336), (-51, 358), 4.21, 2.18, 3.7, 0.54),
     ]
     grain = w + side * (0.87 + 1.87 * cos(0.07 * y))
-    level = y + side * 1.91 * bell(w - 14, 19)
-    d += 0.73 * sum(fold(grain, level, *row) for row in breaks) * step(t, 15, 16) * step(t, 19.28, 19.05)
+    level = y + side * (2.71 * bell(w - 14, 19) - 1.93 * bell(w + 20, 21))
+    # The vertical seam carries the tension through the diagonal folds.
+    slack = (0.87 - 0.37 * bell(seam_dist, 3.8)) * step(t, 15, 16) * step(t, 19.28, 19.05)
+    d += slack * sum(fold(grain, level, *row) for row in breaks)
     d += loaded_shin(t, a, y, side)
     # The side seam changes direction over the patella and runs down to
     # the outside of the ankle. A narrow channel each side catches light.
-    d += (0.22 * bell(seam_dist, 1.22) - 0.32 * bell(abs(seam_dist) - 1.41, 0.88)) * step(t, 0.12, 0.62)
-    d += (0.11 * bell(seam_dist - 2.39, 0.9) - 0.14 * bell(seam_dist - 3.52, 0.93)) * step(t, 0.2, 1.6)
-    d += 0.41 * bell(arc(a - 0.12), 0.085) * step(t, 9, 11) * step(t, 19.3, 18.5)
-    d -= 0.66 * bell(t - 18.04 + 0.23 * sin(a), 0.143) * bell(arc(a - 1.86), 0.57)
-    d += fold(w, y, (12, 362), (53, 374), 2.36, 2.45, 2.15, 0.69) * step(t, 17, 18)
+    welt = 0.55 * bell(seam_dist, 1.33) - 0.48 * bell(abs(seam_dist) - 1.75, 1.04)
+    d += welt * step(t, 0.12, 0.62) * step(t, 19.38, 19.02)
+    d += 0.31 * bell(arc(a - 0.12), 0.095) * step(t, 9, 11) * step(t, 19.3, 18.5)
     # A tilted hem turns over the heel.
     p[..., 1] += 2.59 * cos(a) * step(t, 17.8, 19.81)
     d *= 1.0 - step(a, 1.78, 2.14) * step(t, 4.8, 7) * step(t, 14.5, 12)
@@ -293,17 +276,26 @@ def finish(p, t, a, side):
 
 
 def side_seam(t):
-    return (
-        1.63
-        - 0.31 * step(t, 3.4, 0.2)
-        - 0.46 * step(t, 4.8, 2.9)
-        - 0.65 * bell(t - 1.12, 2.2)
-        - 0.39 * bell(t - 3.04, 0.86)
-        - 0.29 * bell(t - 10.38, 2.83)
-        + 0.07 * bell(t - 12.7, 1.65)
-        - 0.47 * step(t, 11.6, 16.5)
-        + 0.06 * sin(t * 0.87)
-    )
+    """Trace the seam through one angle per SEAT and LEG control ring."""
+    seat = [0.36, 0.30, 0.395, 0.54]
+    thigh = [1.20, 1.51, 1.50, 1.427]
+    knee = [1.36, 1.32, 1.31, 1.345, 1.415, 1.417]
+    shin = [1.363, 1.29, 1.246, 1.248, 1.251, 1.256, 1.26]
+    # The first two spans of the seat have three times the normal
+    # sampling density. Follow those same fractional rings for the welt.
+    angles = seat + thigh + knee + shin
+    path = spline(angles, 42)
+    return np.interp(t, np.linspace(0, len(angles) - 1, len(path)), path)
+
+
+def fitted_welt(name, line, gauge, cloth):
+    """Seat the thread on the finished surface and trim the fine ends."""
+    visible = gauge > 0.02
+    line = line[visible]
+    if cloth is not None:
+        fitted = [cloth.find_nearest(Vector(point))[0] for point in world(line)]
+        line = drawing(fitted)
+    piping(name, [np.column_stack((line, gauge[visible]))], 'Welt', 'Kit', bevel=1)
 
 
 def stitch(p, t, side, cloth):
@@ -317,11 +309,7 @@ def stitch(p, t, side, cloth):
     path = spline(np.column_stack((line, t)), 3)
     at = path[:, 3]
     gauge = 0.182 * step(at, 0.08, 0.45) * step(at, 19.1, 18.75)
-    visible = gauge > 0.02
-    guide = world(mirror(path[visible, :3], side))
-    fitted = np.array([cloth.find_nearest(Vector(point))[0] for point in guide])
-    line = drawing(fitted)
-    piping('Outseam', [np.column_stack((line, gauge[visible]))], 'Welt', 'Kit', bevel=1)
+    fitted_welt('Outseam', mirror(path[:, :3], side), gauge, cloth)
 
 
 def compression(p, arm):
@@ -401,9 +389,8 @@ def trousers(block, cloth, arms):
     both = np.concatenate((legs[1], mirror(legs[-1], -1))).reshape(-1, 3)
     used, index = np.unique(np.array(faces).ravel(), return_inverse=True)
     pants = mesh('Competition trousers', both[used], index.reshape(-1, 4).tolist(), 'Pearl', 'Kit', 1)
-    if not block:
-        surface_tree = BVHTree.FromObject(pants, bpy.context.evaluated_depsgraph_get())
-    band(legs[1], samples)
+    surface_tree = None if block else BVHTree.FromObject(pants, bpy.context.evaluated_depsgraph_get())
+    band(legs[1], samples, cloth=surface_tree)
     for side, leg in legs.items():
         if not block:
             stitch(leg, t, side, surface_tree)
@@ -445,7 +432,7 @@ def cuff(p, t, a, side):
     surface('Ankle binding', np.array(rows), 'Pearl', 'Kit', sub=1, side=side, caps=False)
 
 
-def band(p, k):
+def band(p, k, *, cloth=None):
     # Follow the tilt of the tucked trunk, curling the elastic under at
     # the upper and lower edges. The ribbing pulls into the trouser seam.
     path, up, out = frame(4 * k)
@@ -480,109 +467,102 @@ def band(p, k):
     for label, row in [('Inner lip', 1), ('Outer lip', 3)]:
         group = elastic.vertex_groups.new(name=label)
         group.add(list(range(row * size, (row + 1) * size)), 1.0, 'REPLACE')
-    # A single, fine welt runs down the back and under the folded seat.
-    line = p[0, 4 * k : 9 * k + 1].copy()
-    distance = np.arange(len(line)) / k
-    line[:, 0] -= 0.062 * step(distance, 3, 1.5)
-    line[:, 1] += 0.16 * step(distance, 1, 3)
+    # Follow the welded edge down the back and around the folded seat.
+    line = spline(p[0, 4 * k : 9 * k + 1], 3)
+    distance = np.linspace(0, 5, len(line))
     gauge = 0.265 * step(distance, 0.0, 0.12) * step(distance, 5, 4)
-    piping('Centre seam', [np.column_stack((line, gauge))], 'Welt', 'Kit', bevel=1)
+    fitted_welt('Centre seam', line, gauge, cloth)
+
+
+# Matched stations from the opening to the big toe. The first three fit
+# the two different cuffs. In tuck the heel rolls up toward
+# the seat. In extension the heel clears the cuff before the arch rises.
+# Each row gives the centre, the tilted instep radius and the half-width.
+TUCK_FOOT = [
+    (261, 378, 18, 16, 2, 16),
+    (258, 387, 18, 21, 5, 17),
+    (253, 395, 18, 29, 6, 19),
+    (251, 402, 18, 29.5, 5, 18.9),
+    (252.4, 409, 17.8, 27.5, 3.8, 18.4),
+    (256.4, 417, 17.2, 23.7, 2.4, 17.8),
+    (260.3, 426, 16.4, 20.6, 1.2, 17.1),
+    (262.2, 436, 15.9, 18.3, 0.4, 16.6),
+    (262, 446, 16.1, 16.5, 0, 16.9),
+    (260.9, 456, 16.1, 14.3, 0, 16.8),
+    (259.6, 465, 14.3, 12.2, 0, 14.9),
+    (258.7, 472, 11.4, 9.6, 0, 11.9),
+    (258.2, 477.6, 8.2, 7, 0, 8.4),
+    (258, 481.3, 6.2, 4.2, 0, 5.3),
+    (258, 482.9, 5.8, 1.1, 0, 1.5),
+]
+
+EXTENDED_FOOT = [
+    (-0.34, 341, 16.08, 10.82, 0, 11.03),
+    (-0.34, 346.2, 16.08, 11, 0, 11.23),
+    (-0.34, 351.5, 16.08, 15.18, 0, 15.47),
+    (-2.25, 358, 15.85, 18.75, 0.6, 15.92),
+    (-2.75, 365, 15.6, 20.3, 1.4, 16.2),
+    (-0.4, 372.5, 15.2, 19.35, 1.5, 15.8),
+    (4.08, 382, 14.58, 16.17, 0.8, 14.76),
+    (6.93, 393, 14.10, 13.62, 0.3, 14.03),
+    (7.98, 405, 14.48, 12.49, 0, 15.17),
+    (7.61, 414.5, 13.88, 11.58, 0, 14.61),
+    (7.9, 424, 12.15, 9.37, 0, 12.87),
+    (8.45, 432.5, 9.7, 7.55, 0, 10.2),
+    (8.7, 438.1, 6.9, 5.85, 0, 7.1),
+    (8.8, 441.3, 5.2, 3.7, 0, 4.45),
+    (8.85, 442.7, 4.8, 1, 0, 1.35),
+]
+
+
+def sock_relief(t, a):
+    """Stretch the knit over the instep and turn it under the ball."""
+    # The reinforced heel cup interrupts the ribs below the binding.
+    turn = t - 5.26 + 1.12 * cos(a)
+    heel = step(cos(a), 0.45, -0.65)
+    ribs = step(t, 2.31, 3.04) * step(t, 10.05, 8.28) * (1 - heel * step(turn, 0.14, -0.14))
+    d = 0.069 * cos(44 * a + 0.57 * sin(0.86 * t)) * ribs
+    d += heel * (0.34 * bell(turn, 0.118) - 0.24 * bell(turn + 0.17, 0.13))
+    # A higher arch on the inside, with the fifth metatarsal just
+    # discernible through the stretched cloth on the outside.
+    d -= 1.16 * bell(t - 6.63, 1.32) * bell(arc(a + 2.55), 0.56)
+    d += 0.59 * bell(t - 8.78, 1.23) * bell(arc(a - 1.91), 0.66)
+    d += 0.68 * bell(t - 7.09, 1.95) * bell(arc(a + 0.36), 0.38)
+    d -= 0.48 * bell(t - 6.02, 1.22) * bell(arc(a - 1.74), 0.47)
+    # Two short slack folds beneath the arch. The upper surface stays taut.
+    arch = t - 6.48 + 0.47 * cos(a) + 0.17 * sin(a)
+    d += (0.39 * bell(arch, 0.18) - 0.32 * bell(arch + 0.21, 0.16)) * bell(arc(a - 2.74), 0.92)
+    d -= 0.28 * bell(arch - 0.42 - 0.18 * sin(a), 0.16) * bell(arc(a - 2.33), 0.66)
+    # The toe seam curves toward the little toe. The knit bridges
+    # the toe pads, leaving a longer break beside the big toe.
+    cap = t - 10.83 + 0.56 * sin(a) - 0.24 * cos(a)
+    d += 0.28 * bell(cap, 0.156) - 0.24 * bell(cap + 0.19, 0.15)
+    for angle, at, depth in [(-0.32, 11.48, 0.64), (0.24, 10.94, 0.41), (0.71, 10.12, 0.32)]:
+        across = arc(a - angle - 0.135 * (t - at))
+        d -= depth * bell(across, 0.155) * bell(t - at, 1.31)
+    # Slack turns diagonally under the outside of the ball, dying out
+    # before the toe seam and the loaded inner edge.
+    crease = t - 9.36 - 0.93 * cos(a - 2.96)
+    d += (0.51 * bell(crease, 0.34) - 0.79 * bell(crease + 0.43, 0.29)) * bell(arc(a - 1.93), 0.87)
+    return d * step(t, 2.11, 2.81) * step(t, 13.1, 12.14)
 
 
 def sock(side, block, *, extended=None):
-    # Heel, instep, ball and a tapered toe box stretched over the pointed foot.
-    p, t, a = loft(
-        [
-            (261, 378, 18, 16, 2, 16),
-            (258, 387, 18, 21, 5, 17),
-            (253, 395, 18, 29, 6, 19),
-            (250, 404, 18, 30, 5, 19),
-            (252, 412, 18, 27, 3, 18),
-            (256, 421, 17.5, 21.95, 1, 17.8),
-            (259, 431, 16.75, 19.6, 0, 17.15),
-            (259.6, 444, 15.63, 17.62, 0, 16.4),
-            (258, 453, 15.5, 15.94, 0, 16.25),
-            (256.2, 463, 14.32, 13.67, 0, 14.32),
-            (255, 470, 12.56, 11.47, 0, 12.52),
-            (253.6, 475, 10.44, 9.58, 0, 10.23),
-            (252.38, 480, 8.91, 6.46, 0, 7.4),
-            (252, 482.8, 7.12, 1.79, 0, 2.82),
-        ],
-        6 if block else 10,
-        80 if block else 224,
-    )
-    # Keep active extension through the instep and the ends of the toes.
-    p[..., 0] += step(t, 1.45, 5.92) * (3.71 + side * 0.79)
-    p[..., 1] += side * step(t, 3.7, 10.6) * 0.73
+    stations = TUCK_FOOT if extended is None else EXTENDED_FOOT
+    p, t, a = loft(stations, 6 if block else 10, 80 if block else 224)
+    # Shorter lateral toes give a sloping toe box, with a rounded medial
+    # tip. Keep both openings fixed as the two feet extend together.
+    lateral = step(sin(a), -0.12, 0.95) * step(t, 8, 9.65) * step(t, 14, 12.4)
+    p[..., 1] -= 2.45 * bell(t - 10.5, 1.75) * lateral
+    p[..., 2] -= 1.35 * bell(t - 10.15, 1.58) * lateral
+    p[..., 1] += 0.48 * side * step(t, 4, 11)
+    p[..., 0] += 0.52 * side * step(t, 3.5, 8)
     n = unit(np.cross(np.gradient(p, axis=0), np.roll(p, -1, 1) - np.roll(p, 1, 1)))
-    # Long ribs break around the reinforced heel. At the tips the knit
-    # bridges the gaps between the toes and retains only shallow valleys.
-    leg = step(t, 1, 1.8) * step(t, 10, 7.3)
-    d = 0.076 * cos(a * 46 + 0.62 * sin(t * 0.85)) * leg
-    d += 0.65 * bell(t - 7.91, 0.92) * bell(arc(a - 1.4), 0.64)
-    d -= 0.74 * bell(t - 5.3, 0.86) * bell(arc(a - 2.08), 0.51)
-    d += 1.05 * bell(t - 3.5, 0.88) * bell(arc(a - 3.0), 0.91)
-    diagonal = t - 4.67 - 1.55 * cos(a)
-    d += (0.39 * bell(diagonal, 0.096) - 0.315 * bell(diagonal + 0.16, 0.11)) * bell(arc(a - 1.98), 1.07)
-    d += 0.22 * bell(t - 7.41 + 0.47 * cos(a), 0.12) * bell(arc(a - 2.04), 1.1)
-    d += 0.23 * bell(t - 7.84 + 0.45 * cos(a), 0.18) * bell(arc(a - 2.45), 0.8)
-    d -= 0.28 * bell(t - 7.59 + 0.4 * cos(a), 0.15) * bell(arc(a - 2.28), 1.4)
-    # Toe pads pull the knit into a sequence of shallow scallops.
-    line = t - 11.45 - 0.34 * cos(a) + 0.19 * sin(a)
-    d += 0.17 * bell(line, 0.115) - 0.22 * bell(line + 0.12, 0.11)
-    for j in range(4):
-        toe = -0.46 + 0.46 * j + 0.113 * (t - 8.7)
-        d -= (0.81 - 0.063 * j) * bell(arc(a - toe), 0.183) * bell(t - 11.8 + 0.59 * j, 1.72)
-        d += 0.43 * bell(arc(a - toe - 0.18), 0.252) * bell(t - 11.3 + 0.56 * j, 1.61)
-    for j in range(4):
-        line = t - 8.82 - 0.97 * j - side * 0.13 * sin(a) - 0.62 * cos(a - 2.34) - 0.41 * sin(1.65 * a - 0.3)
-        # Over a pointed foot the knit pulls taut across the outer toes.
-        slack = 0.36 + 0.08 * j if extended is False else 1
-        d -= slack * 1.09 * bell(line, 0.194) * bell(arc(a - 2.02), 0.835)
-        d += slack * 0.71 * bell(line - 0.341, 0.273) * bell(arc(a - 2.08), 0.764)
-    d -= 0.13 * bell(t - 5.4 - 0.67 * cos(a), 0.14) * bell(arc(a + 0.08), 0.87)
-    d -= 0.16 * bell(t - 4.95 - 0.66 * cos(a), 0.16) * bell(arc(a - 0.14), 0.86)
-    p += d[..., None] * n
+    p += sock_relief(t, a)[..., None] * n
     z = p[..., 2]
-    z -= 0.65 * step(t, 2.0, 5.65) + 0.38 * step(t, 9, 12)
     z[:] = 0.039 + 0.5 * (z + np.sqrt(z * z + 0.14))
     if extended is not None:
-        # The same ribbing and toe box turn with the extended leg.
-        p = (p - [253, 395, 0]) * [0.86, 0.91, 0.973] + [0, 350, 0]
-        # Turn the opening down into the trouser cuff. The heel comes
-        # out below that band as the foot rolls over the ball.
-        heel = step(t, 2.07, 4.86)
-        p[..., 0] += 6.9 * step(t, 5, 13) - 2.32 * bell(t - 4.6, 1.26)
-        shaft = 0.713 + 0.287 * step(t, 1.06, 2.02)
-        p[..., 0] = heel * p[..., 0] + (1 - heel) * (shaft * 15.18 * cos(a) - 0.34)
-        p[..., 1] += 3.75 * step(t, 3.46, 13)
-        p[..., 1] = heel * p[..., 1] + (1 - heel) * (341 + 5.24 * t)
-        p[..., 2] = heel * p[..., 2] + (1 - heel) * (16.08 + shaft * 15.47 * sin(a))
-        # Let the ankle continue into the instep. Keep a single
-        # projecting heel and stretch the sock across the metatarsals.
-        station = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
-        factor = np.interp(
-            t, station, [1, 1, 1, 0.94, 0.895, 0.905, 0.881, 0.861, 0.866, 0.847, 0.835, 0.777, 0.694, 0.52]
-        )
-        p[..., 2] *= factor
-        p[..., 0] *= np.interp(
-            t, station, [1, 1, 1, 1, 1.03, 1.03, 0.99, 1, 0.93, 0.92, 0.89, 0.81, 0.76, 0.65]
-        )
-        p[..., 0] += np.interp(
-            t, station, [0, 0, 0, -1.4, -3.75, -3.56, -3.32, -3.25, -1.88, -1.11, -0.91, -0.15, 0.2, 0.59]
-        )
-        p[..., 1] += step(t, 6, 13) * 8.33
         if extended:
             p = p[..., [1, 0, 2]] * [1, -1, 1]
-        else:
-            # Rounded heel and a long medial arch. The toes are held
-            # together, with a gradual turn from the ball to the big toe.
-            p[..., 0] -= 2.23 * bell(t - 4.16, 1.61) * step(cos(a), 0.13, -0.83)
-            p[..., 0] -= 1.86 * bell(t - 7.5, 1.54) * step(cos(a), -0.26, -1.0)
-            p[..., 2] += 2.6 * bell(t - 7.35, 2.05) * step(sin(a), -0.06, 0.96)
-            p[..., 2] += 0.57 * step(t, 9.88, 12.91)
-            p[..., 0] -= 1.85 * bell(t - 7.3, 2.02) * step(cos(a), 0.1, 0.91)
-            p[..., 0] += 3.98 * step(t, 8.76, 13.21) + 1.54 * bell(t - 10.5, 1.84) * step(cos(a), 0.1, 0.91)
-            p[..., 1] -= 1.69 * bell(t - 10.96, 1.7) * step(sin(a), 0, 0.91)
         p += ORIGIN
     surface('Ribbed sock', p, 'Sock', 'Kit', sub=0, side=side)
