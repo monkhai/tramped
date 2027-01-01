@@ -26,8 +26,9 @@ export function workspaces(read, athlete) {
       }
       return result
     }
+    const foldStudy = motion === 'study'
     const key = id + '/' + direction + (arms === 'straight' ? '/straight' : '')
-      + (motion ? '/study' : '')
+      + (foldStudy ? '/study' : '')
     if (isBackwardTakeoff(id, direction)) {
       // Keep the most recent flight for each arm position so toggling
       // back at the same frame doesn't have to recalculate the motion.
@@ -36,7 +37,7 @@ export function workspaces(read, athlete) {
     } else if (!motions.has(key)) {
       const recording = read(id, direction)
       motions.set(key, isStudy(id) ? contactTake(recording, athlete)
-        : motion ? straightFold(recording, athlete) : recording)
+        : foldStudy ? straightFold(recording, athlete) : recording)
     }
     return motions.get(key)
   }

@@ -29,7 +29,7 @@ function Shortcuts({dialog}) {
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
-    <p>From Straight, choose Tuck or Pike. Press T to pause halfway. Compare Free Play with Chest first. Press D to see the legs lead the backward flip at the same frame.</p>
+    <p>From Straight, choose Tuck or Pike. Compare Free Play with Chest first going forward, or Knees first and Legs first going backward. Press T for halfway. During a comparison, D keeps the same frame and camera in either motion.</p>
     <p>Entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
     <p>Press T to see the arch peak at liftoff. Holding F, D or S on the bed starts the shape at liftoff (0 ms). Twist taps on the bed queue for liftoff.</p>
     <p>For a backward twist, drag ↑ to set the first of two half-turn taps. Straight arms spaces the taps apart. Bent arms brings them closer together. Both use Free Play’s rotation.</p>
@@ -350,7 +350,7 @@ function Studio() {
               {picker}
               {midpoint
                 ? <Choices label="Motion" className="fold-motion" options={{game: 'Free Play', study: direction === 'forward' ? 'Chest first' : to === 'pike' ? 'Legs first' : 'Knees first'}}
-                  value={position.motion ?? 'game'} onChange={mode => changeSettings({motion: mode === 'study' ? mode : undefined}, true)} />
+                  value={position.motion ?? 'game'} onChange={motion => changeSettings({motion}, true)} />
                 : <Choices label="Twist arms" className="twist-arms" options={{straight: 'Straight arms', bent: 'Bent arms'}}
                   value={take.arms} onChange={arms => changeSettings({arms}, true)} />}
             </div>

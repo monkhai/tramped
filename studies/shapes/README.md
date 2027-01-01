@@ -4,7 +4,9 @@ Run `npm ci` and `npm run shapes` from the repository root. Open Takeoff → Tuc
 
 ## Straight → Tuck and Straight → Pike
 
-Start with [forward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/forward?motion=study) or [forward pike](http://127.0.0.1:5276/shapes.html#straight-pike/forward?motion=study). Compare **Chest first** and **Free Play** at the same flight tick. The chest comes over the legs. During the study, press **D** to keep the same time and camera while switching direction. In [backward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/backward?motion=study) the knees lead. In [backward pike](http://127.0.0.1:5276/shapes.html#straight-pike/backward?motion=study) the straight legs lead.
+In [forward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/forward?motion=study) and [forward pike](http://127.0.0.1:5276/shapes.html#straight-pike/forward?motion=study), choose **Chest first** to watch the chest come over the legs. In [backward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/backward?motion=study), **Knees first** brings the knees up toward the hands. In [backward pike](http://127.0.0.1:5276/shapes.html#straight-pike/backward?motion=study), **Legs first** sweeps the straight legs up while the torso stays long.
+
+Toggle **Free Play** to compare the recorded game at the same tick. Press **D** to switch direction while keeping the shape, time, speed and camera. This works on either side of a comparison, including a copied [Free Play reference](http://127.0.0.1:5276/shapes.html#straight-pike/backward/15/0.1?motion=game). Outside a comparison, each direction still remembers its own take.
 
 Press **T** or click **Halfway** for 50 ms into the tuck or 70 ms into the pike. The tuck closes in 100 ms. The pike takes 140 ms to keep the extended legs turning with the flip. Free Play reaches both grips in 100 ms. Its pike recording continues for another 40 ms with the grip held, so switching motion keeps the same time. The grip marker jumps to the first closed frame of the selected motion.
 

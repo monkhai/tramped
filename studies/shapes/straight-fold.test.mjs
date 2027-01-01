@@ -42,6 +42,25 @@ test('a study link keeps the frame and camera without changing ordinary takes', 
   }
 })
 
+test('the Free Play side of a fold comparison shares its exact tick and uses the original recording', () => {
+  const library = workspaces(read, 'male')
+  for (const id of folds) for (const direction of directions) {
+    const route = '#' + id + '/' + direction
+    const reference = readPosition(route + '?motion=game')
+    const original = read(id, direction)
+    assert.equal(library.open(reference).rate, .1)
+    assert.equal(library.resolve(reference), original)
+    assert.notEqual(library.resolve({...reference, motion: 'study'}), original)
+    const camera = {azimuth: -.3, polar: 1.55, zoom: 1.2}
+    const position = {...reference, frame: original.frames.length - 1, rate: .25, camera}
+    const hash = new URL(frameLink('https://example.com/shapes.html', position)).hash
+    assert.deepEqual(readPosition(hash), position)
+    assert.equal(library.resolve(library.open(readPosition(hash))), original)
+    assert.equal(readPosition(route).motion, undefined)
+  }
+  assert.ok(readPosition('#takeoff-tuck/backward?motion=game').invalid)
+})
+
 test('both folds preserve incoming angular momentum, flight path and the final grip', () => {
   const library = workspaces(read, 'male')
   const sample = bodySampler(castRig('male'))

@@ -14,7 +14,10 @@ export const entries = ['blind', 'visible']
 export const studies = [...entries.map(side => 'entry/' + side), ...directions.map(side => 'exit/' + side)]
 export const isStudy = id => id === 'entry' || id === 'exit'
 export const isStraightFold = id => id === 'straight-tuck' || id === 'straight-pike'
-export const validMotion = (id, motion) => motion === undefined || (isStraightFold(id) && motion === 'study')
+// An explicit Free Play selection is still part of a fold comparison.
+// A plain link keeps the separate direction histories of ordinary takes.
+export const validMotion = (id, motion) => motion === undefined ||
+  (isStraightFold(id) && (motion === 'study' || motion === 'game'))
 export const isTakeoff = id => shapes.some(shape => id === 'takeoff-' + shape)
 export const isBackwardTakeoff = (id, direction) => direction === 'backward' && isTakeoff(id)
 export const validTwistArms = (id, direction, arms) => id === 'takeoff-twist' && direction === 'backward' &&
