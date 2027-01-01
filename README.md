@@ -107,6 +107,8 @@ The iPhone build reads the same athlete and competition artwork as the web game 
 
 ## Athlete study
 
+To inspect the [five new flight sculpts](design/renders/flight-shapes.png), run `npm run flight` and open the printed address. Drag to rotate all five together or click one to inspect it. These are [fixed poses](studies/tuck-portrait/README.md). The games still use the rigged athletes below.
+
 Open the [athlete study](web/turntable.html) to inspect either faceless gymnast under fixed competition lights. Pick a pose and switch gymnasts or outfits while keeping the same angle and zoom. The viewer leaves your game selections alone. The export button saves the current 3D view as a PNG.
 
 [Inspect the female gymnast](http://127.0.0.1:5280/turntable.html?athlete=female&pose=standing&angle=60) or [compare a seat drop](http://127.0.0.1:5280/turntable.html?pose=seat&angle=45) on the local server. Compare is available on the men’s model, matching the original pose paintings. Drag to orbit, press an arrow key to step one degree or hold Shift to step 45°. Drag vertically to tilt the model with Compare off, or to pan when zoomed in.
