@@ -63,7 +63,7 @@ function playback(t, athlete = 'male', {allowMiss = false} = {}) {
         alignment: (frame.visualAngle - frame.angle) * 180 / Math.PI,
         ...checkSole && sole(),
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
-        leg: facing * angle(ankle, hip), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
+        leg: facing * angle(ankle, hip), headX: x(rig.joints.head), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
         fold: pose.hip + pose.lean, shoulder: pose.shoulder, knee: pose.knee, ankle: pose.ankle,
         upperChest: fitted.upperChest ?? 0, fittedShoulder: fitted.shoulder,
         planted: !!frame.planted, draft: !!draft, point: frame.forefootPoint ?? 0})
@@ -458,6 +458,25 @@ test('an over-rotated back keeps turning until the bed takes the load', t => {
       }
     }
     assert.ok(touch.line < -20, 'over-rotation disappeared at ' + touch.i)
+  }
+})
+
+test('a carried landing recovers over the planted ankle without a sideways lurch', t => {
+  // A steep return on the visible side uses the same stance as a front
+  // with an odd number of half twists. Allow it through to full compression.
+  const input = preview(back(88), {entryLimit: 30})
+  const {frames} = playback(t)(input, 485, i => i >= 430)
+  const touch = frames.findIndex(f => f.planted)
+  const bottom = frames.reduce((a, b) => a.y < b.y ? a : b)
+  assert.ok(touch > 0 && bottom.i > frames[touch].i + 20)
+  const loaded = frames.slice(touch).filter(f => f.i <= bottom.i)
+  const left = loaded.reduce((a, b) => a.x < b.x ? a : b)
+  assert.ok(left.x < loaded[0].x - .04, 'incoming turn is still visible')
+  for (const f of loaded) {
+    assert.ok(Math.abs(f.ankleX - loaded[0].ankleX) < 1e-6, 'ankle slips at ' + f.i)
+    if (f.i < left.i) continue
+    assert.ok(f.x - f.solverX < .18, 'pivot travels too far at ' + f.i)
+    assert.ok(f.headX - left.headX < .33, 'head swings across the stance at ' + f.i)
   }
 })
 

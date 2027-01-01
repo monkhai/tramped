@@ -446,6 +446,19 @@ export function matchEntry(take, track, rig) {
   if (stopAt > contact) {
     const anchor = touch.x + foot(meter, matched[contact]).dx
     for (let i = contact; i < matched.length; i++) matched[i].plantX = anchor
+    // The carried turn and the ankle balance both unwind after loading.
+    // Their independent fades can swing the centre past its final stance
+    // and back. Fit one path between the finished poses about the same foot.
+    const displacement = frame => anchor - foot(meter, frame).dx - frame.x
+    // Find the reachable bottom stance before blending by carry, so a
+    // partial carry applies the same correction at the last two keys.
+    const balanced = {...end, pose: {...end.pose}}
+    balanceAt(balanced, meter, facing, 0)
+    const from = displacement(matched[loaded]), to = displacement(balanced)
+    for (let i = loaded + 1; i < matched.length; i++) {
+      const u = smoothstep(i, loaded, matched.length - 1)
+      balanceAt(matched[i], meter, facing, lerp(from, to, u), carry)
+    }
   }
   return {...take, startKey, carry, frames: matched, ...loadSheet(matched, contact, take.step, meter)}
 }
