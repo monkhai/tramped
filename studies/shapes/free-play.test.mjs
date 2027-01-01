@@ -636,6 +636,48 @@ test('releasing or tapping Set again on the rise never replays the forward bend'
   }
 })
 
+test('releasing Set early slows the visible flip smoothly without moving the scored turn', t => {
+  // Times relative to Jump. A comes up 50 ms after takeoff, while
+  // the straight impulse is still building. Space comes up afterwards.
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const arrow of ['ArrowRight', 'ArrowLeft']) {
+      const input = preview(sequence([arrow, 26, 114], ['Shift', 112, 149], ['Space', null, 160]))
+      const sign = arrow === 'ArrowRight' ? 1 : -1
+      const {game, frames} = play(input, 260, i => i >= 155)
+      const brake = frames.findIndex((f, i) => i && Math.abs(f.spin) < .3 * Math.abs(frames[i - 1].spin))
+      assert.ok(brake > 15 && brake < 30)
+      for (let i = brake - 14; i <= brake + 15; i++) {
+        const a = frames[i - 2], b = frames[i - 1], c = frames[i]
+        const speed = sign * (c.line - b.line)
+        assert.ok(speed > 0, 'reversed at ' + c.i)
+        assert.ok(Math.abs(speed - sign * (b.line - a.line)) < .16, 'rotation jerk at ' + c.i)
+      }
+      assert.ok(Math.abs(frames.at(-1).alignment) < 1e-6)
+      const replay = replayRun(runLog(game.snapshot({athlete})), meter, clips)
+      assert.equal(replay.angle, game.angle)
+      assert.equal(replay.rotation, game.rotation)
+      sameDraws(frames, play(input, 260, i => i >= 155 && i % 13 === 0).frames)
+    }
+  }
+})
+
+test('interrupting a Set opening follows the new grip even on the braking tick', t => {
+  const play = playback(t)
+  for (const key of ['KeyS', 'KeyD', 'ArrowUp', 'Shift']) {
+    for (const at of [176, 177, 178]) {
+      const input = preview(sequence(['ArrowRight', 26, 114], ['Shift', 112, 149],
+        ['Space', null, 160], [key, at, at + 23]))
+      const {frames} = play(input, 195, i => i >= 162, .35)
+      for (let i = 2; i < frames.length; i++) {
+        const a = frames[i - 2], b = frames[i - 1], c = frames[i]
+        assert.ok(Math.abs(c.line - 2 * b.line + a.line) < .35, key + ' at ' + at + ' jumps on ' + c.i)
+      }
+      sameDraws(frames, play(input, 195, i => i >= 162 && i % 7 === 0, .35).frames)
+    }
+  }
+})
+
 test('returning to a forward Set keeps the arm reach from an interrupted pike', t => {
   const play = playback(t)
   for (const hold of [[['Shift', 114]], [['Shift', 114, 171], ['Shift', 186]]]) {

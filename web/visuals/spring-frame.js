@@ -1,5 +1,6 @@
 import {MathUtils} from 'three'
 import {blendTime} from '../release-flight.js'
+import {openSpinFraction} from '../timed-flight.js'
 import {poses,signed} from '../flight.js'
 import {flatAngle} from '../drops.js'
 import {SpringFlight} from '../spring-flight.js'
@@ -238,19 +239,42 @@ function recordTwist(g,dt){
   g.twistInput=input
 }
 
+const setRelease=.14
+
 // Store the last edge, not a per-draw fade. A late key, a change of
 // shape and a twist can all interrupt a partly completed exit hold.
 export function exitAmount(input,time){
   if(!input)return 0
-  const u=smoothstep(time-input.time,0,input.held ? .18 : .14)
+  const u=smoothstep(time-input.time,0,input.held ? .18 : setRelease)
   return lerp(input.from,Number(input.held),u)
+}
+
+// Integrate a symmetric speed change around the braking tick. The
+// visible angle rejoins the scored angle exactly half a release later.
+export function setOpening({time,delta,stop},now){
+  const half=setRelease/2
+  const elapsed=stop==null ? 0 : Math.max(0,now-stop)
+  const u=Math.max(0,1-Math.abs(now-elapsed-time)/half)
+  // A new grip can cancel the brake. Continue at the current slope
+  // and fade the remaining offset out over the same half interval.
+  return delta*u**2*(half*u/6+elapsed/2)*(1-smoothstep(elapsed,0,half))
 }
 
 function recordExit(g,dt){
   if(g.phase!=='air'||!g.flipped||g.liftoffSupport!=='feet')return
+  // An early release finishes building Set before the opening starts.
+  // Always use the opening clock, even when no frame is drawn. Only
+  // ease the initial set when there is room to finish before the apex.
+  const {activeShape,nextShape,blendElapsed}=g.spinBlend
+  const time=g.total-dt
+  if(g.setBlend&&activeShape==='straight'&&nextShape==='open'&&blendElapsed<=dt+1e-9&&
+      g.foldAt==null&&g.v>(blendTime+setRelease/2)*g.gravity){
+    g.setBrake={time:time+blendTime-dt,delta:g.rotation*(openSpinFraction-1)}
+  }else if(g.setBrake&&time<=g.setBrake.time+1e-9&&nextShape!=='open'&&g.setBrake.stop==null){
+    g.setBrake={...g.setBrake,stop:time}
+  }
   const held=g.exitHeld&&!g.turns.length
   if(held===!!g.exitInput?.held)return
-  const time=g.total-dt
   const from=g.t<=dt+1e-9 ? 1 : exitAmount(g.exitInput,time)
   // Releasing or tapping again must not bring back a slower takeoff
   // bend. Preserve how far the hold reached, even between draws.
@@ -270,7 +294,7 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.outBounce=null
     this.foldAt=this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
-    this.twistInput=this.shapeInput=this.exitInput=this.shortBlend=null
+    this.twistInput=this.shapeInput=this.exitInput=this.setBrake=this.shortBlend=null
     this.previousFrame=null
     this.bedRelease=null
     this.openingToSeat=false
@@ -282,7 +306,7 @@ export class PlayableSpring extends SpringFlight {
     const speed=this.v
     super.takeoff()
     if(this.settings.controlledTravel){
-      this.foldAt=this.shapeInput=this.exitInput=null
+      this.foldAt=this.shapeInput=this.exitInput=this.setBrake=null
       this.footRelease=this.liftoffSupport==='feet'
         ?{depth:this.airY-this.hullY,boost:Math.max(0,this.v-speed)}:null
     }

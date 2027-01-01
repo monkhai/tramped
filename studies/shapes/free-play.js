@@ -8,7 +8,7 @@ import {reach} from '../../web/film/reach.js'
 import {frontView} from '../../web/visuals/front.js'
 import {armReach, contactLevel, contactSheet, pikeSupport} from '../../web/visuals/contact.js'
 import {seatPosture, seatView} from '../../web/visuals/seat.js'
-import {blendPose, entryFade, exitAmount, previewFlight, springFrame} from '../../web/visuals/spring-frame.js'
+import {blendPose, entryFade, exitAmount, previewFlight, setOpening, springFrame} from '../../web/visuals/spring-frame.js'
 import {TRAMPOLINE} from '../trampoline/dimensions.js'
 import {figure, measurementBed} from './figure.js'
 import {ankleTravel, exitPose, flatHip, flatPitch, pitchOf, placeContact, reboundFrames} from './contact-pose.js'
@@ -833,6 +833,7 @@ export function contactMotion(athlete) {
       runs.delete(game)
       return
     }
+    if (enabled && game.setBrake) frame.visualAngle += setOpening(game.setBrake, frame.time)
     let run = current(game)
     if (run?.coast && frame.time < run.plan?.start) run = run.coast
     const bed = game.phase === 'bed' && game.support === 'feet'

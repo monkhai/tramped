@@ -8,6 +8,7 @@ import {earlyRelease,poses} from './flight.js'
 // Apply this once at the joint, never on the 0.8 or 0.2 speed reductions.
 const impulseResponse=.9986
 const dragPerSecond=.0003
+export const openSpinFraction=.2
 
 export function impulseRate({spin,pendingSpin},reference=spin){
   return reference+pendingSpin*impulseResponse
@@ -123,7 +124,7 @@ export class TimedFlight extends ReleaseFlight {
   shapeBoost(to){return this.fullSpin*boost[to]}
   changeSpin(from,to,state=this){
     if(to==='open'){
-      state.spin*=.2
+      state.spin*=openSpinFraction
     }else if(this.flipped){
       if(rank[to]<rank[from]){
         state.spin*=.8
