@@ -84,10 +84,37 @@ def inspect_waist(scene):
     }
 
 
+def seam_samples(path, transform, bevel):
+    """Measure between the knots, including the last segment of a closed armhole."""
+    assert path.type == 'POLY' and len(path.points) > 1
+    knots = [(transform @ point.co.xyz, bevel * point.radius) for point in path.points]
+    if path.use_cyclic_u:
+        knots.append(knots[0])
+    for (a, ra), (b, rb) in pairwise(knots):
+        for t in (0, 0.25, 0.5, 0.75):
+            yield a.lerp(b, t), ra + t * (rb - ra)
+    if not path.use_cyclic_u:
+        yield knots[-1]
+
+
+def outer_fabric(vest):
+    """Get the visible side of the jersey before its inward-facing lining is added."""
+    lining = vest.modifiers['Folded fabric']
+    previous = lining.show_viewport
+    try:
+        lining.show_viewport = False
+        mesh = vest.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        vertices = [vest.matrix_world @ v.co for v in mesh.vertices]
+        faces = [face.vertices[:] for face in mesh.polygons]
+        return vertices, faces
+    finally:
+        lining.show_viewport = previous
+
+
 def inspect_armholes(scene):
-    """Check that both armholes sit over the shoulder as the welt turns
-    under the arm. A hidden section can be tucked into the armpit.
-    """
+    """The binding can press into the shoulder, but its centre must stay outside the skin."""
+    vest = scene.objects['Competition singlet']
+    vertices, faces = outer_fabric(vest)
     deps = bpy.context.evaluated_depsgraph_get()
     trim = scene.objects['Bound edges']
     openings = {}
@@ -97,44 +124,43 @@ def inspect_armholes(scene):
         if len(sides) == 1:
             openings[sides.pop()] = loop
     assert set(openings) == {-1, 1}
-    measured = []
-    backing = scene.objects['Competition singlet'].modifiers['Folded fabric'].thickness
+    clearances, gaps = [], []
+    backing = vest.modifiers['Folded fabric'].thickness
     for name in ('Arm and hand', 'Arm and hand.001'):
         arm = scene.objects[name]
-        transform = arm.matrix_world.inverted() @ trim.matrix_world
+        to_arm = arm.matrix_world.inverted()
+        transform = to_arm @ trim.matrix_world
         tree = BVHTree.FromObject(arm, deps)
         loop = openings.pop(np.sign(transform[1][1]))
-        for point in loop.points:
-            p = transform @ point.co.xyz
+        assert loop.use_cyclic_u
+        for p, radius in seam_samples(loop, transform, trim.data.bevel_depth):
             nearest, normal, _, _ = tree.find_nearest(p)
-            gap = (p - nearest).dot(normal) - point.radius * trim.data.bevel_depth
+            clearance = (p - nearest).dot(normal)
+            gap = clearance - radius
+            assert clearance >= 0, f'{name} covers the binding centre by {-clearance * 1000:.2f} mm'
             assert gap <= backing, f'{name} lifted away from its binding by {gap * 1000:.2f} mm'
-            measured.append(gap * 1000.0)
-        del tree
-    return {'armholes.samples': len(measured), 'armholes.max_gap_mm': round(max(measured), 3)}
+            clearances.append(clearance * 1000)
+            gaps.append(gap * 1000)
+        # Skin can emerge below the armhole even when the entire binding fits.
+        shell = BVHTree.FromPolygons([to_arm @ v for v in vertices], faces)
+        assert not tree.overlap(shell), f'{name} crosses the outer surface of the singlet'
+        del tree, shell
+    return {
+        'armholes.samples': len(gaps),
+        'armholes.min_clearance_mm': round(min(clearances), 3),
+        'armholes.max_gap_mm': round(max(gaps), 3),
+    }
 
 
 def inspect_stitching(scene, trousers, tree):
-    """Sample the thread between control points as well as at the knots."""
+    """The distance to the cloth must stay within the radius of the thread."""
     for name in ('Outseam', 'Outseam.001'):
         thread = scene.objects[name]
         transform = trousers.matrix_world.inverted() @ thread.matrix_world
         (path,) = thread.data.splines
-        assert path.type == 'POLY' and len(path.points) > 1
-        radius = thread.data.bevel_depth
-        # A chord can bridge a valley or disappear under a crest. The
-        # shortest distance to the cloth must stay within the thread.
-        knots = [(transform @ point.co.xyz, radius * point.radius) for point in path.points]
-        for point, r in knots:
-            check_thread(tree, point, r, name)
-        for (a, ra), (b, rb) in pairwise(knots):
-            for t in (0.25, 0.5, 0.75):
-                check_thread(tree, a.lerp(b, t), ra + t * (rb - ra), name)
-
-
-def check_thread(tree, point, radius, name):
-    _, _, _, gap = tree.find_nearest(point)
-    assert gap <= radius, f'{name} missed the cloth by {1000 * (gap - radius):.3f} mm'
+        for point, radius in seam_samples(path, transform, thread.data.bevel_depth):
+            _, _, _, gap = tree.find_nearest(point)
+            assert gap <= radius, f'{name} missed the cloth by {1000 * (gap - radius):.3f} mm'
 
 
 def inspect_trouser_contacts(scene):

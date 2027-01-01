@@ -4,7 +4,7 @@ from itertools import pairwise
 
 import bpy
 import numpy as np
-from forms import ORIGIN, UNIT, bell, mesh, piping, step
+from forms import ORIGIN, UNIT, bell, drawing, mesh, piping, step, world
 from waist import hem
 
 # These rows run from the middle of the back to the underarm, then round
@@ -169,6 +169,26 @@ STRAP = [
 ]
 
 
+def fit_armholes(vest):
+    """Tuck the side panels against the ribs before tracing the binding."""
+    data = vest.data
+    points = np.empty((len(data.vertices), 3), np.float32)
+    data.vertices.foreach_get('co', points.ravel())
+    pattern = drawing(points)
+    x, y, z = pattern.T
+    # The fabric compresses between chest and arm, then relaxes over the ribs.
+    compression = step(y, 206, 221) * step(y, 264, 229) * step(abs(z), 28, 65)
+    inset = 13.65 * bell(x - 156, 26.8) + 4.63 * bell(x - 184.8, 14.7)
+    inset *= step(x + 0.72 * (y - 222), 121.4, 145.3)
+    inset += 1.32 * bell(x - 138.6, 6.35)
+    # Lower the back of the opening around the posterior fold.
+    back = bell(x - 133.4, 13.3) * bell(y - 224, 16.6) * step(abs(z), 39, 64)
+    y += 5.9 * back
+    z -= np.sign(z) * compression * inset
+    data.vertices.foreach_set('co', world(pattern).astype(np.float32).ravel())
+    data.update()
+
+
 def binding(vest):
     # Trace the evaluated edge loops before adding thickness. These are
     # closed welts of constant physical diameter, including at the armpits.
@@ -229,6 +249,11 @@ def panels(obj):
                 mask = max(mask, min((y - 245 + 0.207 * w) * 0.086, (279 - y - 0.19 * w) * 0.082))
         else:
             mask = min((152.8 - y + 0.92 * (z - 44)) * 0.127, (z - 34.0) * 0.142)
+        # Carry the sash smoothly under the far arm. Its edge is visible
+        # in the narrow gap between the upper arm and the ribs.
+        if w > 0 and y > 200:
+            border = 170 + 0.007 * (y - 246) ** 2
+            mask = max(mask, min(0.1 * (x - border), 0.12 * (y - 211), 0.12 * (z - 40)))
         # Side inserts flare from the base of the underarm to the waist.
         if x < 170 and y > 199:
             # The back edge wraps over the lats, then returns to the
@@ -240,7 +265,7 @@ def panels(obj):
                 min(
                     (x - rear) * 0.085,
                     (front - x) * 0.085,
-                    (y - 211 - 0.63 * (135 - x)) * 0.138,
+                    (y - 208 - 0.55 * (135 - x)) * 0.093,
                     (z - 37.2) * 0.17,
                 ),
             )
@@ -365,6 +390,7 @@ def singlet():
     bpy.context.view_layer.objects.active = vest
     vest.modifiers[0].levels = 2
     bpy.ops.object.modifier_apply(modifier=vest.modifiers[0].name)
+    fit_armholes(vest)
     panels(vest)
     sub = vest.modifiers.new('Fabric surface', 'SUBSURF')
     sub.levels, sub.render_levels = 1, 1

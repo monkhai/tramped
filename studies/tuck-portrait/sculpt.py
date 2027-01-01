@@ -99,6 +99,9 @@ def settle_joins(arm):
     wrist = bell(x - 252, 21.68) * bell(y - 291, 12.4) * step(z, 69, 80)
     # Smooth the insertion while preserving the crease against the chest.
     shoulder = step(z, 78, 96) * bell(y - 208 - 0.17 * (x - 171), 19.5)
+    # Smooth the remesh ridges along the top of the deltoid, clear of the strap.
+    cap = 0.16 * step(z, 62, 75) * bell(y - 145, 16) * step(x, 218, 200)
+    shoulder = np.maximum(shoulder, cap)
     weight = np.maximum.reduce([weight, front, flex, wrist, shoulder])
     selected = weight > 0.001
     links = np.empty(len(mesh.edges) * 2, np.int32)
@@ -118,8 +121,7 @@ def settle_joins(arm):
             q = np.stack([np.bincount(end, row) for row in p[start].T], axis=1)
             p += blend * (q / degree - p)
     xyz[indices] = p
-    # Set the outside contours after smoothing. The inside of the elbow,
-    # strap contact and finger pads keep their remeshed positions.
+    # Shape the arm after smoothing to preserve the grip and inner elbow.
     round_arm(x, y, z)
     mesh.vertices.foreach_set('co', world(xyz).astype(np.float32).ravel())
     mesh.update()
@@ -146,6 +148,57 @@ def round_arm(x, y, z):
     y -= 2.94 * corner
     z -= outside * 2.4 * bell(x - 162, 24.48) * bell(y - 262, 17.9)
     z += outside * 1.05 * bell(x - 157, 14.8) * bell(y - 289, 10.24)
+    shape_triceps(x, y, z)
+    underarm(x, y, z)
+
+
+def shape_triceps(x, y, z):
+    """Carry the long and lateral heads into the common tendon."""
+    # The long head runs diagonally from the rear fold of the shoulder.
+    # Carry the back edge almost straight into the narrower olecranon.
+    rear = step(x, 181, 146) * step(z, 70, 88)
+    reach = step(y, 212, 238) * step(y, 313, 291)
+    x -= rear * reach * (8.75 * bell(y - 277, 35) + 3.33 * bell(y - 238, 19))
+    # The lateral head sits below the deltoid, ending in an oblique
+    # arc above the long, flatter stretch of tendon down to the elbow.
+    flank = step(z, 84, 107) * step(x, 207, 179) * step(y, 163, 193)
+    ridge = x - 152.5 - 0.23 * (y - 237)
+    end = y - 249 - 0.37 * ridge + 0.017 * ridge**2
+    z -= flank * 1.16 * bell(y - 213 - 0.21 * (x - 165), 12.8)
+    z += (
+        flank
+        * bell(ridge, 16.9)
+        * (3.84 * bell(y - 235, 25.4) * step(end, 12, -7) - 0.81 * bell(end - 3.8, 6.2))
+    )
+    # Roll the lower end of the long head into the tendon on the posterior
+    # plane, lifting the surface diagonally across the back of the arm.
+    across = 0.65 * (x - 139) + 0.76 * (z - 100) - 0.23 * (y - 235)
+    rear_flank = step(x, 175, 150) * step(z, 81, 99) * step(y, 210, 230) * step(y, 279, 252)
+    head = rear_flank * (
+        1.97 * bell(across + 5, 11) * bell(y - 239, 20)
+        - 0.82 * bell(across - 5 - 0.12 * (y - 235), 4.1) * bell(y - 234, 22)
+    )
+    x -= 0.76 * head
+    z += 0.65 * head
+    # Leave a flatter strip above the point of the elbow.
+    z += flank * bell(x - 165 - 0.54 * (y - 231), 7.5) * bell(y - 238, 17.4) * 1.17
+    tendon = step(y, 244, 261) * step(y, 305, 277)
+    z += flank * tendon * (2.59 * bell(x - 148 - 0.25 * (y - 263), 9.8) - 0.53 * bell(x - 162, 5.4))
+
+
+def underarm(x, y, z):
+    """Flatten the inner upper arm against the chest and turn the front fold inward."""
+    # Seat the rear shoulder just inside the rim as it turns under the arm.
+    rear = bell(y - 207, 14) * bell(x - 114, 15) * bell(z - 73, 11)
+    x += 0.61 * rear
+    z -= 0.73 * rear
+    flank = step(y, 197, 220) * step(y, 261, 226) * step(z, 90, 54)
+    z += flank * (14.7 * bell(x - 164, 27.6) + 3.1 * bell(x - 184, 19) + 2.21 * bell(x - 144, 9.4))
+    # Fold the inside of the deltoid into the biceps, leaving the rolled
+    # edge of the singlet visible on the chest side of the crease.
+    front = step(x, 175, 201) * step(y, 174, 211) * step(y, 234, 211)
+    line = z - 73.75 - 0.042 * (y - 208) + 0.0046 * (y - 206) ** 2
+    x += front * (1.9 * bell(line - 12, 8.8) - 4.04 * bell(line, 5.57))
 
 
 def upper_arm(c):
