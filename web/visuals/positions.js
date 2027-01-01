@@ -35,6 +35,12 @@ export function seatAmount(p){
     (1-ease(p.lumbar??0,1,16))*(1-ease(p.shoulder,-17,1)))
 }
 
+// A new key can cut a timed reach short. Return the grip and rib fit
+// to the joint-driven values along with the underlying pose.
+function foldChannel(value,weight,ordinary){
+  return value==null?ordinary:weight==null?value:MathUtils.lerp(ordinary,value,weight)
+}
+
 // The simulation keeps the saved scoring poses. Only the visible rig
 // finishes the reach to the calf and brings the chin toward the knees.
 export function fittedPose(source){
@@ -44,18 +50,18 @@ export function fittedPose(source){
   const fit=1-(p.ragdoll??0)
   // A timed fold already coordinates flexion and the arm sweep.
   // Other poses still infer both from the joint angles.
-  const tuck=p.tuckFit??(ease(p.knee,76,144)*ease(p.hip,65,115))
-  const pike=p.pikeFit??((1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97))
+  const tuck=foldChannel(p.tuckFit,p.foldWeight,ease(p.knee,76,144)*ease(p.hip,65,115))
+  const pike=foldChannel(p.pikeFit,p.foldWeight,(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97))
   const high=ease(p.shoulder,93,179)
   const sit=seatAmount(p)
   // When the arms start beside the body, the fingers have to go
   // around the outside of each shin. An overhead reach is already
   // in front of the shin and needs no extra swing.
   const low=1-ease(p.shoulder,40,60)
-  const sweep=p.tuckFit===undefined?ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low:0
+  const sweep=foldChannel(p.tuckFit==null?undefined:0,p.foldWeight,ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low)
   const add=(key,d)=>{p[key]=(source[key]??0)+d*fit}
   if(tuck||pike){
-    const closed=p.tuckFit??ease(tuck,.73,1)
+    const closed=foldChannel(p.tuckFit,p.foldWeight,ease(tuck,.73,1))
     // Fitted across the eight paintings. As the knees close, roll the
     // pelvis under, round the lower back and bring the chin toward the
     // knees. Keep the upper arm relaxed so the wrists follow the shins.
@@ -98,10 +104,10 @@ export function fittedPose(source){
   p.hold=hold*fit
   p.reach=high*fit
   p.sit=sit*fit
-  p.grab=(p.shinGrip??ease(tuck,.72-.21*low,1))*(1-hold)*fit
+  p.grab=foldChannel(p.shinGrip,p.foldWeight,ease(tuck,.72-.21*low,1))*(1-hold)*fit
   p.gripArc=low*fit
   // Release the calf before the knee bends away from the straight-leg fit.
-  const calf=p.calfGrip??(ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90))
+  const calf=foldChannel(p.calfGrip,p.foldWeight,ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90))
   p.cradle=calf*(1-hold)*(1-sit)*(1-ease(p.knee,1,54))*fit
   return archSpine(p)
 }

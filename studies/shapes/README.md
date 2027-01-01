@@ -6,7 +6,7 @@ Run `npm ci` and `npm run shapes` from the repository root. Open Takeoff → Tuc
 
 Choose **From Set · Hold A** for the exit position held with **A**. The clip starts with the arms up and the gymnast already turning. Press **Play** to watch the last 50 ms of the hold. At **0 ms** the player releases **A** and presses **S** for tuck or **D** for pike.
 
-| Fold | Forward | Backward | Study grip | Free Play grip |
+| Fold | Forward | Backward | Study grip | Recorded grip |
 | --- | --- | --- | --- | --- |
 | Set → Tuck | [Chest first](http://127.0.0.1:5276/shapes.html#set-tuck/forward) | [Knees first](http://127.0.0.1:5276/shapes.html#set-tuck/backward) | +180 ms | +245 ms |
 | Set → Pike | [Chest first](http://127.0.0.1:5276/shapes.html#set-pike/forward) | [Legs first](http://127.0.0.1:5276/shapes.html#set-pike/backward) | +230 ms | +310 ms |
@@ -19,9 +19,9 @@ In [forward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/forward?motion
 
 Toggle **Free Play** to compare the recorded game at the same tick. Press **D** to switch direction while keeping the shape, time, speed and camera. This works on either side of a comparison, including a copied [Free Play reference](http://127.0.0.1:5276/shapes.html#straight-pike/backward/15/0.1?motion=game). Outside a comparison, each direction still remembers its own take.
 
-Press **T** or click **Halfway** for 50 ms into the tuck or 70 ms into the pike. The tuck closes in 100 ms. The pike takes 140 ms to keep the extended legs turning with the flip. Free Play reaches both grips in 100 ms. Its pike recording continues for another 40 ms with the grip held, so switching motion keeps the same time. The grip marker jumps to the first closed frame of the selected motion.
+Press **T** or click **Halfway** for 50 ms into the tuck or 70 ms into the pike. The tuck closes in 100 ms. The pike takes 140 ms to keep the extended legs turning with the flip. The original Free Play recording reaches both grips in 100 ms. Its pike recording continues for another 40 ms with the grip held, so switching motion keeps the same time. The grip marker jumps to the first closed frame of the selected motion.
 
-The studies use the incoming spin and the [rotation model](../rotation/body.js) to conserve angular momentum through the fold. The center follows Free Play’s flight and both motions finish in the same grip pose. The studies only affect Studio playback. Ordinary links still show the recorded game.
+The studies use the incoming spin and the [rotation model](../rotation/body.js) to conserve angular momentum through the fold. The center follows Free Play’s flight and both motions finish in the same grip pose. Ordinary links still show the original recording. The playable preview uses the study's joint motion and brings the rotation speed back to the game's rate as the hands catch the legs.
 
 ## Review the backward takeoffs
 
@@ -134,6 +134,10 @@ Step through [Long with an 80 ms window](http://127.0.0.1:5276/shapes.html#entry
 Run `npm run shapes` and open [the practice floor](http://127.0.0.1:5276/contact.html). Press **Space** or touch **Jump** to take over from any demo. **End demo** returns to your own session. Use **1×** to slow a demo to half speed. Switch between **Original** and **Studio** to compare motion on the same bounce.
 
 Releasing a flip arrow starts a normal flip. Hold **A** or the **Set** pad to turn with the arms up. You can also go straight into tuck (**S**), pike (**D**) or layout (**F**).
+
+With **Studio** selected, hold **S** or **D** through takeoff, or switch to either grip from **A** or **F**. The chest leads a front. In a back tuck the knees rise first, and in a back pike the straight legs sweep up together. From takeoff or Set the arms have farther to travel, so allow 180 ms for tuck and 230 ms for pike. From layout the same grips take 100 ms and 140 ms. Keep holding **A** and release the grip to open back into Set.
+
+On late pulls and low bounces the reach yields to the landing. The preview keeps the original flight, scoring and input timing. Saved runs remember which motion was available when you played. Older files keep their original motion.
 
 A full Set takes 100 ms of game time, about 137 ms at the default speed. It turns 20% faster than the arrow alone. Pulling into tuck or pike after a full Set gives the same speed as pulling from layout. Pull early and you earn part of the bonus. Wait longer and you spend more of the jump turning slowly. Switching to layout gives normal layout speed. Releasing Set on its own slows the flip.
 

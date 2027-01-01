@@ -1,7 +1,7 @@
 // Optional. Run after build:shapes with playwright-core and a Chromium browser.
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {mkdir} from 'node:fs/promises'
+import {mkdir, readFile} from 'node:fs/promises'
 import {PNG} from 'pngjs'
 import {gameServer} from '../../web/serve.mjs'
 import {fileURLToPath} from 'node:url'
@@ -1432,6 +1432,33 @@ async function playableTwists(touch) {
     if (shape === 'KeyF') assert.ok(Math.abs(set - layoutRate) < .1)
     else assert.ok(set > layoutRate)
   }
+  // Inspect what actually reached the screen. The impulse alone can't
+  // distinguish a directional reach from the original shape change.
+  const grip = touch ? 'KeyD' : 'KeyS'
+  await launch(touch ? grip : setKey, touch ? 'ArrowLeft' : 'ArrowRight')
+  if (!touch) {
+    await wait(135)
+    await key(setKey, false)
+    await key(grip, true)
+  }
+  await wait(touch ? 210 : 300)
+  await key(grip, false)
+  await key('Space', false)
+  await page.keyboard.press('KeyV')
+  await wait(60)
+  await page.locator('canvas[data-review-mode=screen]').waitFor()
+  const request = page.waitForEvent('download')
+  await page.locator('#reviewSave').click({force: true})
+  await wait(48)
+  const saved = await readFile(await (await request).path(), 'utf8')
+  const [header, ...rows] = saved.trim().split('\n').map(line => JSON.parse(line))
+  assert.equal(header.settings.directionalFolds, true)
+  const fit = touch ? 'pikeFit' : 'tuckFit'
+  assert.ok(rows.some(r => r.type === 'screen' && r.picture.pose[fit] > 0))
+  await page.locator('#reviewBack').click({force: true})
+  await wait(40)
+  await page.locator('#resume').click({force: true})
+  await wait(40)
   if (!touch) {
     for (const shift of ['ShiftLeft', 'ShiftRight']) {
       await key(shift, true)

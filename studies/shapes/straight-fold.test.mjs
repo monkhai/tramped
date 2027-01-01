@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Line3, MathUtils, Vector3} from 'three'
 import {savedClips} from '../../transition/saved-clips.mjs'
+import {poses} from '../../web/flight.js'
 import {measure} from '../../web/anatomy.js'
 import {castRig} from '../../web/visuals/rig.js'
 import {figure, measurementBed} from './figure.js'
 import {bodySampler, moments} from '../rotation/body.js'
-import {foldStart, halfway} from './straight-fold.js'
+import {closeFold, foldStart, halfway} from './straight-fold.js'
 import {frameLink, readPosition, takePath} from './links.js'
 import {directions, pairs, recordings} from './motion.js'
 import {workspaces} from './workspace.js'
@@ -14,6 +15,15 @@ import {workspaces} from './workspace.js'
 const read = recordings(await savedClips())
 const folds = ['straight-tuck', 'straight-pike']
 const setFolds = ['set-tuck', 'set-pike']
+
+test('a fractional tick at the grip keeps the original tuck and pike intact', () => {
+  const start = Object.freeze({...poses.straight})
+  for (const name of ['tuck', 'pike']) {
+    const grip = Object.freeze({...poses[name]})
+    const fold = {pike: name === 'pike', fromSet: true, backward: true}
+    assert.deepEqual(closeFold(start, grip, 1 - Number.EPSILON, fold), poses[name])
+  }
+})
 
 test('a study link keeps the frame and camera without changing ordinary takes', () => {
   const library = workspaces(read, 'female')

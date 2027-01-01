@@ -76,6 +76,7 @@ export class RecordedFlight extends PlayableSpring {
       const {entryTime,entryStart,entryLimit,exitRate,exitCarry}=this.settings
       const rotation=exitRate==null?{setVersion:1}:{exitRate,exitCarry:exitCarry!==false}
       header.settings={...trampolineSettings,controlledTravel:true,...rotation,entryTime,entryStart,entryLimit}
+      if(this.settings.directionalFolds)header.settings.directionalFolds=true
       if(this.fall?.matchedEntry)header.settings.matchedEntry=true
     }
     const at=tick(this)
@@ -110,6 +111,7 @@ export function openRun(text,meter,clips,{review=false}={}){
   const g=legacy?new StudioReplayV4(trampolineSettings,meter,clips):createPracticeFlight(meter,clips)
   if(header.settings?.controlledTravel===true){
     g.settings.controlledTravel=true
+    if(header.settings.directionalFolds===true)g.settings.directionalFolds=true
     // Preview runs saved before the rate was recorded used 90% of layout.
     const {entryTime,entryStart,entryLimit,exitRate,setVersion}=header.settings
     if(setVersion!==1){

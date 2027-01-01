@@ -6,7 +6,7 @@ import {standalonePage} from '../../web/home/pages.mjs'
 const page = await standalonePage('trampoline', {__CONTACT_REVIEW__: 'true'})
 const mode = `<div id="contactMode" role="group" aria-label="Free Play motion">
   <button aria-pressed="false">Original</button>
-  <button aria-pressed="true" title="Use Shape Studio entries, takeoffs and twists">Studio</button>
+  <button aria-pressed="true" title="Use Shape Studio entries, takeoffs, directional folds and twists">Studio</button>
 </div>`
 const demos = `<div id="shapeDemos" role="group" aria-label="Free Play demos">
 <button id="watchShapes" aria-label="Watch shapes" title="Pike, tuck, straight and twist">
