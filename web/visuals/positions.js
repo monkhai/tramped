@@ -42,18 +42,20 @@ export function fittedPose(source){
   // for material work. Keep every interpolation weight finite there.
   const p={hip:0,knee:0,ankle:0,lean:0,shoulder:0,elbow:0,...source}
   const fit=1-(p.ragdoll??0)
-  const tuck=ease(p.knee,76,144)*ease(p.hip,65,115)
-  const pike=(1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97)
+  // A timed fold already coordinates flexion and the arm sweep.
+  // Other poses still infer both from the joint angles.
+  const tuck=p.tuckFit??(ease(p.knee,76,144)*ease(p.hip,65,115))
+  const pike=p.pikeFit??((1-ease(p.knee,20,72))*ease(p.lumbar??0,9,41)*ease(p.hip,46,97))
   const high=ease(p.shoulder,93,179)
   const sit=seatAmount(p)
   // When the arms start beside the body, the fingers have to go
   // around the outside of each shin. An overhead reach is already
   // in front of the shin and needs no extra swing.
   const low=1-ease(p.shoulder,40,60)
-  const sweep=ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low
+  const sweep=p.tuckFit===undefined?ease(p.knee,83,114)*(1-ease(p.knee,121,144))*low:0
   const add=(key,d)=>{p[key]=(source[key]??0)+d*fit}
   if(tuck||pike){
-    const closed=ease(tuck,.73,1)
+    const closed=p.tuckFit??ease(tuck,.73,1)
     // Fitted across the eight paintings. As the knees close, roll the
     // pelvis under, round the lower back and bring the chin toward the
     // knees. Keep the upper arm relaxed so the wrists follow the shins.
@@ -96,11 +98,11 @@ export function fittedPose(source){
   p.hold=hold*fit
   p.reach=high*fit
   p.sit=sit*fit
-  p.grab=ease(tuck,.72-.21*low,1)*(1-hold)*fit
+  p.grab=(p.shinGrip??ease(tuck,.72-.21*low,1))*(1-hold)*fit
   p.gripArc=low*fit
   // Release the calf before the knee bends away from the straight-leg fit.
-  p.cradle=ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90)
-    *(1-hold)*(1-sit)*(1-ease(p.knee,1,54))*fit
+  const calf=p.calfGrip??(ease(p.lumbar??0,24,42)*ease(source.hip??0,63,96)*ease(source.elbow??0,51,90))
+  p.cradle=calf*(1-hold)*(1-sit)*(1-ease(p.knee,1,54))*fit
   return archSpine(p)
 }
 

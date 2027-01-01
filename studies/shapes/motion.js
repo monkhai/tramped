@@ -13,6 +13,8 @@ export const directions = ['forward', 'backward']
 export const entries = ['blind', 'visible']
 export const studies = [...entries.map(side => 'entry/' + side), ...directions.map(side => 'exit/' + side)]
 export const isStudy = id => id === 'entry' || id === 'exit'
+export const isStraightFold = id => id === 'straight-tuck' || id === 'straight-pike'
+export const validMotion = (id, motion) => motion === undefined || (isStraightFold(id) && motion === 'study')
 export const isTakeoff = id => shapes.some(shape => id === 'takeoff-' + shape)
 export const isBackwardTakeoff = (id, direction) => direction === 'backward' && isTakeoff(id)
 export const validTwistArms = (id, direction, arms) => id === 'takeoff-twist' && direction === 'backward' &&
@@ -151,6 +153,14 @@ export function record(game, id, direction) {
     start = frames.length - 1
     if (keys[first]) game.release(keys[first])
     enter(to)
+    if (id === 'straight-pike') {
+      // The pike study closes 40 ms later. Keep drawing the real held
+      // pike so both motions can be inspected at the same flight tick.
+      const arrival = frames.length - 1 - start
+      const end = ticks + Math.round(.04 / game.stepSize)
+      until(() => ticks === end)
+      return cut(start, frames.length, {arrival})
+    }
   }
 
   return cut(start, frames.length, {lift: from === 'takeoff' ? lift - start : null})

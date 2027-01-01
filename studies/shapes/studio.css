@@ -115,8 +115,8 @@ header {
   justify-content: space-between;
 }
 header [data-slot=toggle-group] { display: none }
-.workspace[data-study] header [data-slot=toggle-group], header .twist-arms { display: flex }
-.twist-options { display: flex; gap: 8px }
+.workspace[data-study] header [data-slot=toggle-group], header .twist-arms, header .fold-motion { display: flex }
+.take-options { display: flex; gap: 8px }
 .heading { position: relative; gap: 14px }
 .path { display: flex; gap: 10px; align-items: center; color: var(--bright); font-weight: 500; font-size: 14px }
 .path svg { width: 14px; color: var(--muted) }
@@ -297,14 +297,16 @@ dialog p + p { margin-top: 8px }
   .mobile { display: block }
   .heading select { position: absolute; inset: 0; width: 100%; opacity: 0 }
   .heading:focus-within { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 4px }
+  header[data-fold] .take-options svg { display: none }
+  header[data-fold] [data-slot=toggle-group-item] { padding-inline: 6px }
 }
 @media (max-width: 650px) {
   .key-grip b { display: none }
   header { height: auto; padding: 8px 12px 11px; display: grid; grid-template-columns: auto auto; row-gap: 7px }
   [data-slot=toggle-group] { grid-row: 2; grid-column: 1/-1 }
-  .twist-options { grid-row: 2; grid-column: 1/-1; flex-wrap: wrap }
-  .twist-options [data-slot=toggle-group] { flex: 1 }
-  .twist-options svg { display: none }
+  .take-options { grid-row: 2; grid-column: 1/-1; flex-wrap: wrap }
+  .take-options [data-slot=toggle-group] { flex: 1 }
+  .take-options svg { display: none }
   [data-slot=toggle-group-item] { height: 29px; padding: 0 6px }
   .actions [data-slot=button] { height: 34px; width: 34px }
   .actions span { display: inline }
@@ -320,6 +322,8 @@ dialog p + p { margin-top: 8px }
   .select svg { right: 4px }
 }
 @media (max-width: 365px) {
+  header[data-fold] .take-options { gap: 4px }
+  header[data-fold] [data-slot=toggle-group-item] { font-size: 11px; padding-inline: 4px }
   .landmarks:has(button:nth-child(4)) button { font-size: 10px; padding-inline: 2px }
   .actions span, [data-slot=toggle-group-item] svg { display: none }
   .transport { display: flex; justify-content: space-between; gap: 2px }
@@ -328,7 +332,7 @@ dialog p + p { margin-top: 8px }
 @media (max-height: 500px) {
   .workspace { min-height: 270px }
   header { height: 44px; padding: 0 9px; display: flex }
-  .twist-options { flex-wrap: nowrap }
+  .take-options { flex-wrap: nowrap }
   header [data-slot=toggle-group-item] { padding: 0 6px; height: 23px; font-size: 11px }
   header [data-slot=toggle-group-item] svg, .actions span { display: none }
   footer { display: flex; gap: 12px; padding: 9px 10px; align-items: center }
@@ -348,6 +352,7 @@ dialog p + p { margin-top: 8px }
   header .actions span, header [data-slot=toggle-group-item] svg, .speed > button { display: none }
   header [data-slot=toggle-group-item] { padding: 0 4px }
   .heading, h1 { gap: 4px; font-size: 13px }
+  header[data-fold] { display: grid; height: auto; padding-block: 4px; row-gap: 2px }
   .actions { gap: 0 }
   .transport, .player { gap: 1px }
   footer { gap: 7px }
