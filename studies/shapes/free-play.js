@@ -83,14 +83,14 @@ const shapes = {...contactRun, label: 'Pike', seconds: 9.25,
   }
 }
 
-// Build height on two ordinary bounces, hold the back exit for 155 ms,
+// Build height on two ordinary bounces, hold the back set for 155 ms,
 // then tap into a half, tuck and tap again on opening. No preset spin.
 const triff = {...contactRun, label: 'Build height', seconds: 7.15,
   labelAt: jump => jump < 3 ? 'Build height' : 'Triff half in half out',
   input(game) {
     const tick = Math.round(game.total / game.stepSize)
     if (!tick) game.press('Space')
-    if (tick === 815) game.press('ArrowLeft')
+    if (tick === 810) game.press('ArrowLeft')
     if (tick === 900) {
       game.release('ArrowLeft')
       game.press('Shift')
@@ -105,12 +105,12 @@ const triff = {...contactRun, label: 'Build height', seconds: 7.15,
   }
 }
 
-// Keep Exit down through a double front and its rebound.
-const forwardExit = {...contactRun, label: 'Forward exit', seconds: 2.8,
+// Hold Set through a single front and its rebound.
+const forwardSet = {...contactRun, label: 'Forward set', seconds: 2.8,
   input(game) {
     const tick = Math.round(game.total / game.stepSize)
     if (!tick) game.press('Space')
-    if (tick === 37) game.press('ArrowRight')
+    if (tick === 40) game.press('ArrowRight')
     if (tick === 110) {
       game.release('ArrowRight')
       game.press('Shift')
@@ -120,7 +120,8 @@ const forwardExit = {...contactRun, label: 'Forward exit', seconds: 2.8,
 
 export const examples = {
   contact: contactRun,
-  exit: forwardExit,
+  set: forwardSet,
+  exit: forwardSet, // Older bookmarks
   shapes,
   triff,
   twist: twists,
@@ -496,7 +497,7 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   const amount = set * (1 - smoothstep(time - release, 0, unload))
   if (!amount) return pose
   const rest = entry?.reach ?? poses.takeoff
-  // Keep the underlying bend on the faster Exit clock after release.
+  // Keep the underlying bend on the 160 ms Set clock after release.
   // Otherwise the 300 ms front can fold the hips again as A fades out.
   // The arms and toe roll still follow their original timing.
   const bend = plan.forward && run.exitWeight

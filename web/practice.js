@@ -13,7 +13,6 @@ import {rankedSpring} from './film/ranked-picture.js'
 import {advanceSession,inputClock,postureKey} from './input-clock.js'
 import {clearControls} from './practice-controls.js'
 import {createPracticeFlight} from './practice-mode.js'
-import {exitRate} from './spring-flight.js'
 import {RecordedFlight,runLog} from './run-log.js'
 import {saveJSONL} from './save-jsonl.js'
 import {bodyMeter,poses} from './flight.js'
@@ -31,7 +30,7 @@ const {start:startFrames,invalidate}=frameLoop(canvas)
 const meter=bodyMeter(),clips=session(poses,__CLIPS__).clips
 const pads=all('[data-key]')
 const flipPads=pads.filter(button=>button.dataset.flip)
-const actions=__CONTACT_REVIEW__?{Shift:'Exit',...gameActions}:gameActions
+const actions=__CONTACT_REVIEW__?{Shift:'Set',...gameActions}:gameActions
 const gameKeys='tramped.controls.v1'
 const name=__CONTACT_REVIEW__?'tramped.controls.contact.v1':gameKeys
 const demoLink=new URLSearchParams(location.search).get('demo')
@@ -210,13 +209,13 @@ function displayKeys(){
     el.classList.toggle('long',key.length>2)
   }
   const flipKeys=label(map.ArrowLeft)+' or '+label(map.ArrowRight)
-  const exitHelp=__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' for Exit at '+
-    Math.round(exitRate*100)+'% of the layout flip rate. Fronts straighten after liftoff. Backs keep the arch. You can hold Exit through landing.':''
+  const setHelp=__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' for Set. Keep the arms up and turn slowly. '+
+    'Pull into tuck or pike after 100 ms for the full boost. Switching to layout gives normal layout speed.':''
   $('help').textContent='Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height. '+
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    (exitHelp?exitHelp+' ':'')+
+    (setHelp?setHelp+' ':'')+
     'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'
@@ -227,7 +226,7 @@ function displayKeys(){
   $('camera').title='Camera settings ('+label(map.KeyC)+')'
   $('reset').title='Recenter ('+label(map.KeyR)+')'
   if(__CONTACT_REVIEW__){
-    pads.find(b=>b.dataset.key==='Shift').title=exitHelp
+    pads.find(b=>b.dataset.key==='Shift').title=setHelp
     $('watchTriff').title='Hold '+label(map.Shift)+', half twist in, tuck, half twist out'
   }
 }
@@ -441,7 +440,7 @@ async function init(){
     const {installPreview,examples,entryExample}=await import('../studies/shapes/free-play.js')
     entryFall=installPreview(look,arenas.athlete,invalidate)
     startPreview=demoLink==='entry'?entryExample(entry.sample):Object.hasOwn(examples,demoLink)?examples[demoLink]:null
-    exampleRun=['over','under','entry','exit'].includes(demoLink)?startPreview:examples.contact
+    exampleRun=['over','under','entry','set','exit'].includes(demoLink)?startPreview:examples.contact
     $('entryEditor').href='shapes.html?athlete='+arenas.athlete+'#entry/visible?'+entryQuery(entry)
     $('watchShapes').onclick=()=>startDemo(examples.shapes)
     $('watchTwists').onclick=()=>startDemo(examples.twist)

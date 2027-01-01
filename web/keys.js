@@ -10,13 +10,13 @@ const arrow={ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}
 export const label=code=>arrow[code]||code.replace(/^(Key|Digit)/,'')
 export const standard=Object.freeze(Object.fromEntries(ids.map(k=>[k,k])))
 export const bindable=code=>typeof code==='string'&&/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space)$/.test(code)
-export function restoreBindings(map,exitEnabled=false){
+export function restoreBindings(map,setEnabled=false){
   if(!map||!ids.every(k=>bindable(map[k]))||new Set(ids.map(k=>map[k])).size!==ids.length)
     map=standard
   const restored=Object.fromEntries(ids.map(k=>[k,map[k]]))
-  if(exitEnabled){
-    // Keep the exit action ID used by recorded runs. If an older key map
-    // already uses A, give Exit a free key without displacing that action.
+  if(setEnabled){
+    // Keep the action ID used by recorded runs. If an older key map
+    // already uses A, give Set a free key without displacing that action.
     const used=new Set(Object.values(restored))
     restored.Shift=[map.Shift,'KeyA',...ids].find(code=>bindable(code)&&!used.has(code))
   }

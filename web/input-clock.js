@@ -3,7 +3,7 @@
 // A frame may have been scheduled before the latest event was dispatched.
 const localTime = stamp => stamp > 1e12 ? stamp - performance.timeOrigin : stamp
 
-// Exit keeps its recorded action ID even when bound to A. All four
+// Set keeps its recorded action ID even when bound to A. All four
 // postures need both edges of a tap, including one between two draws.
 export const postureKey=key=>key==='Shift'||key==='KeyS'||key==='KeyD'||key==='KeyF'
 

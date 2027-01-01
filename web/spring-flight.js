@@ -1,4 +1,5 @@
 import {TwistFlight} from './twist-flight.js'
+import {coastSpin,impulseRate} from './timed-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
 import {poses,signed} from './flight.js'
 import {drops} from './drops.js'
@@ -33,7 +34,8 @@ const impactPose=side=>side==='seat'?seat:drops[side]?.touch??poses.straight
 const contactPose=side=>side==='seat'?seatBend:drops[side]?.bent??bend
 const landingTarget=a=>horizontal(a)?Math.sign(a)*90:0
 const supportScale={feet:1,back:.5,front:.35,seat:.35}
-export const exitRate=1.05
+// A long, arms-up set adds a fifth of the arrow charge while held.
+const setRate=1.2
 
 // Screen right is +x. Positive roll (degrees) leans left, while positive
 // rotation (rad/s) sweeps the feet right. Neither sign changes with yaw.
@@ -107,7 +109,6 @@ export class SpringFlight extends TwistFlight {
   reset(){
     super.reset()
     this.bedTwists=null
-    this.exitSpinReference=null
     this.dynamics=this.createDynamics(this.settings.progressive?{...loadFit,progressive:true}:
       this.settings.unload?loadFit:undefined)
     this.status='ready'
@@ -164,10 +165,43 @@ export class SpringFlight extends TwistFlight {
     }
     return selected==='Shift'
   }
-  // Exit is an open hold. Only its spin uses the layout
-  // impulse. The body stays open for the entry, touchdown and rebound.
+  // Set keeps the open silhouette. The impulse clock follows a layout
+  // so closing into a grip can use exactly the same earned rotation.
   get heldShape(){return this.exitHeld?undefined:super.heldShape}
-  get impulseShape(){return this.exitHeld&&!this.turns.length?'straight':super.impulseShape}
+  get impulseShape(){
+    if(this.exitHeld&&!this.turns.length&&(this.flipped||this.settings.exitRate!=null))return 'straight'
+    return super.impulseShape
+  }
+  resetShapes(){
+    super.resetShapes()
+    this.exitSpinReference=null
+    this.setCharge=null
+    this.setBlend=0
+  }
+  changeSpin(from,to){
+    // Opening a Set brakes the actual turn. Braking the reserved layout
+    // rate instead could accelerate a lightly charged flip on release.
+    if(this.setBlend&&from==='straight'&&to==='open')this.spin=this.rotation
+    super.changeSpin(from,to)
+  }
+  // Keep the layout kick in reserve while the arms are up. On a pull,
+  // blend into that same layout clock, without making up any lost angle.
+  setScale(spin,dt){
+    const {activeShape,nextShape}=this.spinBlend
+    const opening=this.exitSpinReference!==null&&!this.heldShape&&
+      (activeShape!=='open'||nextShape!=='open')
+    // Previous recordings applied a fixed multiplier, even during a twist.
+    if(this.settings.exitRate!=null)return this.exitHeld||opening?this.settings.exitRate:1
+    if(!this.flipped)return 1
+    // Keep the long position moving until its first impulse is ready.
+    // Even a pull one tick early mustn't slow down before it accelerates.
+    if(!this.turns.length&&(this.exitHeld||opening))this.setBlend=clamp(this.setBlend+dt/blendTime)
+    else if(!this.heldShape&&!this.turns.length)this.setBlend=0
+    else if(this.kicks)this.setBlend=clamp(this.setBlend-dt/blendTime)
+    if(!this.setBlend||!spin)return 1
+    const scale=setRate*Math.min(1,Math.abs(this.setCharge/spin))
+    return 1+(scale-1)*ease(this.setBlend)
+  }
   get openNow(){
     if(!this.flipped)return false
     if(!this.settings.unload||this.activeShape!=='tuck'||this.impulseShape!=='tuck'||!this.spin)
@@ -403,7 +437,6 @@ export class SpringFlight extends TwistFlight {
     this.basePose=this.pose=this.support==='feet'?poses.takeoff:impactPose(this.support)
     this.curve=null
     this.launchRotation()
-    this.exitSpinReference=null
     this.armed=0
     // A forecast is used only for rendering and the opening cue.
     const dy=this.bodyHeight-standingPlane
@@ -538,21 +571,19 @@ export class SpringFlight extends TwistFlight {
     if(this.phase==='miss')return
     this.t+=dt
     const previousTwist=this.twist
-    const rate=this.settings.exitRate??exitRate
+    let rate=1
     if(this.phase==='bed')this.bedPose()
     else if(this.count){
-      // Spend the straight shape's normal impulse budget before scaling
-      // angular speed for the solver. Keep a separate layout-rate reference.
       this.spin=this.exitSpinReference??this.spin
+      if(this.settings.controlledTravel&&this.flipped&&this.settings.exitRate==null){
+        this.setCharge=stableValue(coastSpin(this.setCharge??impulseRate(this),dt))
+      }
       this.posture(dt)
       this.turnBody()
       const spin=this.rotationStep(dt)
-      // Releasing into neutral keeps the exit rate through the opening blend.
-      const {activeShape,nextShape}=this.spinBlend
-      const exiting=this.exitSpinReference!==null&&!this.heldShape&&
-        (activeShape!=='open'||nextShape!=='open')
-      this.exitSpinReference=this.exitHeld||exiting?spin:null
-      this.spin=this.exitSpinReference===null?spin:rate*spin
+      if(this.settings.controlledTravel)rate=this.setScale(spin,dt)
+      this.exitSpinReference=rate===1?null:spin
+      this.spin=rate*spin
     }
     this.integrate(dt,previousTwist)
     if(this.exitSpinReference!==null){

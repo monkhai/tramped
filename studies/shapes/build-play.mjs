@@ -18,7 +18,7 @@ const demos = `<div id="shapeDemos" role="group" aria-label="Free Play demos">
 </button>
 <button id="watchTriff" aria-label="Watch triff">Triff</button>
 </div>`
-const hold = `<button data-key="Shift"><kbd data-bind="Shift">A</kbd><span>Exit</span></button>`
+const hold = `<button data-key="Shift"><kbd data-bind="Shift">A</kbd><span>Set</span></button>`
 const editor = `<a id="entryEditor" target="_blank" rel="noopener">Tune entry timing and angles ↗</a>`
 const style = `<style>
 #entryEditor{display:inline-block;font-size:14px;color:var(--mint);padding:10px 0}

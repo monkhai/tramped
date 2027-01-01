@@ -271,11 +271,11 @@ test('interrupted shapes keep the joints and centre moving continuously through 
     ['queued tuck', 50, 83, [['KeyS', 56, 62], ['KeyD', 62, 64], ['KeyF', 63, 86]]],
     ['pike to tuck', 179, 208, [['ArrowLeft', 53, 120], ['Shift', 120, 126], ['KeyD', 144, 167],
       ['Space', 188, 168], ['KeyD', 181, 185], ['KeyS', 185, 236]]],
-    ['exit to tuck', 255, 292, [['ArrowRight', 105, 138], ['Shift', 163, 263], ['KeyS', 263, 269]]],
+    ['Set to tuck', 255, 292, [['ArrowRight', 105, 138], ['Shift', 163, 263], ['KeyS', 263, 269]]],
     ['seat to front', 422, 448, [['ArrowLeft', 25, 110], ['KeyD', 423]]],
     ['late tuck', 429, 459, [['ArrowLeft', 34, 110], ['Shift', 430, 434], ['KeyS', 434, 466]]],
-    ['exit to layout', 431, 448, [['ArrowLeft', 31, 110], ['Shift', 414, 433], ['KeyF', 433]]],
-    ['seat under exit', 440, 453, [['ArrowRight', 29, 110], ['Shift', 422, 424], ['KeyD', 423, 424]]],
+    ['Set to layout', 431, 448, [['ArrowLeft', 31, 110], ['Shift', 414, 433], ['KeyF', 433]]],
+    ['seat under Set', 440, 453, [['ArrowRight', 29, 110], ['Shift', 422, 424], ['KeyD', 423, 424]]],
     ['queued twist', 500, 515, [['ArrowLeft', 27, 110], ['ArrowUp', 443, 445], ['Shift', 445, 465],
       ['KeyS', 446, 450], ['KeyS', 451, 551], ['ArrowUp', 464, 483]]]
   ]) {
@@ -325,7 +325,7 @@ test('late pikes and drop transitions follow the visible support through contact
     ['female', 436, 451, .5, {entryTime: 80, entryStart: 100}, [['ArrowRight', 33, 110], ['KeyS', 437, 460]], 1],
     ['male', 857, 873, 0, {entryTime: 125}, [['ArrowRight', 31, 113], ['ArrowLeft', 468, 515],
       ['KeyD', 805, 828], ['KeyF', 837, 839], ['KeyD', 857, 877]]],
-    ['female', 855, 865, 0, {entryTime: 125, entryStart: 100}, [['ArrowLeft', 36, 111], ['Shift', 111, 502],
+    ['female', 855, 865, 0, {entryTime: 125, entryStart: 100}, [['ArrowLeft', 38, 111], ['Shift', 111, 502],
       ['ArrowLeft', 462, 523], ['KeyS', 805, 837], ['ArrowUp', 806, 825], ['Shift', 826, 832], ['KeyD', 850, 860]]],
     ['male', 855, 865, 0, {entryTime: 400}, [['ArrowUp', 94, 99],
       ['ArrowRight', 403, 497], ['KeyS', 805, 824], ['KeyD', 848, 869], ['KeyS', 862, 881]]],
@@ -347,7 +347,7 @@ test('late pikes and drop transitions follow the visible support through contact
 test('changing support in the air never adds a bounce before touchdown', t => {
   const play = playback(t, 'female')
   for (const [from, to, options, events] of [
-    [438, 456, {}, [['ArrowRight', 22, 110], ['KeyS', 409, 410], ['Shift', 410, 461]]],
+    [438, 456, {}, [['ArrowRight', 19, 110], ['KeyS', 409, 410], ['Shift', 410, 461]]],
     [444, 456, {entryTime: 125, entryLimit: 35}, [['ArrowLeft', 23, 110], ['KeyF', 431, 463],
       ['KeyD', 436, 446], ['KeyS', 444, 476]]]
   ]) {
@@ -361,7 +361,7 @@ test('changing support in the air never adds a bounce before touchdown', t => {
 
 test('a late pike release anchors the ankle after the over-rotation fit', t => {
   const play = playback(t, 'female')
-  const input = preview(sequence(['ArrowLeft', 29, 110], ['Shift', 411, 434],
+  const input = preview(sequence(['ArrowLeft', 27, 110], ['Shift', 411, 434],
     ['KeyD', 416, 435], ['Shift', 436]), {entryStart: 35, entryLimit: 15})
   const {frames} = play(input, 451, i => i >= 448, .85)
   const touch = frames.findIndex(f => f.planted)
@@ -528,7 +528,7 @@ test('the forward and backward reach keep turning through the set into each grip
   }
 })
 
-test('holding Exit keeps the backward arch, then lets go on the replay clock', t => {
+test('holding Set keeps the backward arch, then lets go on the replay clock', t => {
   const play = playback(t)
   const input = preview(back(82, 'Shift', 250))
   const frames = play(input, 290, i => i >= 120).frames
@@ -540,8 +540,8 @@ test('holding Exit keeps the backward arch, then lets go on the replay clock', t
   sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
 })
 
-test('the forward Exit opens over 160 ms from visible toe-off and stays long into entry', t => {
-  const input = preview(examples.exit.input)
+test('the forward Set opens over 160 ms from visible toe-off and stays long into entry', t => {
+  const input = preview(examples.set.input)
   for (const athlete of ['male', 'female']) {
     const play = playback(t, athlete)
     const {game, frames} = play(input, 560, i => i >= 120)
@@ -559,13 +559,14 @@ test('the forward Exit opens over 160 ms from visible toe-off and stays long int
     }
     // The landing matcher must pick up the straight hold, not the folded set.
     for (const f of frames.filter(f => f.i >= 390 && f.i <= 435)) assert.ok(f.fold < 1, 'refold at ' + f.i)
-    assert.equal(game.lastLanding.skill, 'Double front')
+    assert.equal(game.lastLanding.direction, 'front')
+    assert.ok(Math.abs(game.lastLanding.flip - 1) < .01)
     assert.equal(game.count, 2)
     sameDraws(frames, play(input, 560, i => i >= 120 && i % 17 === 0).frames)
   }
 })
 
-test('a short forward push goes from Exit into a single fold, including after a half twist', t => {
+test('a short forward push goes from Set into a single fold, including after a half twist', t => {
   // Commit only 40 ms before takeoff, then pike on the rise. Repeat
   // facing the other way with a longer set and a tuck instead.
   const cases = [
@@ -601,7 +602,7 @@ test('a short forward push goes from Exit into a single fold, including after a 
   }
 })
 
-test('releasing or tapping Exit again on the rise never replays the forward bend', t => {
+test('releasing or tapping Set again on the rise never replays the forward bend', t => {
   const play = playback(t)
   for (const holds of [[['Shift', 110, 175]], [['Shift', 150, 181]], [['Shift', 110, 168], ['Shift', 180, 195]]]) {
     const input = preview(sequence(['ArrowRight', 37, 110], ...holds))
@@ -616,7 +617,7 @@ test('releasing or tapping Exit again on the rise never replays the forward bend
   }
 })
 
-test('returning to a forward Exit keeps the arm reach from an interrupted pike', t => {
+test('returning to a forward Set keeps the arm reach from an interrupted pike', t => {
   const play = playback(t)
   for (const hold of [[['Shift', 114]], [['Shift', 114, 171], ['Shift', 186]]]) {
     const input = preview(sequence(['ArrowRight', 31, 114], ...hold, ['KeyD', 164, 186]))
@@ -632,16 +633,16 @@ test('returning to a forward Exit keeps the arm reach from an interrupted pike',
   }
 })
 
-test('a held exit can enter, land and rebound on the live and replay clocks', t => {
+test('a held Set can enter, land and rebound on the live and replay clocks', t => {
   const play = playback(t)
   for (const arrow of ['ArrowLeft', 'ArrowRight']) {
-    const input = preview(somersault(arrow, 72, 'Shift'))
+    const input = preview(somersault(arrow, 70, 'Shift'))
     const {game, frames} = play(input, 525, i => i >= 370, .25)
     const touch = frames.find(f => f.planted)
     assert.ok(touch?.draft && touch.knee > 0)
     assert.equal(game.count, 2)
     assert.equal(game.lastLanding.to, 'feet')
-    assert.ok(Math.abs(game.lastLanding.flip - 2) < .03)
+    assert.ok(Math.abs(game.lastLanding.flip - 1) < .03)
     assert.ok(game.exitHeld)
     const replay = replayRun(runLog(game.snapshot()), meter, clips)
     assert.deepEqual(replay.lastLanding, game.lastLanding)
@@ -665,7 +666,7 @@ test('a layout tap finishing on the contact tick cannot turn Shift into a closed
   assert.equal(game.lastLanding.to, 'feet')
 })
 
-test('the triff uses an exit hold and two separate half twists, including on a skipped draw', t => {
+test('the triff uses Set and two separate half twists, including on a skipped draw', t => {
   const play = playback(t)
   const input = preview(examples.triff.input)
   const {game, frames} = play(input, 1340, i => i >= 850, .25)

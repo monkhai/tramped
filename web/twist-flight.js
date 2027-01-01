@@ -63,7 +63,7 @@ export class TwistFlight extends TimedFlight {
     if(!pull)return
     this.wrapArms(pull,0,0)
   }
-  // Exit uses the straight impulse, but its arms are still overhead.
+  // Set earns the straight impulse, but the arms are still overhead.
   // Starting a wrap used to discard the entire set until the last tick
   // of the blend. Keep the completed share on its original clock.
   pendingExit(){
@@ -83,7 +83,7 @@ export class TwistFlight extends TimedFlight {
       if(turn.curve===layoutCurve){
         // Sample before the wrap adds its temporary flip boost. Reopening
         // the arms or releasing F can't buy a faster clock on this bounce.
-        // An exit hold scales somersault rotation but shares the layout
+        // A set slows somersault rotation but shares the layout
         // clock for yaw, including the cost sampled before a wrap.
         const setup=!last&&this.pendingExit()
         if(setup)turn.exitSetup=setup
@@ -120,22 +120,25 @@ export class TwistFlight extends TimedFlight {
       this.pendingSpin+=setup.impulse
       this.kicks=1
     }
-    const before=this.spinBlend
-    if(this.impulseShape!=='pike')this.straightLead=0
-    else if(this.flipped&&before.activeShape==='open'&&before.nextShape==='straight'&&
-        Math.abs(this.t-dt-before.blendElapsed)<1e-9){
+    const before=this.spinBlend,desired=this.impulseShape
+    // A partial Set has the same clock as the existing layout-to-pike
+    // lead, including for tuck and for sets started after toe-off.
+    const setting=this.exitSpinReference!=null&&this.settings.exitRate==null
+    if(!folded(desired)||before.nextShape!==desired)this.straightLead=0
+    if(this.flipped&&folded(desired)&&before.activeShape==='open'&&before.nextShape==='straight'&&
+        (setting||desired==='pike'&&Math.abs(this.t-dt-before.blendElapsed)<1e-9)){
       // The first sampled tick belongs to toe-off itself.
       this.straightLead=MathUtils.smoothstep(before.blendElapsed,dt,blendTime)
     }
     super.updateShape(dt)
-    if(this.straightLead&&this.activeShape==='pike'){
+    if(this.straightLead&&this.activeShape===desired){
       // Only the completed part of the straight setup gets a second
       // impulse. Spend the same fraction of the remaining shape budget.
       const {spin,pendingSpin,kicks}=this
-      const folded={spin,pendingSpin,kicks}
-      super.changeSpin('straight','pike',folded)
-      this.pendingSpin=MathUtils.lerp(pendingSpin,folded.pendingSpin,this.straightLead)
-      this.kicks=MathUtils.lerp(kicks,folded.kicks,this.straightLead)
+      const grip={spin,pendingSpin,kicks}
+      super.changeSpin('straight',this.activeShape,grip)
+      this.pendingSpin=MathUtils.lerp(pendingSpin,grip.pendingSpin,this.straightLead)
+      this.kicks=MathUtils.lerp(kicks,grip.kicks,this.straightLead)
       this.straightLead=0
     }
   }
@@ -196,7 +199,7 @@ export class TwistFlight extends TimedFlight {
     }
     this.wrapExit=null
     this.foldBrake=null
-    if(this.straightLead&&from==='open'&&to==='pike'){
+    if(this.straightLead&&from==='open'&&folded(to)){
       const {spin,pendingSpin,kicks}=this
       const layout={spin,pendingSpin,kicks}
       super.changeSpin(from,'straight',layout)

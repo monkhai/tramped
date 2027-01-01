@@ -33,7 +33,7 @@ test('restoring keys preserves custom bindings, including A assigned to tuck',()
   assert.equal(lookup(restored,'KeyA'),'KeyS')
 })
 
-test('the standard game leaves A free and has no Exit action',()=>{
+test('the standard game leaves A free and has no Set action',()=>{
   assert.equal(lookup(standard,'KeyA'),undefined)
   assert.throws(()=>assign(standard,'KeyA','KeyB'),RangeError)
   assert.throws(()=>assign(standard,'Shift','KeyA'),RangeError)
@@ -50,7 +50,7 @@ test('the contact preview maps A to the recorded exit action and ignores both Sh
   }
 })
 
-test('Exit keeps existing A bindings usable and participates in saved key swaps',()=>{
+test('Set keeps existing A bindings usable and participates in saved key swaps',()=>{
   const custom={...standard,KeyS:'KeyA'}
   const preview=restoreBindings(custom,true)
   assert.deepEqual(preview,{...custom,Shift:'KeyS'})

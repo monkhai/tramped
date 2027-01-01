@@ -13,6 +13,8 @@ export function impulseRate({spin,pendingSpin},reference=spin){
   return reference+pendingSpin*impulseResponse
 }
 
+export const coastSpin=(spin,dt)=>spin*Math.exp(-dragPerSecond*dt)
+
 function advanceBlend(state,desired,turn,dt,fullPikeMotion){
   const {activeShape:from,nextShape:to}=state
   if(desired!==to){
@@ -137,7 +139,7 @@ export class TimedFlight extends ReleaseFlight {
     }
   }
   rotationStep(dt){
-    this.spin=impulseRate(this)*Math.exp(-dragPerSecond*dt)
+    this.spin=coastSpin(impulseRate(this),dt)
     this.pendingSpin=0
     return this.spin
   }

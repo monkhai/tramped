@@ -1,6 +1,6 @@
 import {commands} from './flight.js'
 import {releaseTick} from './release-flight.js'
-import {exitRate,trampolineSettings} from './spring-flight.js'
+import {trampolineSettings} from './spring-flight.js'
 import {PlayableSpring} from './visuals/spring-frame.js'
 import {createPracticeFlight} from './practice-mode.js'
 import {rulesVersion} from './ranked/version.js'
@@ -73,9 +73,9 @@ export class RecordedFlight extends PlayableSpring {
     const header={type:'run',format,version,rulesVersion,revision,tickMs,arena,athlete,view,
       safetyPlatforms:this.initialPlatforms,settings:trampolineSettings}
     if(this.settings.controlledTravel){
-      const {entryTime,entryStart,entryLimit,exitRate:rate=exitRate}=this.settings
-      const exitCarry=this.settings.exitCarry!==false
-      header.settings={...trampolineSettings,controlledTravel:true,exitRate:rate,exitCarry,entryTime,entryStart,entryLimit}
+      const {entryTime,entryStart,entryLimit,exitRate,exitCarry}=this.settings
+      const rotation=exitRate==null?{setVersion:1}:{exitRate,exitCarry:exitCarry!==false}
+      header.settings={...trampolineSettings,controlledTravel:true,...rotation,entryTime,entryStart,entryLimit}
       if(this.fall?.matchedEntry)header.settings.matchedEntry=true
     }
     const at=tick(this)
@@ -104,10 +104,12 @@ export function replayRun(text,meter,clips,onTick){
   if(header.settings?.controlledTravel===true){
     g.settings.controlledTravel=true
     // Preview runs saved before the rate was recorded used 90% of layout.
-    const {entryTime,entryStart,entryLimit,exitRate:rate=.9}=header.settings
-    if(rate===.9||rate===exitRate)g.settings.exitRate=rate
-    // Earlier previews dropped an unfinished Exit on the first twist.
-    g.settings.exitCarry=header.settings.exitCarry===true
+    const {entryTime,entryStart,entryLimit,exitRate,setVersion}=header.settings
+    if(setVersion!==1){
+      g.settings.exitRate=exitRate===1.05?1.05:.9
+      // Earlier previews dropped an unfinished Exit on the first twist.
+      g.settings.exitCarry=header.settings.exitCarry===true
+    }
     if(validEntrySetting('time',entryTime))g.settings.entryTime=entryTime
     if(validEntrySetting('start',entryStart))g.settings.entryStart=entryStart
     if(validEntrySetting('limit',entryLimit))g.settings.entryLimit=entryLimit

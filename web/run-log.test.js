@@ -130,7 +130,7 @@ test('shape taps keep both timestamps through a stall just before landing',()=>{
   }
 })
 
-test('an early half twist preserves the Exit buildup only in new preview recordings',()=>{
+test('Set and the previous Exit versions preserve their own early half-twist timing',()=>{
   const g=new RecordedFlight(meter,clips)
   g.settings.controlledTravel=true
   g.press('Space')
@@ -147,8 +147,14 @@ test('an early half twist preserves the Exit buildup only in new preview recordi
     if(i===18)compare(g,runLog(g.snapshot()))
   }
   const snapshot=g.snapshot()
-  assert.equal(snapshot.header.settings.exitCarry,true)
+  assert.equal(snapshot.header.settings.setVersion,1)
   const current=compare(g,runLog(snapshot))
+  delete snapshot.header.settings.setVersion
+  snapshot.header.settings.exitRate=1.05
+  snapshot.header.settings.exitCarry=true
+  const previous=replayRun(runLog(snapshot),meter,clips)
+  assert.equal(Math.round(previous.rotation*180/Math.PI),744)
+  assert.ok(previous.angle>current.angle)
   delete snapshot.header.settings.exitCarry
   const old=replayRun(runLog(snapshot),meter,clips)
   assert.equal(Math.round(current.rotation*180/Math.PI),744)
@@ -156,7 +162,7 @@ test('an early half twist preserves the Exit buildup only in new preview recordi
   assert.equal(old.kicks,current.kicks)
 })
 
-test('exit holds round-trip in contact logs and old quarter taps still replay',()=>{
+test('Set round-trips in preview logs and old Exit speeds and quarter taps still replay',()=>{
   const g=new RecordedFlight(meter,clips)
   g.settings.controlledTravel=true
   g.press('Space')
@@ -171,11 +177,16 @@ test('exit holds round-trip in contact logs and old quarter taps still replay',(
   const held=runLog(snapshot)
   assert.ok(read(held).some(r=>r.key==='Shift'&&r.down))
   assert.equal(compare(g,held).exitHeld,true)
-  assert.equal(read(held)[0].settings.exitRate,1.05)
+  assert.equal(read(held)[0].settings.setVersion,1)
+  assert.equal(read(held)[0].settings.exitRate,undefined)
+  delete snapshot.header.settings.setVersion
+  snapshot.header.settings.exitRate=1.05
+  const previous=replayRun(runLog(snapshot),meter,clips)
+  assert.ok(previous.rotation>g.rotation)
   // The same input sequence from an untagged preview used 90% of layout.
   delete snapshot.header.settings.exitRate
   const legacy=replayRun(runLog(snapshot),meter,clips)
-  assert.ok(Math.abs(legacy.rotation/g.rotation-.9/1.05)<1e-6)
+  assert.ok(Math.abs(legacy.rotation/previous.rotation-.9/1.05)<1e-6)
   g.release('Shift')
   g.advance(.1)
   assert.equal(compare(g,runLog(g.snapshot())).exitHeld,false)
