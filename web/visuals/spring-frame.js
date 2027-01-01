@@ -252,7 +252,10 @@ function recordExit(g,dt){
   if(held===!!g.exitInput?.held)return
   const time=g.total-dt
   const from=g.t<=dt+1e-9 ? 1 : exitAmount(g.exitInput,time)
-  g.exitInput={time,from,held}
+  // Releasing or tapping again must not bring back a slower takeoff
+  // bend. Preserve how far the hold reached, even between draws.
+  const peak=Math.max(g.exitInput?.peak??0,from)
+  g.exitInput={time,from,held,peak}
 }
 
 // A checkpoint can be retained for a late key release. Never recycle a

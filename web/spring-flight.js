@@ -164,7 +164,7 @@ export class SpringFlight extends TwistFlight {
     }
     return selected==='Shift'
   }
-  // Shift holds the takeoff posture. Only its spin uses the layout
+  // Exit is an open hold. Only its spin uses the layout
   // impulse. The body stays open for the entry, touchdown and rebound.
   get heldShape(){return this.exitHeld?undefined:super.heldShape}
   get impulseShape(){return this.exitHeld&&!this.turns.length?'straight':super.impulseShape}

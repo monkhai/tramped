@@ -210,8 +210,8 @@ function displayKeys(){
     el.classList.toggle('long',key.length>2)
   }
   const flipKeys=label(map.ArrowLeft)+' or '+label(map.ArrowRight)
-  const exitHelp=__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' to keep the takeoff posture at '+
-    Math.round(exitRate*100)+'% of the layout flip rate. You can keep it held through landing.':''
+  const exitHelp=__CONTACT_REVIEW__?'Hold '+label(map.Shift)+' for Exit at '+
+    Math.round(exitRate*100)+'% of the layout flip rate. Fronts straighten after liftoff. Backs keep the arch. You can hold Exit through landing.':''
   $('help').textContent='Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height. '+
     'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
@@ -441,7 +441,7 @@ async function init(){
     const {installPreview,examples,entryExample}=await import('../studies/shapes/free-play.js')
     entryFall=installPreview(look,arenas.athlete,invalidate)
     startPreview=demoLink==='entry'?entryExample(entry.sample):Object.hasOwn(examples,demoLink)?examples[demoLink]:null
-    exampleRun=['over','under','entry'].includes(demoLink)?startPreview:examples.contact
+    exampleRun=['over','under','entry','exit'].includes(demoLink)?startPreview:examples.contact
     $('entryEditor').href='shapes.html?athlete='+arenas.athlete+'#entry/visible?'+entryQuery(entry)
     $('watchShapes').onclick=()=>startDemo(examples.shapes)
     $('watchTwists').onclick=()=>startDemo(examples.twist)

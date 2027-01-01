@@ -1061,7 +1061,8 @@ async function playableShapes() {
 async function playableTwists(touch) {
   const page = await open(touch)
   await page.clock.install()
-  await page.goto(new URL('../contact.html' + (touch ? '?demo=twist' : ''), url).href)
+  await page.goto(new URL('../contact.html?demo=' + (touch ? 'twist' : 'exit'), url).href)
+  await page.locator('#demo[aria-label="End demo"]').waitFor()
   await page.locator('canvas[data-phase]').waitFor()
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500))
   const watch = role(page, 'button', 'Watch twists')
@@ -1072,7 +1073,19 @@ async function playableTwists(touch) {
   assert.match(await exitPad.getAttribute('title'), /Hold A .*105% of the layout flip rate/)
   const keys = page.locator('.pads kbd')
   assert.deepEqual(await keys.allTextContents(), ['A', 'S', 'D', 'F', 'Space', '←', '↑', '→'])
-  if (!touch) await watch.click({force: true})
+  if (!touch) {
+    assert.equal(await mode.textContent(), 'Forward exit')
+    for (let i = 0; i < 40 && await canvas.getAttribute('data-bounce') !== '2'; i++) {
+      await page.clock.fastForward(100)
+    }
+    assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+    assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(), ['Double front layout'])
+    await role(page, 'button', 'End demo').click({force: true})
+    await role(page, 'button', 'Watch sequence').click({force: true})
+    assert.equal(await mode.textContent(), 'Forward exit')
+    await role(page, 'button', 'End demo').click({force: true})
+    await watch.click({force: true})
+  }
   assert.equal(await mode.textContent(), 'Bent arms')
   assert.equal(await watch.isHidden(), true)
   if (!touch) {
@@ -1129,13 +1142,13 @@ async function playableTwists(touch) {
   await key('Space', false)
 
   // Compare at the same point on the rise with the same half-second charge.
-  async function launchHeld(shape) {
+  async function launchHeld(shape, arrow = 'ArrowLeft') {
     await page.keyboard.press('KeyR')
     await key('Space', true)
     await wait(255)
-    await key('ArrowLeft', true)
+    await key(arrow, true)
     await wait(500)
-    await key('ArrowLeft', false)
+    await key(arrow, false)
     await key(shape, true)
     await wait(375)
     return Number(await canvas.getAttribute('data-flip-rate'))
@@ -1168,6 +1181,17 @@ async function playableTwists(touch) {
   assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(), ['Double back layout'])
   await key(exit, false)
   await key('Space', false)
+  // Repeat the same half-second charge facing forward, on keys and pads.
+  const frontRate = await launchHeld(exit, 'ArrowRight')
+  assert.ok(frontRate < 0)
+  await wait(250)
+  await snap(page, touch ? 'free-play-touch-forward-exit' : 'free-play-forward-exit')
+  await wait(2225)
+  assert.equal(await canvas.getAttribute('data-bounce'), '2')
+  assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+  assert.deepEqual(await page.locator('#skillTally .skill-name').allTextContents(), ['Double front layout'])
+  await key(exit, false)
+  await key('Space', false)
   if (!touch) {
     for (const shift of ['ShiftLeft', 'ShiftRight']) {
       await key(shift, true)
@@ -1180,7 +1204,7 @@ async function playableTwists(touch) {
     await role(page, 'button', 'Assign Exit').click({force: true})
     await page.keyboard.press('KeyS')
     assert.deepEqual((await keys.allTextContents()).slice(0, 2), ['S', 'A'])
-    assert.match(await exitPad.getAttribute('title'), /Hold S to keep the takeoff posture at 105%/)
+    assert.match(await exitPad.getAttribute('title'), /Hold S for Exit at 105%/)
     assert.ok((await page.locator('#help').textContent()).includes(await exitPad.getAttribute('title')))
     assert.match(await page.locator('#watchTriff').getAttribute('title'), /^Hold S,/)
     await page.locator('#restoreKeys').click({force: true})

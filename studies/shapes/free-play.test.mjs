@@ -528,17 +528,55 @@ test('the forward and backward reach keep turning through the set into each grip
   }
 })
 
-test('Shift holds each toe-off pose without a dip, then lets go on the replay clock', t => {
+test('holding Exit keeps the backward arch, then lets go on the replay clock', t => {
   const play = playback(t)
-  for (const [arrow, spine, fold, shoulder] of [['ArrowLeft', -26, -3.5, 180], ['ArrowRight', 13, 42, 116]]) {
-    const input = preview(somersault(arrow, 82, 'Shift', 250))
-    const frames = play(input, 290, i => i >= 120).frames
-    for (const f of frames.filter(f => f.i >= 142 && f.i <= 250)) {
-      assert.ok(Math.abs(f.spine - spine) < .15 && Math.abs(f.fold - fold) < .15, 'lost set at ' + f.i)
-      assert.ok(Math.abs(f.shoulder - shoulder) < .15 && f.knee === 0)
+  const input = preview(back(82, 'Shift', 250))
+  const frames = play(input, 290, i => i >= 120).frames
+  for (const f of frames.filter(f => f.i >= 142 && f.i <= 250)) {
+    assert.ok(Math.abs(f.spine + 26) < .15 && Math.abs(f.fold + 3.5) < .15, 'lost set at ' + f.i)
+    assert.ok(Math.abs(f.shoulder - 180) < .15 && f.knee === 0)
+  }
+  assert.ok(Math.abs(frames.at(-1).spine) < .01)
+  sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
+})
+
+test('the forward Exit opens over 200 ms from visible toe-off and stays long into entry', t => {
+  const input = preview(examples.exit.input)
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    const {game, frames} = play(input, 560, i => i >= 120)
+    const lift = frames.findIndex(f => f.count === 1 && !f.planted && f.point > .98)
+    assert.ok(lift > 0 && frames[lift - 1].planted)
+    const flight = frames.slice(lift, lift + 201)
+    for (const [tick, fold, spine] of [[0, 42, 13], [20, 21, 6.5], [40, 0, 0], [200, 0, 0]]) {
+      assert.ok(Math.abs(flight[tick].fold - fold) < 1e-6, 'hip at ' + tick)
+      assert.ok(Math.abs(flight[tick].spine - spine) < 1e-6, 'spine at ' + tick)
     }
-    assert.ok(Math.abs(frames.at(-1).spine) < .01)
-    sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
+    for (const [i, f] of flight.entries()) {
+      assert.ok(Math.abs(f.shoulder - 116) < .01 && f.knee === 0)
+      if (i) assert.ok(f.fold <= flight[i - 1].fold + 1e-6, 'hips close at ' + f.i)
+      if (i >= 40) assert.ok(Math.abs(f.chest - f.leg) < .1)
+    }
+    // The landing matcher must pick up the straight hold, not the folded set.
+    for (const f of frames.filter(f => f.i >= 390 && f.i <= 435)) assert.ok(f.fold < 1, 'refold at ' + f.i)
+    assert.equal(game.lastLanding.skill, 'Double front')
+    assert.equal(game.count, 2)
+    sameDraws(frames, play(input, 560, i => i >= 120 && i % 17 === 0).frames)
+  }
+})
+
+test('releasing or tapping Exit again on the rise never replays the forward bend', t => {
+  const play = playback(t)
+  for (const holds of [[['Shift', 110, 175]], [['Shift', 150, 181]], [['Shift', 110, 168], ['Shift', 180, 195]]]) {
+    const input = preview(sequence(['ArrowRight', 37, 110], ...holds))
+    const {frames} = play(input, 230, i => i >= 141, .5)
+    for (let i = 1; i < frames.length; i++) {
+      const a = frames[i - 1], b = frames[i]
+      assert.ok(b.fold <= a.fold + 1e-6 && b.spine <= a.spine + 1e-6, 'reversal at ' + b.i)
+      assert.ok(Math.abs(b.fold - a.fold) < 3, 'snap at ' + b.i)
+    }
+    assert.ok(Math.abs(frames.at(-1).fold) < .01)
+    sameDraws(frames, play(input, 230, i => i >= 141 && i % 19 === 0, .5).frames)
   }
 })
 
