@@ -301,6 +301,54 @@ test('a second jump can change direction without moving the planted foot', t => 
   for (const f of frames) assert.ok(Math.abs(f.ankleX - frames[0].ankleX) < .003, 'foot slid at ' + f.i)
 })
 
+test('Set edges and the next flip share one ankle anchor through compression', t => {
+  // Change Set on either side of the visible plant. The last case
+  // commits the opposite direction while the previous Set is still down.
+  const play = playback(t)
+  for (const keys of [
+    [['ArrowLeft', 31, 118], ['Shift', 440, 450], ['ArrowRight', 424, 481]],
+    [['ArrowLeft', 31, 109], ['Shift', 428, 438], ['ArrowRight', 422, 480]],
+    [['ArrowLeft', 31, 101], ['Shift', 101, 437], ['ArrowRight', 420, 479]],
+    [['ArrowLeft', 31, 101], ['Shift', 101, 471], ['ArrowRight', 382, 454]],
+    [['ArrowLeft', 14, 109], ['KeyD', 109, 344], ['Shift', 399, 409], ['ArrowRight', 420, 479]]
+  ]) {
+    const input = preview(sequence(...keys))
+    const {frames, game} = play(input, 522, i => i >= 395, .35)
+    const loaded = frames.filter(f => f.i >= 430 && f.i < 470 && f.planted)
+    assert.ok(loaded.length >= 28 && game.count === 2)
+    for (const f of loaded) {
+      assert.ok(Math.abs(f.ankleX - loaded[0].ankleX) < 1e-6, 'ankle slid at ' + f.i)
+    }
+    for (let i = 2; i < frames.length && frames[i].i < 470; i++) {
+      const a = frames[i - 2], b = frames[i - 1], c = frames[i]
+      assert.ok(Math.abs(c.y - 2 * b.y + a.y) < .01, 'height skipped at ' + c.i)
+      assert.ok(Math.abs(c.shoulder - b.shoulder) < 7, 'arms jumped at ' + c.i)
+    }
+    sameDraws(frames, play(input, 522, i => i >= 420 && i % 13 === 0, .35).frames)
+    const replay = replayRun(runLog(game.snapshot({athlete: 'male'})), meter, clips)
+    assert.deepEqual(replay.lastLanding, game.lastLanding)
+    assert.equal(replay.angle, game.angle)
+  }
+})
+
+test('a grip or twist interrupting Set joins the actual landing without a one-frame pose change', t => {
+  const play = playback(t, 'female')
+  const set = [['ArrowLeft', 31, 101], ['Shift', 101]]
+  for (const keys of [
+    [...set, ['KeyS', 435, 443]], [...set, ['ArrowUp', 426, 434]],
+    [['ArrowUp', 426, 434]], [['KeyF', 426, 434]]
+  ]) {
+    const input = preview(sequence(...keys, ['ArrowRight', 420, 479]))
+    const {frames} = play(input, 467, i => i >= 423, .35)
+    for (let i = 1; i < frames.length; i++) {
+      const a = frames[i - 1], b = frames[i]
+      assert.ok(Math.abs(b.headX - a.headX) < .045 && Math.abs(b.y - a.y) < .06, 'body jumped at ' + b.i)
+      assert.ok(Math.abs(b.shoulder - a.shoulder) < 10 && Math.abs(b.knee - a.knee) < 16, 'pose jumped at ' + b.i)
+    }
+    sameDraws(frames, play(input, 467, i => i >= 423 && i % 7 === 0, .35).frames)
+  }
+})
+
 test('leaving the seat in tuck keeps rising through the first airborne frame', t => {
   const play = playback(t, 'female')
   const input = preview(sequence(['KeyD', 189, 462], ['ArrowLeft', 486, 541], ['Shift', 517, 518],
@@ -557,6 +605,24 @@ test('holding Set keeps the backward arch, then lets go on the replay clock', t 
   }
   assert.ok(Math.abs(frames.at(-1).spine) < .01)
   sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
+})
+
+test('the forward push reaches Set once with the sock on the sheet', t => {
+  const input = preview(sequence(['ArrowRight', 26, 114], ['Shift', 112, 149]))
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    const {frames} = play(input, 148, i => i >= 103, 0, true)
+    const loaded = frames.filter(f => f.planted)
+    assert.ok(loaded.length > 34 && loaded[0].shoulder < 0)
+    assert.ok(Math.abs(frames.at(-1).shoulder - 116) < .01)
+    for (let i = 1; i < frames.length; i++) {
+      assert.ok(frames[i].shoulder >= frames[i - 1].shoulder - .01, 'arms reverse at ' + frames[i].i)
+    }
+    for (const f of loaded.slice(1)) {
+      assert.ok(Math.abs(f.slip) < .001 && Math.abs(f.gap) < .0001, 'sock moved at ' + f.i)
+    }
+    sameDraws(frames, play(input, 148, i => i >= 103 && i % 9 === 0).frames)
+  }
 })
 
 test('the forward Set opens over 160 ms from visible toe-off and stays long into entry', t => {
@@ -1163,6 +1229,54 @@ test('redisplaying a renewed push does not depend on the last drawn pose', t => 
     const full = play(input, tick + 80, i => i >= tick - 220, .25).frames
     const partial = play(input, tick + 80, i => i >= tick - 220 && i % 9 === 5, .25).frames
     sameDraws(full, partial)
+  }
+})
+
+test('restarting Jump during a connection follows the same stance on a skipped draw', t => {
+  const play = playback(t)
+  for (const [arrow, release, jump, commit] of [
+    ['ArrowLeft', 109, 476, 480], ['ArrowRight', 113, 484, 480], ['ArrowRight', 109, 502, 482]
+  ]) {
+    const input = preview(sequence([arrow, 31, release], ['Space', jump, 423], ['ArrowRight', 422, commit]))
+    const {frames} = play(input, jump + 32, i => i >= 450, .35)
+    const skipped = play(input, jump + 32, i => i === 450 || i > jump, .35)
+    sameDraws(frames, skipped.frames)
+    for (let i = 2; i < frames.length; i++) {
+      const a = frames[i - 2], b = frames[i - 1], c = frames[i]
+      if (c.i < jump || !c.planted) continue
+      assert.ok(Math.abs(c.x - 2 * b.x + a.x) < .003, 'pivot skipped at ' + c.i)
+      assert.ok(Math.abs(c.headX - 2 * b.headX + a.headX) < .01, 'head skipped at ' + c.i)
+    }
+  }
+})
+
+test('a low flip releases the sheet before the next shape changes the collision height', t => {
+  // Jump comes back late enough that the next flight barely clears
+  // the sheet. The previous toe roll used to last almost to the apex.
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [first, second, key, press] of [
+      ['ArrowRight', 'ArrowRight', 'KeyD', 532],
+      ['ArrowLeft', 'ArrowRight', 'KeyS', 524],
+      ['ArrowLeft', 'ArrowLeft', 'Shift', 558],
+      ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 523],
+      ['ArrowLeft', 'ArrowLeft', 'KeyF', 553]
+    ]) {
+      const forward = first === 'ArrowRight'
+      const input = preview(sequence([first, 31, 109], ['Space', forward ? 502 : 503, 423],
+        [second, 422, forward ? 482 : 481], [key, press, 640]))
+      const {frames, game} = play(input, 572, i => i >= 514, .35)
+      assert.equal(game.count, 2)
+      assert.ok(frames[0].planted && !frames.at(-1).planted)
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1], b = frames[i]
+        assert.ok(Math.abs(b.y - a.y) < .04, key + ' lifted the centre at ' + b.i)
+        assert.ok(Math.abs(b.shoulder - a.shoulder) < 16, key + ' snapped the arms at ' + b.i)
+        assert.ok(Math.abs(b.headX - a.headX) < .05, key + ' moved the head at ' + b.i)
+        assert.ok(Math.abs(b.ankleX - a.ankleX) < .06, key + ' moved the foot at ' + b.i)
+      }
+      sameDraws(frames, play(input, 572, i => i >= 514 && i % 11 === 0, .35).frames)
+    }
   }
 })
 

@@ -233,9 +233,12 @@ export function reboundFrames(frames, direction, rig, entry, {extension = poses.
     if (standing) {
       const swing = smoothstep(t, 0, .8)
       for (const key of ['shoulder', 'spread', 'elbow']) pose[key] = lerp(start.pose[key], entry.reach[key], swing)
-      if (direction === 'forward') pose.shoulder = lerp(pose.shoulder, target.shoulder, t * t)
+      // The live push already blends from the neutral arm swing. Aim
+      // that swing directly at the forward reach before fitting the foot.
+      if (longFront) pose.shoulder = lerp(start.pose.shoulder, target.shoulder, smoothstep(t, 0, .75))
+      else if (direction === 'forward') pose.shoulder = lerp(pose.shoulder, target.shoulder, t * t)
     } else {
-      pose.shoulder = lerp(start.pose.shoulder, target.shoulder, t * t)
+      pose.shoulder = lerp(start.pose.shoulder, target.shoulder, longFront ? smoothstep(t, 0, 1) : t * t)
       pose.elbow = lerp(start.pose.elbow, 0, push)
     }
     pose.knee = lerp(legs.knee, 0, push)
