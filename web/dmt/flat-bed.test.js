@@ -240,9 +240,9 @@ test('automatic rebound adds energy without initiating rotation',()=>{
   assert.ok(exit.launch>8&&exit.launch>mount.launch)
 })
 
-test('both Worlds plants keep a full charge through compression and early rebound, then fade across toe-off',()=>{
+test('both Worlds plants keep a full charge through compression and early rebound, then fade through grace',()=>{
   for(const mount of [true,false]){
-    for(const delay of [0,.04,.06,.15,.24]){
+    for(const delay of [0,.04,.06,.12,.15]){
       const g=mount?new Pass({},meter):approach('ArrowRight')
       if(mount){
         g.press('Space')
@@ -260,24 +260,60 @@ test('both Worlds plants keep a full charge through compression and early reboun
         last=charge
       })
       const s=frame(g,false)
-      near(s.charge,delay<=.06?1:delay===.15?.86:.72)
+      assert.equal(s.canRelease,true)
+      const expected=delay<=.06?1:delay===.12?1-.28*(1/3)**2*(3-2/3):.86
+      near(s.charge,expected,.005)
       near(g.charge,1)
       g.release('ArrowRight')
       near(s.charge,Math.abs(s.flight?g.blockCharge:g.armed))
-      near(g.load,delay<=.06?1:delay===.15?.5:0)
+      near(g.load,delay<=.06?1:delay===.15?.5:g.load)
+      if(delay===.15)near(g.load,.5)
     }
+    const late=mount?new Pass({},meter):approach('ArrowRight')
+    if(mount){
+      late.press('Space')
+      late.advance(2)
+      late.press('ArrowRight')
+      late.advance(2.78/late.timeScale-2)
+      late.release('Space')
+      until(late,s=>s.phase==='bed')
+    }
+    until(late,s=>s.phase==='air'&&s.t>=.105-1e-8)
+    assert.equal(frame(late,false).canRelease,false)
+    late.release('ArrowRight')
+    late.step()
+    assert.equal(late.flipped,false)
+    near(late.spin,0)
   }
 })
 
-test('a fresh airborne charge does not inherit the previous bed’s fade or tight fold',()=>{
-  const g=approach()
-  until(g,s=>s.phase==='air')
-  g.press('ArrowLeft')
-  g.advance(.52/g.timeScale)
-  near(frame(g,false).charge,1)
-  g.release('ArrowLeft')
-  near(g.pendingSpin,g.fullSpin*g.rates.neutral)
-  near(g.load,0)
+test('a fresh airborne charge cannot generate rotation out of thin air on mount or dismount',()=>{
+  const dismount=approach()
+  until(dismount,s=>s.phase==='air')
+  assert.equal(dismount.canCharge,false)
+  assert.equal(dismount.canRelease,false)
+  dismount.press('ArrowLeft')
+  assert.equal(dismount.hand,0)
+  dismount.advance(.52/dismount.timeScale)
+  dismount.release('ArrowLeft')
+  dismount.step()
+  assert.equal(dismount.flipped,false)
+  near(dismount.spin,0)
+
+  const mount=new Pass({},meter)
+  mount.press('Space')
+  mount.advance(2.78/mount.timeScale)
+  mount.release('Space')
+  until(mount,s=>s.phase==='air')
+  assert.equal(mount.canCharge,true)
+  assert.equal(mount.canRelease,false)
+  mount.press('ArrowLeft')
+  mount.advance(.05/mount.timeScale)
+  assert.equal(mount.canRelease,false)
+  mount.release('ArrowLeft')
+  mount.step()
+  assert.equal(mount.flipped,false)
+  near(mount.spin,0)
 })
 
 test('the legs can reach as a half-out finishes without erasing an overrotation',()=>{

@@ -51,7 +51,7 @@ function support(g){
 // Version and bed identify the physics in exported recordings. They are
 // fixed for every live pass, example and replay.
 export const passSettings=Object.freeze({...maxStats,unload:true,auto:true,recover:false,
-  progressive:false,focus:false,flatBed:'worlds',rotationVersion:11,speed:.85})
+  progressive:false,focus:false,flatBed:'worlds',rotationVersion:12,speed:.85})
 
 export class Pass extends MiniFlight {
   constructor({spotter=false,routine}={},meter=bodyMeter(),clips){
@@ -114,7 +114,13 @@ export class Pass extends MiniFlight {
   get canCharge(){
     if(this.phase==='ready'||this.ended||this.entry||this.setup?.flip)return false
     if(this.phase==='bed')return !this.queuedFlip
-    return this.phase!=='air'||this.leg!=='Dismount'||!this.flipped&&this.v>0
+    return this.phase!=='air'||this.leg!=='Dismount'
+  }
+  get canRelease(){
+    if(this.phase==='ready'||this.ended||this.entry)return false
+    if(this.settingUp)return !this.setup?.flip
+    if(this.leg==='Entry'&&this.phase==='air')return false
+    return super.canRelease
   }
   get stage(){return this.phase==='hurdle'||this.phase==='run'?this.phase:super.stage}
   contact(){
@@ -167,10 +173,10 @@ export class Pass extends MiniFlight {
   }
   // A held direction can use the block throughout compression and for
   // the first 60 ms of the rise. Fade the extra charge over 180 ms,
-  // including across toe-off, so a single tick never drops the bonus.
+  // including across toe-off through the post-takeoff grace window.
   // A new airborne charge doesn't belong to the previous bed.
   get releasingBlock(){
-    return this.phase==='bed'||this.stage==='rise'&&!this.flipped&&this.chargeStarted<=this.turnaround
+    return this.phase==='bed'||this.inReleaseGrace&&this.chargeStarted<=this.turnaround
   }
   usableCharge(charge){
     if(!this.releasingBlock||this.phase==='bed'&&this.status==='compression')return charge
@@ -182,7 +188,7 @@ export class Pass extends MiniFlight {
       if(!this.setup?.flip)this.setup={...this.setup,flip:request}
       return
     }
-    if(this.leg==='Entry'&&this.phase==='air')return
+    if(this.entry||this.leg==='Entry'&&this.phase==='air')return
     if(request&&!this.flipped&&!this.queuedFlip&&this.releasingBlock){
       const strength=this.usableCharge(Math.abs(request))
       request=Math.sign(request)*strength

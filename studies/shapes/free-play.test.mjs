@@ -331,7 +331,7 @@ test('the first back starts turning smoothly even if the release straddles lifto
 test('only committed backward input starts an exit, even on sparse draws or a release on rise', t => {
   const play = playback(t)
   for (const [key, release, active] of [['ArrowLeft', 113, true], ['ArrowRight', 113, false],
-    ['ArrowLeft', null, false], ['ArrowLeft', 151, true], ['ArrowLeft', 171, true]]) {
+    ['ArrowLeft', null, false], ['ArrowLeft', 151, true], ['ArrowLeft', 171, false]]) {
     const {frames} = play((game, i) => {
       if (!i) game.press('Space')
       if (i === 31) game.press(key)

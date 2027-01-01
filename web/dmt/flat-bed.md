@@ -8,7 +8,7 @@ Run `npm run build:site` and `npm run preview`. Open `/dmt/` or `/dmt/touch.html
 
 At 0.85× the gymnast crosses the middle of the runway stripe after 3.27 seconds. The quad example lands after 8.40 seconds. The measurements below use simulation time. The mount takes 500 ms of charging and the dismount takes 330 ms.
 
-The spring’s change of direction starts the release clock on each bed. Compression and the first 60 ms of rebound preserve the charge. Over the next 180 ms the part above 72% fades smoothly, even if the feet have just left the bed. The available charge sets both the impulse and how tightly the gymnast can fold. An early release starts rotating over the planted feet sooner. The bed supplies the push automatically. Contact angle and the timing of the opening still affect the next flight.
+The spring’s change of direction starts the release clock on each bed. Compression and the first 60 ms of rebound preserve the charge. Over the next 180 ms the part above 72% fades smoothly across toe-off, and a charge carried off the bed stays releasable for a 100 ms post-takeoff grace window. Releasing past that window or starting a fresh charge in midair produces no rotation. The available charge sets both the impulse and how tightly the gymnast can fold. An early release starts rotating over the planted feet sooner. The bed supplies the push automatically. Contact angle and the timing of the opening still affect the next flight.
 
 | Example | Dip | To bottom | Bed phase | Flight | Peak above bed | Turn at apex |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

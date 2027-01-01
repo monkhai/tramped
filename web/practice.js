@@ -201,7 +201,7 @@ function displayKeys(){
   }
   const flipKeys=label(map.ArrowLeft)+' or '+label(map.ArrowRight)
   $('help').textContent='Press '+label(map.Space)+' to start the drop. Keep holding it through contact to build height. '+
-    'Hold '+flipKeys+' to charge. Release on the bed to flip at takeoff or on the way up to start immediately. '+
+    'Hold '+flipKeys+' to charge. Release on the bed (or within a brief grace right after takeoff) to flip. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
     'Tap '+label(map.ArrowUp)+' for a half twist, or hold Shift and tap it for a quarter twist. '+
@@ -343,14 +343,14 @@ function showTime(board){
     if($('clock').textContent!==time)$('clock').textContent=time
   }
 }
-function showCharge(power){
-  for(const button of flipPads)flipCharge(button,power)
+function showCharge(power,release=false){
+  for(const button of flipPads)flipCharge(button,power,release)
 }
 function display(stats){
   const {game:s,board}=run
   const miss=s.phase==='miss'
   showTime(board)
-  showCharge(miss||board.ended?0:s.hand?s.charge*s.hand:s.armed)
+  showCharge(miss||board.ended?0:s.hand?s.charge*s.hand:s.armed,!miss&&!board.ended&&Boolean(s.hand&&s.canRelease))
   const retry=$('retry'),label=board.ended?'Play again':'Try again'
   if(retry.hidden!==(!miss&&!board.ended))retry.hidden=!miss&&!board.ended
   $('saveRun').hidden=run!==player||retry.hidden
@@ -374,6 +374,7 @@ function display(stats){
   attr(canvas,'data-support',s.support)
   attr(canvas,'data-fall',s.fall?(s.fall.settled?'resting':'falling'):'')
   attr(canvas,'data-bounce',s.count)
+  attr(canvas,'data-release-zone',s.canRelease)
   attr(canvas,'data-flip-rate',s.phase==='air'?s.rotation*180/Math.PI:0)
   attr(canvas,'data-twist',Math.round(s.twist*360))
   attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')

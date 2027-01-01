@@ -145,6 +145,7 @@ canvas{position:absolute;width:100%;height:100%;inset:0;display:block}
 }
 .pads button[data-flip="1"]{--fill-direction:to left}
 .pads button[data-flip].full-charge{background:var(--sun);color:var(--ink);border-color:var(--sun)}
+.pads button[data-flip].release-ready{border-color:var(--mint);box-shadow:0 0 0 2px var(--mint)}
 .pads kbd{font:700 12px/1 "Helvetica Neue",Arial,sans-serif;color:var(--fog)}
 .pads button[data-key^=Arrow] kbd{font-size:19px}
 .pads button:is(.held,.full-charge) kbd{color:inherit}

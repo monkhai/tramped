@@ -54,7 +54,7 @@ test('the saved quad records the two charges, both reversals and the shape at ea
   assert.equal(rows[0].settings.unrelated,undefined)
   assert.equal(rows[0].settings.routine,undefined)
   assert.equal(rows[0].settings.auto,true)
-  assert.equal(rows[0].settings.rotationVersion,11)
+  assert.equal(rows[0].settings.rotationVersion,12)
   assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),['Run','Jump'])
   assert.deepEqual(rows.filter(r=>r.chargePct!==undefined).map(r=>[r.control,r.chargePct,r.effectiveChargePct,r.canRelease]),
     [['Front',100,100,true],['Back',100,100,true]])
@@ -179,10 +179,24 @@ test('a saved late release distinguishes the held charge from the impulse used o
   assert.equal(release.effectiveChargePct,Math.round(strength*10000)/100)
 })
 
+test('a saved midair release past grace records zero effective charge and canRelease false',()=>{
+  const g=play({},(g,i)=>{
+    if(i===0)g.press('Space')
+    if(i===400)g.press('ArrowRight')
+    if(i===556)g.release('Space')
+    if(g.hand&&g.phase==='air'&&g.t>=.20)g.release('ArrowRight')
+  })
+  const rows=saved(g),release=rows.find(r=>r.chargePct!==undefined)
+  assert.equal(release.chargePct,100)
+  assert.equal(release.canRelease,false)
+  assert.equal(release.effectiveChargePct,0)
+  assert.equal(g.steps[0].flip,0)
+})
+
 test('recordings made with other physics require the original build',()=>{
   const [header,...rows]=saved(play({}))
   const inputs=rows.filter(r=>r.type==='input')
-  for(const rotationVersion of [undefined,1,2,4,9,10]){
+  for(const rotationVersion of [undefined,1,2,4,9,10,11]){
     const settings={...header.settings,rotationVersion}
     assert.throws(()=>replay(settings,meter,inputs,clips),/original build/)
   }
@@ -192,7 +206,7 @@ test('input rows alone reproduce a spotter entry and both halves of a split twis
   for(const options of [{spotter:true},{routine:'split'}]){
     const rows=saved(play(options))
     assert.equal(rows[0].settings.flatBed,'worlds')
-    assert.equal(rows[0].settings.rotationVersion,11)
+    assert.equal(rows[0].settings.rotationVersion,12)
     assert.deepEqual(rows.filter(r=>r.type==='input'&&r.key==='Space').map(r=>r.control),['Run','Jump'])
     assert.equal(rows.filter(r=>r.type==='takeoff').length,options.spotter?3:2)
     if(options.routine==='split')assert.equal(rows.at(-1).skills[1].name,'3× Back pike ½ in ½ out')

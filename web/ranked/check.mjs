@@ -152,7 +152,7 @@ async function completePass({skip=false}={}) {
     await button('Start pass').waitFor()
     assert.equal(await post.count(),0)
     assert.equal((await db.query("SELECT 1 FROM runs WHERE state='verified'")).rowCount,0)
-    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-4'")).rows,[])
+    assert.deepEqual((await db.query("SELECT * FROM leaderboard_bests WHERE board_id='web-dmt-5'")).rows,[])
     return
   }
   await snap('pass-result')
