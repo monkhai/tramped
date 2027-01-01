@@ -1,4 +1,4 @@
-"""Build and render the single Tramped tuck. Run inside Blender 4.3+."""
+"""Build and render one Tramped flight shape. Run inside Blender 4.3+."""
 
 import argparse
 import json
@@ -12,6 +12,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from figure import build
+from flight import flight_figure, flight_views
 from forms import UNIT, group, world
 from surfaces import palette
 
@@ -42,14 +43,16 @@ def options():
     ap.add_argument('--width', type=int, default=1120)
     ap.add_argument('--samples', type=int, default=40)
     ap.add_argument('--views', default='hero')
+    ap.add_argument('--pose', choices=('tuck', 'pike', 'straight', 'twist', 'takeoff'), default='tuck')
     ap.add_argument('--clay', action='store_true')
     ap.add_argument('--metal', action='store_true')
     ap.add_argument('--save', action='store_true')
     ap.add_argument('--block', action='store_true')
     args = ap.parse_args(sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else [])
     args.views = [name.strip() for name in args.views.split(',')]
-    if not all(name in VIEWS for name in args.views):
-        ap.error('Choose one or more views from ' + ', '.join(VIEWS))
+    args.cameras = VIEWS if args.pose == 'tuck' else flight_views(args.pose)
+    if not all(name in args.cameras for name in args.views):
+        ap.error('Choose one or more views from ' + ', '.join(args.cameras))
     if args.width < 16 or args.samples < 1:
         ap.error('Choose a positive sample count and an image at least 16 pixels across.')
     return args
@@ -64,6 +67,33 @@ def area(label, xyz, w, h, watts, color, target=(0, 0, 0.11)):
     group('Studio').objects.link(obj)
     obj.location = xyz
     obj.rotation_euler = (Vector(target) - obj.location).to_track_quat('-Z', 'Y').to_euler()
+
+
+def full_length_lighting():
+    # Back the lights away from the crown when the athlete is upright.
+    # The main source spans the hands and shoulders in both arm positions.
+    area('Key · silk', (1.49, -1.83, 2.36), 1.65, 2.08, 98.3, (1.0, 0.945, 0.901), (0, 0, 0.42))
+    area('Fill · pearl', (1.51, 1.07, 1.04), 1.67, 1.79, 29.8, (0.962, 0.971, 1.0), (0, 0, 0.34))
+    area('Edge · strip', (-1.27, -0.32, 1.47), 0.42, 1.75, 26.41, (0.964, 0.978, 1.0), (0, 0, 0.38))
+    area('Glint · curls', (0.46, -0.28, 1.57), 0.63, 0.44, 4.11, (1.0, 0.883, 0.71), (0, 0, 0.74))
+    area('Fill · back', (-1.34, 0.61, 0.14), 1.46, 2.07, 15.69, (0.965, 0.977, 1.0))
+    area('Bounce · legs', (1.36, -1.06, -0.31), 1.68, 1.41, 14.7, (1.0, 0.945, 0.893), (0, 0, -0.36))
+    area('Bounce · socks', (0.53, -0.72, -1.03), 0.88, 0.92, 2.21, (1.0, 0.949, 0.881), (0, 0, -0.93))
+    area('Edge · seam', (0.32, 0.96, -0.17), 0.29, 1.83, 3.09, (1.0, 0.92, 0.892))
+    area('Rim · outside', (-0.56, -0.67, -0.15), 0.27, 1.88, 2.53, (0.912, 0.944, 1.0))
+
+
+def folded_lighting():
+    area('Key · silk', (1.23, -1.47, 1.82), 1.14, 1.37, 52.1, (1.0, 0.948, 0.915))
+    area('Fill · pearl', (1.43, 0.94, 0.97), 1.36, 1.28, 20.17, (0.946, 0.961, 1.0))
+    area('Edge · strip', (-1.21, -0.22, 1.32), 0.46, 1.43, 17.2, (0.942, 0.958, 1.0))
+    area('Bounce · hands', (1.3, -0.95, -0.19), 1.45, 1.52, 4.66, (1.0, 0.975, 0.98))
+    area('Rim · forearm', (-0.73, -0.47, 0.032), 0.22, 0.87, 0.83, (0.88, 0.917, 1.0), (-0.05, -0.18, 0.045))
+    area('Edge · fingers', (0.51, 0.68, 0.185), 0.195, 0.46, 1.7, (1.0, 0.83, 0.71), (0.21, 0, 0))
+    area('Bounce · shoulder', (0.33, -1.1, 0.33), 0.57, 0.64, 1.62, (1.0, 0.935, 0.823), (0.04, -0.2, 0.185))
+    area('Fill · back', (-1.49, 0.37, -0.05), 1.76, 1.93, 17.9, (0.95, 0.969, 1.0), (-0.17, 0, -0.14))
+    area('Glint · curls', (0.42, -0.15, 0.90), 0.41, 0.24, 2.94, (1.0, 0.814, 0.664), (0.14, 0, 0.37))
+    area('Bounce · socks', (0.397, -0.32, -0.695), 0.58, 0.44, 1.16, (0.99, 0.942, 0.952), (0.13, 0, -0.441))
 
 
 def studio(scene, args):
@@ -101,18 +131,12 @@ def studio(scene, args):
     paper.inputs[2].default_value = (0.977, 0.899, 0.834, 1)
     tree.links.new(tree.nodes.new('ShaderNodeLightPath').outputs['Is Camera Ray'], paper.inputs[0])
     tree.links.new(paper.outputs[0], bg.inputs['Color'])
-    area('Key · silk', (1.23, -1.47, 1.82), 1.14, 1.37, 52.1, (1.0, 0.948, 0.915))
-    area('Fill · pearl', (1.43, 0.94, 0.97), 1.36, 1.28, 20.17, (0.946, 0.961, 1.0))
-    area('Edge · strip', (-1.21, -0.22, 1.32), 0.46, 1.43, 17.2, (0.942, 0.958, 1.0))
-    area('Bounce · hands', (1.3, -0.95, -0.19), 1.45, 1.52, 4.66, (1.0, 0.975, 0.98))
-    area('Rim · forearm', (-0.73, -0.47, 0.032), 0.22, 0.87, 0.83, (0.88, 0.917, 1.0), (-0.05, -0.18, 0.045))
-    area('Edge · fingers', (0.51, 0.68, 0.185), 0.195, 0.46, 1.7, (1.0, 0.83, 0.71), (0.21, 0, 0))
-    area('Bounce · shoulder', (0.33, -1.1, 0.33), 0.57, 0.64, 1.62, (1.0, 0.935, 0.823), (0.04, -0.2, 0.185))
-    area('Fill · back', (-1.49, 0.37, -0.05), 1.76, 1.93, 17.9, (0.95, 0.969, 1.0), (-0.17, 0, -0.14))
-    area('Glint · curls', (0.42, -0.15, 0.90), 0.41, 0.24, 2.94, (1.0, 0.814, 0.664), (0.14, 0, 0.37))
-    area('Bounce · socks', (0.397, -0.32, -0.695), 0.58, 0.44, 1.16, (0.99, 0.942, 0.952), (0.13, 0, -0.441))
+    if args.pose in ('pike', 'tuck'):
+        folded_lighting()
+    else:
+        full_length_lighting()
     camera = bpy.data.cameras.new('Orthographic')
-    obj = bpy.data.objects.new('Tuck', camera)
+    obj = bpy.data.objects.new(args.pose.title(), camera)
     group('Studio').objects.link(obj)
     camera.type = 'ORTHO'
     scene.camera = obj
@@ -120,8 +144,8 @@ def studio(scene, args):
         scene.view_layers[0].material_override = bpy.data.materials['Clay']
 
 
-def compose(scene, view, width):
-    yaw, elev, target, height, aspect = VIEWS[view]
+def compose(scene, view, width, cameras=VIEWS):
+    yaw, elev, target, height, aspect = cameras[view]
     scene.render.resolution_x = width
     scene.render.resolution_y = round(width / aspect)
     a, b = map(math.radians, (yaw, elev))
@@ -148,7 +172,7 @@ def save_scene(scene, dest):
                 view.region_3d.view_camera_zoom = 6.0
                 view.region_3d.view_distance = 1.83
     scene.camera.data.passepartout_alpha = 0.96
-    scene.render.filepath = '//Tuck.png'
+    scene.render.filepath = '//' + dest.stem + '.png'
     device = scene.cycles.device
     scene.cycles.device = 'CPU'
     bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
@@ -165,18 +189,36 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     palette()
-    build(args.block)
+    if args.pose == 'tuck':
+        build(args.block)
+    else:
+        flight_figure(args.pose, args.block)
+    scene['pose'] = args.pose
     studio(scene, args)
+    if args.pose != 'tuck':
+        for lamp in scene.objects:
+            if lamp.type != 'LIGHT':
+                continue
+            if args.pose == 'pike':
+                lamp.location.x += 0.47
+                lamp.data.energy *= 0.94 if lamp.name.startswith('Key') else 0.84
+            else:
+                # Follow the longer line of the body. Leave room in the
+                # highlights for raised palms and the forehead.
+                lamp.data.energy *= 0.78 if lamp.name.startswith('Key') else 0.69
+                if lamp.name.startswith('Rim'):
+                    lamp.data.energy *= 1.4
     for i, view in enumerate(args.views):
-        compose(scene, view, args.width)
+        compose(scene, view, args.width, args.cameras)
         if i == 0 and args.save:
-            save_scene(scene, args.out / 'Tuck.blend')
+            save_scene(scene, args.out / (args.pose.title() + '.blend'))
         scene.render.filepath = str(args.out / (view + '.png'))
         bpy.ops.render.render(write_still=True)
     print(
         json.dumps(
             {
-                'event': 'tuck.render',
+                'event': 'tuck.render' if args.pose == 'tuck' else 'portrait.render',
+                'pose': args.pose,
                 'level': 'INFO',
                 'outcome': 'ok',
                 'duration_ms': round(1000 * (time.monotonic() - start)),

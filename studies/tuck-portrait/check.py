@@ -1,4 +1,4 @@
-"""Inspect an independently reopened, full-resolution Tuck.blend in Blender."""
+"""Inspect an independently reopened, full-resolution pose in Blender."""
 
 import json
 import time
@@ -163,12 +163,77 @@ def inspect_stitching(scene, trousers, tree):
             assert gap <= radius, f'{name} missed the cloth by {1000 * (gap - radius):.3f} mm'
 
 
+def inspect_crown(scene):
+    """Check that the skull stays covered and both raised arms clear the head."""
+    pose = scene.get('pose', 'tuck')
+    if pose == 'tuck':
+        return
+    deps = bpy.context.evaluated_depsgraph_get()
+    head = scene.objects['Head and neck']
+    cap = scene.objects['Hairline']
+    local = head.matrix_world.inverted()
+    tree = BVHTree.FromObject(head, deps)
+    transform = local @ cap.matrix_world
+    crown = cap.vertex_groups['Crown'].index
+    vertices = [transform @ v.co for v in cap.data.vertices if any(g.group == crown for g in v.groups)]
+    assert vertices, 'Missing crown samples'
+    for p in vertices:
+        q, n, _, _ = tree.find_nearest(p)
+        assert (p - q).dot(n) > 0, 'Scalp breaks through the hair'
+    if pose == 'takeoff':
+        cap_mesh = cap.evaluated_get(deps).data
+        roots = BVHTree.FromPolygons(
+            [transform @ v.co for v in cap_mesh.vertices], [f.vertices[:] for f in cap_mesh.polygons]
+        )
+        ears = []
+        for name in ('Ear', 'Ear.001'):
+            ear = scene.objects[name].evaluated_get(deps)
+            to_head = local @ ear.matrix_world
+            ears.append(
+                BVHTree.FromPolygons(
+                    [to_head @ v.co for v in ear.data.vertices], [f.vertices[:] for f in ear.data.polygons]
+                )
+            )
+        for name in ('Arm and hand', 'Arm and hand.001'):
+            arm = scene.objects[name].evaluated_get(deps)
+            to_head = local @ arm.matrix_world
+            skin = BVHTree.FromPolygons(
+                [to_head @ v.co for v in arm.data.vertices], [f.vertices[:] for f in arm.data.polygons]
+            )
+            assert not tree.overlap(skin) and not roots.overlap(skin), f'{name} crosses the head'
+            assert not any(ear.overlap(skin) for ear in ears), f'{name} crosses an ear'
+
+
 def inspect_trouser_contacts(scene):
     """Use one evaluated surface for the stitching and both grips."""
     deps = bpy.context.evaluated_depsgraph_get()
     trousers = scene.objects['Competition trousers']
     tree = BVHTree.FromObject(trousers, deps)
     inspect_stitching(scene, trousers, tree)
+    if scene.get('pose', 'tuck') != 'tuck':
+        for name in ('Ribbed sock', 'Ribbed sock.001'):
+            obj = scene.objects[name].evaluated_get(deps)
+            transform = trousers.matrix_world.inverted() @ obj.matrix_world
+            sock = BVHTree.FromPolygons(
+                [transform @ v.co for v in obj.data.vertices], [p.vertices[:] for p in obj.data.polygons]
+            )
+            assert not tree.overlap(sock), f'{name} pokes through the trousers'
+    if scene.get('pose') == 'pike':
+        # The hem and trousers overlap deliberately inside the elastic.
+        # In front of it, the compression must leave two distinct surfaces.
+        verts, faces = outer_fabric(scene.objects['Competition singlet'])
+        local = trousers.matrix_world.inverted()
+        points = [local @ v for v in verts]
+        chest = [face for face in faces if any(points[i].x > 0.150 for i in face)]
+        assert chest and not tree.overlap(BVHTree.FromPolygons(points, chest)), 'Chest crosses the thighs'
+        head = scene.objects['Head and neck'].evaluated_get(deps)
+        transform = local @ head.matrix_world
+        skin = [transform @ v.co for v in head.data.vertices]
+        skull = BVHTree.FromPolygons(skin, [f.vertices[:] for f in head.data.polygons])
+        assert not tree.overlap(skull), 'The face intersects the shins'
+        assert any(tree.find_nearest(v, 0.004)[0] is not None for v in skin if v.x > 0.55), (
+            'The pike opened up at the shins'
+        )
     return inspect_grip(scene, trousers, tree, deps)
 
 
@@ -176,7 +241,9 @@ def inspect_grip(scene, trousers, tree, deps):
     """Measure each grip in the coordinate space of the trousers, in mm."""
     arms = [scene.objects[name] for name in ('Arm and hand', 'Arm and hand.001')]
     assert arms[0].data != arms[1].data
+    pose = scene.get('pose', 'tuck')
     report = {}
+    previous = None
     for arm in arms:
         obj = arm.evaluated_get(deps)
         transform = trousers.matrix_world.inverted() @ obj.matrix_world
@@ -185,15 +252,38 @@ def inspect_grip(scene, trousers, tree, deps):
         xyz = np.empty(3 * len(mesh.vertices), np.float32)
         mesh.vertices.foreach_get('co', xyz)
         xyz = xyz.reshape(-1, 3)
-        # The hands meet near the centre line. Neither should pass through it.
-        assert (xyz[:, 1] * np.sign(transform[1][1]) > 0).all(), 'The two hands overlap'
+        side = 'left' if transform[1][1] > 0 else 'right'
+        if pose != 'twist':
+            assert (xyz[:, 1] * np.sign(transform[1][1]) > 0).all(), 'Arm crossed the midline'
         hand = BVHTree.FromPolygons(xyz, [p.vertices[:] for p in mesh.polygons])
         assert not hand.overlap(tree), 'An arm intersects the trousers'
+        if pose == 'twist':
+            # One fist deliberately crosses the midline to meet its partner.
+            fingers = xyz[(xyz[:, 2] > 0.525) & (xyz[:, 0] > 0.126)]
+            assert len(fingers) > 100 and fingers[:, 0].mean() > 0.15, (
+                'The fists must stay in front of the chest'
+            )
+            assert fingers[:, 1].min() > 0, 'Both fists must finish on the same side'
+            if previous is not None:
+                assert not hand.overlap(previous), 'The two fists intersect'
+                assert any(previous.find_nearest(Vector(v), 0.002)[0] is not None for v in fingers), (
+                    'The two fists separated'
+                )
+            previous = hand
+        if pose == 'takeoff':
+            assert xyz[:, 2].max() > 1.24, 'The arm is short of full extension'
         del hand
-        pads = {
-            obj.vertex_groups[label.title() + ' pad'].index: label
-            for label in ('thumb', 'index', 'middle', 'ring', 'little')
-        }
+        if pose in ('takeoff', 'twist'):
+            obj.to_mesh_clear()
+            continue
+        pads = (
+            {}
+            if pose == 'straight'
+            else {
+                obj.vertex_groups[label.title() + ' pad'].index: label
+                for label in ('thumb', 'index', 'middle', 'ring', 'little')
+            }
+        )
         samples = {label: [] for label in pads.values()}
         for vertex in mesh.vertices:
             for g in vertex.groups:
@@ -201,14 +291,20 @@ def inspect_grip(scene, trousers, tree, deps):
                     samples[pads[g.group]].append(vertex.index)
         obj.to_mesh_clear()
         # Select the part of the arm that can reach the trousers.
-        nearby = np.flatnonzero((xyz[:, 0] > -0.096) & (xyz[:, 2] < 0.142) & (xyz[:, 2] > -0.149))
+        if pose == 'pike':
+            nearby = np.flatnonzero((xyz[:, 0] > 0.201) & (xyz[:, 0] < 0.77))
+        elif pose == 'straight':
+            nearby = np.flatnonzero((xyz[:, 2] < 0.02) & (xyz[:, 2] > -0.245))
+        else:
+            nearby = np.flatnonzero((xyz[:, 0] > -0.096) & (xyz[:, 2] < 0.142) & (xyz[:, 2] > -0.149))
         distances = np.full(len(xyz), np.inf)
         for i in nearby:
             point = Vector(xyz[i])
             nearest, normal, _, _ = tree.find_nearest(point, 0.004)
             if nearest is not None:
                 distances[i] = (point - nearest).dot(normal) * 1000.0
-        side = 'left' if transform[1][1] > 0 else 'right'
+        if pose == 'straight':
+            assert np.count_nonzero(distances < 1) >= 3, f'{side} hand is floating away from the thigh'
         report[side + '.samples'] = int(np.isfinite(distances).sum())
         assert distances.min() >= -0.001, f'{side} arm broke through the trousers'
         report[side + '.arm_mm'] = round(float(distances.min()), 3)
@@ -229,11 +325,13 @@ if __name__ == '__main__':
             if modifier.type == 'SUBSURF':
                 modifier.levels = modifier.render_levels
     faces = inspect_folds(scene)
+    inspect_crown(scene)
     grip = inspect_trouser_contacts(scene)
     print(
         json.dumps(
             {
-                'event': 'tuck.check',
+                'event': 'tuck.check' if scene.get('pose', 'tuck') == 'tuck' else 'portrait.check',
+                'pose': scene.get('pose', 'tuck'),
                 'level': 'INFO',
                 'outcome': 'ok',
                 'duration_ms': round(1000 * (time.monotonic() - started)),

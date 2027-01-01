@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Tramped · Flight shapes</title>
+<!-- style -->
+<!-- notices -->
+</head>
+<body>
+<header>
+  <h1><!-- wordmark --><span>Flight shapes</span></h1>
+  <nav id="modes" class="tabs" aria-label="Display">
+    <button data-view="model" aria-pressed="true"><i data-icon="cube"></i>3D view</button>
+    <button data-view="studio" aria-pressed="false"><i data-icon="picture"></i>Studio</button>
+    <button data-view="compare" aria-pressed="false"><i data-icon="compare"></i>All five</button>
+  </nav>
+  <details id="save">
+    <summary aria-label="Download"><i data-icon="download"></i><span>Download</span><i data-icon="chevron"></i></summary>
+    <div class="menu">
+      <strong id="saveTitle"></strong>
+      <a id="file" download><i data-icon="cube"></i>3D model<small>GLB</small></a>
+      <a id="photo" download><i data-icon="picture"></i>Studio still<small>WebP</small></a>
+      <a id="blend" download hidden><i data-icon="layers"></i>Blender scene<small>BLEND</small></a>
+    </div>
+  </details>
+</header>
+<main>
+  <nav id="shapes" aria-label="Gymnast positions"></nav>
+  <section id="workspace" aria-label="Shape inspector">
+    <div id="stage" tabindex="0" aria-label="Rotate the gymnast with the arrow keys. Use plus and minus to zoom.">
+      <canvas id="canvas" aria-hidden="true"></canvas>
+      <img id="still" draggable="false" alt="">
+      <div id="frames" hidden></div>
+      <div id="status" role="status"></div>
+    </div>
+    <div class="toolbar">
+      <div id="orbit">
+        <button id="turn" aria-label="Auto rotate" title="Auto rotate" aria-pressed="false"><i data-icon="play"></i><i data-icon="pause"></i></button>
+        <output id="angle" aria-label="Rotation"></output>
+      </div>
+      <div id="views" class="tabs" role="group" aria-label="Angle">
+        <button data-angle="home" aria-pressed="true" title="Three-quarter view" aria-label="Three-quarter view">¾</button>
+        <button data-angle="90" aria-pressed="false">Front</button>
+        <button data-angle="0" aria-pressed="false">Side</button>
+        <button data-angle="-90" aria-pressed="false">Back</button>
+      </div>
+      <div id="zoom">
+        <button id="out" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button>
+        <button id="scale" title="Fit to window" aria-label="Fit to window">100%</button>
+        <button id="in" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button>
+      </div>
+      <button id="reset" title="Reset view" aria-label="Reset view"><i data-icon="reset"></i></button>
+    </div>
+  </section>
+</main>
+<footer>
+  <span id="caption" aria-live="polite"></span>
+  <span id="hint"></span>
+</footer>
+<noscript>Open this file in a browser with JavaScript enabled to inspect the poses.</noscript>
+<!-- data -->
+<!-- script -->
+</body>
+</html>

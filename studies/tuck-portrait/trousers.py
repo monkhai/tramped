@@ -3,6 +3,7 @@
 import bpy
 import numpy as np
 from forms import (
+    ORIGIN,
     UNIT,
     arc,
     bell,
@@ -488,7 +489,7 @@ def band(p, k):
     piping('Centre seam', [np.column_stack((line, gauge))], 'Welt', 'Kit', bevel=1)
 
 
-def sock(side, block):
+def sock(side, block, *, extended=None):
     # Heel, instep, ball and a tapered toe box stretched over the pointed foot.
     p, t, a = loft(
         [
@@ -535,12 +536,53 @@ def sock(side, block):
         d += 0.43 * bell(arc(a - toe - 0.18), 0.252) * bell(t - 11.3 + 0.56 * j, 1.61)
     for j in range(4):
         line = t - 8.82 - 0.97 * j - side * 0.13 * sin(a) - 0.62 * cos(a - 2.34) - 0.41 * sin(1.65 * a - 0.3)
-        d -= 1.09 * bell(line, 0.194) * bell(arc(a - 2.02), 0.835)
-        d += 0.71 * bell(line - 0.341, 0.273) * bell(arc(a - 2.08), 0.764)
+        # Over a pointed foot the knit pulls taut across the outer toes.
+        slack = 0.36 + 0.08 * j if extended is False else 1
+        d -= slack * 1.09 * bell(line, 0.194) * bell(arc(a - 2.02), 0.835)
+        d += slack * 0.71 * bell(line - 0.341, 0.273) * bell(arc(a - 2.08), 0.764)
     d -= 0.13 * bell(t - 5.4 - 0.67 * cos(a), 0.14) * bell(arc(a + 0.08), 0.87)
     d -= 0.16 * bell(t - 4.95 - 0.66 * cos(a), 0.16) * bell(arc(a - 0.14), 0.86)
     p += d[..., None] * n
     z = p[..., 2]
     z -= 0.65 * step(t, 2.0, 5.65) + 0.38 * step(t, 9, 12)
     z[:] = 0.039 + 0.5 * (z + np.sqrt(z * z + 0.14))
+    if extended is not None:
+        # The same ribbing and toe box turn with the extended leg.
+        p = (p - [253, 395, 0]) * [0.86, 0.91, 0.973] + [0, 350, 0]
+        # Turn the opening down into the trouser cuff. The heel comes
+        # out below that band as the foot rolls over the ball.
+        heel = step(t, 2.07, 4.86)
+        p[..., 0] += 6.9 * step(t, 5, 13) - 2.32 * bell(t - 4.6, 1.26)
+        shaft = 0.713 + 0.287 * step(t, 1.06, 2.02)
+        p[..., 0] = heel * p[..., 0] + (1 - heel) * (shaft * 15.18 * cos(a) - 0.34)
+        p[..., 1] += 3.75 * step(t, 3.46, 13)
+        p[..., 1] = heel * p[..., 1] + (1 - heel) * (341 + 5.24 * t)
+        p[..., 2] = heel * p[..., 2] + (1 - heel) * (16.08 + shaft * 15.47 * sin(a))
+        # Let the ankle continue into the instep. Keep a single
+        # projecting heel and stretch the sock across the metatarsals.
+        station = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        factor = np.interp(
+            t, station, [1, 1, 1, 0.94, 0.895, 0.905, 0.881, 0.861, 0.866, 0.847, 0.835, 0.777, 0.694, 0.52]
+        )
+        p[..., 2] *= factor
+        p[..., 0] *= np.interp(
+            t, station, [1, 1, 1, 1, 1.03, 1.03, 0.99, 1, 0.93, 0.92, 0.89, 0.81, 0.76, 0.65]
+        )
+        p[..., 0] += np.interp(
+            t, station, [0, 0, 0, -1.4, -3.75, -3.56, -3.32, -3.25, -1.88, -1.11, -0.91, -0.15, 0.2, 0.59]
+        )
+        p[..., 1] += step(t, 6, 13) * 8.33
+        if extended:
+            p = p[..., [1, 0, 2]] * [1, -1, 1]
+        else:
+            # Rounded heel and a long medial arch. The toes are held
+            # together, with a gradual turn from the ball to the big toe.
+            p[..., 0] -= 2.23 * bell(t - 4.16, 1.61) * step(cos(a), 0.13, -0.83)
+            p[..., 0] -= 1.86 * bell(t - 7.5, 1.54) * step(cos(a), -0.26, -1.0)
+            p[..., 2] += 2.6 * bell(t - 7.35, 2.05) * step(sin(a), -0.06, 0.96)
+            p[..., 2] += 0.57 * step(t, 9.88, 12.91)
+            p[..., 0] -= 1.85 * bell(t - 7.3, 2.02) * step(cos(a), 0.1, 0.91)
+            p[..., 0] += 3.98 * step(t, 8.76, 13.21) + 1.54 * bell(t - 10.5, 1.84) * step(cos(a), 0.1, 0.91)
+            p[..., 1] -= 1.69 * bell(t - 10.96, 1.7) * step(sin(a), 0, 0.91)
+        p += ORIGIN
     surface('Ribbed sock', p, 'Sock', 'Kit', sub=0, side=side)

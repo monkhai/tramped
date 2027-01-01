@@ -129,7 +129,7 @@ def palette():
     skin.inputs['Subsurface Weight'].default_value = 0.20
     skin.inputs['Subsurface Radius'].default_value = (1, 0.44, 0.23)
     skin.inputs['Subsurface Scale'].default_value = 0.0046
-    skin.pigment((0.575, 0.226, 0.087), (0.814, 0.433, 0.211), 8.74, 0.672)
+    skin.pigment((0.568, 0.224, 0.099), (0.811, 0.429, 0.218), 8.74, 0.672)
     skin.grain(893.0, 3.1, 0.00019, 0.52)
     flush = skin.node('Attribute', 'Knuckles, elbows and creases', -910, 659)
     flush.attribute_name = 'Blood flow'
@@ -143,10 +143,10 @@ def palette():
     skin.plug(skin.inputs['Base Color'].links[0].from_socket, color.inputs[1])
     skin.plug(tint.outputs[0], color.inputs[2])
     skin.plug(color.outputs[0], skin.inputs['Base Color'])
-    skin.variation(82.0, 0.123, (0.341, 0.486))
-    Finish('Roots', (0.0037, 0.0019, 0.001), 0.736, 0.035)
+    skin.variation(82.0, 0.123, (0.372, 0.526))
+    Finish('Roots', (0.0087, 0.0035, 0.0011), 0.736, 0.035)
     for name, color in [
-        ('Hair', (0.0043, 0.0017, 0.001)),
+        ('Hair', (0.0132, 0.0057, 0.0025)),
         ('Chestnut', (0.038, 0.016, 0.0081)),
         ('Fibre', (0.098, 0.050, 0.028)),
     ]:

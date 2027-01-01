@@ -580,7 +580,7 @@ def thumb(calf, side):
     return joints(rings, [10], 1.25)
 
 
-def nail(rings, thumb, side):
+def nail(rings, thumb, side, *, extended=False):
     """A shallow inset nail following the rounded end of each finger."""
     u = np.linspace(-1.0, 1.0, 22)[:, None]
     v = np.linspace(-1.0, 1.0, 16)[None, :]
@@ -588,6 +588,8 @@ def nail(rings, thumb, side):
     start, end = (12.23, 16.51) if thumb else (13.94, 17.39)
     row = 4 * (0.5 * (start + end) + u * 0.5 * (end - start))
     a = (v * half_width * (0.83 if thumb else 0.77)) - (0.61 + 0.12 * u if thumb else 0.115)
+    if extended and thumb:
+        a = 0.63 * v * half_width + 0.66
     col = a * rings.shape[1] / (2 * pi)
     i = np.floor(row).astype(int)
     j = np.floor(col).astype(int) % rings.shape[1]
@@ -606,7 +608,7 @@ def nail(rings, thumb, side):
     edge = 0.39 * step(u + 0.13 * v**2, 0.56, 0.92)
     tone.data.foreach_set('value', edge.astype(np.float32).ravel())
     thickness = obj.modifiers.new('Nail bed', 'SOLIDIFY')
-    thickness.thickness = 0.00066
+    thickness.thickness = 0.00029 if extended else 0.00066
     thickness.offset = -1
     if np.dot(obj.data.polygons[len(obj.data.polygons) // 2].normal, out[11, 8][[0, 2, 1]] * [1, 1, -1]) < 0:
         obj.data.flip_normals()

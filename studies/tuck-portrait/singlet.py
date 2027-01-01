@@ -189,7 +189,7 @@ def fit_armholes(vest):
     data.update()
 
 
-def binding(vest):
+def binding(vest, *, cutoff=160):
     # Trace the evaluated edge loops before adding thickness. These are
     # closed welts of constant physical diameter, including at the armpits.
     vest.modifiers[0].levels = 1
@@ -217,7 +217,7 @@ def binding(vest):
             cur = edges.pop(cur)
             if cur == start:
                 break
-        if min(p[1] for p in ring) < 160:
+        if min(p[1] for p in ring) < cutoff:
             loops.append(ring)
     evaluated.to_mesh_clear()
     if len(loops) != 3:
@@ -353,7 +353,8 @@ def tension(vest):
     data.update()
 
 
-def singlet():
+def garment_cage(bodice, back, chest, straps):
+    """Join the two side panels across their centre lines and shoulder straps."""
     points, faces = [], []
     edges = {}
 
@@ -374,12 +375,17 @@ def singlet():
         def section(stations, sign=sign):
             return [[vertex(p, sign) for p in row] for row in stations]
 
-        low = section(BODICE)
-        rear = [low[-1][:7], *section(BACK)]
-        front = [low[-1][6:][::-1], *section(FRONT)]
-        bridge = [rear[-1][3:], *section(STRAP), front[-1][3:]]
+        low = section(bodice)
+        rear = [low[-1][:7], *section(back)]
+        front = [low[-1][6:][::-1], *section(chest)]
+        bridge = [rear[-1][3:], *section(straps), front[-1][3:]]
         for rows in [low, rear, front, bridge]:
             panel(rows)
+    return points, faces
+
+
+def singlet():
+    points, faces = garment_cage(BODICE, BACK, FRONT, STRAP)
     vest = mesh('Competition singlet', points, faces, 'Shell', 'Kit', sub=3)
     # Unlike a closed volume, the neckline can make the winding of an
     # open garment ambiguous. Its centre back should face rearwards.

@@ -79,6 +79,28 @@ class Clay:
         self.mesh.update()
 
 
+def relax(mesh, xyz, weight, polish, passes=(76, 175)):
+    """Diffuse the voxel join locally, keeping the perimeter fixed."""
+    selected = weight > 0.001
+    links = np.empty(len(mesh.edges) * 2, np.int32)
+    mesh.edges.foreach_get('vertices', links)
+    first, second = links.reshape(-1, 2).T
+    keep = selected[first] | selected[second]
+    indices, local = np.unique(np.stack((first[keep], second[keep])), return_inverse=True)
+    first, second = local.reshape((2, -1))
+    end = np.r_[first, second]
+    start = np.r_[second, first]
+    amount = 0.91 * weight[indices, None]
+    extra = 0.91 * polish[indices, None]
+    degree = np.bincount(end)[:, None]
+    p = xyz[indices]
+    for iterations, blend in zip(passes, (amount, extra), strict=True):
+        for _ in range(iterations):
+            q = np.stack([np.bincount(end, row) for row in p[start].T], axis=1)
+            p += blend * (q / degree - p)
+    xyz[indices] = p
+
+
 def settle_joins(arm):
     """Smooth the wrist, knuckles, elbow and shoulder after remeshing.
     Keep the finger pads and binding clear of the smoothing pass."""
@@ -103,24 +125,7 @@ def settle_joins(arm):
     cap = 0.16 * step(z, 62, 75) * bell(y - 145, 16) * step(x, 218, 200)
     shoulder = np.maximum(shoulder, cap)
     weight = np.maximum.reduce([weight, front, flex, wrist, shoulder])
-    selected = weight > 0.001
-    links = np.empty(len(mesh.edges) * 2, np.int32)
-    mesh.edges.foreach_get('vertices', links)
-    first, second = links.reshape(-1, 2).T
-    keep = selected[first] | selected[second]
-    indices, local = np.unique(np.stack((first[keep], second[keep])), return_inverse=True)
-    first, second = local.reshape((2, -1))
-    end = np.r_[first, second]
-    start = np.r_[second, first]
-    amount = 0.91 * weight[indices, None]
-    extra = 0.91 * np.maximum.reduce([front, wrist, shoulder])[indices, None]
-    degree = np.bincount(end)[:, None]
-    p = xyz[indices]
-    for passes, blend in [(76, amount), (175, extra)]:
-        for _ in range(passes):
-            q = np.stack([np.bincount(end, row) for row in p[start].T], axis=1)
-            p += blend * (q / degree - p)
-    xyz[indices] = p
+    relax(mesh, xyz, weight, np.maximum.reduce([front, wrist, shoulder]))
     # Shape the arm after smoothing to preserve the grip and inner elbow.
     round_arm(x, y, z)
     mesh.vertices.foreach_set('co', world(xyz).astype(np.float32).ravel())
@@ -150,6 +155,23 @@ def round_arm(x, y, z):
     z += outside * 1.05 * bell(x - 157, 14.8) * bell(y - 289, 10.24)
     shape_triceps(x, y, z)
     underarm(x, y, z)
+    trim_flexion(x, y, z)
+
+
+def trim_flexion(x, y, z):
+    """Take some fullness off the flexed arm without moving its contact patches."""
+    # Keep the upper arm planted at the binding and the triceps tendon
+    # fixed at the elbow. The belly narrows toward the humerus.
+    belly = step(y, 183, 220) * step(y, 273, 244) * step(x, 217, 193)
+    outside = step(z, 74, 93)
+    x -= 0.099 * (x - 165) * belly * outside
+    cap = step(y, 149, 178) * step(y, 230, 199) * step(x, 221, 197)
+    z -= step(z, 82, 112) * (5.2 * belly + 3.88 * cap)
+    # The forearm tapers into the unchanged wrist. Preserve the inner
+    # line against the trousers and the point of the elbow.
+    reach = step(x, 156, 187) * step(x, 248, 215) * step(y, 245, 272)
+    y -= reach * outside * (y - 286) * 0.074
+    z -= reach * step(z, 82, 111) * 3.36
 
 
 def shape_triceps(x, y, z):
@@ -332,14 +354,15 @@ def dorsal(c):
     stroke(-0.52, 1.1, [(600, 254), (605, 258), (609, 261), (614, 262)], 0.24)
 
 
-def knuckles(c, digits):
+def knuckles(c, digits, hand=None):
     """Model the skin over the hinges after voxel remeshing.
 
     Each finger follows a different arc. Use its original sections to
     locate the joint on the joined hand and restrict the marks to the
     outside of the bend, leaving the pressure patch on the shin alone.
     """
-    hand = np.flatnonzero(c.p[:, 0] > 263)
+    if hand is None:
+        hand = np.flatnonzero(c.p[:, 0] > 263)
     for index, rings in enumerate(digits):
         centres = rings.mean(axis=1)
         thumb = index == 4
