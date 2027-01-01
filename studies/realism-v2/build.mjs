@@ -1,5 +1,5 @@
 import {build} from 'esbuild'
-import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises'
+import {mkdir, readFile, writeFile, copyFile, cp} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {dirname, extname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -46,7 +46,10 @@ const appearanceCachePlugin = {
   }
 }
 
-export async function buildStudio({minify = !process.argv.includes('--dev')} = {}) {
+export async function buildStudio({
+  minify = !process.argv.includes('--dev'),
+  mhrV3Assets = process.env.MHR_V3_ASSETS
+} = {}) {
   await mkdir(outDir, {recursive: true})
   const clips = await savedClips()
 
@@ -79,6 +82,11 @@ export async function buildStudio({minify = !process.argv.includes('--dev')} = {
   await copyFile(join(here, 'index.html'), join(outDir, 'index.html'))
   await copyFile(join(here, 'uv-proof.html'), join(outDir, 'uv-proof.html'))
   await copyFile(join(here, 'studio.css'), join(outDir, 'studio.css'))
+  // Blender exports stay external to the study bundle and tracked assets.
+  // A remote capture can stage the same directory beside uv-proof.html.
+  if (mhrV3Assets) {
+    await cp(resolve(mhrV3Assets), join(outDir, 'mhr-v3-assets'), {recursive: true})
+  }
 
   // Also emit a tiny convenience redirect at dist/realism-v2.html -> realism-v2/index.html
   const redirectHtml = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./realism-v2/index.html"><title>Realism v2 Studio</title><p>Redirecting to <a href="./realism-v2/index.html">Realism v2 Studio</a>…</p>`
