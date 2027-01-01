@@ -6,7 +6,7 @@ import {feetApproachLimit, landingSurface, trampolineSettings} from '../../web/s
 import {castRig} from '../../web/visuals/rig.js'
 import {reach} from '../../web/film/reach.js'
 import {frontView} from '../../web/visuals/front.js'
-import {armReach, contactLevel, contactSheet, pikeSupport} from '../../web/visuals/contact.js'
+import {armReach, contactLevel, contactSheet, patchRadiusSquared, pikeSupport} from '../../web/visuals/contact.js'
 import {seatPosture, seatView} from '../../web/visuals/seat.js'
 import {blendPose, entryFade, exitAmount, previewFlight, setOpening, springFrame} from '../../web/visuals/spring-frame.js'
 import {TRAMPOLINE} from '../trampoline/dimensions.js'
@@ -19,6 +19,8 @@ import {duration, shapePose} from './takeoff-pose.js'
 import {entrySide, lowest} from './motion.js'
 
 const {clamp, degToRad, lerp, radToDeg, smoothstep} = MathUtils
+const followTime = .54
+const sheetRelease = .055
 
 // One front and two backs, using only the same buttons as a live player.
 // Both entry directions therefore feed a backward takeoff in a single run.
@@ -327,13 +329,9 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   const neutral = {...poses.takeoff, hip: flatHip * (1 - air) - tilt, lean: tilt}
   const push = entry && verticalPush(exit, rig, neutral, entry.reach, foot, forward ? 0 : air)
   const upright = push ? push.at(-1).pose : neutral
-  // The sheet can still be accelerating when the sock releases.
-  // Carry its last relative speed briefly into the free flight.
-  const gap = frame => contactLevel(frame.hullY) - frame.airY
-  const liftRate = clamp((gap(last) - gap(previousFrame)) / step, -1, 2)
   const lowApex = sim.flipped && last.hullY <= 0 ? lift + Math.max(step, last.v / game.gravity) : undefined
   return {entry, exit, forward, count, time, frames, touch, line, lag, priorPlant, incomingSet, tilt: sim.contactTilt,
-    start: time + first * step, bottom, lift, lowApex, push, upright, liftRate, air, coast}
+    start: time + first * step, bottom, lift, lowApex, push, upright, air, coast}
 }
 
 // The player can release on the rise, even if no frame of the last
@@ -472,22 +470,6 @@ function turnLag(turn, age, lag = 1) {
   return lag * radToDeg(turn) * delay / age * (1 - smoothstep(age, .065, .31))
 }
 
-function departureHeight(plan, rig, launchWeight, age, settle) {
-  const {exit} = plan
-  const last = exit.at(-1)
-  // Fit the actual mix at toe-off once. Interpolating two heights
-  // misses the rounded sole between them on a late commitment.
-  if (plan.liftWeight !== launchWeight) {
-    const pose = blendPose(plan.upright, last.pose, launchWeight)
-    const angle = lerp(exit[0].visualAngle, last.visualAngle, launchWeight)
-    const {height} = bodyMeter(rig).sole(pose, -last.yaw, angle)
-    plan.liftWeight = launchWeight
-    plan.height = height + contactLevel(last.hullY) - last.airY
-  }
-  const rise = plan.liftRate * age * Math.max(0, 1 - age / .04) ** 2
-  return plan.height * settle + rise
-}
-
 function followThrough(run, frame, ordinary, rig, weight, open) {
   const {plan} = run
   const {entry, lift, exit} = plan
@@ -508,9 +490,8 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   const launchWeight = plan.airborne ? 0 : setWeight(run, lift)
   // Keep the last toe alignment through the initial rise. A late release
   // can otherwise lose a little of its turn just before the impulse.
-  const fade = plan.coast ? 1 - smoothstep(age, .04, .2) : 1 - smoothstep(age, .17 * (1 - launchWeight), .54)
-  const settle = 1 - (plan.air ?? 1) * smoothstep(age, 0, .18)
-  if (!fade && !settle && age >= .31 && !plan.coast) return
+  const fade = plan.coast ? 1 - smoothstep(age, .04, .2) : 1 - smoothstep(age, .17 * (1 - launchWeight), followTime)
+  if (!fade && age >= .31 && !plan.coast) return
   const pose = {...ordinary}
   // The foot can stay supported for several ticks after the solver
   // awards the flip. Ease into the airborne rate as the toes unload.
@@ -524,9 +505,6 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   // Keep the flip in world space even as a twist changes which way
   // the gymnast faces. Only the shape bends with the local skeleton.
   frame.visualAngle += degToRad(Math.sign(Math.cos(exit[0].yaw)) * alignment - carry)
-  if (base || launchWeight) {
-    frame.approachY = frame.airY + departureHeight(plan, rig, launchWeight, age, settle)
-  }
   if (base) {
     // Only a late or neutral release still needs this much ankle travel.
     // Let the foot clear the rising bed before the point gains speed.
@@ -574,6 +552,12 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
   return pose
 }
 
+function onSheet(frame, age) {
+  // The sheet can separate before the last planned toe key. A stored
+  // spring key has no mesh clearance until it is drawn.
+  return age < -1e-7 && !(frame.clearance > .0001)
+}
+
 function outgoing(run, frame, ordinary, rig) {
   const {plan} = run
   const {entry, lift, exit} = plan
@@ -592,7 +576,7 @@ function outgoing(run, frame, ordinary, rig) {
   const index = progress * (exit.length - 1)
   const target = sample(exit, index)
   const normal = base ? sample(plan.push, index).pose : ordinary
-  frame.planted = age < -1e-7 && !(frame.phase === 'air' && frame.clearance > .0001)
+  frame.planted = onSheet(frame, age)
   // Unload the stance constraint on the spring, never in free flight.
   // The ballistic centre at release is exactly the controller's x.
   frame.stanceX = frame.planted ? frame.x + target.offset * (base ? 1 : weight) : frame.x
@@ -773,21 +757,57 @@ function holdWeight(frame, amount) {
 }
 
 // On a shallow flip the next approach can start before the usual
-// follow-through ends. Hand the pose and its support back together.
-function lowRelease(plan, frame, pose, free, angle, meter) {
+// follow-through ends. The shoulders and hips finish by the apex.
+function lowRelease(plan, frame, pose, free, angle) {
   const u = smoothstep(frame.time, Math.max(plan.lift, plan.lowApex - .12), plan.lowApex)
   frame.visualAngle = lerp(frame.visualAngle, angle, u)
-  const blended = blendPose(pose, free, u)
-  if (frame.approachY != null && frame.approachY < 1.6) {
-    // A tuck or pike shortens the collision body while the visible
-    // legs are still extended. Let the socks depress the sheet instead
-    // of lifting the centre by the entire difference in leg length.
-    const sole = frame.approachY - meter.sole(blended, -frame.yaw, frame.visualAngle).height
-    const level = frame.supportLevel ?? contactLevel(frame.hullY)
-    frame.supportLevel = Math.min(level, lerp(sole, Math.max(0, sole), u))
-    frame.freeWeight = u
+  return blendPose(pose, free, u)
+}
+
+// The collision radius can shrink before the toes are clear. Yield the
+// cloth at the actual sock instead of lifting the whole body with it.
+function clearFoot(frame, foot, weight) {
+  const level = frame.supportLevel ?? contactLevel(frame.hullY)
+  // Allow for the rounded sock over the triangles of the moving mesh.
+  const limit = foot - .003
+  if (limit < level) frame.supportLevel = lerp(level, limit, weight)
+}
+
+// A pointed foot and a flat foot put the same mass centre at different
+// distances from the sheet. Fit that difference on the rising webbing.
+// The spring's flight position already includes the entire push.
+function fitPush(plan, frame, pose, meter) {
+  // At the end of a coast the spring can turn around without ever
+  // freeing the foot. Keep the stance through that change of direction.
+  if (plan.coast && plan.exit.at(-1).hullY <= 0) {
+    frame.planted = true
+    return
   }
-  return blended
+  const drive = smoothstep(pushProgress(plan, frame.time), .18, .90)
+  if (!drive) return
+  if (!frame.planted) frame.flightWeight = 1
+  if (frame.airY > 1.6) return
+  const level = contactLevel(frame.hullY)
+  const sole = meter.sole(pose, -frame.yaw, frame.visualAngle)
+  const foot = frame.airY - sole.height
+  const age = frame.time - plan.lift
+  const release = 1 - smoothstep(age, 0, sheetRelease)
+  // Without a matched entry the ankle can be well outside the central
+  // patch. Apply pressure under the sock while it carries the stroke.
+  if (!plan.entry) frame.supportX = frame.x + drive * release * sole.dx
+  const shift = drive * (foot - level) * (1 - smoothstep(level, 0, .32)) * release
+  frame.supportLevel = level + shift
+  if (!frame.planted) clearFoot(frame, foot, 1)
+  if (!shift) return
+  // Keep the physics grid untouched, including on a non-interpolated draw.
+  const {columns, rows} = frame.surface
+  const heights = frame.surface.heights.slice()
+  frame.surface = {columns, rows, heights}
+  for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < columns; i++, k++) {
+    const dx = Math.abs((i - (columns - 1) / 2) * 4.2 / columns - (frame.supportX ?? frame.x))
+    const dz = Math.abs((j - (rows - 1) / 2) * 2 / rows)
+    heights[k] += shift / (1 + patchRadiusSquared(dx, dz))
+  }
 }
 
 export function contactMotion(athlete) {
@@ -849,7 +869,7 @@ export function contactMotion(athlete) {
 
   function begin(source, before) {
     const coast = before?.plan?.coast && before.count + 1 === source.count && !source.flipped &&
-      source.total < before.plan.lift + .54
+      source.total < before.plan.lift + followTime
     // When the sheet never leaves the foot, keep the same ankle anchor.
     const priorPlant = coast && !before.plan.air ? before.plan.push.at(-1).plantX : undefined
     const plan = project(source, rig, tracks, undefined, priorPlant)
@@ -929,10 +949,20 @@ export function contactMotion(athlete) {
     const held = backward ? backHold : frontHold
     const hold = holdWeight(frame, amount) * (settling ? 1 - smoothstep(frame.t, 0, entryFade) : 1)
     const free = hold ? blendPose(ordinary, held, hold) : ordinary
+    // A low flip can already be approaching the next landing during
+    // the opening. Hand support back on descent, without a clock cutoff.
+    const flight = enabled && game.phase === 'air' && game.count ? 1 - smoothstep(-frame.v, 0, 2) : 0
     function airborne() {
-      if (!hold && !fading) return
+      const released = enabled && drop && frame.v > 0 ? smoothstep(frame.hullY, -.6, 0) : flight
+      if (!hold && !fading && !released) return
       const target = game.contactStop != null || bed || (run?.plan && !run.plan.entry) ? ordinary : free
       frame.pose = fading ? fadeEntry(run.interruption, frame, target, meter) : free
+      if (released && !fading) {
+        frame.flightWeight = released
+        if (flight && frame.airY < 1.6) {
+          clearFoot(frame, frame.airY - meter.sole(frame.pose, -frame.yaw, frame.visualAngle).height, flight)
+        }
+      }
       return {pose: frame.pose, place: placeContact}
     }
     if (game.contactStop != null || drop) return airborne()
@@ -953,7 +983,7 @@ export function contactMotion(athlete) {
     const shape = plan.lowApex != null && reachInput && reachInput.time + blendTime > plan.lowApex
       ? undefined : reachInput
     const twist = launched && plan.lowApex == null && backward && !shape && liveTwist(run, game)
-    if (!twist && frame.time >= plan.lift + .54 &&
+    if (!twist && frame.time >= plan.lift + followTime &&
         (!shape || frame.time >= shape.time + duration[shape.name] + blendTime)) return airborne()
     const committed = bed ? game.queuedFlip : launched
     // A release between the last bed draw and the first air draw leaves
@@ -1008,10 +1038,20 @@ export function contactMotion(athlete) {
     if (shape && frame.time > plan.lift) pose = liveShape(game, plan.lift, frame, pose ?? poses.takeoff, ordinary)
     if (returning) pose = blendPose(pose ?? ordinary, exit, weight)
     if (launched && plan.lowApex != null && age > 0 && pose) {
-      pose = lowRelease(plan, frame, pose, free, angle, meter)
+      pose = lowRelease(plan, frame, pose, free, angle)
     }
     if (fading) pose = fadeEntry(run.interruption, frame, pose ?? ordinary, meter)
-    if (!pose) return
+    // A grip or twist can interrupt the landing before an entry pose
+    // matches. Keep supporting the live feet until the sheet unloads.
+    if (!pose && !plan.entry && !plan.airborne && frame.time > plan.bottom && frame.v > 0 && age < sheetRelease) {
+      frame.planted = onSheet(frame, age)
+      pose = free
+    }
+    if (!pose) return flight ? airborne() : undefined
+    if (frame.time > plan.bottom && !fading && !plan.airborne) {
+      if (frame.v > 0) fitPush(plan, frame, pose, meter)
+      else if (!frame.planted && frame.time >= plan.lift) frame.approachY ??= frame.airY
+    }
     frame.pose = pose
     return {pose, place: placeContact}
   }

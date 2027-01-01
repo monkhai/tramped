@@ -44,6 +44,11 @@ test('review seeks across contact, takeoff and fractional twist inputs reproduce
     })
     for (const tick of [...ticks, ...ticks.reverse()]) {
       assert.deepEqual(sample(track.seek(tick)), expected.get(tick), example.label + ' at ' + tick)
+      const trail = track.trail('tick', tick)
+      assert.equal(trail.length, Math.min(tick, 40) + 1)
+      const {x, airY} = expected.get(tick)
+      assert.deepEqual(trail.at(-1), [x, airY])
+      if (expected.has(tick - 1)) assert.deepEqual(trail.at(-2), [expected.get(tick - 1).x, expected.get(tick - 1).airY])
     }
     assert.equal(runLog(game.snapshot()), text)
   }
@@ -80,6 +85,30 @@ test('marked screens and simulation frames reopen in one replayable JSONL file',
   assert.throws(() => reviewTrack(text.replace('"time":51', '"time":0'), meter, clips))
 })
 
+test('an older Studio review keeps its airborne release without changing live or ordinary replay rules', () => {
+  const game = run({input(g) {
+    const i = Math.round(g.total / g.stepSize)
+    if (!i) g.press('Space')
+    if (i === 32) g.press('ArrowLeft')
+    if (i === 180) g.release('ArrowLeft')
+  }}, 216)
+  const runFile = game.snapshot()
+  assert.equal(game.flipped, false)
+  assert.equal(reviewTrack(runLog(runFile), meter, clips).seek(216).flipped, false)
+  runFile.header.rulesVersion = 4
+  const old = runLog(runFile)
+  const review = reviewTrack(old, meter, clips)
+  assert.equal(review.seek(216).flipped, true)
+  assert.ok(review.seek(216).flipInput.airborne)
+  assert.equal(review.seek(175).flipped, false)
+  assert.equal(review.seek(216).flipped, true)
+  const exported = review.file({mode: 'tick', index: 181})
+  assert.equal(reviewTrack(exported, meter, clips).header.rulesVersion, 4)
+  assert.throws(() => replayRun(old, meter, clips))
+  runFile.header.settings.controlledTravel = false
+  assert.throws(() => reviewTrack(runLog(runFile), meter, clips))
+})
+
 test('As played keeps two draws of one tick and a hitch but skips time in the pause menu', () => {
   const game = run(examples.set, 150)
   const film = filmstrip()
@@ -97,7 +126,8 @@ test('As played keeps two draws of one tick and a hitch but skips time in the pa
   const live = reviewTrack(runLog(game.snapshot()), meter, clips, film.read())
   const file = live.file({mode: 'screen', index: 1, id: 2})
   const saved = reviewTrack(file, meter, clips)
-  for (const {clock, screens, firstDraw} of [live, saved]) {
+  for (const {clock, screens, firstDraw, trail} of [live, saved]) {
+    assert.deepEqual(trail('screen', 3), screens.map(({picture: p}) => [p.x, p.airY]))
     assert.equal(firstDraw(150), 0)
     assert.equal(firstDraw(151), 2)
     assert.equal(screens[0].time, screens[1].time)

@@ -277,6 +277,12 @@ export function placeContact(state, rig, support, minY, heightAt, sit) {
   if (state.plantX !== undefined) state.x = state.plantX - rig.joints.ankle.matrixWorld.elements[12]
   const contact = support(state, minY)
   if (state.plantX !== undefined) return {height: contact.height + (state.planted ? 0 : state.clearance)}
+  if (state.flightWeight === 1) return {height: Math.max(contact.height, state.airY)}
+  if (state.flightWeight) {
+    const free = springPlacement(state, rig.joints, heightAt, sit, contact)
+    return {height: lerp(free.height, Math.max(contact.height, state.airY), state.flightWeight),
+      plant: free.plant * (1 - state.flightWeight)}
+  }
   if (state.approachY !== undefined) {
     // The last millimetre of sock clearance can close again as the
     // sheet rises. Keep that pressure until the toe separates cleanly.
@@ -295,7 +301,7 @@ export function placeContact(state, rig, support, minY, heightAt, sit) {
   // Carry the clearance at the sock rather than dropping with the bed
   // and then catching up to the flight in a single tick.
   if (state.stanceX !== undefined && state.phase === 'air') {
-    return {height: Math.max(contact.height, contactLevel(state.hullY) + contact.extent)}
+    return {height: Math.max(contact.height, (state.supportLevel ?? contactLevel(state.hullY)) + contact.extent)}
   }
   return springPlacement(state, rig.joints, heightAt, sit, contact)
 }

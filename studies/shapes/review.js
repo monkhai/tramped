@@ -1,4 +1,5 @@
 import {Plane, Raycaster, Vector3} from 'three'
+import {measure} from '../../web/anatomy.js'
 import {RecordedFlight, runLog} from '../../web/run-log.js'
 import {saveJSONL} from '../../web/save-jsonl.js'
 import {label} from '../../web/keys.js'
@@ -35,6 +36,7 @@ export function installReview({look, canvas, menu, meter, clips, camera, invalid
   const range = $('reviewRange'), rail = $('reviewRail'), scrub = $('reviewScrub'), note = $('reviewNote')
   const studio = document.querySelectorAll('#contactMode button')[1]
   const flag = $('reviewFlag'), list = $('reviewList')
+  const trail = $('reviewTrail')
   const toast = $('reviewMessage')
   const error = $('reviewError')
   let track, paused, previous, recent, lens, timeout
@@ -54,11 +56,35 @@ export function installReview({look, canvas, menu, meter, clips, camera, invalid
     return a[i].at === t || i === 0 || a[i].id === a[i - 1].id + 1
   }
 
-  look.reviewFrame = (game, frame, pose, center, placed, plant, cameraX, view) => {
+  look.reviewFrame = (game, frame, pose, center, placed, plant, cameraX, view, rig) => {
     lens = view
+    if (track && !trail.hasAttribute('hidden')) drawMass(measure(rig, 'center').center)
     if (track || game !== current() || game.phase === 'ready') return
     film.capture(game, frame, pose, center, placed, plant, cameraX, performance.now(),
       studio.getAttribute('aria-pressed') === 'true')
+  }
+
+  // Project every point through the current lens. A zoom, pan or resize
+  // must not leave a trail in the old camera's screen coordinates.
+  function drawMass(center) {
+    const points = track.trail(mode, index)
+    const [x, y] = points.at(-1)
+    const {clientWidth: width, clientHeight: height} = canvas
+    const project = ([x, y, z = 0]) => {
+      const p = new Vector3(x, y, z).project(lens)
+      return [(1 + p.x) * width / 2, (1 - p.y) * height / 2]
+    }
+    const line = points.map(project).join(' ')
+    for (const stroke of trail.querySelectorAll('polyline')) stroke.setAttribute('points', line)
+    function dot(id, vector) {
+      const [cx, cy] = project(vector)
+      $(id).setAttribute('cx', cx)
+      $(id).setAttribute('cy', cy)
+    }
+    dot('reviewSolver', [x, y])
+    dot('reviewCenter', center.toArray())
+    const cm = d => (Math.round(1000 * d) / 10).toFixed(1) + ' cm'
+    $('reviewDelta').textContent = 'Δx ' + cm(center.x - x) + '\nΔy ' + cm(center.y - y)
   }
 
   function message(text) {
@@ -383,8 +409,12 @@ export function installReview({look, canvas, menu, meter, clips, camera, invalid
     source ??= paused ?? previous
     try {
       if (recent && recent.source === source) enter(recent.track, source, recent.position)
-      else if (!source) enter(example())
-      else {
+      else if (!source) {
+        const demo = example()
+        const mass = new URLSearchParams(location.search).get('mass') === '1'
+        enter(demo, undefined, mass ? {mode: 'tick', index: demo.beds.at(-1).lift + 10} : undefined)
+        if (mass && trail.hasAttribute('hidden')) $('reviewMass').click()
+      } else {
         const {screens, marks} = source === paused ? film.take() : source
         const next = reviewTrack(runLog(source), meter, clips, screens)
         next.marks.push(...marks)
@@ -416,6 +446,12 @@ export function installReview({look, canvas, menu, meter, clips, camera, invalid
   $('reviewFocus').onclick = () => {
     close = !close
     press('reviewFocus', close)
+    invalidate()
+  }
+  $('reviewMass').onclick = () => {
+    const on = !trail.toggleAttribute('hidden')
+    $('reviewMeasure').hidden = !on
+    press('reviewMass', on)
     invalidate()
   }
   $('reviewSave').onclick = async () => {
@@ -482,7 +518,7 @@ export function installReview({look, canvas, menu, meter, clips, camera, invalid
     const commands = {
       ArrowLeft: () => move(index - step), ArrowRight: () => move(index + step),
       Home: () => move(lo), End: () => move(hi), Space: play, KeyM: () => mark(),
-      KeyL: () => $('reviewLoop').click(), KeyB: () => $('reviewFocus').click(),
+      KeyL: () => $('reviewLoop').click(), KeyB: () => $('reviewFocus').click(), KeyC: () => $('reviewMass').click(),
       BracketLeft: () => changeBed(-1), BracketRight: () => changeBed(1),
       Escape: () => camera.open ? camera.setOpen(false) : !list.hidden ? showList(false) : leave(),
       Backquote: () => {}

@@ -22,12 +22,26 @@ export function mountReview($) {
       ${icon('M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5M9 12h6m-3-3v6')}Close-up
     </button>`)
   $('stage').insertAdjacentHTML('beforeend', `
+    <svg id="reviewTrail" class="review-only" aria-hidden="true" width="100%" height="100%" hidden>
+      <polyline fill="none" stroke="#10283d" stroke-width="5" stroke-linejoin="round"/>
+      <polyline fill="none" stroke="white" stroke-width="2" stroke-dasharray="5 4"/>
+      <circle id="reviewSolver" r="10" fill="#10283d" stroke="white" stroke-width="2"/>
+      <circle id="reviewCenter" r="6" fill="#66ffdc" stroke="#0a2634" stroke-width="2"/>
+    </svg>
     <div class="review-only review-readout">
       <div><strong id="reviewPhase"></strong><span id="reviewOffset"></span></div>
       <div id="reviewKeys"></div>
     </div>
     <div class="review-only review-counter">
       <strong id="reviewNumber"></strong><span id="reviewTime"></span>
+      <button id="reviewMass" aria-pressed="false" aria-controls="reviewTrail"
+        title="Show the body center and the last 200 ms of the simulated path (C)">
+        ${icon('M3 12h5m8 0h5M12 3v5m0 8v5M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12')}Center of mass
+      </button>
+      <div id="reviewMeasure" hidden>
+        <div><span>● Body</span> <span>┄ Physics</span></div>
+        <output id="reviewDelta" aria-live="off" title="Body center relative to the simulated position"></output>
+      </div>
     </div>
     <div id="reviewPoint" aria-hidden="true" hidden></div>
     <aside id="reviewList" aria-label="Marked frames" hidden>

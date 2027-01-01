@@ -151,7 +151,7 @@ function contacts(rows, end) {
 }
 
 export function reviewTrack(text, meter, clips, captured) {
-  const cursor = openRun(text, meter, clips)
+  const cursor = openRun(text, meter, clips, {review: true})
   const {header, end} = cursor
   const info = header.review
   const screens = captured ?? []
@@ -180,6 +180,9 @@ export function reviewTrack(text, meter, clips, captured) {
 
   const saved = new Map()
   const stride = 100
+  // Cache the actual path as replay advances. A backward seek can then
+  // show the same samples without re-running the simulation for the trail.
+  const positions = new Float64Array(2 * (end + 1))
   let view
   function seek(tick) {
     const start = Math.floor(tick / stride) * stride
@@ -190,12 +193,35 @@ export function reviewTrack(text, meter, clips, captured) {
       view = null
     }
     const game = advanceRun(cursor, tick, (g, at) => {
+      positions[2 * at] = g.fall?.x ?? g.x
+      positions[2 * at + 1] = g.fall?.y ?? g.airY
       if (!g.fall && at % stride === 0 && !saved.has(at)) saved.set(at, bookmark(cursor))
     })
     // Show the full tick. The live renderer normally interpolates across
     // this interval, while event offsets must stay available to the solver.
     return view ??= Object.create(game, {fraction: {value: 1}, timeScale: {value: 0},
       reviewStudio: {value: Boolean(header.settings?.controlledTravel)}})
+  }
+  // A screen includes its own interpolated physics position, even when
+  // a late input subsequently changed the replay. Never bridge a gap
+  // between an old saved mark and the rolling screen history.
+  function trail(mode, index) {
+    const points = []
+    const span = 200 / tickMs
+    if (mode === 'screen') {
+      const first = screens[index].time - span
+      for (let i = index; i >= 0 && screens[i].time >= first; i--) {
+        const {picture: p, id} = screens[i]
+        if (i < index && screens[i + 1].id !== id + 1) break
+        points.push([p.fall?.x ?? p.x, p.fall?.y ?? p.airY])
+      }
+      points.reverse()
+    } else {
+      for (let i = Math.max(0, index - span); i <= index; i++) {
+        points.push([positions[2 * i], positions[2 * i + 1]])
+      }
+    }
+    return points
   }
   function file(position) {
     const review = {version: 1, position, marks}
@@ -227,6 +253,6 @@ export function reviewTrack(text, meter, clips, captured) {
   // A display can skip over a transition. Rounding to the nearest
   // interpolated time can still show the approach when selecting Contact.
   const firstDraw = tick => lowerBound('at', tick)
-  return {screens, clock: screenClock(screens), header, rows, end, marks, beds, seek, file,
+  return {screens, clock: screenClock(screens), header, rows, end, marks, beds, seek, trail, file,
     nearest, firstDraw, position: info?.position}
 }

@@ -4,6 +4,7 @@ import {Vector3} from 'three'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {bodyMeter, poses} from '../../web/flight.js'
+import {measure} from '../../web/anatomy.js'
 import {RecordedFlight, replayRun, runLog} from '../../web/run-log.js'
 import {springFrame} from '../../web/visuals/spring-frame.js'
 import {frontView} from '../../web/visuals/front.js'
@@ -61,7 +62,8 @@ function playback(t, athlete = 'male', {allowMiss = false} = {}) {
         turn: (frame.yaw - game.startYaw) * 180 / Math.PI, rawTurn: (yaw - game.startYaw) * 180 / Math.PI,
         elbow: pose.elbow, pull: pose.twistPull ?? 0,
         alignment: (frame.visualAngle - frame.angle) * 180 / Math.PI,
-        ...checkSole && sole(),
+        ...checkSole && {...sole(), center: measure(rig, 'center').center, solverY: frame.airY,
+          phase: frame.phase, support: frame.support, v: frame.v},
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
         footPitch: facing * angle(ankle, rig.joints.toe),
         leg: facing * angle(ankle, hip), headX: x(rig.joints.head), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
@@ -1231,6 +1233,69 @@ test('the initial back and the next straight bounce roll off the foot without sk
   }
 })
 
+// Measure the articulated body after all of the visible pose, support and
+// hand adjustments. The transform at the root alone can hide a moving pivot.
+function checkFlight({game, frames}, count, support = 'feet') {
+  const lift = frames.findIndex(f => f.count === count && f.phase === 'air' && !f.planted)
+  assert.ok(lift > 3 && frames[lift].support === support)
+  const rise = frames.slice(lift).filter(f => f.v > 0)
+  assert.ok(rise.length >= 25)
+  for (let i = 0; i < rise.length; i++) {
+    const f = rise[i]
+    const tag = support + ' at ' + f.i
+    assert.ok(Math.abs(f.center.x - f.solverX) < 1e-7, 'sideways correction on ' + tag)
+    assert.ok(Math.abs(f.center.y - f.solverY) < 1e-7, 'height correction on ' + tag)
+    assert.ok(f.gap > -.0001, 'sock through the bed on ' + tag)
+    // The last interpolated bed tick can precede the launch impulse.
+    if (i < 3) continue
+    const a = rise[i - 2].center, b = rise[i - 1].center
+    // The spring rounds each position to 1e-7 m before the next tick.
+    assert.ok(Math.abs(f.center.x - 2 * b.x + a.x) < 3e-7, 'sideways acceleration on ' + tag)
+    assert.ok(Math.abs(f.center.y - 2 * b.y + a.y + game.gravity * game.stepSize ** 2) < 3e-7,
+      'extra acceleration on ' + tag)
+  }
+}
+
+test('the drawn mass follows one flight through Set, pike, a short back and a twist', t => {
+  const front = sequence(['ArrowRight', 103, 487], ['Shift', 481, 533], ['KeyD', 529])
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [input, start, jump] of [[examples.twist.input, 125, 1], [front, 490, 2],
+      [examples.under.input, 490, 2], [examples.contact.input, 905, 3]]) {
+      const run = play(preview(input), start + 93, i => i >= start, athlete === 'male' ? 0 : .65, true)
+      checkFlight(run, jump)
+    }
+  }
+})
+
+test('leaving the back or seat does not add a second lift in flight', t => {
+  const backDrop = sequence(['ArrowRight', 103, 487], ['Shift', 481, 533], ['KeyD', 529, 636],
+    ['KeyF', 635, 711], ['ArrowUp', 660, 671], ['ArrowRight', 700, 795], ['Space', 0, 792])
+  const seat = sequence(['KeyD', 189, 462], ['ArrowLeft', 486, 541], ['Shift', 517, 518],
+    ['KeyS', 518, 537], ['KeyF', 519, 520])
+  checkFlight(playback(t)(preview(backDrop), 1010, i => i >= 925, .3, true), 3, 'back')
+  checkFlight(playback(t, 'female')(preview(seat), 590, i => i >= 510, .85, true), 2, 'seat')
+})
+
+test('an off-axis landing without a matched entry still rises through the release', t => {
+  const play = playback(t, 'female')
+  for (const input of [
+    sequence(['ArrowLeft', 49, 137], ['ArrowUp', 436, 526]),
+    sequence(['ArrowRight', 53, 141], ['Shift', 410, 417], ['KeyS', 415, 418], ['ArrowUp', 427, 517])
+  ]) {
+    const run = play(preview(input), 555, i => i >= 470, .2, true)
+    const {frames} = run
+    const launch = frames.findIndex(f => f.count === 2)
+    assert.ok(launch > 10 && Math.abs(frames[launch].ankleX - frames[launch].solverX) > .25)
+    for (let j = launch - 10; j <= launch + 8; j++) {
+      const a = frames[j - 2], b = frames[j - 1], c = frames[j]
+      assert.ok(c.center.y > b.center.y, 'reversed push at ' + c.i)
+      assert.ok(Math.abs(c.center.y - 2 * b.center.y + a.center.y) < .01, 'broken push at ' + c.i)
+    }
+    checkFlight(run, 2)
+  }
+})
+
 test('a short back keeps pressure through the foot and rises with the unloading bed', t => {
   const {frames} = playback(t)(examples.under.input, 530, i => i >= 380, 0, true)
   const push = frames.filter(f => f.i >= 475 && f.planted)
@@ -1323,9 +1388,10 @@ test('a low flip releases the sheet before the next shape changes the collision 
       const forward = first === 'ArrowRight'
       const input = preview(sequence([first, 31, 109], ['Space', forward ? 502 : 503, 423],
         [second, 422, forward ? 482 : 481], [key, press, 640]))
-      const {frames, game} = play(input, 572, i => i >= 514, .35)
+      const {frames, game} = play(input, 572, i => i >= 514, .35, true)
       assert.equal(game.count, 2)
       assert.ok(frames[0].planted && !frames.at(-1).planted)
+      checkFlight({frames, game}, 2)
       for (let i = 1; i < frames.length; i++) {
         const a = frames[i - 1], b = frames[i]
         assert.ok(Math.abs(b.y - a.y) < .04, key + ' lifted the centre at ' + b.i)

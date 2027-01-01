@@ -93,14 +93,21 @@ export function runLog({header,log,end}){
   return rows.reverse().map(row=>JSON.stringify(row)).join('\n')+'\n'
 }
 
+// A Studio review saved before the release window can contain a flip
+// anywhere on the rise. Preserve that rule only for its replay cursor.
+class StudioReplayV4 extends PlayableSpring {
+  get inReleaseGrace(){return this.phase==='air'&&this.stage==='rise'}
+}
+
 // Only controls and venue changes drive playback. Recorded contacts and
 // the final state are observations to compare against a fresh simulation.
-export function openRun(text,meter,clips){
+export function openRun(text,meter,clips,{review=false}={}){
   const [header,...rows]=text.trim().split('\n').map(line=>JSON.parse(line))
-  if(header.format!==format||header.version!==version||header.rulesVersion!==rulesVersion||
+  const legacy=review&&rulesVersion===5&&header.rulesVersion===4&&header.settings?.controlledTravel===true
+  if(header.format!==format||header.version!==version||(!legacy&&header.rulesVersion!==rulesVersion)||
       header.tickMs!==tickMs||!['paused','result'].includes(rows.at(-1)?.type))
     throw Error('Expected a complete Trampoline run from this version.')
-  const g=createPracticeFlight(meter,clips)
+  const g=legacy?new StudioReplayV4(trampolineSettings,meter,clips):createPracticeFlight(meter,clips)
   if(header.settings?.controlledTravel===true){
     g.settings.controlledTravel=true
     // Preview runs saved before the rate was recorded used 90% of layout.

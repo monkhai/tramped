@@ -138,6 +138,10 @@ A full Set takes 100 ms of game time, about 137 ms at the default speed. It turn
 
 **5 ms steps** replays the accepted controls with the current build, including the time of short taps within a tick. It covers the whole run. This is also how [the example](http://127.0.0.1:5276/contact.html?review=example) and older JSONL files open. To investigate a hitch, compare adjacent frames in **As played** with the same moment in **5 ms steps**. Note whether the shift appears in one view or both.
 
+**Center of mass** (or **C**) shows the measured body center in mint. The white ring marks the simulated position. Its dashed trail connects the previous 200 ms of samples in the selected view. The two numbers show how far the body is from the ring in centimeters. Positive x is right and positive y is up. The two centers can separate while the feet are planted. After release they should travel together as gravity slows the rise. [Open the example just after takeoff](http://127.0.0.1:5276/contact.html?review=example&mass=1) and step with ← or →.
+
+Studio reviews from rules version 4 keep their original airborne flip timing. Saving a review preserves that version. New attempts still use the current release window.
+
 ## Review a position
 
 Choose a direction and a transition on the left. On a phone, choose the direction above the scene and tap the title to change transitions. Drag the gymnast to orbit the camera. Pinch or scroll to zoom. Double-click the scene to reset the view.

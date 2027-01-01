@@ -184,7 +184,7 @@ export function playStage(view,trampoline,gym,rig,aim){
       renderer.render(scene,camera)
     }
     if(typeof __CONTACT_REVIEW__!=='undefined'&&__CONTACT_REVIEW__){
-      look?.reviewFrame?.(game,state,pose,body.center,person.position,handPlant,cameraX,camera)
+      look?.reviewFrame?.(game,state,pose,body.center,person.position,handPlant,cameraX,camera,rig)
     }
     return {com:person.position.y,depth:-trampoline.heightAt(bedX??x,0),x,footX:x+dx,bedX,angle:motion.angle}
   }
