@@ -2,6 +2,7 @@
 
 import json
 import time
+from itertools import pairwise
 
 import bpy
 import numpy as np
@@ -113,15 +114,40 @@ def inspect_armholes(scene):
     return {'armholes.samples': len(measured), 'armholes.max_gap_mm': round(max(measured), 3)}
 
 
-def inspect_grip(scene):
-    """Check evaluated arm vertices against the subdivided cloth.
+def inspect_stitching(scene, trousers, tree):
+    """Sample the thread between control points as well as at the knots."""
+    for name in ('Outseam', 'Outseam.001'):
+        thread = scene.objects[name]
+        transform = trousers.matrix_world.inverted() @ thread.matrix_world
+        (path,) = thread.data.splines
+        assert path.type == 'POLY' and len(path.points) > 1
+        radius = thread.data.bevel_depth
+        # A chord can bridge a valley or disappear under a crest. The
+        # shortest distance to the cloth must stay within the thread.
+        knots = [(transform @ point.co.xyz, radius * point.radius) for point in path.points]
+        for point, r in knots:
+            check_thread(tree, point, r, name)
+        for (a, ra), (b, rb) in pairwise(knots):
+            for t in (0.25, 0.5, 0.75):
+                check_thread(tree, a.lerp(b, t), ra + t * (rb - ra), name)
 
-    Transform each grip into the coordinate space of the trousers.
-    Distances are in mm.
-    """
+
+def check_thread(tree, point, radius, name):
+    _, _, _, gap = tree.find_nearest(point)
+    assert gap <= radius, f'{name} missed the cloth by {1000 * (gap - radius):.3f} mm'
+
+
+def inspect_trouser_contacts(scene):
+    """Use one evaluated surface for the stitching and both grips."""
     deps = bpy.context.evaluated_depsgraph_get()
     trousers = scene.objects['Competition trousers']
     tree = BVHTree.FromObject(trousers, deps)
+    inspect_stitching(scene, trousers, tree)
+    return inspect_grip(scene, trousers, tree, deps)
+
+
+def inspect_grip(scene, trousers, tree, deps):
+    """Measure each grip in the coordinate space of the trousers, in mm."""
     arms = [scene.objects[name] for name in ('Arm and hand', 'Arm and hand.001')]
     assert arms[0].data != arms[1].data
     report = {}
@@ -177,7 +203,7 @@ if __name__ == '__main__':
             if modifier.type == 'SUBSURF':
                 modifier.levels = modifier.render_levels
     faces = inspect_folds(scene)
-    grip = inspect_grip(scene)
+    grip = inspect_trouser_contacts(scene)
     print(
         json.dumps(
             {

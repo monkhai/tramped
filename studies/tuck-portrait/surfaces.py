@@ -100,7 +100,7 @@ def inserts(jersey):
     colors = jersey.node('MixRGB', 'Competition colours', -220, 368)
     jersey.plug(cut.outputs[0], colors.inputs[0])
     jersey.plug(jersey.inputs['Base Color'].links[0].from_socket, colors.inputs[1])
-    colors.inputs[2].default_value = (0.844, 0.186, 0.0016, 1.0)
+    colors.inputs[2].default_value = (0.921, 0.206, 0.0021, 1.0)
     # Orange shares the same contact shadows around the arm and neck.
     dye = jersey.node('MixRGB', 'Dye in shadow', -455, 507)
     dye.blend_type = 'MULTIPLY'
@@ -114,7 +114,7 @@ def inserts(jersey):
 def palette():
     # Retain the clay override for inspection when the color scene reopens.
     Finish('Clay', (0.51, 0.422, 0.348), 0.63).mat.use_fake_user = True
-    nail = Finish('Nail', (0.692, 0.335, 0.185), 0.37, 0.417)
+    nail = Finish('Nail', (0.73, 0.371, 0.223), 0.353, 0.42)
     nail.inputs['Subsurface Weight'].default_value = 0.22
     nail.inputs['Subsurface Scale'].default_value = 0.0017
     edge = nail.node('Attribute', 'Short free edge', -727, 153)
@@ -124,26 +124,26 @@ def palette():
     tip.inputs[1].default_value = (*nail.color, 1)
     tip.inputs[2].default_value = (0.891, 0.582, 0.387, 1)
     nail.plug(tip.outputs[0], nail.inputs['Base Color'])
-    skin = Finish('Skin', (0.67, 0.34, 0.16), 0.448, 0.4)
+    skin = Finish('Skin', (0.67, 0.34, 0.16), 0.431, 0.415)
     skin.inputs['IOR'].default_value = 1.43
     skin.inputs['Subsurface Weight'].default_value = 0.20
     skin.inputs['Subsurface Radius'].default_value = (1, 0.44, 0.23)
     skin.inputs['Subsurface Scale'].default_value = 0.0046
-    skin.pigment((0.582, 0.22, 0.083), (0.824, 0.432, 0.212), 8.74, 0.654)
+    skin.pigment((0.575, 0.226, 0.087), (0.814, 0.433, 0.211), 8.74, 0.672)
     skin.grain(893.0, 3.1, 0.00019, 0.52)
     flush = skin.node('Attribute', 'Knuckles, elbows and creases', -910, 659)
     flush.attribute_name = 'Blood flow'
     tint = skin.node('MixRGB', 'Warm undertones', -657, 674)
     skin.plug(flush.outputs['Fac'], tint.inputs[0])
     tint.inputs[1].default_value = (1, 1, 1, 1)
-    tint.inputs[2].default_value = (0.85, 0.54, 0.39, 1)
+    tint.inputs[2].default_value = (0.895, 0.585, 0.44, 1)
     color = skin.node('MixRGB', 'Circulation', -322, 596)
     color.blend_type = 'MULTIPLY'
     color.inputs[0].default_value = 1.0
     skin.plug(skin.inputs['Base Color'].links[0].from_socket, color.inputs[1])
     skin.plug(tint.outputs[0], color.inputs[2])
     skin.plug(color.outputs[0], skin.inputs['Base Color'])
-    skin.variation(82.0, 0.147, (0.363, 0.512))
+    skin.variation(82.0, 0.123, (0.341, 0.486))
     Finish('Roots', (0.0037, 0.0019, 0.001), 0.736, 0.035)
     for name, color in [
         ('Hair', (0.0043, 0.0017, 0.001)),
@@ -157,9 +157,9 @@ def palette():
         curl.inputs['Coat Weight'].default_value = 0.068
         curl.inputs['Coat Roughness'].default_value = 0.31
     for name, color, roughness, soft in [
-        ('Shell', (0.0016, 0.0055, 0.045), 0.51, 0.006),
+        ('Shell', (0.0012, 0.0056, 0.049), 0.545, 0.006),
         ('Tangerine', (0.899, 0.18, 0.0013), 0.47, 0.047),
-        ('Pearl', (0.566, 0.537, 0.535), 0.625, 0.097),
+        ('Pearl', (0.57, 0.539, 0.536), 0.625, 0.097),
         ('Welt', (0.572, 0.545, 0.539), 0.655, 0.11),
         ('Sock', (0.888, 0.833, 0.988), 0.72, 0.18),
     ]:

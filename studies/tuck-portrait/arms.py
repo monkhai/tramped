@@ -125,23 +125,37 @@ def shoulder(tube):
     rows = np.arange(len(p))[:, None] / 6
     ax = np.arange(80)[None, :] * (pi / 40)
     z = p[..., 2]
-    origin = np.array([167, 185, 74])
-    radii = np.array([37.67, 41.37, 32.1])
+    origin = np.array([169, 186, 74])
+    radii = np.array([38.23, 43.6, 31.15])
     d = (p - origin) / radii
-    blend = step(rows, 1.37, 2.75) * step(rows, 8.75, 5.48) * step(z, 66, 87)
+    # Blend across the arm diagonally. The posterior fibres join the upper
+    # arm higher up, the outer fibres run well below the shoulder socket.
+    insertion = rows - 0.17 * bell(arc(ax - 1.6), 0.8)
+    blend = step(rows, 1.37, 3.08) * step(insertion, 9.04, 4.25) * step(z, 66, 87)
     distance = np.linalg.norm(d, axis=-1)
     extra = 1.0 + 0.057 * bell(arc(ax - 1.05), 0.65) * bell(rows - 5.4, 2.0)
     extra -= 0.009 * bell(arc(ax - 1.8 + 0.18 * (rows - 5)), 0.115) * bell(rows - 5.4, 1.45)
     p += (p - origin) * ((extra / np.maximum(distance, 0.05) - 1) * blend)[..., None]
-    for _ in range(9):
+    # Retain the padded rear of the shoulder where it emerges from the
+    # binding. It disappears behind the triceps as the arm folds forward.
+    pad = step(p[..., 0], 151, 126) * step(z, 68, 79) * bell(p[..., 1] - 193, 19) * step(rows, 1.6, 3)
+    p[..., 0] -= 4.08 * pad
+    z += 1.67 * pad
+    for _ in range(11):
         q = np.roll(p, 1, 0) + np.roll(p, -1, 0) + np.roll(p, 1, 1) + np.roll(p, -1, 1)
         p += (0.25 * q - p) * (0.76 * step(rows, 1, 2) * step(rows, 11, 7))[..., None]
     p[..., 0] += 1.71 * bell(rows - 5.61, 2.43)
     p[..., 2] -= 0.53 * bell(rows - 5.69, 2.3)
     p[..., 0] -= 2.7 * bell(rows - 7.1, 1.78) * step(cos(ax), -0.36, 0.76)
     p[..., 1] += 2.79 * bell(rows - 3.55, 1.79) * step(sin(ax), 0.34, 0.83)
-    # Roll the back of the shoulder inside the singlet, beneath its welt.
     x, y, z = p.transpose(2, 0, 1)
+    seat_shoulder(x, y, z)
+    shape_flexed_arm(x, y, z)
+    return p
+
+
+def seat_shoulder(x, y, z):
+    """Roll the back of the shoulder inside the singlet, beneath its welt."""
     roll = step(x, 140, 123) * step(z, 62, 55) * bell(y - 163, 21)
     x += 2.65 * roll
     z -= 1.42 * roll
@@ -150,9 +164,9 @@ def shoulder(tube):
     # muscle into its pointed insertion on the outside of the upper arm.
     cap = step(z, 74, 99) * bell(y - 188, 30)
     # Widen at the acromion and ease out again at the deltoid insertion.
-    z += 2.48 * cap + 0.41 * step(z, 77, 94) * bell(y - 170, 15)
+    z += 1.76 * cap + 0.59 * step(z, 77, 94) * bell(y - 174, 15)
     z += cap * (0.75 - 0.82 * bell(x - 149 - 0.22 * (y - 191), 6.2))
-    z += 2.47 * bell(y - 211, 21.2) * bell(x - 160, 15.3) * step(z, 83, 99)
+    z += 3.48 * bell(y - 213, 20.2) * bell(x - 164, 17.7) * step(z, 83, 99)
     z -= step(z, 69, 87) * bell(y - 239, 17) * 0.89
     # Leave room for the rolled jersey edge. The tucked-in side is
     # hidden under the arm, the other side must run over the skin.
@@ -172,7 +186,10 @@ def shoulder(tube):
     # Back the lowest part of the front welt, where the edge curves
     # abruptly under the shoulder. Keep the far end inside the axilla.
     x += 1.88 * bell(x - 199, 7.7) * bell(y - 209.6, 4.29) * bell(z - 66.5, 7.7)
-    # Carry the long head of triceps down to the bony outer elbow.
+
+
+def shape_flexed_arm(x, y, z):
+    """Carry the long head of triceps down to the bony outer elbow."""
     # Keep a narrow flat area over the olecranon.
     lateral = step(z, 74, 106)
     z += lateral * (2.19 * bell(y - 253, 30) + 2.84 * bell(y - 278, 24.1)) * bell(x - 168, 27)
@@ -186,9 +203,12 @@ def shoulder(tube):
     # Keep the biceps and triceps long. Their widest points sit at
     # different heights, and the outer head runs down past the elbow.
     rear_arm = step(x, 164, 136) * step(x, 107, 130) * step(z, 68, 80)
-    x += rear_arm * (-4.59 * bell(y - 216, 17.9) + 2.75 * bell(y - 241, 17.1))
+    x += rear_arm * (-3.02 * bell(y - 210, 20.3) + 1.73 * bell(y - 238, 18.0))
+    # The underside of the posterior fold should stay just behind the
+    # armhole as it rolls over the long head of the triceps.
+    x -= 1.37 * bell(x - 129, 10.6) * bell(y - 220, 8.7) * bell(z - 78, 8.4)
     biceps = step(x, 172, 196) * step(x, 215, 202) * step(z, 65, 81)
-    x += biceps * (1.23 * bell(y - 221, 17.8) - 2.81 * bell(y - 247, 16.8))
+    x += biceps * (3.72 * bell(y - 218, 21.8) - 1.51 * bell(y - 249, 17.8))
     z += (
         lateral
         * bell(x - 162, 33.7)
@@ -207,7 +227,7 @@ def shoulder(tube):
     upper = step(y, 193, 244) * step(x, 241, 185)
     z += 1.57 * bell(y - 183, 23.1) * step(z, 78, 103)
     x -= 2.05 * bell(y - 178, 22.3) * step(z, 79, 108) * step(x, 195, 166)
-    z -= upper * (1.76 + 3.61 * step(z, 76, 100))
+    z -= upper * (1.76 + 0.69 * step(z, 76, 100))
     x += 1.52 * upper
     x += 1.76 * step(x, 172, 192) * bell(y - 235, 16.6) * step(z, 69, 85)
     z += 1.45 * step(z, 90, 112) * bell(x - 178, 24) * bell(y - 244, 17.2)
@@ -215,10 +235,33 @@ def shoulder(tube):
     # In flexion, the long head of triceps fans out from the elbow
     # towards the back of the shoulder. The inner contour clears the
     # rib cage while the elbow still bears against the trouser leg.
-    sweep = step(x, 190, 161) * step(y, 213, 259) * step(y, 303, 262)
-    z += 4.74 * sweep
-    x += 2.67 * sweep
-    return p
+    sweep = step(x, 211, 164) * step(y, 220, 268) * step(y, 315, 277)
+    z += 7.51 * sweep
+    x += 8.8 * sweep
+    # The ridge of the acromion catches the light above the rounded
+    # cap. On its lower edge the biceps passes under the deltoid.
+    outer_arm = step(z, 78, 102)
+    x += 2.95 * bell(x - 195, 16.7) * bell(y - 197, 24) * step(z, 75, 91)
+    z += 1.3 * outer_arm * bell(y - 189, 18.2)
+    z -= 0.67 * outer_arm * bell(y - 213 - 0.22 * (x - 174), 8.6)
+    x -= 0.46 * bell(y - 189, 21) * step(x, 162, 130) * step(z, 78, 91)
+    x += 1.66 * step(z, 81, 98) * bell(y - 246, 17.8)
+    z -= 1.05 * step(z, 90, 114) * bell(y - 252, 11.7)
+    # Fan the triceps below the armhole, then taper it toward the
+    # tendon at the back of the elbow. Keep the palm stationary.
+    pad = step(z, 64, 79) * step(x, 157, 122) * bell(y - 195, 23.91)
+    x -= 0.72 * pad
+    z += 0.67 * pad
+    z += 1.91 * outer_arm * bell(x - 158, 17.88) * bell(y - 229, 17.5)
+    x += 2.37 * step(x, 168, 195) * step(z, 73, 87) * bell(y - 233, 18)
+    x += 2.77 * step(x, 178, 143) * step(z, 78, 89) * bell(y - 254, 32)
+    x += 2.89 * bell(y - 234, 19.9) * step(z, 73, 96)
+    z -= 1.42 * bell(y - 229, 18.4) * step(z, 68, 102)
+    # Carry the skin up against the curved inner lip of the binding
+    # from the front of the strap to the fold beneath the triceps.
+    x += 0.41 * bell(x - 203, 9) * bell(y - 165, 11.4) * bell(z - 60, 8)
+    x += 0.47 * bell(x - 209, 8) * bell(y - 197, 8) * bell(z - 64, 6)
+    z += 0.39 * bell(x - 131, 8) * bell(y - 222, 8) * bell(z - 79, 6.4)
 
 
 def forelimb(side):
@@ -230,9 +273,9 @@ def forelimb(side):
         (167, 157, 72, 35, 2, 29, 0, 0),
         (168, 175, 74, 39, 3, 32, 0, 0),
         (168, 192, 75, 37, 3, 32, 0, 0),
-        (168, 207, 76, 32, 2, 29, 0, 0),
-        (164.3, 219, 80, 30, 2, 29, 0, 0),
-        (162.75, 235, 83, 32.1, 2, 30.4, 0, 0),
+        (168, 207, 76, 34.3, 2, 31.8, 0, 0),
+        (166.88, 219, 79, 32.63, 2, 30.98, 0, 0),
+        (163.61, 235, 83, 32.5, 2, 29.85, 0, 0),
         (162.81, 250, 86, 30.5, 0, 28.87, 0, 0),
         (165.5, 264, 88.8, 24.5, -3.3, 25.25, 0, 0),
         (165.8, 277, 90.65, 22, -10, 23.4, 0, 0),
@@ -380,12 +423,12 @@ def digits(calf, side):
             (82, 276.1, 8.61, 10.9, 10.52),
             (65, 272.6, 8.81, 10.2, 10.36),
             (55, 270.8, 8.75, 10.8, 10.43),
-            (43, 268.1, 7.83, 8.06, 10.73),
-            (33, 266.62, 6.79, 7.02, 9.45),
-            (21, 264.39, 5.09, 5.18, 7.92),
-            (14, 264.17, 4.54, 4.53, 7.27),
-            (9, 264.1, 3.1, 3.33, 6.68),
-            (5, 264.4, 1.36, 1.45, 6.27),
+            (43, 268.7, 7.48, 7.83, 10.54),
+            (33, 267.33, 6.33, 6.31, 9.34),
+            (21, 264.2 - 1.2 * side, 4.59, 4.91, 7.82),
+            (14, 264.46 - 1.22 * side, 3.73, 4.11, 7.36),
+            (9, 265.09 - 1.08 * side, 2.86, 2.9, 6.94),
+            (5, 266.17 - 0.57 * side, 1.36, 1.45, 6.27),
         ],
         side,
     )
@@ -418,10 +461,10 @@ def finger(calf, j, side):
     # Index through little finger. Angles on the shin locate the base
     # knuckles, both interphalangeal joints, and the end of the pad.
     mcp, pip, dip, end, root, high, mid, tip, size = [
-        (43, 9.8, -18.25, -47.89, 269.81, 270.02, 268.59, 267.68, 1.016),
-        (34.8, 2.22, -25.5, -51.73, 279.11, 279.73, 277.57, 276.13, 1.056),
-        (39, 7.35, -21.44, -46.86, 289.1, 289.86, 287.41, 285.09, 0.984),
-        (48.4, 17.85, -10.3, -37.65, 297.54, 299.29, 296.96, 293.57, 0.884),
+        (44.26, 11.1, -17.29, -49.53, 269.66, 269.94, 268.55, 267.12, 1.028),
+        (35.94, 2.62, -26.12, -51.58, 279.36, 279.91, 277.97, 276.43, 1.052),
+        (39.45, 8.86, -20.04, -47.19, 289.33, 290.24, 287.95, 285.96, 0.994),
+        (49.6, 19.85, -11.63, -38.42, 297.92, 299.62, 297.39, 294.39, 0.914),
     ][j]
     pip += side * (2.62, 1.97, -0.29, -1.2)[j]
     dip += side * (1.85, 0.79, -0.76, -1.15)[j]
@@ -432,16 +475,16 @@ def finger(calf, j, side):
         (83, root + 0.55, 4.21, 5.33, 10.91),
         (mcp + 22, root + 0.38, 5.79, 6.26, 11.77),
         (mcp + 11, root, 6.48, 6.5, 12.11),
-        (mcp + 3, root + 0.09, 7.29, 6.14, 12.87),
-        (mcp - 2, root + 0.29, 7.04, 5.55, 12.41),
-        (mcp - 11, 0.63 * root + 0.37 * high, 6.07, 5.08, 10.48),
+        (mcp + 3, root + 0.09, 7.08, 6.14, 12.46),
+        (mcp - 2, root + 0.29, 6.89, 5.51, 11.86),
+        (mcp - 11, 0.63 * root + 0.37 * high, 6.01, 5.08, 10.07),
         (pip + 8, 0.27 * root + 0.73 * high, 5.39, 4.96, 8.21),
         (pip + 3.87, high - 0.22, 5.55, 5.0, 7.89),
         (pip, high, 5.69, 5.13, 7.47),
         (pip - 3.5, high - 0.05, 5.35, 5.0, 6.84),
         ((pip + dip) / 2, 0.54 * high + 0.46 * mid, 4.77, 4.56, 4.85),
-        (dip + 5.1, mid + 0.80, 4.6, 4.47, 4.67),
-        (dip, mid, 4.85, 4.63, 4.95),
+        (dip + 5.1, mid + 0.62, 4.86, 4.6, 4.78),
+        (dip, mid, 5.02, 4.63, 4.97),
         (dip - 4.43, mid - 0.48, 4.61, 4.52, 4.32),
         (end + 13, mid * 0.33 + tip * 0.67, 4.27, 4.25, 3.82),
         (end + 8, tip + 0.17, 4.34, 4.1, 3.72),
@@ -453,8 +496,15 @@ def finger(calf, j, side):
     rows = []
     for a, y, h, w, r in path:
         s = 1 + (size - 1) * step(a, 66, 31)
-        lift = bell(a - mcp, 15) * (0.54, 0.18, 0.35, 0.44)[j]
-        coverage = 1.029 + 0.051 * bell(a - 12, 16) + 0.034 * bell(a + 20, 10)
+        lift = bell(a - mcp, 15) * (0.63, 0.54, 0.47, 0.34)[j]
+        # Roll the line of knuckles around the shin. The middle finger
+        # carries the grip and the shorter fingers turn in below it.
+        lift += (0.04, 0.74, 0.38, -0.51)[j] * bell(a - 42, 16)
+        # Compress the sides of the middle phalanges against their
+        # neighbours. Leave the rounded pad and nail bed broad.
+        coverage = 1.054 - 0.082 * bell(a - 9, 14.4) + 0.004 * bell(a + 17, 10)
+        h += 0.14 * bell(a + 30, 11)
+        lift += 0.31 * bell(a - pip, 7.1)
         # The metacarpals converge into a much narrower wrist.
         fan = step(a, 45, 82)
         y += (281.6 - root) * 0.32 * fan
@@ -467,7 +517,7 @@ def finger(calf, j, side):
             w -= 0.4 * tuck
         rows.append((a, y, h * s, w * s * coverage, r * s + lift))
     rings = phalanx(calf, rows, side, pad=True)
-    return joints(rings, [8, 12], 1.53)
+    return joints(rings, [8, 12], 1.61)
 
 
 def joints(p, pivots, mark):
@@ -498,11 +548,11 @@ def thumb(calf, side):
     rays = [
         (106, 281, 3, 6, 10.3),
         (91, 277.2, 6.43, 9.22, 10.19),
-        (79, 274.61, 6.97, 9.4, 10.29),
+        (79, 273.4, 6.73, 9.4, 10.8),
         (70.3, 271.11, 7.53, 9.25, 10.1),
-        (62, 268.75, 7.8, 9.0, 10.37),
-        (54, 264.5, 7.34, 8.3, 10.34),
-        (45.6, 260.72, 7.18, 7.46, 10.37),
+        (62, 266.84, 7.57, 8.89, 10.37),
+        (54, 263.43, 7.11, 8.02, 10.2),
+        (45.6, 260.43, 6.96, 7.35, 10.21),
         (38, 258.54, 6.52, 6.62, 9.23),
         (30, 255.62, 5.78, 5.71, 8.09),
         (24.3, 254.58, 5.74, 5.49, 8.21),
@@ -520,8 +570,8 @@ def thumb(calf, side):
         curl = side * step(a, 58, 0)
         reach = step(a, 57, 17) * (1 if side > 0 else 0)
         rays[i] = (
-            a + curl * 3.12 - 4.31 * reach,
-            y + 0.36 * curl - 0.76 * step(a, 39, 12) + 1.09 * reach,
+            a + curl * 2.97 - 5.23 * reach,
+            y + 0.26 * curl - 0.95 * step(a, 39, 12) + 1.18 * reach,
             h,
             w,
             r - 1.28 * bell(a - 23, 15) * reach,
@@ -535,9 +585,9 @@ def nail(rings, thumb, side):
     u = np.linspace(-1.0, 1.0, 22)[:, None]
     v = np.linspace(-1.0, 1.0, 16)[None, :]
     half_width = np.maximum(0.03, 1.0 - u**4) ** 0.32
-    start, end = (12.66, 16.39) if thumb else (14.21, 17.26)
+    start, end = (12.23, 16.51) if thumb else (13.94, 17.39)
     row = 4 * (0.5 * (start + end) + u * 0.5 * (end - start))
-    a = (v * half_width * (0.78 if thumb else 0.75)) - (0.61 + 0.12 * u if thumb else 0.115)
+    a = (v * half_width * (0.83 if thumb else 0.77)) - (0.61 + 0.12 * u if thumb else 0.115)
     col = a * rings.shape[1] / (2 * pi)
     i = np.floor(row).astype(int)
     j = np.floor(col).astype(int) % rings.shape[1]
@@ -585,7 +635,7 @@ def arm_sculpt(block, calf, side):
     parts.extend(surface('Finger', digit, 'Skin', 'Arms', 0) for digit in hand)
     arm = fuse('Arm and hand', parts, 0.78 if block else 0.385, 10)
     if not block:
-        anatomy(arm)
+        anatomy(arm, hand[2:])
         label_pads(arm, hand[2:])
         polish = arm.modifiers.new('Finish the clay', 'SMOOTH')
         polish.factor = 0.57

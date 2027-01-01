@@ -7,6 +7,7 @@ from forms import (
     arc,
     bell,
     cos,
+    drawing,
     loft,
     mesh,
     mirror,
@@ -230,19 +231,28 @@ def finish(p, t, a, side):
     # surfaces of the shin and thigh free to slide past one another.
     pleat = [
         ((255.1, 266.7), (247, 218), 1.77, 1.43, -1.23, 0.61),
-        ((254.5, 265), (258.2, 204), 1.31, 2.18, -1.55, 0.58),
-        ((254.8, 266.1), (272, 197.3), 1.48, 3.32, -1.96, 0.56),
-        ((254.4, 265.2), (277.14, 199.4), 1.82, 4.11, -1.14, 0.64),
-        ((256.1, 257.4), (288.3, 202.3), 1.72, 3.86, 2.6, 0.57),
-        ((257.7, 252.1), (298.5, 206.6), 1.56, 3.09, 3.5, 0.56),
-        ((258.8, 245), (296.1, 228.6), 1.39, 1.63, 1.92, 0.62),
+        ((252.7, 264), (259.6, 207), 1.51, 1.77, -1.67, 0.59),
+        ((254.1, 266.1), (269.2, 196), 1.53, 2.78, -2.87, 0.56),
+        ((253.4, 264.9), (274.74, 198), 1.54, 3.36, -1.83, 0.61),
+        ((254.7, 260.5), (286.8, 202.3), 1.39, 2.98, 1.4, 0.55),
+        ((254.1, 259.6), (293.7, 207.6), 1.62, 2.66, 0.75, 0.48),
+        ((255.9, 253.3), (292.8, 228.3), 1.28, 0.99, 1.83, 0.58),
         ((254.5, 265.5), (305.4, 225.8), 2.01, 1.98, 3.11, 0.44),
         ((260.2, 248.9), (277.1, 258.2), 1.1, 0.69, 1.46, 0.31),
         ((249.6, 218.9), (251.6, 250.3), 1.08, 0.82, -2.44, 0.46),
     ]
+    # The outseam resists bending across the knee. Ease wrinkles into
+    # the tape, then let them fan out below it as the cloth compresses.
+    seam_dist = arc(a - side_seam(t)) * np.interp(t, [0, 5, 10, 15, 20], [57, 43, 32, 28, 20])
     fan = sum(fold(x, y, *row) for row in pleat)
+    fan *= 0.86 - 0.60 * bell(seam_dist, 5.5)
     lateral = step(t, 4.1, 5.3) * step(t, 13.5, 12.2) * step(z, 45, 60)
-    z += lateral * (fan - 2.12 * bell(x - 256 + 0.41 * (y - 252), 2.77) * bell(y - 250, 13.81))
+    # The outer face bridges the space between thigh and calf. The
+    # fabric goes taut there, leaving one narrow pressed line.
+    bridge = x - 256 + 0.24 * (y - 252)
+    z += lateral * (
+        fan + 2.5 * bell(bridge, 8.2) * bell(y - 249, 14.3) - 0.96 * bell(bridge, 2.14) * bell(y - 250, 11.1)
+    )
     # Fabric breaks at the ankle and pools on the stiffer turned cuff.
     w = 22 * arc(a - 0.46)
     breaks = [
@@ -268,10 +278,8 @@ def finish(p, t, a, side):
     d += loaded_shin(t, a, y, side)
     # The side seam changes direction over the patella and runs down to
     # the outside of the ankle. A narrow channel each side catches light.
-    seam = side_seam(t)
-    seam_dist = arc(a - seam) * np.interp(t, [0, 5, 10, 15, 20], [57, 43, 32, 28, 20])
-    d += (0.29 * bell(seam_dist, 1.1) - 0.48 * bell(abs(seam_dist) - 1.37, 0.77)) * step(t, 0.12, 0.62)
-    d += (0.19 * bell(seam_dist - 2.39, 0.78) - 0.21 * bell(seam_dist - 3.52, 0.79)) * step(t, 0.2, 1.6)
+    d += (0.22 * bell(seam_dist, 1.22) - 0.32 * bell(abs(seam_dist) - 1.41, 0.88)) * step(t, 0.12, 0.62)
+    d += (0.11 * bell(seam_dist - 2.39, 0.9) - 0.14 * bell(seam_dist - 3.52, 0.93)) * step(t, 0.2, 1.6)
     d += 0.41 * bell(arc(a - 0.12), 0.085) * step(t, 9, 11) * step(t, 19.3, 18.5)
     d -= 0.66 * bell(t - 18.04 + 0.23 * sin(a), 0.143) * bell(arc(a - 1.86), 0.57)
     d += fold(w, y, (12, 362), (53, 374), 2.36, 2.45, 2.15, 0.69) * step(t, 17, 18)
@@ -290,20 +298,29 @@ def side_seam(t):
         - 0.46 * step(t, 4.8, 2.9)
         - 0.65 * bell(t - 1.12, 2.2)
         - 0.39 * bell(t - 3.04, 0.86)
-        - 0.34 * bell(t - 11, 2.76)
+        - 0.29 * bell(t - 10.38, 2.83)
+        + 0.07 * bell(t - 12.7, 1.65)
         - 0.47 * step(t, 11.6, 16.5)
         + 0.06 * sin(t * 0.87)
     )
 
 
-def stitch(p, t, side):
+def stitch(p, t, side, cloth):
     at = side_seam(t[:, 0]) * p.shape[1] / (2 * pi)
     j = np.floor(at).astype(int)
     k = np.arange(len(j))
     f = (at - j)[:, None]
     line = (1 - f) * p[k, j] + f * p[k, j + 1]
-    gauge = 0.251 * step(t[:, 0], 0.08, 0.45) * step(t[:, 0], 19.1, 18.75)
-    piping('Outseam', [np.column_stack((line, gauge))], 'Welt', 'Kit', side, bevel=1)
+    # The stitched line must follow the actual subdivided surface. A
+    # chord between two pattern rings can span a fold in the seat.
+    path = spline(np.column_stack((line, t)), 3)
+    at = path[:, 3]
+    gauge = 0.182 * step(at, 0.08, 0.45) * step(at, 19.1, 18.75)
+    visible = gauge > 0.02
+    guide = world(mirror(path[visible, :3], side))
+    fitted = np.array([cloth.find_nearest(Vector(point))[0] for point in guide])
+    line = drawing(fitted)
+    piping('Outseam', [np.column_stack((line, gauge[visible]))], 'Welt', 'Kit', bevel=1)
 
 
 def compression(p, arm):
@@ -382,11 +399,13 @@ def trousers(block, cloth, arms):
     faces += other.ravel()[np.array(faces)[:, ::-1]].tolist()
     both = np.concatenate((legs[1], mirror(legs[-1], -1))).reshape(-1, 3)
     used, index = np.unique(np.array(faces).ravel(), return_inverse=True)
-    mesh('Competition trousers', both[used], index.reshape(-1, 4).tolist(), 'Pearl', 'Kit', 1)
+    pants = mesh('Competition trousers', both[used], index.reshape(-1, 4).tolist(), 'Pearl', 'Kit', 1)
+    if not block:
+        surface_tree = BVHTree.FromObject(pants, bpy.context.evaluated_depsgraph_get())
     band(legs[1], samples)
     for side, leg in legs.items():
         if not block:
-            stitch(leg, t, side)
+            stitch(leg, t, side, surface_tree)
         cuff(leg, t, a, side)
 
 

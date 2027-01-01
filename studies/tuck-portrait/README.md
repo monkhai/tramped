@@ -49,10 +49,11 @@ blender --background --factory-startup dist/portrait/Tuck.blend \
   --python-exit-code 1 --python studies/tuck-portrait/check.py
 ```
 
-The check reopens the saved scene at its render subdivision levels and inspects the main surfaces for nonfinite vertices, self-intersections and missing dependencies. It also checks three contacts that can be hard to see in the main view.
+The check reopens the saved scene at its render subdivision levels and inspects the main surfaces for nonfinite vertices, self-intersections and missing dependencies. It also checks four contacts that can be hard to see in the main view.
 
 - **Hands.** Each arm has five vertex groups marking the underside of its finger pads. At least three points in each group must be within 1 mm of the trousers. The test rejects triangles crossing the fabric and hands that extend through the center plane.
 - **Armholes.** The check follows both armhole bindings and rejects exposed gaps larger than the backing fabric is thick. It measures from the inside of the rounded trim.
+- **Stitching.** Each trouser seam follows the folds left by the grip. The raised thread must touch the subdivided fabric at each control point and at quarter intervals along each segment.
 - **Waist.** At each paired sample on the inner and outer edges of the turned elastic, an inward ray must hit the front surface of the singlet within 8 mm. The reported distance includes the thickness of the raised edge. It measures how far the cloth sits behind that edge.
 
 These checks cover the static sculpt. Inspect the rendered views for proportions, folds, lighting and contacts between other parts.
@@ -61,7 +62,7 @@ These checks cover the static sculpt. Inspect the rendered views for proportions
 
 - `forms.py` builds curved sections, sweeps and joined volumes. Drawing coordinates are forward, down and lateral. One unit is 2.5 mm.
 - `head.py` and `figure.py` build the bowed head, neck, ears and short curls. Individual strands follow coiled guides.
-- `arms.py` places each grip on its own shin. Each finger curves through the knuckles to a flattened pad. Voxel remeshing joins the hand, fingers and arm. `sculpt.py` smooths the joins and applies tapered strokes directly to the surface.
+- `arms.py` blends the shoulder diagonally into the upper arm and places each grip on its own shin. Each finger curves through the knuckles to a flattened pad. Voxel remeshing joins the hand, fingers and arm. `sculpt.py` smooths the joins and applies tapered strokes directly to the surface.
 - `waist.py` supplies a shared curve for the singlet hem, turned elastic and trouser panels. `singlet.py` shapes the back, side panels and bindings.
 - `trousers.py` shapes the seat, knee folds and seams. Each trouser leg responds independently to the nearby palm and forearm. A smoothing pass spreads the pressure to neighboring vertices while keeping the seam shared.
 - `surfaces.py` and `portrait.py` supply the procedural materials, studio lights and orthographic camera.

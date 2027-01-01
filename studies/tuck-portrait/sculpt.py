@@ -8,7 +8,7 @@ The camera and the shading graph never participate in the deformation.
 from itertools import pairwise
 
 import numpy as np
-from forms import ORIGIN, UNIT, bell, cos, pi, sin, spline, step, world
+from forms import bell, cos, drawing, pi, sin, spline, step, unit, world
 
 
 def read(mesh, field):
@@ -21,7 +21,7 @@ class Clay:
     def __init__(self, obj, side):
         self.mesh = obj.data
         self.sign = np.array([1, -1, side])
-        self.p = (read(self.mesh, 'co')[:, [0, 2, 1]] / UNIT) * self.sign + ORIGIN
+        self.p = drawing(read(self.mesh, 'co'), side)
         self.normals = read(self.mesh, 'normal')[:, [0, 2, 1]] * self.sign
         self.d = np.zeros(len(self.p))
         self.flush = np.zeros(len(self.p))
@@ -80,10 +80,10 @@ class Clay:
 
 
 def settle_joins(arm):
-    """Ease two joins after remeshing, around the metacarpals and over
-    the front of the shoulder. Leave the finger pads and binding alone."""
+    """Smooth the wrist, knuckles, elbow and shoulder after remeshing.
+    Keep the finger pads and binding clear of the smoothing pass."""
     mesh = arm.data
-    xyz = read(mesh, 'co')[:, [0, 2, 1]] * [1, -1, 1] / UNIT + ORIGIN
+    xyz = drawing(read(mesh, 'co'))
     x, y, z = xyz.T
     a = np.degrees(np.arctan2(z - 27.9 + 0.064 * (y - 276), x - 279 + 0.17 * (y - 276)))
     radius = np.hypot(z - 27.9 + 0.064 * (y - 276), x - 279 + 0.17 * (y - 276))
@@ -97,7 +97,9 @@ def settle_joins(arm):
     # Blend the underside of the wrist into the hand without affecting
     # the compression surface or the extensor tendons on the far side.
     wrist = bell(x - 252, 21.68) * bell(y - 291, 12.4) * step(z, 69, 80)
-    weight = np.maximum.reduce([weight, front, flex, wrist])
+    # Smooth the insertion while preserving the crease against the chest.
+    shoulder = step(z, 78, 96) * bell(y - 208 - 0.17 * (x - 171), 19.5)
+    weight = np.maximum.reduce([weight, front, flex, wrist, shoulder])
     selected = weight > 0.001
     links = np.empty(len(mesh.edges) * 2, np.int32)
     mesh.edges.foreach_get('vertices', links)
@@ -108,7 +110,7 @@ def settle_joins(arm):
     end = np.r_[first, second]
     start = np.r_[second, first]
     amount = 0.91 * weight[indices, None]
-    extra = 0.91 * np.maximum(front, wrist)[indices, None]
+    extra = 0.91 * np.maximum.reduce([front, wrist, shoulder])[indices, None]
     degree = np.bincount(end)[:, None]
     p = xyz[indices]
     for passes, blend in [(76, amount), (175, extra)]:
@@ -116,16 +118,45 @@ def settle_joins(arm):
             q = np.stack([np.bincount(end, row) for row in p[start].T], axis=1)
             p += blend * (q / degree - p)
     xyz[indices] = p
+    # Set the outside contours after smoothing. The inside of the elbow,
+    # strap contact and finger pads keep their remeshed positions.
+    round_arm(x, y, z)
     mesh.vertices.foreach_set('co', world(xyz).astype(np.float32).ravel())
     mesh.update()
+
+
+def round_arm(x, y, z):
+    """Carry the shoulder over the biceps and round the flexed elbow."""
+    rear = step(z, 73, 90) * bell(x - 124, 14.8) * bell(y - 188, 13.4)
+    x += 1.83 * rear
+    z -= 1.18 * rear
+    biceps = step(z, 72, 89) * bell(x - 196, 15.6) * bell(y - 230, 18.6)
+    x += 2.72 * biceps
+    z += 1.16 * biceps
+    # Ease in, then out of the deltoid insertion and leave the broader
+    # plane over the middle of the triceps.
+    lateral = step(z, 79, 103)
+    z += lateral * (1.41 * bell(y - 181, 24.8) - 0.37 * bell(y - 207 - 0.26 * (x - 171), 14.7))
+    z += lateral * 0.95 * bell(y - 228, 18.6) * bell(x - 168, 22.8)
+    # Preserve the point of the olecranon behind the two softer masses
+    # of muscle either side of it.
+    outside = step(z, 78, 97)
+    corner = outside * bell(x - 146, 15.5) * bell(y - 307, 11.0)
+    x += 3.24 * corner
+    y -= 2.94 * corner
+    z -= outside * 2.4 * bell(x - 162, 24.48) * bell(y - 262, 17.9)
+    z += outside * 1.05 * bell(x - 157, 14.8) * bell(y - 289, 10.24)
 
 
 def upper_arm(c):
     c.view(47.5)
     c.u += 4.01 * step(c.v, 182, 241) + 1.54 * bell(c.v - 185, 19)
     bump, stroke = c.clay, c.stroke
-    bump(4.56, 501, 187, 24, 26, 0.12)
-    bump(-0.49, 510, 213, 17, 6)
+    bump(4.36, 499, 186, 24.1, 25.24, 0.11)
+    bump(1.13, 493, 211, 14.22, 21, 0.16)
+    bump(2.49, 490, 237, 16.45, 22.42, 0.08)
+    stroke(2.11, 3.15, [(474, 163), (486, 154), (499, 151), (510, 155), (516, 162)])
+    stroke(-0.97, 3.08, [(473, 177), (487, 161), (499, 155), (510, 158), (516, 167)])
     bump(2.35, 476, 192, 13, 23)
     bump(3.11, 502, 239, 18, 25, 0.073)
     bump(-1.31, 519, 257, 7, 11)
@@ -133,10 +164,10 @@ def upper_arm(c):
     stroke(-2.61, 2.96, [(478, 162), (469, 178), (466, 191), (467, 201), (463, 218)], 0.29)
     stroke(1.56, 4.16, [(478, 167), (466, 174), (461, 189), (462, 207)])
     stroke(2.71, 5.9, [(478, 169), (473, 183), (473, 200), (469, 221)])
-    stroke(-0.97, 3.68, [(520, 184), (521, 194), (518, 205), (512, 212), (504, 217)], 0.08)
+    stroke(-0.49, 4.13, [(520, 184), (521, 194), (518, 205), (512, 212), (504, 217)], 0.03)
     stroke(1.48, 3.97, [(513, 190), (514, 203), (507, 210), (499, 215)])
     stroke(0.63, 2.77, [(514, 222), (514, 238), (509, 253), (507, 263)])
-    stroke(-0.74, 3.96, [(514, 196), (520, 204), (519, 211), (512, 216), (502, 215)])
+    stroke(-0.58, 4.63, [(514, 196), (520, 204), (519, 211), (512, 216), (502, 215)])
     stroke(1.31, 5.3, [(484, 161), (499, 156), (513, 162), (520, 175)])
     stroke(-0.67, 2.12, [(483, 157), (495, 156), (510, 157), (518, 166)])
     stroke(-0.41, 2.82, [(491, 174), (486, 194), (492, 208), (502, 216)])
@@ -149,7 +180,7 @@ def upper_arm(c):
     stroke(0.55, 1.37, [(475, 239), (477, 251), (476, 266), (477, 281)])
     # Long, shallow separation between the short head of biceps and
     # the brachialis, running into the fold at the inner elbow.
-    stroke(-1.86, 1.86, [(512, 202), (518, 216), (520, 237), (515, 250), (511, 260)], 0.22)
+    stroke(-1.5, 1.96, [(512, 202), (518, 216), (520, 237), (515, 250), (511, 260)], 0.18)
     stroke(1.75, 4.4, [(513, 201), (520, 216), (523, 238), (520, 248), (514, 259)])
     stroke(-0.91, 1.46, [(507, 149), (515, 160), (520, 176), (517, 194)])
     stroke(1.12, 1.68, [(475, 220), (476, 238), (475, 250), (479, 270), (477, 289)])
@@ -184,8 +215,8 @@ def elbow(c):
     stroke(0.57, 1.45, [(489, 283), (506, 282), (521, 283), (537, 288)])
     stroke(-0.22, 1.33, [(501, 282), (516, 284), (527, 285), (538, 289)])
     # Skin gathers across the radius as the palm turns to the knee.
-    for x, weight, top, end in [(525, 0.21, 270, 292), (530, 0.15, 268, 289), (533, 0.12, 272, 291)]:
-        stroke(-weight, 0.56, [(x - 7, top), (x, 277), (x + 6, 284), (x + 10, end)], 0.18)
+    for x, weight, top, end in [(524, 0.14, 270, 292), (532, 0.09, 268, 289)]:
+        stroke(-weight, 0.66, [(x - 7, top), (x, 277), (x + 6, 284), (x + 10, end)], 0.08)
     stroke(-0.33, 0.74, [(549, 272), (554, 279), (561, 286), (572, 291)], 0.25)
     # Brachioradialis leaves the outer elbow on the thumb side of the wrist.
     c.view(20, 190, 190)
@@ -246,33 +277,67 @@ def dorsal(c):
     stroke(0.71, 1.09, [(591, 291), (601, 296), (608, 298), (616, 299)])
     stroke(0.63, 1.91, [(582, 275), (600, 277), (614, 278), (632, 279)])
     stroke(-0.52, 1.1, [(600, 254), (605, 258), (609, 261), (614, 262)], 0.24)
-    for j in range(4):
-        y = 268 + j * 10.65
-        x = 633 - j * 0.94
-        stroke(-0.53, 0.64, [(x - 1, y - 4.2), (x, y + 0.4), (x - 1.2, y + 4.35)], 0.41)
 
 
-def anatomy(arm):
+def knuckles(c, digits):
+    """Model the skin over the hinges after voxel remeshing.
+
+    Each finger follows a different arc. Use its original sections to
+    locate the joint on the joined hand and restrict the marks to the
+    outside of the bend, leaving the pressure patch on the shin alone.
+    """
+    hand = np.flatnonzero(c.p[:, 0] > 263)
+    for index, rings in enumerate(digits):
+        centres = rings.mean(axis=1)
+        thumb = index == 4
+        hinges = ((10, 0.88),) if thumb else ((8, 1.0), (12, 0.67))
+        for hinge, scale in hinges:
+            k = hinge * 4
+            outward = unit(rings[k, 0] - centres[k])
+            along = unit(centres[k + 3] - centres[k - 3])
+            across = unit(np.cross(outward, along))
+            offset = c.p[hand] - centres[k]
+            u, v, depth = np.array([along, across, outward]) @ offset.T
+            exterior = step(depth, 0.86, 3.48) * step(c.normals[hand] @ outward, 0.04, 0.7)
+            joint = exterior * bell(v, 4.52) * scale
+            # Skin changes direction over the condyles. Creases are deepest
+            # at the sides, flattening over the middle of the extensor.
+            arch = u + 0.04 * v**2 + 0.06 * (index - 1) * v
+            folds = bell(arch - 0.6, 0.48) + 0.64 * bell(arch + 0.87, 0.42)
+            folds *= 0.66 + 0.34 * step(abs(v), 0.4, 2.8)
+            c.flush[hand] += joint * (0.33 * bell(u, 4.19) + 0.58 * folds)
+            c.d[hand] += joint * (0.26 * bell(u, 2.96) - 0.37 * folds)
+
+
+def anatomy(arm, digits):
     settle_joins(arm)
     c = Clay(arm, 1)
     upper_arm(c)
-    c.d *= 1.08
+    c.d *= 1.176
     elbow(c)
-    c.d *= 0.406
+    # Weight the large muscle groups separately from the small
+    # creases at the flexed elbow and palm.
+    x, y, z = c.p.T
+    relief = step(y, 243, 276) * step(x, 251, 216) * step(z, 75, 98)
+    c.d *= 0.418 + 0.125 * relief
     c.flush *= 0.69
     early = c.d.copy()
     dorsal(c)
-    c.d = early + 0.589 * (c.d - early)
+    c.d = early + 0.584 * (c.d - early)
     c.view(47.5)
-    c.stroke(-0.47, 0.81, [(491, 265), (499, 261), (505, 260.8), (514, 264)], 0.56)
+    c.stroke(-0.61, 0.89, [(491, 265), (499, 261), (505, 260.8), (514, 264)], 0.65)
     c.stroke(0.27, 0.88, [(517, 269), (530, 273), (541, 284), (547, 296)], 0.04)
     c.stroke(0.33, 0.85, [(536, 291), (526, 283), (516, 278), (506, 278)])
-    c.stroke(-0.13, 0.61, [(520, 266), (527, 272), (539, 284), (543, 295)], 0.22)
-    c.stroke(0.16, 0.66, [(521, 270), (527, 275), (534, 283), (539, 293)])
+    c.stroke(-0.1, 0.61, [(520, 266), (527, 272), (539, 284), (543, 295)], 0.12)
     c.stroke(0.36, 2.38, [(477, 282), (486, 286), (499, 283), (517, 282), (533, 286)])
     c.stroke(-0.39, 2.1, [(485, 285), (491, 286), (508, 282), (524, 282)])
     c.stroke(0.31, 0.95, [(567, 283), (579, 277), (592, 272), (600, 264), (612, 259)])
     c.stroke(0.19, 0.74, [(553, 282), (543, 279), (536, 271), (523, 267)])
     c.stroke(-0.26, 0.78, [(571, 282), (582, 287), (595, 292), (610, 293), (617, 289)], 0.14)
     c.stroke(0.25, 0.77, [(572, 279), (582, 284), (595, 289), (605, 290), (617, 285)])
+    # Soften the crowded ridges across the outer elbow. The extensor
+    # runs down the forearm in one continuous plane towards the wrist.
+    outer = step(z, 84, 100) * bell(x - 170, 27.5) * bell(y - 284, 14.3)
+    c.d *= 1 - 0.58 * outer
+    knuckles(c, digits)
     c.apply()

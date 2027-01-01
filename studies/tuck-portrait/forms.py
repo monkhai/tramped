@@ -19,6 +19,11 @@ def world(points):
     return p[..., [0, 2, 1]] * [UNIT, UNIT, -UNIT]
 
 
+def drawing(points, side=1):
+    """Map Blender positions back to the drawing, reflecting the far side if needed."""
+    return np.asarray(points, float)[..., [0, 2, 1]] * [1, -1, side] / UNIT + ORIGIN
+
+
 def mirror(points, side):
     return points * np.array((1, 1, side))
 

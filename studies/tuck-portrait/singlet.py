@@ -130,8 +130,8 @@ FRONT = [
         (214, 208, 29),
         (212, 207, 42),
         (209, 207, 52),
-        (204, 212, 59),
-        (194, 218, 68),
+        (206, 212, 58.2),
+        (196.14, 218, 67.08),
     ],
     [
         (216, 201, 0),
@@ -139,8 +139,8 @@ FRONT = [
         (215, 198, 28),
         (213, 196, 40),
         (211, 195, 50),
-        (210, 197, 58),
-        (206, 205, 66),
+        (211.5, 197, 57.4),
+        (208.2, 205.76, 64.4),
     ],
     [
         (215, 195, 0),
@@ -149,7 +149,7 @@ FRONT = [
         (213, 186, 36),
         (211, 182, 45),
         (210, 181, 55),
-        (210, 183, 64),
+        (211.5, 183, 63),
     ],
     [
         (213, 192, 0),
@@ -216,15 +216,15 @@ def panels(obj):
         # Strap and binding taper around the front of the shoulder. The
         # far strap flows into a diagonal sash low across the rib cage.
         if x > 175:
-            edge = 171.8 + 0.366 * (z - 36) + 0.021 * (z - 36) ** 2
-            mask = min((edge - y) * 0.087, (z - 34.8) * 0.135)
+            edge = 170.45 + 0.361 * (z - 36) + 0.021 * (z - 36) ** 2
+            mask = min((edge - y) * 0.087, (z - 37.33) * 0.135)
             # Continue the near shoulder panel around the front edge of
             # the armhole and taper under the arm where the binding turns.
             if w < 0 and y > 155:
-                border = 47.2 + 0.375 * (y - 170) + 0.0039 * max(0, y - 197) ** 2
+                border = 49.46 + 0.269 * (y - 170) + 0.0039 * max(0, y - 197) ** 2
                 mask = max(mask, min((z - border) * 0.123, (223 - y) * 0.12))
             if w > 0 and y > 170:
-                mask = max(mask, min(0.105 * (z - (55.2 - 0.46 * (y - 187))), 0.15 * (y - 177)))
+                mask = max(mask, min(0.105 * (z - (48.6 - 0.59 * (y - 187))), 0.15 * (y - 173)))
             if y > 222:
                 mask = max(mask, min((y - 245 + 0.207 * w) * 0.086, (279 - y - 0.19 * w) * 0.082))
         else:
@@ -233,8 +233,8 @@ def panels(obj):
         if x < 170 and y > 199:
             # The back edge wraps over the lats, then returns to the
             # hip. The other edge follows the direction of the obliques.
-            rear = 95.62 + 0.00514 * (y - 266) ** 2 + 4.38 * step(y, 256, 215)
-            front = 146.9 - 20.4 * step(y, 205, 279) + 0.0069 * max(0, y - 286.0) ** 2
+            rear = 102.05 + 0.00486 * (y - 270) ** 2 + 2.49 * step(y, 254, 213)
+            front = 147.8 - 19.75 * step(y, 206, 279) + 0.0069 * max(0, y - 286.0) ** 2
             mask = max(
                 mask,
                 min(
