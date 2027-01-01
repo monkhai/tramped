@@ -63,6 +63,7 @@ function playback(t, athlete = 'male', {allowMiss = false} = {}) {
         alignment: (frame.visualAngle - frame.angle) * 180 / Math.PI,
         ...checkSole && sole(),
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
+        footPitch: facing * angle(ankle, rig.joints.toe),
         leg: facing * angle(ankle, hip), headX: x(rig.joints.head), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
         fold: pose.hip + pose.lean, shoulder: pose.shoulder, knee: pose.knee, ankle: pose.ankle,
         upperChest: fitted.upperChest ?? 0, fittedShoulder: fitted.shoulder,
@@ -625,14 +626,71 @@ test('the forward push reaches Set once with the sock on the sheet', t => {
   }
 })
 
+test('a forward Set turns over the planted foot into the next pike', t => {
+  // Build height, then release Right on the rising bed. The shoulders
+  // used to pass behind the ankle before the flip went forward again.
+  const input = preview(sequence(['ArrowRight', 103, 487], ['Shift', 481, 533], ['KeyD', 529]))
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const fraction of [0, .8]) {
+      const run = every => play(input, 548, i => i >= 480 && every(i), fraction, true).frames
+      const frames = run(() => true)
+      const lift = frames.findIndex(f => f.count === 2 && !f.planted)
+      assert.ok(lift > 12 && frames[lift - 1].planted && frames[lift].spin < 0)
+      const drive = frames.slice(lift - 12, lift + 6)
+      for (const [i, f] of drive.entries()) {
+        if (f.planted) {
+          assert.ok(Math.abs(f.gap) < .0001 && Math.abs(f.slip) < .001, 'sock moved at ' + f.i)
+          assert.ok(f.ankleX < f.x, 'ankle passed the centre at ' + f.i)
+        }
+        if (!i) continue
+        const prev = drive[i - 1]
+        assert.ok(f.chest > prev.chest && f.headX > prev.headX, 'torso reversed at ' + f.i)
+        assert.ok(f.line > prev.line, 'body reversed at ' + f.i)
+      }
+      assert.ok(frames[lift].chest > drive[0].chest + 2)
+      assert.ok(frames[lift].ankleX - drive[0].ankleX < .01)
+      sameDraws(frames, run(i => i % 7 === 1))
+    }
+  }
+})
+
+test('a late front keeps the lifted heel moving through takeoff in either facing', t => {
+  // A late change from the upright push used to put the heel back down.
+  // Measure the foot in the world, since the shin is turning as well.
+  const cases = [
+    [1, sequence(['ArrowLeft', 31, 109], ['ArrowRight', 390, 496], ['Shift', 491, 540])],
+    [-1, sequence(['ArrowLeft', 31, 131], ['ArrowUp', 240, 246], ['ArrowLeft', 382, 486], ['Shift', 489, 539])]
+  ]
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [facing, input] of cases) {
+      const {frames} = play(preview(input), 535, i => i >= 480, .5, true)
+      const lift = frames.findIndex(f => f.count === 2 && !f.planted)
+      assert.ok(lift > 12 && frames[lift].facing === facing && frames[lift].spin * facing < 0)
+      for (let i = lift - 11; i <= lift + 4; i++) {
+        const a = frames[i - 1], b = frames[i]
+        assert.ok(b.footPitch >= a.footPitch - .01, 'heel dropped at ' + b.i)
+        assert.ok(b.chest > a.chest && (b.headX - a.headX) * facing > 0, 'front reversed at ' + b.i)
+        if (b.planted) assert.ok(Math.abs(b.slip) < .001 && Math.abs(b.gap) < .0001)
+      }
+    }
+  }
+})
+
 test('the forward Set opens over 160 ms from visible toe-off and stays long into entry', t => {
   const input = preview(examples.set.input)
   for (const athlete of ['male', 'female']) {
     const play = playback(t, athlete)
     const {game, frames} = play(input, 560, i => i >= 120)
-    const lift = frames.findIndex(f => f.count === 1 && !f.planted && f.point > .98)
+    const lift = frames.findIndex(f => f.count === 1 && !f.planted)
     assert.ok(lift > 0 && frames[lift - 1].planted)
     const flight = frames.slice(lift, lift + 201)
+    for (let i = 1; i <= 20; i++) {
+      const rise = flight[i].ankle - flight[i - 1].ankle
+      assert.ok(rise > 0 && rise < 6, 'foot stops or snaps at ' + flight[i].i)
+    }
+    assert.ok(Math.abs(flight[20].ankle - poses.takeoff.ankle) < .01)
     for (const [tick, spine] of [[0, 13], [16, 6.5], [32, 0], [200, 0]]) {
       assert.ok(Math.abs(flight[tick].spine - spine) < 1e-6, 'spine at ' + tick)
     }

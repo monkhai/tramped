@@ -206,14 +206,16 @@ function upright(frame, rig) {
   return {...frame, pose, planted: true, plantX: frame.x + dx}
 }
 
-export function reboundFrames(frames, direction, rig, entry, {extension = poses.takeoff.ankle, longFront = false} = {}) {
+export function reboundFrames(frames, direction, rig, entry,
+  {extension = poses.takeoff.ankle, longFront = false, frontFoot} = {}) {
   const start = entry?.frames.at(-1) ?? upright(frames[0], rig)
   const lift = frames.length - 1
-  const target = exits[direction]
+  const target = frontFoot ? {...exits.forward, thigh: 0} : exits[direction]
   const standing = entry?.direction === 'straight'
   const legs = {hip: start.pose.hip + pitchOf(start), knee: start.pose.knee}
   const toe = rig.joints.toe.position
-  const point = extension + flatPitch - target.thigh
+  const point = frontFoot?.angle ?? extension + flatPitch - target.thigh
+  const rollAt = frontFoot?.roll ?? (direction === 'backward' ? backRoll : t => smoothstep(t, .36, 1))
   const travel = ankleTravel(toe, point)
   return frames.map((frame, i) => {
     if (!i) return start
@@ -244,7 +246,7 @@ export function reboundFrames(frames, direction, rig, entry, {extension = poses.
     pose.knee = lerp(legs.knee, 0, push)
     // Let the leg follow the ankle over the toes. Driving the thigh
     // from time alone pulls the hips back before the heel comes up.
-    const roll = point * (direction === 'backward' ? backRoll(t) : smoothstep(t, .36, 1))
+    const roll = point * rollAt(t)
     const advance = ankleTravel(toe, roll)
     const straight = straightLegs.hip
     const rotation = (target.thigh - straight) * advance / travel

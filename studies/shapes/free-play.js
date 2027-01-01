@@ -151,26 +151,40 @@ function normalizedExit(rig, direction, age = forwardOpening, set = 1) {
   return {...pose, hip: pose.hip - line, lean: pose.lean + line}
 }
 
+// Keep a little heel speed at toe-off even with no flip queued.
+const verticalRoll = t => smoothstep(t, .35, 1.045) / smoothstep(1, .35, 1.045)
+
 // Until a flip is committed, push vertically over the same toe pad.
 // A foot already behind the hips can extend farther than one out in
 // front. Finish the point in the air once the foot is free to travel.
-function verticalPush(exit, rig, upright, reach, air) {
-  const first = exit[0], last = exit.at(-1)
+function footRoll(first, last, rig, air, frontAt) {
   const advance = Math.sign(Math.cos(first.yaw)) * (last.x - first.plantX)
-  // Leave a little heel speed at toe-off even with no flip queued.
-  const roll = t => smoothstep(t, .35, 1.045) / smoothstep(1, .35, 1.045)
   let lo = 19, hi = poses.takeoff.ankle + flatPitch
   for (let i = 0; i < 10; i++) {
     const angle = (lo + hi) / 2
     if (ankleTravel(rig.joints.toe.position, angle) < advance) lo = angle
     else hi = angle
   }
-  hi *= air
+  if (frontAt == null) return {angle: hi * air, roll: verticalRoll}
+  // A long front has no fold to counter a full roll onto the toes.
+  // Keep the heel lift already earned, then ease out the remaining
+  // travel. This matches the incoming speed even on a late release.
+  const start = hi * verticalRoll(frontAt)
+  const limit = 5
+  const heel = t => {
+    const angle = hi * verticalRoll(t)
+    return angle <= start ? angle : start + limit * (1 - Math.exp((start - angle) / limit))
+  }
+  const angle = heel(1)
+  return {angle, roll: t => heel(t) / angle}
+}
+
+function verticalPush(exit, rig, upright, reach, {angle, roll}, point) {
+  const first = exit[0]
   const frames = exit.map((frame, i) => {
     if (!i) return first
     const t = i / (exit.length - 1)
-    const u = roll(t)
-    const pose = {...blendPose(first.pose, upright, reach ? smoothstep(t, 0, .68) : u)}
+    const pose = {...blendPose(first.pose, upright, reach ? smoothstep(t, 0, .68) : verticalRoll(t))}
     if (reach) {
       const swing = smoothstep(t, 0, .8)
       for (const key of ['shoulder', 'spread', 'elbow']) pose[key] = lerp(first.pose[key], reach[key], swing)
@@ -178,10 +192,10 @@ function verticalPush(exit, rig, upright, reach, air) {
     // Use the same leg drive in both paths, including on a late input.
     pose.hip += .49 * (frame.pose.knee - pose.knee)
     pose.knee = frame.pose.knee
-    pose.ankle = pose.hip + upright.lean - pose.knee - flatPitch + hi * u
+    pose.ankle = pose.hip + upright.lean - pose.knee - flatPitch + angle * roll(t)
     return {...frame, visualAngle: first.visualAngle, pose}
   })
-  fitRelease(frames, rig, roll, air)
+  fitRelease(frames, rig, roll, point)
   return frames
 }
 
@@ -292,13 +306,18 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   if (coast && sim.activeShape === 'open' && sim.nextShape === 'open') {
     entry.reach = frames.at(-1).pose
   }
-  // Leave the last few degrees for the first airborne frames. The
-  // standalone exit ends at toe-off and shows the complete point.
   const forward = sim.flipped && sim.flipInput?.request * Math.cos(sim.startYaw) < 0 && !sim.flipInput.airborne
+  const lift = time + (frames.length - 1) * step
+  // Fit both sides of a late front to the same toe pad. Crossfading
+  // separate rolls can drop the heel again halfway through the push.
+  const foot = entry && footRoll(entry.frames.at(-1), frames.at(-1), rig, air,
+    forward ? (sim.flipInput.time - bottom) / (lift - bottom) : undefined)
+  const frontFoot = forward && foot
   const exit = reboundFrames(frames.slice(low), forward ? 'forward' : 'backward', rig, entry,
-    {extension: poses.takeoff.ankle - 2.8, longFront: forward})
+    {extension: poses.takeoff.ankle - 2.8, longFront: forward, frontFoot})
   const last = exit.at(-1)
-  fitRelease(exit, rig, forward ? t => smoothstep(t, .36, 1) : undefined)
+  if (frontFoot) fitRelease(exit, rig, frontFoot.roll, 0)
+  else fitRelease(exit, rig, forward ? t => smoothstep(t, .36, 1) : undefined)
   const line = bodyLine(rig, last.pose)
   const previousFrame = exit.at(-2)
   const turning = line + pitchOf(last) - bodyLine(rig, previousFrame.pose) - pitchOf(previousFrame)
@@ -306,13 +325,12 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   const lag = impulse > 0 ? clamp(1 - (forward ? -turning : turning) / impulse, 0, .8) : 0
   const tilt = entry ? pitchOf(exit[0]) : 0
   const neutral = {...poses.takeoff, hip: flatHip * (1 - air) - tilt, lean: tilt}
-  const push = entry && verticalPush(exit, rig, neutral, entry.reach, air)
+  const push = entry && verticalPush(exit, rig, neutral, entry.reach, foot, forward ? 0 : air)
   const upright = push ? push.at(-1).pose : neutral
   // The sheet can still be accelerating when the sock releases.
   // Carry its last relative speed briefly into the free flight.
   const gap = frame => contactLevel(frame.hullY) - frame.airY
   const liftRate = clamp((gap(last) - gap(previousFrame)) / step, -1, 2)
-  const lift = time + (frames.length - 1) * step
   const lowApex = sim.flipped && last.hullY <= 0 ? lift + Math.max(step, last.v / game.gravity) : undefined
   return {entry, exit, forward, count, time, frames, touch, line, lag, priorPlant, incomingSet, tilt: sim.contactTilt,
     start: time + first * step, bottom, lift, lowApex, push, upright, liftRate, air, coast}
@@ -545,9 +563,11 @@ function followThrough(run, frame, ordinary, rig, weight, open) {
     plan.flatLine ??= bodyLine(rig, flat)
     line += (amount - arch) * (plan.flatLine - plan.line)
   }
-  // Ease the ankle to rest as the toes clear the bed.
+  // A forward takeoff still has most of its point to make. Start it
+  // at toe-off and finish in the air alongside the opening Set.
   const remaining = poses.takeoff.ankle - last.pose.ankle
-  pose.ankle += amount * remaining * (1 - Math.max(0, 1 - age / .014) ** 3)
+  const point = plan.forward && base ? smoothstep(age, 0, .10) : 1 - Math.max(0, 1 - age / .014) ** 3
+  pose.ankle += amount * remaining * point
   pose.hip -= line
   pose.lean += line
   frame.forefootPoint = amount * smoothstep(pose.ankle, 18, poses.takeoff.ankle)
