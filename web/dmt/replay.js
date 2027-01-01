@@ -74,7 +74,7 @@ export function frame(g,copy=true){
     hand:g.hand,charge:g.usableCharge(g.charge),armed:g.setup?.flip??g.armed,flipped:g.flipped,keys:copy?new Set(g.keys):g.keys,steps:g.steps,
     turning:!!g.turns.length,
     twist:g.twist,roll,powered:g.powered,
-    canRelease:g.settingUp&&!g.setup?.flip||g.phase==='bed'&&!g.entry&&!g.queuedFlip||flight&&g.stage==='rise'&&!g.flipped&&g.leg!=='Entry',
+    canRelease:g.canRelease,
     shape:g.heldShape,notice:g.notice,
     result:g.outcome,reason:g.ended&&!g.outcome.ok?missFeedback(g.lastLanding,g.notice):'',
     ready:g.phase==='ready',ended:g.ended,run,flight

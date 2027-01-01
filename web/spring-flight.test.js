@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch,trampolineSettings} from './spring-flight.js'
+import {SpringFlight,pushSpeed,landingSurface,springDefaults,maxStats,recoverLaunch,trampolineSettings,releaseGrace,lateRelease} from './spring-flight.js'
 import {poses} from './flight.js'
 import {springDemo,tripleTuck,twistDemo,heightRun} from './spring-demo.js'
 import {Score} from './score.js'
@@ -638,4 +638,118 @@ test('speed changes wall-clock time, delayed release restores independent bed st
   assert.ok(golden[2]>0)
   assert.deepEqual(run(springDefaults.speed,true),golden)
   assert.deepEqual(run(.5,false),golden)
+})
+
+test('flip releases work on the bed and through the post-takeoff grace window, never out of thin air',()=>{
+  const setup=(chargeOnBed=true)=>{
+    const g=flight({...maxStats,unload:true,recover:true,progressive:true})
+    assert.equal(g.canRelease,false)
+    g.press('Space')
+    until(g,()=>g.count===2&&g.stage==='fall')
+    assert.equal(g.canRelease,false)
+    if(chargeOnBed)g.press('ArrowLeft')
+    until(g,()=>g.phase==='bed')
+    assert.equal(g.canRelease,true)
+    return g
+  }
+
+  // Releasing while touching the bed commits the flip for takeoff.
+  const onBed=setup(true)
+  onBed.release('ArrowLeft')
+  assert.equal(onBed.queuedFlip,true)
+  assert.equal(onBed.canRelease,false)
+  until(onBed,()=>onBed.count===3)
+  assert.equal(onBed.flipped,true)
+  assert.ok(onBed.spin>0)
+
+  // Carrying a bed charge past takeoff stays releasable up to releaseGrace (100 ms), then closes.
+  for(const [ms,allowed] of [[5,true],[50,true],[100,true],[105,false],[250,false],[600,false]]){
+    const g=setup(true)
+    until(g,()=>g.count===3&&Math.round(g.t*1000)===ms)
+    assert.equal(g.stage,'rise')
+    assert.equal(g.canRelease,allowed,'canRelease at '+ms+' ms')
+    g.release('ArrowLeft')
+    g.step()
+    assert.equal(g.flipped,allowed,'flipped at '+ms+' ms')
+    assert.equal(g.spin>0,allowed,'spin at '+ms+' ms')
+    if(!allowed)assert.equal(g.notice,lateRelease)
+  }
+
+  // Starting a fresh charge in midair (even inside the grace window) cannot generate rotation.
+  for(const [pressAt,releaseAt] of [[10,60],[10,95],[150,650]]){
+    const g=setup(false)
+    until(g,()=>g.count===3&&Math.round(g.t*1000)===pressAt)
+    assert.equal(g.canRelease,false)
+    g.press('ArrowLeft')
+    until(g,()=>g.count===3&&Math.round(g.t*1000)===releaseAt)
+    assert.equal(g.stage,'rise')
+    assert.equal(g.canRelease,false)
+    g.release('ArrowLeft')
+    g.step()
+    assert.equal(g.flipped,false)
+    assert.equal(g.spin,0)
+    assert.equal(g.notice,lateRelease)
+  }
+
+  // Pre-charging in midair and holding into the next bed contact still flips normally.
+  const precharge=setup(false)
+  until(precharge,()=>precharge.count===3&&precharge.t>=.35)
+  precharge.press('ArrowRight')
+  assert.equal(precharge.canRelease,false)
+  until(precharge,()=>precharge.phase==='bed')
+  assert.equal(precharge.canRelease,true)
+  precharge.release('ArrowRight')
+  until(precharge,()=>precharge.count===4)
+  assert.equal(precharge.flipped,true)
+  assert.ok(precharge.spin<0)
+
+  // Holding past grace all the way through flight and releasing on the next bed still works.
+  const heldThrough=setup(true)
+  until(heldThrough,()=>heldThrough.count===3&&heldThrough.t>=.30)
+  assert.equal(heldThrough.canRelease,false)
+  assert.equal(heldThrough.spin,0)
+  until(heldThrough,()=>heldThrough.phase==='bed')
+  assert.equal(heldThrough.canRelease,true)
+  heldThrough.release('ArrowLeft')
+  until(heldThrough,()=>heldThrough.count===4)
+  assert.ok(heldThrough.spin>0)
+
+  // Back drops use the same release zone: releasable on bed contact, blocked later in midair.
+  const drop=flight()
+  until(drop,()=>{springDemo.input(drop);return drop.phase==='bed'&&drop.support==='back'})
+  assert.equal(drop.canRelease,true)
+  drop.press('ArrowLeft')
+  until(drop,()=>drop.count===4&&Math.round(drop.t*1000)===200)
+  assert.equal(drop.stage,'rise')
+  assert.equal(drop.canRelease,false)
+  drop.release('ArrowLeft')
+  drop.step()
+  assert.equal(drop.spin,0)
+})
+
+test('delayed keyups across the post-takeoff grace boundary keep the exact physical cutoff',()=>{
+  const run=(releaseSimMs,late,speed=springDefaults.speed)=>{
+    const g=flight({...maxStats,unload:true,recover:true,progressive:true,speed})
+    g.press('Space')
+    until(g,()=>g.count===2&&g.stage==='fall')
+    g.press('ArrowLeft')
+    until(g,()=>g.count===3)
+    const clock=inputClock(dt=>g.advance(dt),()=>g)
+    const startMs=g.t*1000
+    const wall=ms=>(ms-startMs)/speed
+    clock.at(0)
+    clock.at(wall(50))
+    clock.at(wall(90))
+    if(late)clock.at(wall(releaseSimMs+45))
+    clock.release(g,'ArrowLeft',wall(releaseSimMs))
+    clock.at(wall(200))
+    return {flipped:g.flipped,spin:g.spin,angle:g.angle,t:g.t}
+  }
+  for(const [ms,allowed] of [[Math.round(releaseGrace*1000),true],[Math.round(releaseGrace*1000)+5,false]]){
+    const direct=run(ms,false)
+    assert.equal(direct.flipped,allowed)
+    assert.equal(direct.spin>0,allowed)
+    assert.deepEqual(run(ms,true),direct)
+    assert.deepEqual(run(ms,true,1),direct)
+  }
 })

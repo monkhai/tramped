@@ -548,7 +548,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
   await assert.rejects(reserveApp(db,'trampoline',device,build),{status:503})
   assert.equal((await db.query('SELECT * FROM app_installations')).rowCount,0)
   assert.equal((await db.query('SELECT * FROM sessions')).rowCount,0)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-4'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-5'")
   const query = db.query.bind(db)
   let calls = 0
   db.query = (...args)=>{ calls++; return query(...args) }
@@ -564,7 +564,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
   assert.equal(calls,2)
   const owner = await activate('fresh')
   assert.deepEqual(owner,{session_id:row.session_id,entrant_id:device.id,public_key:device.publicKey,
-    counter:'0',board_id:'ios-trampoline-4',event:'trampoline'})
+    counter:'0',board_id:'ios-trampoline-5',event:'trampoline'})
   assert.equal(calls,3)
   await assert.rejects(activate('fresh'),{status:409})
   assert.equal(calls,4)
@@ -592,7 +592,7 @@ postgres('iOS spends each verified device counter once and starts a fresh retry 
 
 postgres('a live iOS retry uses a fresh grant for the same installation and resets the clock',async (db,t) => {
   const {origin,send} = await api(db,t,'/api/ios')
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-4'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-5'")
   // Test the transport after the App Attest boundary. Each start gets a
   // different session token, even when the installation stays the same.
   const {rows:[device]} = await db.query('INSERT INTO app_installations(key_id,public_key) VALUES ($1,$2) RETURNING id',
@@ -610,7 +610,7 @@ postgres('a live iOS retry uses a fresh grant for the same installation and rese
   const {tickMs} = simulation('trampoline')
   const start = performance.now()
   write([0,'Space',1])
-  for (const frame of [[10,'ArrowLeft',1],[100],[220,'ArrowLeft',0],[320],[400],[460]]) {
+  for (const frame of [[10,'ArrowLeft',1],[100,'ArrowLeft',0],[220],[320],[400],[460]]) {
     await delay(Math.max(0,frame[0]*tickMs-(performance.now()-start)))
     write(frame)
   }
@@ -671,7 +671,7 @@ postgres('native challenges are single-use and isolated from browser cookies, or
   assert.equal((await send(start,{origin})).status,403)
   assert.equal((await send({...start,platform:'web'})).status,400)
   assert.equal((await send({...start,intent:'resume'})).status,400)
-  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-4'")
+  await db.query("UPDATE boards SET enabled=true WHERE id='ios-trampoline-5'")
   const query = db.query.bind(db)
   let calls = 0
   db.query = (...args)=>{ calls++; return query(...args) }

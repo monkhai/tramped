@@ -128,7 +128,7 @@ function display(s){
     b.classList.toggle('held',held)
     attr(b,'aria-pressed',held)
     if(key!=='Space')attr(b,'aria-disabled',!!review||s.ready||s.ended)
-    if(b.dataset.flip)flipCharge(b,power)
+    if(b.dataset.flip)flipCharge(b,power,!s.ended&&Boolean(s.hand&&s.canRelease))
   }
   if(s.run&&!review){
     // Zoom the last few metres into a wider timing band.

@@ -53,7 +53,7 @@ npm run play
 | Key | Action |
 | --- | --- |
 | Space | Hold through contact to build height |
-| ← or → | Hold to charge a flip, release on the bed or as you rise |
+| ← or → | Hold to charge a flip, release on the bed (or within a short post-takeoff grace) |
 | S, D, F | Hold tuck, pike or layout. Release to open |
 | ↑ | Add a half twist. Close taps draw the arms in. Tuck and pike open to straight. |
 | C | Open or close the Wide camera settings. |

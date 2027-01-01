@@ -45,7 +45,7 @@ The top-right tally lists skills completed in the current pass and clears when y
 | Key | Action |
 | --- | --- |
 | Space | Press once to run and again to jump. The bed handles each rebound. Press after a result to start a new run. |
-| ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a mount. Release as the bed loads. The game can save a release up to 230 ms before contact. A release earlier in the hurdle gives no rotation. |
+| ← or → | Hold for 500 ms to charge the mount, or 330 ms for a dismount connected from a mount. Release as the bed loads (or within a 100 ms grace right after takeoff). The game can save a release up to 230 ms before contact. Releasing earlier in the hurdle or later in midair gives no rotation. |
 | S, D, F | Tuck, pike and layout. A held layout rotates faster than a neutral straight jump. Release the shape to open. |
 | ↑ | Tap in flight for a half twist. Taps on the bed queue turns for takeoff. Tuck and pike open to straight. |
 | − or + | Change zoom from 0.7× to 2× during a pass or replay. Scrolling over the picture also works. Click the value to reset to 1×. |
@@ -60,7 +60,7 @@ In the browser, press **H** or tap **Pause** as soon as you see a shift. Choose 
 
 The browser also records `mountFrame` rows during the hurdle and mount. Each row pairs the displayed time (`shownMs`) with the nearest simulation tick (`at`). Compare the body anchor and joint positions in millimetres (x forward, y up) with their positions in canvas pixels (x right, y down). New recordings use camera 0 (Follow). Older recordings may use 1 (Side), 2 (High) or 3 (Front). These positions come from the live view so you can check whether the body or the camera moved.
 
-The first line has the settings, arena, control layout and, when available, the build revision. The current game replays files with `settings.rotationVersion` 11. Use the original build to replay any earlier file. Keep the header and the `type` field on each input. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
+The first line has the settings, arena, control layout and, when available, the build revision. The current game replays files with `settings.rotationVersion` 12. Use the original build to replay any earlier file. Keep the header and the `type` field on each input. Each subsequent line is one JSON object. Times are in game milliseconds. The input rows preserve the order of presses, releases and cancellations within each 5 ms tick. Rejected presses appear separately as `ignored`.
 
 For each direction release, compare the held `chargePct` with `effectiveChargePct` and check `canRelease`. Use `contact`, `rebound` and `takeoff` to locate the release in the bed stroke. New saves record automatic rebound in `settings.auto`. Each `takeoff` row reports whether the bed was powered. Compare the half twist and shape release with the hip and knee angles at the last `inversion` of each flight. A completed file ends with `result`. A partial file ends with `paused` and the held keys.
 

@@ -1,7 +1,7 @@
 import {TwistFlight} from './twist-flight.js'
 import {coastSpin,impulseRate} from './timed-flight.js'
 import {releaseDefaults,releaseTick,blendTime} from './release-flight.js'
-import {poses,signed} from './flight.js'
+import {earlyRelease,poses,signed} from './flight.js'
 import {drops} from './drops.js'
 import {Fall} from './fall.js'
 import {platformTop} from './arenas/platforms.js'
@@ -14,6 +14,10 @@ export const maxStats=Object.freeze({jump:1,flip:1,twist:1})
 export const trampolineSettings=Object.freeze({...springDefaults,...maxStats,
   unload:true,recover:true,progressive:true,auto:false,focus:false})
 export const maxJumpHeight=6
+// Post-takeoff grace for a flip charge carried off the bed, in simulation
+// seconds (~137 ms wall time on Trampoline, ~118 ms on Double Mini).
+export const releaseGrace=.10
+export const lateRelease='Late release · release on the bed'
 const rad=Math.PI/180
 const clamp=(v,min=0,max=1)=>Math.max(min,Math.min(max,v))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
@@ -116,6 +120,7 @@ export class SpringFlight extends TwistFlight {
     this.observations=0
     this.reversals=0
     this.touching=false
+    this.chargeFromBed=false
     this.jointAngle=0
     this.pendingLanding=null
     this.takeoffSpeed=0
@@ -230,6 +235,32 @@ export class SpringFlight extends TwistFlight {
     this.t=0
     this.starting=true
     this.touching=false
+  }
+  clearKeys(){
+    this.chargeFromBed=false
+    super.clearKeys()
+  }
+  readArrows(){
+    const had=this.hand
+    super.readArrows()
+    if(this.hand!==had&&(this.phase!=='bed'||!this.hand))this.chargeFromBed=false
+  }
+  get inReleaseGrace(){
+    return this.phase==='air'&&this.stage==='rise'&&!this.flipped&&!this.queuedFlip&&
+      this.chargeFromBed&&this.t<=releaseGrace+1e-9
+  }
+  get canRelease(){
+    if(this.phase==='miss'||this.flipped||this.queuedFlip)return false
+    return this.phase==='bed'||this.inReleaseGrace
+  }
+  commitFlip(request){
+    if(!request||this.flipped||this.queuedFlip||this.phase==='miss')return
+    if(this.phase==='bed'){
+      this.armed=request
+      this.queuedFlip=true
+    }else if(this.inReleaseGrace){
+      this.startSpin(request)
+    }else this.notice=this.stage==='fall'?earlyRelease:this.phase==='air'?lateRelease:'Jump before releasing'
   }
   // Airborne twists start after the first takeoff, once the practice drop ends.
   get canStartTwist(){return this.count>0&&super.canStartTwist}
@@ -371,6 +402,7 @@ export class SpringFlight extends TwistFlight {
     this.plantX=this.x
     this.starting=false
     this.armed=0
+    this.chargeFromBed=false
     this.resetShapes()
     this.notice=''
   }
@@ -438,6 +470,7 @@ export class SpringFlight extends TwistFlight {
     this.curve=null
     this.launchRotation()
     this.armed=0
+    this.chargeFromBed=this.hand!==0&&!this.flipped
     // A forecast is used only for rendering and the opening cue.
     const dy=this.bodyHeight-standingPlane
     this.duration=Math.max(releaseTick,(this.v+Math.sqrt(Math.max(0,this.v*this.v+2*this.gravity*dy)))/this.gravity)
