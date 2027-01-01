@@ -5,10 +5,13 @@ export function attr(element,key,value){
   if(element.getAttribute(key)!==next)element.setAttribute(key,next)
 }
 
-export function flipCharge(button,power){
+export function flipCharge(button,power,release=false){
   const charge=Math.max(0,power*Number(button.dataset.flip))
   const fill=charge*100+'%'
-  if(button.style.getPropertyValue('--charge')===fill)return
-  button.style.setProperty('--charge',fill)
-  button.classList.toggle('full-charge',charge>=1)
+  const ready=release&&charge>0
+  if(button.style.getPropertyValue('--charge')!==fill){
+    button.style.setProperty('--charge',fill)
+    button.classList.toggle('full-charge',charge>=1)
+  }
+  button.classList.toggle('release-ready',ready)
 }

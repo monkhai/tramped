@@ -30,7 +30,7 @@ function launch(leg='Mount',shape='KeyF',release=true,settings={}){
 test('the live and replay clocks always run at 85% with automatic rebound',()=>{
   for(const settings of [{},{speed:1,auto:false,rotationVersion:4,flatBed:'deep'}]){
     const g=new LivePass(settings,meter,clips)
-    assert.equal(g.settings.rotationVersion,11)
+    assert.equal(g.settings.rotationVersion,12)
     assert.equal(g.settings.flatBed,'worlds')
     assert.ok(g.settings.auto)
     assert.equal(g.timeScale,.85)
@@ -59,9 +59,9 @@ test('the same block scales takeoff and base twist speed, with less on the incli
   }
 })
 
-test('finishing a held shape before releasing the arrow keeps the gradual loss of power',()=>{
+test('finishing a held shape before releasing the arrow keeps the gradual loss of power within grace',()=>{
   for(const key of ['KeyF','KeyD','KeyS']){
-    const rates=[90,95,100,105].map(at=>{
+    const rates=[90,95,100].map(at=>{
       const g=launch('Mount',key,false)
       until(g,g=>ms(g)===at)
       g.release('ArrowRight')
@@ -70,6 +70,12 @@ test('finishing a held shape before releasing the arrow keeps the gradual loss o
       return speed(g)
     })
     for(let i=1;i<rates.length;i++)assert.ok(rates[i]<rates[i-1]&&rates[i]>rates[i-1]*.97,rates.join(' '))
+    const late=launch('Mount',key,false)
+    until(late,g=>ms(g)===105)
+    late.release('ArrowRight')
+    until(late,g=>ms(g)===410)
+    assert.equal(late.flipped,false)
+    assert.equal(speed(late),0)
   }
 })
 
@@ -99,8 +105,8 @@ test('an early mount pike closes through the flip without snapping the legs back
   }
 })
 
-test('a pike already held at a late arrow release picks up speed from that release',()=>{
-  for(const at of [45,95,100,105]){
+test('a pike already held at a late arrow release picks up speed within the grace window',()=>{
+  for(const at of [45,95,100]){
     const g=launch('Mount','KeyD',false)
     until(g,g=>ms(g)===at)
     assert.equal(speed(g),0)
@@ -341,7 +347,7 @@ test('all examples land by input alone, including Rudy out with F under S',()=>{
     }
     if(!['rudy','quad'].includes(routine))continue
     const [header,...rows]=runLog(g).trim().split('\n').map(JSON.parse)
-    assert.equal(header.settings.rotationVersion,11)
+    assert.equal(header.settings.rotationVersion,12)
     assert.equal(header.settings.speed,.85)
     const inputs=rows.filter(r=>r.type==='input')
     let previous

@@ -229,9 +229,9 @@ function mount(key,{x=-3.85,arrow='ArrowRight',late=0}={}){
   g.release(arrow)
   return until(g,s=>s.phase==='air'&&s.t>=.25)
 }
-test('early and late releases each spend one impulse, with the same rate in either direction',()=>{
+test('early and late releases inside grace each spend one impulse, with the same rate in either direction',()=>{
   for(const key of ['KeyF','KeyD','KeyS']){
-    const early=mount(key),late=mount(key,{late:.14}),other=mount(key,{arrow:'ArrowLeft'})
+    const early=mount(key),late=mount(key,{late:.09}),other=mount(key,{arrow:'ArrowLeft'})
     near(early.spin,-other.spin,.0001)
     assert.equal(early.kicks,1)
     assert.equal(late.kicks,1)
@@ -270,18 +270,20 @@ test('a double Arabian pike still lands on the flat bed after a late fold',()=>{
   near(mount.twist,.5)
   near(mount.flip*360,720,20)
 })
-test('releasing a shape before starting a flip cannot spend its momentum',()=>{
+test('releasing an arrow past the post-takeoff grace window generates no rotation',()=>{
   const g=hurdle()
   g.press('ArrowRight')
   bedContact(g)
   g.press('KeyD')
   until(g,s=>s.phase==='air'&&s.t>=.13)
+  assert.equal(g.canRelease,false)
   g.release('KeyD')
   until(g,s=>s.t>=.25)
   near(g.spin,0)
   g.release('ArrowRight')
   g.step()
-  near(g.spin,impulseRate({spin:0,pendingSpin:-g.blockCharge*g.fullSpin*g.rates.neutral}),.00001)
+  assert.equal(g.flipped,false)
+  near(g.spin,0)
   assert.equal(g.kicks,0)
 })
 test('one or two linked half turns use one temporary layout boost',()=>{
