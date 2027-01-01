@@ -8,7 +8,8 @@ import {Button, TooltipProvider} from './ui'
 import {Choices, Tool} from './controls.jsx'
 import {Stage} from './stage.jsx'
 import {Timeline} from './timeline.jsx'
-import {clamp, directions, entries, groupName, isBackwardTakeoff, isStraightFold, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
+import {clamp, directions, entries, groupName, isBackwardTakeoff, isFold, isStudy, label,
+  recordings, sources, studies, takeName, targets, title, transitions} from './motion.js'
 import {halfway} from './straight-fold.js'
 import {frameLink, readPosition, takePath} from './links.js'
 import {workspaces} from './workspace.js'
@@ -29,7 +30,8 @@ function Shortcuts({dialog}) {
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
-    <p>From Straight, choose Tuck or Pike. Compare Free Play with Chest first going forward, or Knees first and Legs first going backward. Press T for halfway. During a comparison, D keeps the same frame and camera in either motion.</p>
+    <p>From Straight or Set, choose Tuck or Pike. Set starts in the exit held with A. Jump to A → S or A → D to see the switch to tuck or pike.</p>
+    <p>Compare Free Play with Chest first going forward, or Knees first and Legs first going backward. Press T for halfway. During a comparison, D keeps the same frame and camera in either motion.</p>
     <p>Entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
     <p>Press T to see the arch peak at liftoff. Holding F, D or S on the bed starts the shape at liftoff (0 ms). Twist taps on the bed queue for liftoff.</p>
     <p>For a backward twist, drag ↑ to set the first of two half-turn taps. Straight arms spaces the taps apart. Bent arms brings them closer together. Both use Free Play’s rotation.</p>
@@ -70,7 +72,7 @@ function Library({id, direction, study, choose, help, children}) {
     <div className="catalog" key={direction}>
       {sources.map(from => <section key={from}>
         <h3>{groupName(from)}</h3>
-        {shapes.filter(to => to !== from).map(to => {
+        {targets(from).map(to => {
           const value = from + '-' + to
           return <button key={value} ref={id === value ? selected : null} aria-current={id === value ? 'true' : undefined}
             aria-label={label(value)} onClick={() => choose(value)}>
@@ -164,7 +166,7 @@ function Studio() {
   const track = useRef(null)
   const help = useRef(null)
   const take = library.resolve(position)
-  const midpoint = isStraightFold(id) ? halfway(take) : undefined
+  const midpoint = isFold(id) ? halfway(take) : undefined
   const last = take.frames.length - 1
   const setLoop = value => setPosition(p => ({...p, loop: value}))
 
@@ -207,7 +209,7 @@ function Studio() {
     const defaults = sameGroup ? {rate, keyMs: position.keyMs, camera: view.current?.camera()} : {}
     // D keeps the same tick for comparing the lead in opposite flips.
     // The other fold has a different duration, so open it halfway.
-    const compare = position.motion && (!pair || isStraightFold(pair))
+    const compare = position.motion && (!pair || isFold(pair))
     const next = compare
       ? pair ? library.open({id: pair, direction: side, motion: position.motion, rate, camera: view.current?.camera() ?? camera})
         : {...position, direction: side, camera: view.current?.camera() ?? camera}
@@ -307,7 +309,7 @@ function Studio() {
           break
         }
         case '[': case ']': {
-          const list = study ? studies : pairs
+          const list = study ? studies : transitions
           choose(list[(list.indexOf(study ?? id) + (e.key === '[' ? -1 : 1) + list.length) % list.length])
           break
         }
@@ -339,7 +341,7 @@ function Studio() {
                 {studies.map(key => <option key={key} value={key}>{studyLabel(key)}</option>)}
               </optgroup>
               <optgroup label={title(catalog) + ' transitions'}>
-                {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
+                {transitions.map(value => <option key={value} value={value}>{label(value)}</option>)}
               </optgroup>
             </select>
             {!study && !takeoff && !midpoint && <span className="source">Free Play</span>}

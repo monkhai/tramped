@@ -1,6 +1,7 @@
-import {clamp, defaultPair, defaultRate, directions, isBackwardTakeoff, isStudy, validMotion, validTwistArms} from './motion.js'
+import {clamp, defaultPair, defaultRate, directions, isBackwardTakeoff, isSetFold, isStudy, validMotion, validTwistArms} from './motion.js'
 import {contactTake} from './contact-pose.js'
 import {halfway, straightFold} from './straight-fold.js'
+import {recordSetFold} from './set-fold.js'
 import {backwardTakeoffs} from './takeoff-pose.js'
 import {entryTrials} from './free-play.js'
 import {entryQuery} from './entry-settings.js'
@@ -13,7 +14,7 @@ export function workspaces(read, athlete) {
   let takeoff, testEntry, testKey, result
   let lastDirection = 'forward'
 
-  function resolve({id, direction, keyMs = 0, arms, trial, motion}) {
+  function resolve({id, direction, keyMs = 0, arms, trial, motion = isSetFold(id) ? 'study' : undefined}) {
     if (arms !== undefined && !validTwistArms(id, direction, arms)) throw RangeError('Invalid twist arms')
     if (!validMotion(id, motion)) throw RangeError('Invalid fold study')
     if (trial) {
@@ -35,14 +36,20 @@ export function workspaces(read, athlete) {
       takeoff ??= backwardTakeoffs(read, athlete)
       if (motions.get(key)?.keyMs !== keyMs) motions.set(key, takeoff(id, keyMs, arms))
     } else if (!motions.has(key)) {
-      const recording = read(id, direction)
-      motions.set(key, isStudy(id) ? contactTake(recording, athlete)
-        : foldStudy ? straightFold(recording, athlete) : recording)
+      if (foldStudy) {
+        const recording = resolve({id, direction, motion: 'game'})
+        motions.set(key, straightFold(recording, athlete))
+      } else if (isSetFold(id)) {
+        motions.set(key, recordSetFold(read.practice(), athlete, id, direction))
+      } else {
+        const recording = read(id, direction)
+        motions.set(key, isStudy(id) ? contactTake(recording, athlete) : recording)
+      }
     }
     return motions.get(key)
   }
 
-  function open({id, direction, frame, motion, rate = motion ? .1 : defaultRate(id, direction), camera, keyMs, arms, trial}) {
+  function open({id, direction, frame, motion = isSetFold(id) ? 'study' : undefined, rate = motion ? .1 : defaultRate(id, direction), camera, keyMs, arms, trial}) {
     const take = resolve({id, direction, keyMs, arms, trial, motion})
     const last = take.frames.length - 1
     const start = take.lift ?? 0

@@ -2,6 +2,17 @@
 
 Run `npm ci` and `npm run shapes` from the repository root. Open Takeoff → Tuck in [Forward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/forward) or [Backward](http://127.0.0.1:5276/shapes.html#takeoff-tuck/backward).
 
+## Set → Tuck and Set → Pike
+
+Choose **From Set · Hold A** for the exit position held with **A**. The clip starts with the arms up and the gymnast already turning. Press **Play** to watch the last 50 ms of the hold. At **0 ms** the player releases **A** and presses **S** for tuck or **D** for pike.
+
+| Fold | Forward | Backward | Study grip | Free Play grip |
+| --- | --- | --- | --- | --- |
+| Set → Tuck | [Chest first](http://127.0.0.1:5276/shapes.html#set-tuck/forward) | [Knees first](http://127.0.0.1:5276/shapes.html#set-tuck/backward) | +180 ms | +245 ms |
+| Set → Pike | [Chest first](http://127.0.0.1:5276/shapes.html#set-pike/forward) | [Legs first](http://127.0.0.1:5276/shapes.html#set-pike/backward) | +230 ms | +310 ms |
+
+Each link opens halfway through the study at 0.1×. Choose **Hold A** to see the exit, **A → S** or **A → D** to see the last held pose, or the grip marker to see where the hands settle. **Free Play** shows the recorded game at the same time. Press **D** in Studio to compare the other direction. Both versions share the same exit and flight path. The study keeps rotating in the finished grip until the recording ends.
+
 ## Straight → Tuck and Straight → Pike
 
 In [forward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/forward?motion=study) and [forward pike](http://127.0.0.1:5276/shapes.html#straight-pike/forward?motion=study), choose **Chest first** to watch the chest come over the legs. In [backward tuck](http://127.0.0.1:5276/shapes.html#straight-tuck/backward?motion=study), **Knees first** brings the knees up toward the hands. In [backward pike](http://127.0.0.1:5276/shapes.html#straight-pike/backward?motion=study), **Legs first** sweeps the straight legs up while the torso stays long.
@@ -156,10 +167,10 @@ Studio reviews from rules version 4 keep their original airborne flip timing. Sa
 
 Choose a direction and a transition on the left. On a phone, choose the direction above the scene and tap the title to change transitions. Drag the gymnast to orbit the camera. Pinch or scroll to zoom. Double-click the scene to reset the view.
 
-**Forward** and **Backward** each have 16 takes. Switching pauses playback and brings back the last transition you viewed in that direction. Each take keeps its own frame, speed, loop setting and camera until the page reloads. For example, leave Forward on Takeoff → Tuck at liftoff, then watch Backward on Twist → Pike. Press **D** to return to liftoff. A shared link opens the specified position directly. Old comparison links open their Forward frame. Older links that included a version open the current motion at the linked frame, speed and camera.
+**Forward** and **Backward** each have 18 takes. Switching pauses playback. During a fold comparison it keeps the same transition and frame. Otherwise it brings back the last transition you viewed in that direction. Each take keeps its own frame, speed, loop setting and camera until the page reloads. For example, leave Forward on Takeoff → Tuck at liftoff, then watch Backward on Twist → Pike. Press **D** to return to liftoff. A shared link opens the specified position directly. Old comparison links open their Forward frame. Older links that included a version open the current motion at the linked frame, speed and camera.
 
-- **Space** plays or pauses. The initial view is paused during the transition. First play runs from the beginning. Bed studies, backward takeoffs and straight fold studies open at 0.1×. Other transitions open at 1×. Changing the speed keeps the same frames.
-- **← / →** step one game tick (5 ms of simulated time). Drag anywhere on the filmstrip to scrub. **Home / End** select the first or last frame. **T** jumps to first contact on entries and liftoff on exits and takeoffs. In Straight → Tuck and Straight → Pike it jumps halfway into the fold.
+- **Space** plays or pauses. The initial view is paused during the transition. First play runs from the beginning. Bed studies, backward takeoffs and fold comparisons from Set or Straight open at 0.1×. Other transitions open at 1×. Changing the speed keeps the same frames.
+- **← / →** step one game tick (5 ms of simulated time). Drag anywhere on the filmstrip to scrub. **Home / End** select the first or last frame. **T** jumps to first contact on entries and liftoff on exits and takeoffs. In fold comparisons it jumps halfway into the fold.
 - **D** switches directions. **L** toggles looping. The bracket keys change transitions within the current direction. **C** cycles the camera. **H** hides or restores the controls. On a phone, tap the scene to play or pause while the controls are hidden. **?** lists shortcuts.
 - **Copy frame link** includes the transition, direction, frame, gymnast, speed, camera, press timing, twist arm position and fold motion. For example, `#takeoff-pike/backward/68/0.1?key=75` opens frame 68 with D pressed 75 ms after liftoff. Local links need the same server. A link points to the motion in the build that opens it.
 
@@ -173,7 +184,9 @@ Choose a direction and a transition on the left. On a phone, choose the directio
 
 A takeoff starts at the lowest recorded body position on the bed. A midair clip starts in the requested source shape. Every Free Play filmstrip and playback sample comes from a [display tick](../../web/visuals/spring-frame.js). The viewer follows the athlete with a separate camera and a dark backdrop. Timing, body angles, twist, rotation and bed travel come from the game. Saved browser edits cannot override them.
 
-The viewer is read-only. Use `recordings(saved)(id, direction).frames[index]` for the source sample. To get the frame shown in the studio, use `workspaces(recordings(saved), athlete).resolve({id, direction}).frames[index]`. The four bed studies and four backward takeoffs use their own motion. Other transitions default to the recording. Pass `motion: 'study'` to preview the [straight fold studies](straight-fold.js). The source poses live in [design/poses](../../design/poses), authored paths in [transition](../../transition), and contact and twist presentation in [web/visuals](../../web/visuals). A change to a shared source may affect several paths. Check the neighboring takes as well as the requested frame when refining one.
+The viewer is read-only. Use `recordings(saved)(id, direction).frames[index]` for ordinary source samples. The [held exit](set-fold.js) needs the selected athlete’s live fit, so use `workspaces(recordings(saved), athlete).resolve({id, direction, motion: 'game'}).frames[index]` for the Set reference. Omit `motion` for the default Studio view. The four bed studies, four backward takeoffs and Set transitions use their own motion. Other transitions default to the recording. Pass `motion: 'study'` to preview the [fold studies](straight-fold.js) from Straight or Set.
+
+The source poses live in [design/poses](../../design/poses), authored paths in [transition](../../transition), and contact and twist presentation in [web/visuals](../../web/visuals). A change to a shared source may affect several paths. Check the neighboring takes as well as the requested frame when refining one.
 
 ## Build and check
 

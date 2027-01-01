@@ -6,18 +6,22 @@ import {previewFlight, springFrame} from '../../web/visuals/spring-frame.js'
 import {reach} from '../../web/film/reach.js'
 
 export const shapes = ['straight', 'pike', 'tuck', 'twist']
-export const sources = ['takeoff', ...shapes]
-export const pairs = sources.flatMap(from => shapes.filter(to => to !== from).map(to => from + '-' + to))
+export const sources = ['takeoff', 'set', ...shapes]
+export const targets = from => from === 'set' ? ['tuck', 'pike'] : shapes.filter(to => to !== from)
+export const transitions = sources.flatMap(from => targets(from).map(to => from + '-' + to))
+export const isSetFold = id => id === 'set-tuck' || id === 'set-pike'
+// Set needs the live exit fit for the selected athlete in the workspace.
+export const pairs = transitions.filter(id => !isSetFold(id))
 export const defaultPair = 'takeoff-tuck'
 export const directions = ['forward', 'backward']
 export const entries = ['blind', 'visible']
 export const studies = [...entries.map(side => 'entry/' + side), ...directions.map(side => 'exit/' + side)]
 export const isStudy = id => id === 'entry' || id === 'exit'
-export const isStraightFold = id => id === 'straight-tuck' || id === 'straight-pike'
+export const isFold = id => isSetFold(id) || id === 'straight-tuck' || id === 'straight-pike'
 // An explicit Free Play selection is still part of a fold comparison.
 // A plain link keeps the separate direction histories of ordinary takes.
 export const validMotion = (id, motion) => motion === undefined ||
-  (isStraightFold(id) && (motion === 'study' || motion === 'game'))
+  (isFold(id) && (motion === 'study' || motion === 'game'))
 export const isTakeoff = id => shapes.some(shape => id === 'takeoff-' + shape)
 export const isBackwardTakeoff = (id, direction) => direction === 'backward' && isTakeoff(id)
 export const validTwistArms = (id, direction, arms) => id === 'takeoff-twist' && direction === 'backward' &&
@@ -27,12 +31,12 @@ export const maxKeyMs = 300
 export const validKeyTime = ms => Number.isInteger(ms) && ms >= 0 && ms <= maxKeyMs && ms % keyStep === 0
 export const validTake = (id, direction) => isStudy(id)
   ? studies.includes(id + '/' + direction)
-  : pairs.includes(id) && directions.includes(direction)
+  : transitions.includes(id) && directions.includes(direction)
 export const title = word => word[0].toUpperCase() + word.slice(1)
-export const groupName = from => from === 'takeoff' ? 'Tramp takeoff' : 'From ' + title(from)
+export const groupName = from => from === 'takeoff' ? 'Tramp takeoff' : from === 'set' ? 'From Set · Hold A' : 'From ' + title(from)
 export const label = (id, direction) => isStudy(id) ? title(direction) + ' ' + id : id.split('-').map(title).join(' → ')
 export const takeName = ({id, direction}) => isStudy(id) ? label(id, direction) : title(direction) + ' · ' + label(id)
-export const defaultRate = (id, direction) => isStudy(id) || isBackwardTakeoff(id, direction) ? .1 : 1
+export const defaultRate = (id, direction) => isStudy(id) || isSetFold(id) || isBackwardTakeoff(id, direction) ? .1 : 1
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
 const keys = {straight: 'KeyF', pike: 'KeyD', tuck: 'KeyS'}
@@ -57,7 +61,7 @@ export function lowest(frames, from, to) {
 // Only the input schedule and the two cut points belong to the studio.
 // In particular, never substitute authored clip time for the game's clock.
 export function record(game, id, direction) {
-  if (!validTake(id, direction)) throw RangeError('Unknown transition')
+  if (!validTake(id, direction) || isSetFold(id)) throw RangeError('Unknown recording')
   const [from, to] = id.split('-')
   const first = from === 'takeoff' ? to : from
   const frames = []

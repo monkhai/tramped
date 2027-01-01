@@ -13,6 +13,7 @@ import {workspaces} from './workspace.js'
 
 const read = recordings(await savedClips())
 const folds = ['straight-tuck', 'straight-pike']
+const setFolds = ['set-tuck', 'set-pike']
 
 test('a study link keeps the frame and camera without changing ordinary takes', () => {
   const library = workspaces(read, 'female')
@@ -61,24 +62,49 @@ test('the Free Play side of a fold comparison shares its exact tick and uses the
   assert.ok(readPosition('#takeoff-tuck/backward?motion=game').invalid)
 })
 
-test('both folds preserve incoming angular momentum, flight path and the final grip', () => {
+test('Set links open on the directional study and keep the A switch on either side of a comparison', () => {
+  const library = workspaces(read, 'female')
+  for (const id of setFolds) for (const direction of directions) {
+    const initial = library.open(readPosition('#' + id + '/' + direction))
+    assert.equal(initial.motion, 'study')
+    assert.equal(initial.frame, id === 'set-tuck' ? 28 : 33)
+    assert.equal(initial.rate, .1)
+    for (const motion of ['study', 'game']) {
+      const camera = {azimuth: .27, polar: 1.57, zoom: 1.12}
+      const position = {id, direction, motion, frame: 10, rate: .25, camera}
+      const hash = new URL(frameLink('https://example.com/', position)).hash
+      const link = readPosition(hash)
+      assert.deepEqual(link, position)
+      assert.equal(foldStart(library.resolve(link)), link.frame)
+    }
+  }
+  for (const invalid of ['set-twist/forward', 'set-straight/backward', 'set-pike/blind', 'set-tuck/forward?key=50']) {
+    assert.ok(readPosition('#' + invalid).invalid)
+  }
+})
+
+test('folds from Straight and Set preserve incoming angular momentum, flight path and the final grip', () => {
   const library = workspaces(read, 'male')
   const sample = bodySampler(castRig('male'))
-  for (const id of folds) for (const direction of directions) {
-    const raw = read(id, direction)
+  for (const id of [...folds, ...setFolds]) for (const direction of directions) {
+    const raw = library.resolve({id, direction, motion: 'game'})
+    const first = foldStart(raw)
     const before = JSON.stringify(raw)
     const options = {id, direction, motion: 'study'}
     const study = library.resolve(options)
     const {frames, step} = study
-    assert.equal((frames.length - 1 - foldStart) * step, id === 'straight-pike' ? .14 : .1)
+    const times = {'straight-tuck': 100, 'straight-pike': 140, 'set-tuck': 180, 'set-pike': 230}
+    assert.equal((study.arrival - first) * step * 1000, times[id])
     assert.equal(frames.length, raw.frames.length)
     assert.equal(library.resolve(options), study)
     assert.equal(frames.at(-1).pose, raw.frames.at(-1).pose)
-    let body = sample(raw.frames[foldStart].pose)
-    const momentum = raw.frames[foldStart].spin * moments(body).I.elements[8]
+    let body = sample(raw.frames[first].pose)
+    const spin = setFolds.includes(id)
+      ? (frames[first].visualAngle - frames[first-1].visualAngle) / step : raw.frames[first].spin
+    const momentum = spin * moments(body).I.elements[8]
     for (const [i, frame] of frames.entries()) {
       const source = raw.frames[i]
-      if (i <= foldStart) {
+      if (i <= first) {
         assert.equal(frame, source)
         continue
       }
@@ -88,6 +114,7 @@ test('both folds preserve incoming angular momentum, flight path and the final g
       const speed = (frame.visualAngle - frames[i-1].visualAngle) / step
       assert.ok(Math.abs(speed * I.elements[8] + A.z - momentum) < 1e-8, 'momentum at frame ' + i)
       assert.ok(speed * momentum > 0)
+      if (i >= study.arrival) assert.deepEqual(frame.pose, raw.frames.at(-1).pose)
       body = next
     }
     assert.equal(JSON.stringify(raw), before)
@@ -105,7 +132,7 @@ function movement(actor, rig, take) {
     const center = measure(rig, 'center').center
     centers.push(center)
     // The held samples still include Free Play's release adjustment.
-    if (i > foldStart) assert.ok(center.distanceTo(new Vector3(frame.x, frame.airY, 0)) < 1e-8)
+    if (i > foldStart(take)) assert.ok(center.distanceTo(new Vector3(frame.x, frame.airY, 0)) < 1e-8)
     const chest = p.lean + p.lumbar + p.middle + p.chest
     const gaps = rig.sides.map(({knee, ankle, hand}) => {
       const shin = new Line3(point(knee), point(ankle))
@@ -134,6 +161,49 @@ function turn(a, b) {
   return MathUtils.radToDeg(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y))
 }
 
+test('the held Set stays open until the key and closes in the direction of the flip', () => {
+  for (const athlete of ['male', 'female']) {
+    const library = workspaces(read, athlete)
+    const rig = castRig(athlete)
+    const actor = figure(rig, measurementBed())
+    for (const id of setFolds) for (const direction of directions) {
+      const forward = direction === 'forward', pike = id === 'set-pike'
+      const take = library.resolve({id, direction})
+      const raw = library.resolve({id, direction, motion: 'game'})
+      const start = foldStart(take)
+      assert.equal(start, 10)
+      assert.equal(raw.arrival - start, pike ? 62 : 49)
+      const held = take.frames[start].pose
+      assert.equal(held.shoulder, forward ? 116 : 180)
+      assert.equal(held.chest + held.middle, forward ? 0 : -26)
+      assert.equal(held.knee, 0)
+      for (const f of take.frames.slice(0, start)) assert.deepEqual(f.pose, held)
+      const study = movement(actor, rig, take)
+      const first = study.frames[start], mid = study.frames[halfway(take)]
+      const travel = key => Math.abs(turn(first[key], mid[key]))
+      if (pike) {
+        assert.ok(forward ? travel('torso') > 70 && travel('legs') < 12
+          : travel('legs') > 95 && travel('torso') < 18)
+      } else {
+        assert.ok(forward ? travel('shoulder') > 35 && travel('knee') < 10
+          : travel('knee') > 70 && travel('torso') < 25)
+      }
+      for (let i = 1; i < take.frames.length; i++) {
+        const f = study.frames[i]
+        if (pike) assert.equal(f.bend, 0)
+        assert.ok(f.wrist < 40)
+        for (const key of ['shoulder', 'torso', 'knee', 'legs']) {
+          const delta = turn(study.frames[i-1][key], f[key])
+          assert.ok(forward ? delta < 0 : delta > 0, id + ' ' + direction + ' ' + key + ' reversed at ' + i)
+        }
+      }
+      assert.ok(study.gap > (pike ? .11 : .14))
+      assert.ok(study.reversal < 1e-8)
+      assert.ok(study.hand < .014 && study.toe < .012)
+    }
+  }
+})
+
 test('the chest leads forward and the legs lead backward with no counter-swing of either body line', () => {
   for (const athlete of ['male', 'female']) {
     const library = workspaces(read, athlete)
@@ -143,7 +213,7 @@ test('the chest leads forward and the legs lead backward with no counter-swing o
       const original = movement(actor, rig, read(id, direction))
       const take = library.resolve({id, direction, motion: 'study'})
       const study = movement(actor, rig, take)
-      const first = study.frames[foldStart], mid = study.frames[halfway(take)]
+      const first = study.frames[foldStart(take)], mid = study.frames[halfway(take)]
       const pike = id === 'straight-pike'
       const shoulder = turn(first.shoulder, mid.shoulder)
       const knee = turn(first.knee, mid.knee)
@@ -155,14 +225,14 @@ test('the chest leads forward and the legs lead backward with no counter-swing o
         for (const [i, f] of study.frames.entries()) {
           assert.equal(f.bend, 0)
           assert.ok(f.wrist < 40, 'wrist over-flexed at frame ' + i)
-          if (i > foldStart) assert.ok(f.elbow >= study.frames[i-1].elbow, 'elbow straightened at frame ' + i)
+          if (i > foldStart(take)) assert.ok(f.elbow >= study.frames[i-1].elbow, 'elbow straightened at frame ' + i)
         }
       } else if (forward) {
         assert.ok(shoulder < -30 && Math.abs(knee) < 5)
       } else {
         assert.ok(knee > 50 && shoulder < knee / 2)
       }
-      for (let i = foldStart + 1; i < take.frames.length; i++) {
+      for (let i = foldStart(take) + 1; i < take.frames.length; i++) {
         for (const key of ['torso', 'legs', 'shoulder']) {
           const rotation = turn(study.frames[i-1][key], study.frames[i][key])
           assert.ok(forward ? rotation < 0 : rotation > 0, key + ' reversed at frame ' + i)

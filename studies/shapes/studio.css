@@ -207,8 +207,8 @@ footer[data-study=true] { padding-top: 4px }
 .landmarks { position: relative; display: flex; margin: 0 -5px 7px; justify-content: space-between }
 .landmarks button { font-size: 12px; padding: 6px 5px; color: var(--muted); gap: 6px }
 .landmarks button[aria-current] { color: var(--bright) }
-.landmarks button:nth-child(2) { color: #8cdecd }
-.landmarks button:nth-child(2)::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #6dd4bc }
+.landmarks button[data-marker] { color: #8cdecd }
+.landmarks button[data-marker]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #6dd4bc }
 @media (min-height: 501px) {
   .landmarks[data-align=true] button:not(:first-child):not(:last-child):not([data-arrival]) {
     position: absolute; left: clamp(145px, var(--at), calc(100% - 155px)); transform: translateX(-50%);

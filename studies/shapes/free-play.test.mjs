@@ -4,6 +4,7 @@ import {Vector3} from 'three'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {bodyMeter, poses} from '../../web/flight.js'
+import {createPracticeFlight} from '../../web/practice-mode.js'
 import {measure} from '../../web/anatomy.js'
 import {RecordedFlight, replayRun, runLog} from '../../web/run-log.js'
 import {springFrame} from '../../web/visuals/spring-frame.js'
@@ -15,6 +16,7 @@ import {castRig} from '../../web/visuals/rig.js'
 import {createTrampoline, TRAMPOLINE} from '../trampoline/model.js'
 import {figure} from './figure.js'
 import {contactMotion, examples} from './free-play.js'
+import {recordSetFold} from './set-fold.js'
 import {trialInput} from './entry-settings.js'
 
 const meter = bodyMeter()
@@ -625,6 +627,32 @@ test('the forward push reaches Set once with the sock on the sheet', t => {
       assert.ok(Math.abs(f.slip) < .001 && Math.abs(f.gap) < .0001, 'sock moved at ' + f.i)
     }
     sameDraws(frames, play(input, 148, i => i >= 103 && i % 9 === 0).frames)
+  }
+})
+
+test('Studio records the same held A exit and S or D reach as live Free Play', t => {
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [side, arrow] of [['forward', 'ArrowRight'], ['backward', 'ArrowLeft']]) {
+      for (const [shape, key] of [['tuck', 'KeyS'], ['pike', 'KeyD']]) {
+        const take = recordSetFold(createPracticeFlight(meter, clips), athlete, 'set-' + shape, side)
+        // Fixed inputs independent of Studio's event-driven recording.
+        const input = preview(sequence([arrow, 0, 107], ['Shift', 107, 185], [key, 185]))
+        const {frames} = play(input, 185 + (shape === 'tuck' ? 49 : 62), i => i >= 175, 0, true)
+        assert.equal(take.firstTick, frames[0].i + 1)
+        assert.equal(take.frames.length, frames.length)
+        for (const [i, f] of frames.entries()) {
+          const sample = take.frames[i]
+          assert.ok(f.draft && !f.planted)
+          assert.equal(sample.x, f.solverX)
+          assert.equal(sample.airY, f.solverY)
+          assert.equal((sample.visualAngle - sample.angle) * 180 / Math.PI, f.alignment)
+          for (const joint of ['knee', 'ankle', 'elbow', 'shoulder']) assert.equal(sample.pose[joint], f[joint])
+          assert.equal(sample.pose.hip + sample.pose.lean, f.fold)
+          assert.equal(sample.pose.lumbar + sample.pose.middle + sample.pose.chest, f.spine)
+        }
+      }
+    }
   }
 })
 

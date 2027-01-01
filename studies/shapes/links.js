@@ -1,4 +1,4 @@
-import {defaultPair, defaultRate, isBackwardTakeoff, isStraightFold, isStudy, validKeyTime, validTake, validMotion, validTwistArms} from './motion.js'
+import {defaultPair, defaultRate, isBackwardTakeoff, isFold, isStudy, validKeyTime, validTake, validMotion, validTwistArms} from './motion.js'
 import {charges, entryQuery, entrySettings, validEntrySetting} from './entry-settings.js'
 
 export const speeds = [.1, .25, .5, 1]
@@ -35,7 +35,7 @@ export function readPosition(hash) {
       return {...fallback, invalid: true}
     }
     position.trial = entrySettings(params)
-  } else if (options !== undefined && isStraightFold(id)) {
+  } else if (options !== undefined && isFold(id)) {
     const params = new URLSearchParams(options)
     const motion = params.get('motion')
     if ([...params].length !== 1 || !validMotion(id, motion)) return {...fallback, invalid: true}

@@ -9,7 +9,7 @@ import {build} from 'esbuild'
 import {engineBundle} from '../../engine/bundle.mjs'
 import {embedArtwork} from '../../scripts/venue/embed.mjs'
 import {savedClips} from '../../transition/saved-clips.mjs'
-import {label, pairs, recordings, studies} from './motion.js'
+import {label, pairs, recordings, studies, transitions} from './motion.js'
 import {readPosition} from './links.js'
 
 const {chromium} = await import(process.env.PLAYWRIGHT_PATH || 'playwright-core')
@@ -667,6 +667,65 @@ async function straightFolds() {
   console.log('Straight → Tuck and Pike · same-frame comparison, grip timing, both leads and shared touch views')
 }
 
+async function heldExits() {
+  for (const mobile of [false, true]) {
+    const page = await open(mobile)
+    const press = async (type, name) => {
+      const target = role(page, type, name)
+      if (mobile) await target.tap()
+      else await target.click()
+    }
+    const button = name => press('button', name)
+    const radio = name => press('radio', name)
+    await page.goto(url + (mobile ? '?athlete=female' : '') + '#set-tuck/forward')
+    await waitView(page)
+    assert.equal(await role(page, 'combobox', 'Playback speed').inputValue(), '0.1')
+    for (const [shape, key, mid, grip, end, lead] of [
+      ['Tuck', 'S', 28, 46, 59, 'Knees first'], ['Pike', 'D', 33, 56, 72, 'Legs first']
+    ]) {
+      const id = 'set-' + shape.toLowerCase()
+      if (shape === 'Pike') {
+        if (mobile) await role(page, 'combobox', 'Transition').selectOption(id)
+        else await button('Set → Pike')
+      }
+      await waitFrame(page, mid)
+      assert.equal(await current(page, 'Chest first'), 'true')
+      assert.equal(await lastFrame(page), end)
+      await snap(page, id + '-front' + (mobile ? '-phone' : ''))
+      await button('Hold A')
+      await waitFrame(page, 0)
+      assert.equal(await page.locator('.timing').innerText(), '-50 ms')
+      await button('A → ' + key)
+      await waitFrame(page, 10)
+      assert.equal(await page.locator('.timing').innerText(), '0 ms')
+      if (mobile) await radio('Backward')
+      else await page.keyboard.press('d')
+      assert.equal(await current(page, lead), 'true')
+      assert.equal(await frame(page), 10)
+      if (mobile) await button('Halfway')
+      else await page.keyboard.press('t')
+      await waitFrame(page, mid)
+      await snap(page, id + '-back' + (mobile ? '-phone' : ''))
+      await button(shape + ' grip')
+      await waitFrame(page, grip)
+      const link = await copyFrameLink(page)
+      await radio('Free Play')
+      assert.equal(await frame(page), grip)
+      await button(shape + ' grip')
+      await waitFrame(page, end)
+      await page.goto(link)
+      await waitFrame(page, grip)
+      assert.equal(await current(page, lead), 'true')
+      assert.equal(readPosition(new URL(link).hash).id, id)
+      await radio('Forward')
+      assert.equal(await current(page, 'Chest first'), 'true')
+      assert.equal(await frame(page), grip)
+    }
+    await page.close()
+  }
+  console.log('Held A exit · both directions, S and D switches, grip timing, Free Play and shared frames')
+}
+
 async function desktop() {
   const page = await open()
   const button = name => role(page, 'button', name)
@@ -686,7 +745,7 @@ async function desktop() {
   assert.equal(await page.getByRole('radio').count(), 2)
   assert.equal(await speed.inputValue(), '1')
   assert.equal(await page.locator('input,[role=tab],aside').count(), 0)
-  assert.equal(await page.locator('nav .catalog button').count(), 16)
+  assert.equal(await page.locator('nav .catalog button').count(), transitions.length)
   assert.equal(await page.locator('nav .studies button').count(), 4)
   assert.equal(await track.getAttribute('aria-valuemax'), '56')
   await snap(page, 'default')
@@ -1601,6 +1660,7 @@ try {
   await timingMarker()
   await twistArms()
   await straightFolds()
+  await heldExits()
   await desktop()
   if (!process.argv.includes('--desktop')) await mobile()
   await offline()
