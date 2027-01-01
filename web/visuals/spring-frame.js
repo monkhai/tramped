@@ -10,6 +10,7 @@ import {seatApproach,seatRecovery} from './seat.js'
 import {advanceView} from './camera.js'
 import {OutBounce} from './out-bounce.js'
 import {freeBed} from './free-bed.js'
+import {recordFold,setReach} from './fold-input.js'
 
 const {clamp,lerp,smoothstep}=MathUtils
 
@@ -101,7 +102,7 @@ function geometry(game){
 export function previewFlight(state){
   return Object.assign(Object.create(Object.getPrototypeOf(state)),state,{
     dynamics:state.dynamics.checkpoint()(),keys:new Set(state.keys),turns:[],
-    predicting:true,contactInputs:null,
+    predicting:true,contactInputs:null,foldInput:null,
     curve:state.curve&&{...state.curve},spentArrows:state.spentArrows.slice()
   })
 }
@@ -245,7 +246,7 @@ const setRelease=.14
 // shape and a twist can all interrupt a partly completed exit hold.
 export function exitAmount(input,time){
   if(!input)return 0
-  const u=smoothstep(time-input.time,0,input.held ? .18 : setRelease)
+  const u=smoothstep(time-input.time,0,input.held ? setReach : setRelease)
   return lerp(input.from,Number(input.held),u)
 }
 
@@ -294,8 +295,8 @@ export class PlayableSpring extends SpringFlight {
     super.reset()
     this.outBounce=null
     this.foldAt=this.flipInput=this.contactInputs=this.contactStop=this.footRelease=null
-    this.twistInput=this.shapeInput=this.exitInput=this.setBrake=this.shortBlend=null
-    this.previousFrame=null
+    this.twistInput=this.shapeInput=this.exitInput=this.setBrake=this.shortBlend=this.foldInput=null
+    this.previousFrame=this.priorHold=this.waitingFold=null
     this.bedRelease=null
     this.openingToSeat=false
     this.frontDuration=null
@@ -306,7 +307,7 @@ export class PlayableSpring extends SpringFlight {
     const speed=this.v
     super.takeoff()
     if(this.settings.controlledTravel){
-      this.foldAt=this.shapeInput=this.exitInput=this.setBrake=null
+      this.foldAt=this.shapeInput=this.exitInput=this.setBrake=this.foldInput=this.waitingFold=null
       this.footRelease=this.liftoffSupport==='feet'
         ?{depth:this.airY-this.hullY,boost:Math.max(0,this.v-speed)}:null
     }
@@ -326,7 +327,9 @@ export class PlayableSpring extends SpringFlight {
     if(this.settings.controlledTravel&&this.action!=='takeoff')this.foldAt??=this.total-dt
     // Keep the accepted edges of the first reach on the replay clock.
     // The whole press, or a change of shape, may fall between two draws.
-    if(!this.settings.controlledTravel||this.predicting||!this.flipped||!this.flipInput||this.liftoffSupport!=='feet')return
+    if(!this.settings.controlledTravel||this.predicting||this.liftoffSupport!=='feet')return
+    if(this.settings.directionalFolds)recordFold(this,before,dt)
+    if(!this.flipped||!this.flipInput)return
     const input=this.shapeInput
     if(input){
       if(input.stop==null&&(this.exitHeld||this.nextShape!==input.name)){
@@ -361,6 +364,7 @@ export class PlayableSpring extends SpringFlight {
   step(dt=this.stepSize){
     if(this.settings.controlledTravel&&!this.predicting)recordPush(this)
     if(this.phase!=='ready'&&!this.fall){
+      if(this.settings.directionalFolds)this.priorHold=this.exitInput?.held?this.previousFrame:null
       const frame=geometry(this)
       frame.surface={...frame.surface,heights:frame.surface.heights.slice()}
       this.previousFrame=frame

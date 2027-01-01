@@ -337,8 +337,13 @@ for (const direction of directions) for (const id of pairs) {
     // The game's twist clock depends on the shape the player leaves.
     const twistEntry = {takeoff: 51, straight: 61, pike: 47, tuck: 47}
     const [from, to] = id.split('-')
-    const duration = to === 'twist' ? twistEntry[from] : from === 'twist' ? 51 : take.lift ? 20 : 21
+    const duration = to === 'twist' ? twistEntry[from] : from === 'twist' ? 51
+      : id === 'straight-pike' ? 29 : take.lift ? 20 : 21
     assert.equal(take.frames.length, (take.lift ?? 0) + duration + 1)
+    if (id === 'straight-pike') {
+      assert.equal(take.arrival, 21)
+      assert.deepEqual(take.frames[take.arrival].pose, poses.pike)
+    }
     for (const [i, frame] of take.frames.entries()) {
       assert.deepEqual(frame, actual.frames[i], 'display tick ' + i)
     }

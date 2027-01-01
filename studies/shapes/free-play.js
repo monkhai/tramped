@@ -15,6 +15,7 @@ import {ankleTravel, exitPose, flatHip, flatPitch, pitchOf, placeContact, reboun
 import {bodyLine, entryStart, entryTracks, fitRelease, matchEntry, openingFold, standingEntry} from './live-entry.js'
 import {entryControls, trialInput} from './entry-settings.js'
 import {liveTwist} from './live-twist.js'
+import {liveFolds} from './live-fold.js'
 import {duration, shapePose} from './takeoff-pose.js'
 import {entrySide, lowest} from './motion.js'
 
@@ -927,12 +928,15 @@ export function contactMotion(athlete) {
     return fall
   }
 
-  function draw(game, frame, ordinary, enabled = true) {
+  function baseDraw(game, frame, ordinary, enabled = true) {
     if (game.phase === 'ready' || game.fall || game.outBounce) {
       runs.delete(game)
       return
     }
     if (enabled && game.setBrake) frame.visualAngle += setOpening(game.setBrake, frame.time)
+    // The arrow may still be charged as the feet leave the sheet.
+    // Keep the push visible until its direction has been decided.
+    if (enabled && game.waitingFold && !game.shapeInput) ordinary = poses.takeoff
     let run = current(game)
     if (run?.coast && frame.time < run.plan?.start) run = run.coast
     const bed = game.phase === 'bed' && game.support === 'feet'
@@ -966,6 +970,12 @@ export function contactMotion(athlete) {
       return {pose: frame.pose, place: placeContact}
     }
     if (game.contactStop != null || drop) return airborne()
+    // A directional reach already owns the opening from the push.
+    // On release join the player's new arms directly. Playing the old
+    // takeoff reach underneath it can tug the knees back into a grip.
+    // Once the next landing is being drawn it owns the arms again.
+    if (enabled && game.phase === 'air' && run?.count !== game.count && game.foldInput?.stop != null &&
+        (game.foldInput.weight === 1 || game.foldInput.opening)) return airborne()
     if (backward && game.phase === 'air' && game.v > 0 && game.t < .24 && game.liftoffSupport === 'feet' &&
         (!run?.plan || run.count !== game.count - 1)) {
       const inputs = game.contactInputs
@@ -1052,6 +1062,23 @@ export function contactMotion(athlete) {
       if (frame.v > 0) fitPush(plan, frame, pose, meter)
       else if (!frame.planted && frame.time >= plan.lift) frame.approachY ??= frame.airY
     }
+    frame.pose = pose
+    return {pose, place: placeContact}
+  }
+  const fold = liveFolds(rig, baseDraw, frontHold, backHold)
+  function draw(game, frame, ordinary, enabled = true) {
+    const draft = baseDraw(game, frame, ordinary, enabled)
+    const input = game.foldInput
+    if (!enabled || !input || game.phase !== 'air' || game.fall || game.outBounce ||
+        frame.planted || input.start.count !== game.count) return draft
+    // Reuse the immutable push forecast if it is still the same one.
+    // A seek past a new approach can reconstruct the old one from start.
+    const run = runs.get(game)
+    if (run?.last && run.last === input.start.contactInputs?.at(-1) && !runs.has(input.start)) {
+      runs.set(input.start, {...run})
+    }
+    const pose = fold(input, frame, draft?.pose ?? ordinary)
+    if (!pose) return draft
     frame.pose = pose
     return {pose, place: placeContact}
   }

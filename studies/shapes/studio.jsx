@@ -8,7 +8,9 @@ import {Button, TooltipProvider} from './ui'
 import {Choices, Tool} from './controls.jsx'
 import {Stage} from './stage.jsx'
 import {Timeline} from './timeline.jsx'
-import {clamp, directions, entries, groupName, isBackwardTakeoff, isStudy, label, pairs, recordings, shapes, sources, studies, takeName, title} from './motion.js'
+import {clamp, directions, entries, groupName, isBackwardTakeoff, isFold, isStudy, label,
+  recordings, sources, studies, takeName, targets, title, transitions} from './motion.js'
+import {halfway} from './straight-fold.js'
 import {frameLink, readPosition, takePath} from './links.js'
 import {workspaces} from './workspace.js'
 import {entryControls, entryQuery, entrySettings} from './entry-settings.js'
@@ -16,7 +18,7 @@ import {entryAngle} from './live-entry.js'
 
 const shortcuts = [
   ['Play or pause', 'Space'], ['Step one frame', '← / →'], ['Start or end', 'Home / End'],
-  ['Jump to first contact or liftoff', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
+  ['Jump to contact, liftoff or halfway', 'T'], ['Loop', 'L'], ['Switch entry or direction', 'D'],
   ['Previous or next take', '[ / ]'], ['Cycle camera', 'C'], ['Hide or show controls', 'H']
 ]
 
@@ -28,6 +30,8 @@ function Shortcuts({dialog}) {
     <dl>{shortcuts.map(([command, key]) =>
       <div key={command}><dt>{command}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
     <p>Drag to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
+    <p>From Straight or Set, choose Tuck or Pike. Set starts in the exit held with A. Jump to A → S or A → D to see the switch to tuck or pike.</p>
+    <p>Compare Free Play with Chest first going forward, or Knees first and Legs first going backward. Press T for halfway. During a comparison, D keeps the same frame and camera in either motion.</p>
     <p>Entries end at full compression. Exits start there and end at liftoff. Press D to switch between the two entries or the two exits.</p>
     <p>Press T to see the arch peak at liftoff. Holding F, D or S on the bed starts the shape at liftoff (0 ms). Twist taps on the bed queue for liftoff.</p>
     <p>For a backward twist, drag ↑ to set the first of two half-turn taps. Straight arms spaces the taps apart. Bent arms brings them closer together. Both use Free Play’s rotation.</p>
@@ -68,7 +72,7 @@ function Library({id, direction, study, choose, help, children}) {
     <div className="catalog" key={direction}>
       {sources.map(from => <section key={from}>
         <h3>{groupName(from)}</h3>
-        {shapes.filter(to => to !== from).map(to => {
+        {targets(from).map(to => {
           const value = from + '-' + to
           return <button key={value} ref={id === value ? selected : null} aria-current={id === value ? 'true' : undefined}
             aria-label={label(value)} onClick={() => choose(value)}>
@@ -162,6 +166,7 @@ function Studio() {
   const track = useRef(null)
   const help = useRef(null)
   const take = library.resolve(position)
+  const midpoint = isFold(id) ? halfway(take) : undefined
   const last = take.frames.length - 1
   const setLoop = value => setPosition(p => ({...p, loop: value}))
 
@@ -202,10 +207,17 @@ function Studio() {
     // still resumes its own frame, camera and speed.
     const sameGroup = (id === 'exit' && pair === 'exit') || (takeoff && isBackwardTakeoff(pair, side))
     const defaults = sameGroup ? {rate, keyMs: position.keyMs, camera: view.current?.camera()} : {}
-    const next = library.resume({direction: side, id: pair, ...defaults})
+    // D keeps the same tick for comparing the lead in opposite flips.
+    // The other fold has a different duration, so open it halfway.
+    const compare = position.motion && (!pair || isFold(pair))
+    const next = compare
+      ? pair ? library.open({id: pair, direction: side, motion: position.motion, rate, camera: view.current?.camera() ?? camera})
+        : {...position, direction: side, camera: view.current?.camera() ?? camera}
+      : library.resume({direction: side, id: pair, ...defaults})
     if (next.id === id && side === direction) return
     switchTake(next, focus ? takeName(next) : '')
-    history.pushState({shapeStudio: true}, '', '#' + takePath(next))
+    const hash = compare ? new URL(frameLink(location.href, {...next, athlete})).hash : '#' + takePath(next)
+    history.pushState({shapeStudio: true}, '', hash)
   }
   function choose(value) {
     const [pair, side] = value.split('/')
@@ -277,7 +289,11 @@ function Studio() {
         case 'arrowright': seek(frame + 1); break
         case 'home': seek(0); break
         case 'end': seek(last); break
-        case 't': if (take.contact !== undefined || take.lift !== null) seek(take.contact ?? take.lift); break
+        case 't': {
+          const marker = midpoint ?? take.contact ?? take.lift
+          if (marker !== null) seek(marker)
+          break
+        }
         case 'l': setLoop(!loop); break
         case 'd': {
           const sides = id === 'entry' ? entries : directions
@@ -293,7 +309,7 @@ function Studio() {
           break
         }
         case '[': case ']': {
-          const list = study ? studies : pairs
+          const list = study ? studies : transitions
           choose(list[(list.indexOf(study ?? id) + (e.key === '[' ? -1 : 1) + list.length) % list.length])
           break
         }
@@ -316,7 +332,7 @@ function Studio() {
         {picker}
       </Library>
       <main>
-        <header>
+        <header data-fold={midpoint ? 'true' : undefined}>
           <div className="heading">
             <span className="path">{study ? 'Bed contact' : title(direction)} <ChevronRight /></span>
             <h1>{study ? name : <>{title(from)} <ArrowRight /> {title(to)}</>}<ChevronDown className="mobile" /></h1>
@@ -325,17 +341,20 @@ function Studio() {
                 {studies.map(key => <option key={key} value={key}>{studyLabel(key)}</option>)}
               </optgroup>
               <optgroup label={title(catalog) + ' transitions'}>
-                {pairs.map(value => <option key={value} value={value}>{label(value)}</option>)}
+                {transitions.map(value => <option key={value} value={value}>{label(value)}</option>)}
               </optgroup>
             </select>
-            {!study && !takeoff && <span className="source">Free Play</span>}
+            {!study && !takeoff && !midpoint && <span className="source">Free Play</span>}
           </div>
           {study ? <Choices label={title(id)} options={id === 'entry' ? entryChoice : choice}
-            value={direction} onChange={side => select(side, id)} /> : take.arms ? (
-            <div className="twist-options">
+            value={direction} onChange={side => select(side, id)} /> : take.arms || midpoint ? (
+            <div className="take-options">
               {picker}
-              <Choices label="Twist arms" className="twist-arms" options={{straight: 'Straight arms', bent: 'Bent arms'}}
-                value={take.arms} onChange={arms => changeSettings({arms}, true)} />
+              {midpoint
+                ? <Choices label="Motion" className="fold-motion" options={{game: 'Free Play', study: direction === 'forward' ? 'Chest first' : to === 'pike' ? 'Legs first' : 'Knees first'}}
+                  value={position.motion ?? 'game'} onChange={motion => changeSettings({motion}, true)} />
+                : <Choices label="Twist arms" className="twist-arms" options={{straight: 'Straight arms', bent: 'Bent arms'}}
+                  value={take.arms} onChange={arms => changeSettings({arms}, true)} />}
             </div>
           ) : picker}
           <div className="actions">
@@ -351,7 +370,7 @@ function Studio() {
           {notice && <div role="status">{notice}</div>}
         </Stage>
         {study === 'entry/visible' && !focus && <EntryEditor take={take} cursor={frame} change={changeTrial} />}
-        <Timeline {...{take, athlete, seek, playing, play, loop, setLoop, rate, track, setKeyTime}} cursor={frame}
+        <Timeline {...{take, midpoint, athlete, seek, playing, play, loop, setLoop, rate, track, setKeyTime}} cursor={frame}
           setRate={value => setPosition(p => ({...p, rate: value}))} />
       </main>
       <Shortcuts dialog={help} />

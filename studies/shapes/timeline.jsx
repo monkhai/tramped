@@ -2,6 +2,7 @@ import {useLayoutEffect, useRef, useState} from 'react'
 import {GripVertical, Pause, Play, Repeat, StepBack, StepForward} from 'lucide-react'
 import {clamp, isStudy, isTakeoff, keyStep, maxKeyMs, takeoffKey} from './motion.js'
 import {speeds} from './links.js'
+import {foldStart} from './straight-fold.js'
 import {filmstrip} from './view.js'
 import {Select, Tool} from './controls.jsx'
 
@@ -59,11 +60,11 @@ function KeyMarker({take, moveKey, left}) {
   </div>
 }
 
-function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime}) {
+function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime, midpoint}) {
   const canvas = useRef(null)
   const [width, setWidth] = useState(720)
   const last = take.frames.length - 1
-  const marker = take.contact ?? take.lift
+  const marker = midpoint ?? take.contact ?? take.lift
   const editable = take.keyFrame !== undefined
   const count = Math.min(last + 1, clamp(Math.round(width / 78), 5, 17))
   const left = f => (f / last * 100) + '%'
@@ -84,7 +85,7 @@ function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime}) {
     return Math.round((e.clientX - rect.left - inset) / (rect.width - 2 * inset) * last)
   }
   return <>
-    {landmarks && <Landmarks {...{take, cursor, seek, count}} />}
+    {landmarks && <Landmarks {...{take, cursor, seek, count, midpoint}} />}
     <div className="film" data-editable={editable} style={{'--columns': count}}>
       <div ref={track} className="strip" role="slider" tabIndex={0} aria-label="Frame" aria-valuenow={cursor}
         aria-valuemin={0} aria-valuemax={last} aria-valuetext={'Frame ' + cursor + ' of ' + last}
@@ -100,7 +101,8 @@ function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime}) {
         <div className="rail">
           {marker !== null && <span className="lift-mark" style={{left: left(marker)}} />}
           {take.trial?.matched && <span className="shape-mark" style={{left: left(take.trial.first)}} />}
-          {editable && <span className="shape-mark" style={{left: left(take.arrival)}} />}
+          {take.setRelease !== undefined && <span className="shape-mark" style={{left: left(take.setRelease)}} />}
+          {(editable || take.setRelease !== undefined) && <span className="shape-mark" style={{left: left(take.arrival)}} />}
           <div className="playhead" style={{left: left(cursor)}} />
         </div>
       </div>
@@ -111,9 +113,15 @@ function Track({take, cursor, seek, athlete, track, landmarks, setKeyTime}) {
 
 const arrival = {straight: 'Straight', pike: 'Pike grip', tuck: 'Tuck grip', twist: 'Half twist'}
 
-function Landmarks({take, cursor, seek, count}) {
+function Landmarks({take, cursor, seek, count, midpoint}) {
   const end = take.frames.length - 1
-  const marks = take.fullTwist
+  const held = take.setRelease !== undefined
+  const marks = held
+    ? [['Hold A', 0], ['A → ' + takeoffKey(take.id).slice(-1), take.setRelease],
+       ['Halfway', midpoint], [arrival[take.id.split('-')[1]], take.arrival]]
+    : midpoint
+    ? [['Straight', 0], ['Halfway', midpoint], [arrival[take.id.split('-')[1]], take.arrival ?? end]]
+    : take.fullTwist
     ? [['Full compression', 0, 'Compression'], ['Liftoff · Peak arch', take.lift, 'Liftoff'],
        ['Eighth twist', take.eighthTwist, '45°'], ['Quarter twist', take.quarterTwist, '90°'],
        ['Half twist', take.arrival, '180°'], ['Full twist', take.fullTwist, '360°']]
@@ -130,20 +138,24 @@ function Landmarks({take, cursor, seek, count}) {
   // Two turn markers can be just seven frames apart. Keep the buttons
   // evenly spaced when their labels would collide on the time axis.
   const at = frame => (0.5 + (count - 1) * frame / end) / count * 100 + '%'
-  return <div className="landmarks" data-align={!take.trial && !take.fullTwist && (count >= 10 || take.arch === undefined)}>
-    {marks.map(([name, frame, short]) =>
+  const align = !take.trial && !take.fullTwist && (count >= 10 || (!held && take.arch === undefined))
+  return <div className="landmarks" data-align={align}>
+    {marks.map(([name, frame, short], index) =>
       <button key={name} style={{'--at': at(frame)}} aria-current={cursor === frame ? 'step' : undefined}
+        data-marker={index === (held ? 2 : 1) || undefined}
         aria-label={name} data-arrival={frame === take.arrival || undefined} title={name + ' · Frame ' + frame}
         onClick={() => seek(frame)}>{short && count < 9 ? short : name}</button>)}
   </div>
 }
 
 export function Timeline({playing, play, loop, setLoop, rate, setRate, ...props}) {
-  const {take, cursor, seek} = props
+  const {take, cursor, seek, midpoint} = props
   const last = take.frames.length - 1
   const takeoff = isTakeoff(take.id)
-  const landmarks = isStudy(take.id) || takeoff
-  const zero = takeoff ? take.lift : take.trial ? take.contact : take.id === 'entry' ? last : 0
+  const landmarks = isStudy(take.id) || takeoff || !!midpoint
+  const zero = midpoint ? foldStart(take) : takeoff ? take.lift : take.trial ? take.contact : take.id === 'entry' ? last : 0
+  const reference = midpoint ? 'start of fold'
+    : takeoff ? 'liftoff' : take.trial ? 'first contact' : 'full compression'
   const ms = Math.round((cursor - zero) * take.step * 1000)
   const yaw = take.frames[cursor].visualYaw ?? take.frames[cursor].yaw
   return <footer data-study={landmarks}>
@@ -151,7 +163,7 @@ export function Timeline({playing, play, loop, setLoop, rate, setRate, ...props}
     <div className="transport">
       <div className="readout">
         <output aria-label="Current frame">Frame <b>{cursor}</b> / {last}</output>
-        {landmarks && <span className="timing" title={'Time relative to ' + (takeoff ? 'liftoff' : take.trial ? 'first contact' : 'full compression')}>{ms > 0 ? '+' : ''}{ms} ms</span>}
+        {landmarks && <span className="timing" title={'Time relative to ' + reference}>{ms > 0 ? '+' : ''}{ms} ms</span>}
         {take.fullTwist && <span className="timing twist-angle">{Math.round(yaw * 180 / Math.PI)}° twist</span>}
       </div>
       <div className="player">

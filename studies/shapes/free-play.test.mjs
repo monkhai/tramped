@@ -4,6 +4,7 @@ import {Vector3} from 'three'
 import {session} from '../../transition/session.js'
 import {savedClips} from '../../transition/saved-clips.mjs'
 import {bodyMeter, poses} from '../../web/flight.js'
+import {createPracticeFlight} from '../../web/practice-mode.js'
 import {measure} from '../../web/anatomy.js'
 import {RecordedFlight, replayRun, runLog} from '../../web/run-log.js'
 import {springFrame} from '../../web/visuals/spring-frame.js'
@@ -15,10 +16,16 @@ import {castRig} from '../../web/visuals/rig.js'
 import {createTrampoline, TRAMPOLINE} from '../trampoline/model.js'
 import {figure} from './figure.js'
 import {contactMotion, examples} from './free-play.js'
+import {recordSetFold} from './set-fold.js'
+import {foldStart} from './straight-fold.js'
+import {recordings} from './motion.js'
+import {workspaces} from './workspace.js'
+import {reviewTrack} from './review-track.js'
 import {trialInput} from './entry-settings.js'
 
 const meter = bodyMeter()
-const {clips} = session(poses, await savedClips())
+const saved = await savedClips()
+const {clips} = session(poses, saved)
 const x = joint => joint.matrixWorld.elements[12]
 const y = joint => joint.matrixWorld.elements[13]
 const angle = (a, b) => Math.atan2(x(b) - x(a), y(b) - y(a)) * 180 / Math.PI
@@ -60,10 +67,10 @@ function playback(t, athlete = 'male', {allowMiss = false} = {}) {
       game.buffer = 0
       frames.push({i, count, x: position.x, y: position.y, solverX: frame.x, facing, spin: game.spin,
         turn: (frame.yaw - game.startYaw) * 180 / Math.PI, rawTurn: (yaw - game.startYaw) * 180 / Math.PI,
-        elbow: pose.elbow, pull: pose.twistPull ?? 0,
+        elbow: pose.elbow, pull: pose.twistPull ?? 0, grip: pose.tuckFit ?? pose.pikeFit,
         alignment: (frame.visualAngle - frame.angle) * 180 / Math.PI,
         ...checkSole && {...sole(), center: measure(rig, 'center').center, solverY: frame.airY,
-          phase: frame.phase, support: frame.support, v: frame.v},
+          phase: frame.phase, support: frame.support, v: frame.v, angle: frame.visualAngle},
         chest: facing * angle(hip, shoulder), line: facing * angle(ankle, shoulder),
         footPitch: facing * angle(ankle, rig.joints.toe),
         leg: facing * angle(ankle, hip), headX: x(rig.joints.head), ankleX: x(ankle), toeX: x(rig.joints.toe), spine: pose.lumbar + pose.middle + pose.chest,
@@ -242,7 +249,7 @@ test('seeded Free Play inputs agree across skipped frames and saved runs', t => 
       events.push([key, tick, tick + duration])
       tick += pick([1, 5, 12, duration, duration + 1])
     }
-    const input = preview(sequence(...events), {entryTime: pick([80, 125, 220, 400]),
+    const input = preview(sequence(...events), {directionalFolds: true, entryTime: pick([80, 125, 220, 400]),
       entryStart: pick([35, 62, 100]), entryLimit: pick([15, 25, 35])})
     const end = Math.min(540, from + 170)
     const skip = pick([4, 7, 13, 19, 29]), fraction = pick([0, .2, .5, .85])
@@ -254,8 +261,7 @@ test('seeded Free Play inputs agree across skipped frames and saved runs', t => 
       const replay = replayRun(runLog(game.snapshot({athlete})), meter, clips)
       assert.deepEqual(outcome(replay), outcome(game))
     } catch (error) {
-      error.message = 'Seed ' + seed + ' (' + athlete + ') ' + JSON.stringify(events) + '\n' + error.message
-      throw error
+      throw new Error('Seed ' + seed + ' (' + athlete + ') ' + JSON.stringify(events), {cause: error})
     }
   }
 })
@@ -626,6 +632,235 @@ test('the forward push reaches Set once with the sock on the sheet', t => {
     }
     sameDraws(frames, play(input, 148, i => i >= 103 && i % 9 === 0).frames)
   }
+})
+
+test('Studio records the same held A exit and S or D reach as live Free Play', t => {
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [side, arrow] of [['forward', 'ArrowRight'], ['backward', 'ArrowLeft']]) {
+      for (const [shape, key] of [['tuck', 'KeyS'], ['pike', 'KeyD']]) {
+        const take = recordSetFold(createPracticeFlight(meter, clips), athlete, 'set-' + shape, side)
+        // Fixed inputs independent of Studio's event-driven recording.
+        const input = preview(sequence([arrow, 0, 107], ['Shift', 107, 185], [key, 185]))
+        const {frames} = play(input, 185 + (shape === 'tuck' ? 49 : 62), i => i >= 175, 0, true)
+        assert.equal(take.firstTick, frames[0].i + 1)
+        assert.equal(take.frames.length, frames.length)
+        for (const [i, f] of frames.entries()) {
+          const sample = take.frames[i]
+          assert.ok(f.draft && !f.planted)
+          assert.equal(sample.x, f.solverX)
+          assert.equal(sample.airY, f.solverY)
+          assert.equal((sample.visualAngle - sample.angle) * 180 / Math.PI, f.alignment)
+          for (const joint of ['knee', 'ankle', 'elbow', 'shoulder']) assert.equal(sample.pose[joint], f[joint])
+          assert.equal(sample.pose.hip + sample.pose.lean, f.fold)
+          assert.equal(sample.pose.lumbar + sample.pose.middle + sample.pose.chest, f.spine)
+        }
+      }
+    }
+  }
+})
+
+test('playable Straight and Set folds follow each Studio grip and rejoin the scored turn', t => {
+  const read = recordings(saved)
+  for (const athlete of ['male', 'female']) {
+    const library = workspaces(read, athlete)
+    const play = playback(t, athlete)
+    for (const [direction, arrow] of [['forward', 'ArrowRight'], ['backward', 'ArrowLeft']]) {
+      for (const [from, hold, at] of [['straight', 'KeyF', 240], ['set', 'Shift', 185]]) {
+        for (const [to, key] of [['tuck', 'KeyS'], ['pike', 'KeyD']]) {
+          const id = from + '-' + to
+          const take = library.resolve({id, direction, motion: 'study'})
+          const first = foldStart(take)
+          const ticks = take.arrival - first
+          const controls = sequence([arrow, 0, 107], [hold, 107, at], [key, at])
+          const active = preview(controls, {directionalFolds: true})
+          const {frames, game} = play(active, 410, i => i >= at, 0, true)
+          const reference = play(preview(controls), 410, i => i === 410)
+          for (let j = 0; j <= ticks; j++) {
+            const f = frames[j], expected = take.frames[first + j]
+            const label = [athlete, direction, id, j].join(' ')
+            for (const k of ['shoulder', 'knee', 'elbow', 'ankle']) {
+              assert.ok(Math.abs(f[k] - expected.pose[k]) < 1e-6, label + ' ' + k)
+            }
+            // The body leads exactly as it does in Studio. Match speed
+            // with the game during the catch, while keeping the same grip.
+            const turn = expected.visualAngle - take.frames[first].visualAngle
+            if (j <= ticks * .4) assert.ok(Math.abs(f.angle - frames[0].angle - turn) < .001, label + ' lead')
+            assert.ok(Math.abs(f.center.x - f.solverX) < 1e-7 && Math.abs(f.center.y - f.solverY) < 1e-7, label + ' mass')
+          }
+          const sign = direction === 'forward' ? -1 : 1
+          for (let i = 1; i < frames.length; i++) {
+            assert.ok(sign * (frames[i].angle - frames[i-1].angle) > 0, id + ' reversed at ' + frames[i].i)
+          }
+          checkCatch(frames, ticks)
+          assert.equal(frames.at(-1).alignment, reference.frames.at(-1).alignment)
+          assert.deepEqual(game.snapshot().end, reference.game.snapshot().end)
+        }
+      }
+    }
+  }
+})
+
+// A fold used to accelerate to over twice the game rate just before
+// catching the shins, then almost stop for the first part of the hold.
+function checkCatch(frames, grip) {
+  for (let i = grip; i <= grip + 36; i++) {
+    const f = frames[i]
+    const rate = (f.angle - frames[i-1].angle) / .005
+    const ratio = rate / frames[i-1].spin
+    assert.ok(ratio > .7 && ratio < 1.3, 'catch at ' + f.i + ' changed the turn to ' + ratio)
+  }
+}
+
+test('a direct tuck or pike leads with the chest on fronts and the lower body on backs', t => {
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const arrow of ['ArrowRight', 'ArrowLeft']) {
+      const forward = arrow === 'ArrowRight'
+      for (const key of ['KeyS', 'KeyD']) for (const [at, release] of [[107, 107], [150, 107], [200, 107], [110, 155]]) {
+        // Hold from the bed, pull just after toe-off, or wait until
+        // the push has unwound. None of these uses A or F.
+        const controls = sequence([arrow, 0, release], [key, at])
+        const input = preview(controls, {directionalFolds: true})
+        const {frames, game} = play(input, 340, i => i >= 135, 0, true)
+        const first = frames.findIndex(f => f.grip > 0) - 1
+        assert.ok(first > 0 && first < 70)
+        const ticks = key === 'KeyS' ? 36 : 46
+        const start = frames[first], half = frames[first + ticks / 2], end = frames[first + ticks]
+        assert.ok(!start.planted && start.i >= Math.max(at, release))
+        const sweep = k => ((half[k] - start[k] + 540) % 360) - 180
+        const lead = forward ? sweep('chest') : -sweep('leg')
+        const follow = forward ? sweep('leg') : -sweep('chest')
+        assert.ok(lead > 30 && lead > Math.abs(follow) + 15, [athlete, arrow, key, at, lead, follow].join(' '))
+        assert.equal(end.knee, key === 'KeyS' ? 144 : 0)
+        assert.equal(end.shoulder, poses[key === 'KeyS' ? 'tuck' : 'pike'].shoulder)
+        checkCatch(frames, first + ticks)
+        const sparse = play(input, 340, i => i >= 135 && i % 17 === 0, 0, true)
+        sameDraws(frames, sparse.frames)
+        assert.deepEqual(game.snapshot().end, play(preview(controls), 340, () => false).game.snapshot().end)
+      }
+    }
+  }
+})
+
+test('a grip released while the arrow is still charged opens from the visible takeoff', t => {
+  const play = playback(t)
+  for (const release of [155, 161]) for (const key of ['KeyS', 'KeyD']) {
+    // One release makes the grace window, the other misses it.
+    const input = preview(sequence(['ArrowRight', 0, release], [key, 110, 151]), {directionalFolds: true})
+    const {frames} = play(input, 210, i => i >= 145)
+    assert.equal(frames.at(-1).knee, 0)
+    assert.equal(frames.at(-1).shoulder, poses.straight.shoulder)
+    for (const [j, f] of frames.entries()) {
+      assert.ok(f.knee < 16, 'unexpected tuck at ' + f.i)
+      if (j) assert.ok(Math.abs(f.shoulder - frames[j-1].shoulder) < 9, 'arms jumped at ' + f.i)
+    }
+  }
+})
+
+test('returning to held A opens smoothly even when the grip key was only tapped', t => {
+  const play = playback(t)
+  for (const arrow of ['ArrowRight', 'ArrowLeft']) for (const key of ['KeyS', 'KeyD']) {
+    for (const length of [10, 25, 60]) {
+      const input = preview(sequence([arrow, 0, 107], ['Shift', 107, 350], [key, 185, 185 + length]),
+        {directionalFolds: true})
+      const {frames} = play(input, 315, i => i >= 184)
+      const label = [arrow, key, length].join(' ')
+      for (let i = 1; i < frames.length; i++) {
+        const f = frames[i], last = frames[i-1]
+        assert.ok(Math.abs(f.shoulder - last.shoulder) < 8, label + ' shoulder at ' + f.i)
+        assert.ok(Math.abs(f.knee - last.knee) < 10, label + ' knee at ' + f.i)
+        if (key === 'KeyD') assert.equal(f.knee, 0)
+      }
+      const open = frames[1 + length + 36]
+      assert.ok(Math.abs(open.shoulder - frames[0].shoulder) < 1e-6, label + ' held arms')
+      assert.equal(open.knee, 0)
+      sameDraws(frames, play(input, 315, i => i >= 184 && i % 17 === 0).frames)
+    }
+  }
+})
+
+test('pulling again during a return to held A keeps the visible grip and turn', t => {
+  const play = playback(t)
+  for (const arrow of ['ArrowLeft', 'ArrowRight']) {
+    for (const [first, next, length, gap] of [
+      ['KeyD', 'KeyD', 22, 2], ['KeyS', 'KeyS', 12, 7],
+      ['KeyD', 'KeyS', 22, 2], ['KeyS', 'KeyD', 48, 19]
+    ]) {
+      const at = 185 + length + gap
+      const input = preview(sequence([arrow, 0, 107], ['Shift', 107, 380], [first, 185, 185 + length],
+        [next, at, at + 56]), {directionalFolds: true})
+      const {frames} = play(input, at + 95, i => i >= at - 2, 0, true)
+      for (let i = 2; i < frames.length; i++) {
+        const a = frames[i-2], b = frames[i-1], f = frames[i]
+        const label = [arrow, first, next, f.i].join(' ')
+        assert.ok(Math.abs(f.shoulder - b.shoulder) < 9, 'arm jump ' + label)
+        assert.ok(Math.abs(f.knee - b.knee) < 10, 'knee jump ' + label)
+        assert.ok(Math.abs(f.toeX - b.toeX) < .15, 'leg jump ' + label)
+        assert.ok(Math.abs(f.angle - 2 * b.angle + a.angle) < .025, 'turn jump ' + label)
+      }
+      sameDraws(frames, play(input, at + 95, i => i >= at - 2 && i % 13 === 0, 0, true).frames)
+    }
+  }
+})
+
+test('opening from pike gives the arms back to the very first frame of the landing', t => {
+  // The player held F under D. Releasing F starts the landing while
+  // the old pike is still in the history used to reconstruct the turn.
+  const controls = sequence(['ArrowRight', 31, 152], ['KeyF', 203, 409], ['KeyD', 249, 321])
+  const play = playback(t)
+  const land = settings => play(preview(controls, settings), 443, i => i >= 409, 0, true).frames
+  const original = land({})
+  const frames = land({directionalFolds: true})
+  assert.ok(frames[0].shoulder < 1 && frames.at(-1).shoulder > 100)
+  for (const [i, f] of frames.entries()) {
+    assert.equal(f.shoulder, original[i].shoulder, 'landing arms at ' + f.i)
+    assert.equal(f.angle, original[i].angle, 'landing angle at ' + f.i)
+    if (i) assert.ok(Math.abs(f.shoulder - frames[i-1].shoulder) < 6, 'arm jump at ' + f.i)
+  }
+})
+
+test('a quick opening, twist or new pull preserves the fold across skipped draws and saved reviews', t => {
+  const play = playback(t)
+  const original = structuredClone(poses)
+  for (const events of [
+    [['ArrowRight', 0, 107], ['KeyF', 107, 240], ['KeyS', 240, 245]],
+    [['ArrowLeft', 0, 107], ['Shift', 107, 185], ['KeyD', 185, 208], ['ArrowUp', 208, 210]],
+    [['ArrowRight', 0, 107], ['Shift', 107, 181], ['KeyS', 185, 213], ['Shift', 213, 255], ['KeyD', 255]],
+    [['ArrowRight', 0, 107], ['KeyF', 107, 159], ['KeyS', 159, 199], ['KeyF', 199, 235], ['KeyD', 235]]
+  ]) {
+    const input = preview(sequence(...events), {directionalFolds: true})
+    const {frames, game} = play(input, 370, i => i >= 150, .35)
+    sameDraws(frames, play(input, 370, i => i >= 150 && i % 23 === 0, .35).frames)
+    const ticks = play(input, 370, i => i >= 150, 0, true).frames
+    const file = game.snapshot({athlete: 'male'})
+    assert.equal(file.header.settings.directionalFolds, true)
+    const track = reviewTrack(runLog(file), meter, clips)
+    const show = contactMotion('male')
+    for (const at of [320, 199, 203, 248, 276, 154, 221, 264, 330]) {
+      const g = track.seek(at)
+      const f = Object.assign(springFrame(g), {time: g.total, stroke: g.stroke, count: g.count, incomingSpin: g.incomingSpin})
+      const ordinary = reach(f.pose, f)
+      const pose = show(g, f, ordinary)?.pose ?? ordinary
+      const expected = ticks[at - 150]
+      assert.ok(Math.abs(f.visualAngle - expected.angle) < 1e-7, 'review turn at ' + at)
+      assert.ok(Math.abs(pose.shoulder - expected.shoulder) < 1e-7, 'review reach at ' + at)
+    }
+    delete file.header.settings.directionalFolds
+    assert.equal(reviewTrack(runLog(file), meter, clips).seek(251).foldInput, null)
+    assert.deepEqual(poses, original, 'a release must not change the poses used by the next jump')
+  }
+})
+
+test('a tuck after a twist uses the same body axes when the entire grip is skipped', t => {
+  const input = preview(sequence(['ArrowLeft', 50, 138], ['ArrowUp', 136, 143],
+    ['Shift', 144, 159], ['KeyF', 159, 162], ['ArrowUp', 162, 181], ['KeyS', 181, 225],
+    ['KeyF', 226, 241]), {directionalFolds: true})
+  const play = playback(t)
+  const dense = play(input, 298, i => i >= 128, .2).frames
+  const sparse = play(input, 298, i => i >= 128 && (i - 128) % 29 === 0, .2).frames
+  assert.ok(dense.some(f => f.grip > 0 && f.i > 215 && f.i < 244))
+  sameDraws(dense, sparse)
 })
 
 test('a forward Set turns over the planted foot into the next pike', t => {

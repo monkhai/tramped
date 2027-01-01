@@ -61,7 +61,8 @@ function createRun(minutes,example=null,board=new Score({minutes,demo:Boolean(ex
   const game=example?new PlayableSpring({...example.settings,speed:example.speed},meter,clips):
     new RecordedFlight(meter,clips)
   if(__CONTACT_REVIEW__){
-    Object.assign(game.settings,{controlledTravel:true,entryTime:entry.time,entryStart:entry.start,entryLimit:entry.limit})
+    Object.assign(game.settings,{controlledTravel:true,directionalFolds:true,
+      entryTime:entry.time,entryStart:entry.start,entryLimit:entry.limit})
     game.entryFall=state=>entryFall?.(state)
   }
   game.setSafetyPlatforms(arenas.competing)
@@ -219,7 +220,7 @@ function displayKeys(){
     'Hold '+flipKeys+' to charge. Release on the bed (or within a brief grace right after takeoff) to flip. '+
     'As you release, press '+label(map.KeyF)+' for layout, '+label(map.KeyS)+' for tuck or '+label(map.KeyD)+' for pike. '+
     'If the pose finishes before the flip starts, you miss its boost. Release the shape before landing to slow the flip. '+
-    (setHelp?setHelp+' ':'')+
+    (setHelp?setHelp+' In Studio, the chest leads a front. The knees or straight legs lead a back. ':'')+
     'Tap '+label(map.ArrowUp)+' for a half twist. '+
     'Quick taps draw the arms in. Faster layout flips leave less time for twisting. '+
     'Tuck and pike open to straight for twists. Hold '+label(map.KeyF)+' underneath to stay in layout, then release it to slow the flip.'

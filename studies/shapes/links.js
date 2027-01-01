@@ -1,4 +1,4 @@
-import {defaultPair, defaultRate, isBackwardTakeoff, isStudy, validKeyTime, validTake, validTwistArms} from './motion.js'
+import {defaultPair, defaultRate, isBackwardTakeoff, isFold, isStudy, validKeyTime, validTake, validMotion, validTwistArms} from './motion.js'
 import {charges, entryQuery, entrySettings, validEntrySetting} from './entry-settings.js'
 
 export const speeds = [.1, .25, .5, 1]
@@ -35,6 +35,12 @@ export function readPosition(hash) {
       return {...fallback, invalid: true}
     }
     position.trial = entrySettings(params)
+  } else if (options !== undefined && isFold(id)) {
+    const params = new URLSearchParams(options)
+    const motion = params.get('motion')
+    if ([...params].length !== 1 || !validMotion(id, motion)) return {...fallback, invalid: true}
+    position.motion = motion
+    if (!rate) position.rate = .1
   } else if (options !== undefined) {
     const params = new URLSearchParams(options)
     const key = params.get('key'), arms = params.get('arms')
@@ -58,15 +64,17 @@ export function readPosition(hash) {
   return position
 }
 
-export function takePath({id, direction, keyMs = 0, arms, trial}, ...parts) {
+export function takePath({id, direction, keyMs = 0, arms, trial, motion}, ...parts) {
   if (!validTake(id, direction)) throw RangeError('Choose a valid take')
   if (keyMs !== 0 && (!isBackwardTakeoff(id, direction) || !validKeyTime(keyMs))) {
     throw RangeError('Choose a valid key time')
   }
   if (arms !== undefined && !validTwistArms(id, direction, arms)) throw RangeError('Choose valid twist arms')
+  if (!validMotion(id, motion)) throw RangeError('Invalid fold study')
   const params = new URLSearchParams()
   if (keyMs) params.set('key', keyMs)
   if (arms === 'straight') params.set('arms', arms)
+  if (motion) params.set('motion', motion)
   if (trial && (id !== 'entry' || direction !== 'visible')) throw RangeError('Choose visible entry')
   const query = trial ? entryQuery(trial) : params.toString()
   return [id, direction, ...parts].join('/') + (query ? '?' + query : '')
