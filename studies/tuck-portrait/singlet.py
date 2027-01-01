@@ -5,92 +5,64 @@ from itertools import pairwise
 import bpy
 import numpy as np
 from forms import ORIGIN, UNIT, bell, mesh, piping, step
+from waist import hem
 
 # These rows run from the middle of the back to the underarm, then round
 # to the sternum. The orange side inset runs up to the edge of the armhole.
 BODICE = [
+    *hem(),
     [
-        (137, 365, 0),
-        (137, 362, 18),
-        (141, 355, 30),
-        (149, 346, 40),
-        (159, 338, 47),
-        (170, 327, 50),
-        (178, 319, 51),
-        (186, 314, 49),
-        (194, 310, 43),
-        (198, 307, 40),
-        (201, 303, 33),
-        (205, 301, 17),
-        (206, 300, 0),
+        (96.24, 317, 0),
+        (97.41, 316, 19.6),
+        (99.23, 313, 41.8),
+        (102, 309, 54.7),
+        (108.66, 305, 60.4),
+        (120.3, 301, 62.41),
+        (137, 296, 63.1),
+        (152, 291, 58),
+        (165, 286, 52.5),
+        (174, 281, 46),
+        (180, 279, 33),
+        (182, 279, 17),
+        (183, 279, 0),
     ],
     [
-        (114, 348, 0),
-        (114, 345, 20),
-        (120, 338, 39),
-        (129, 333, 49),
-        (140, 326, 56),
-        (151, 318, 61),
-        (162, 310, 62),
-        (174, 303, 60),
-        (184, 298, 54),
-        (196, 293, 49),
-        (201, 287, 38),
-        (205, 285, 21),
-        (206, 284, 0),
+        (89, 286, 0),
+        (89.2, 285, 27.3),
+        (91.23, 283, 48.2),
+        (96.42, 280, 59.25),
+        (103.9, 278, 64.85),
+        (119.4, 275, 65.48),
+        (139, 272, 63.26),
+        (158, 268, 62.7),
+        (176, 265, 57),
+        (188, 262, 47),
+        (193, 259, 34.5),
+        (196, 257, 18),
+        (198, 257, 0),
     ],
     [
-        (94, 322, 0),
-        (94, 320, 27),
-        (97, 317, 47),
-        (106, 314, 59),
-        (122, 308, 68),
-        (137, 301, 70),
-        (153, 295, 72),
-        (168, 290, 68),
-        (181, 285, 62),
-        (192, 281, 53),
-        (199, 277, 39),
-        (204, 274, 21),
-        (205, 273, 0),
-    ],
-    [
-        (85, 290, 0),
-        (85, 289, 27),
-        (88, 286, 48),
-        (95, 285, 67),
-        (112, 281, 76),
-        (132, 278, 77),
-        (146, 276, 77),
-        (164, 276, 74),
-        (182, 273, 65),
-        (193, 271, 54),
-        (201, 267, 39),
-        (204, 264, 21),
-        (205, 263, 0),
-    ],
-    [
-        (85, 255, 0),
-        (85, 254, 28),
-        (87, 254, 50),
-        (96, 252, 67),
-        (112, 249, 77),
-        (134, 248, 80),
-        (145, 247, 81),
-        (164, 247, 77),
-        (183, 246, 68),
-        (197, 245, 56),
+        (86, 254, 0),
+        (86, 253, 31.9),
+        (87.8, 252, 54.25),
+        (92.9, 251, 66.39),
+        (106.82, 250, 73.1),
+        (126.1, 249, 72.26),
+        (145, 248, 72),
+        (165, 246, 70),
+        (181, 245, 65),
+        (197, 244, 54),
         (205, 243, 40),
         (208, 241, 21),
         (209, 241, 0),
     ],
     [
         (87, 230, 0),
-        (87, 230, 28),
-        (90, 229, 50),
-        (99, 229, 67),
-        (115, 229, 76),
-        (136, 229, 81),
+        (87.3, 230, 31.1),
+        (89.1, 229, 56.91),
+        (93.98, 229, 73.45),
+        (110.33, 229, 80.07),
+        (133.2, 229, 81.6),
         (146, 230, 81),
         (167, 230, 78),
         (186, 229, 71),
@@ -104,7 +76,15 @@ BODICE = [
 # Above the armholes there are separate front and back panels. The last
 # four vertices in each final row join the corresponding shoulder strap.
 BACK = [
-    [(91, 206, 0), (91, 206, 27), (92, 207, 46), (96, 207, 59), (101, 208, 66), (112, 211, 74), (121, 219, 78)],
+    [
+        (91, 206, 0),
+        (91, 206, 27),
+        (91.95, 207, 51.6),
+        (94.2, 207, 64.21),
+        (98.7, 208, 71.57),
+        (110.68, 211, 75.2),
+        (121, 219, 78),
+    ],
     [(98, 183, 0), (98, 184, 21), (98, 184, 36), (99, 185, 46), (100, 187, 55), (102, 191, 64), (108, 200, 70)],
     [
         (109, 161, 0),
@@ -128,8 +108,8 @@ BACK = [
         (132, 148, 0),
         (134, 147, 13),
         (135, 144, 24),
-        (136, 139, 33),
-        (135, 136, 42),
+        (136, 139, 34),
+        (135, 137, 42),
         (131, 139, 50),
         (128, 142, 56),
     ],
@@ -212,8 +192,8 @@ def binding(vest):
         ring = []
         while True:
             vertex = data.vertices[cur]
-            x, z, y = np.array(vertex.co + vertex.normal * (1.22 * UNIT)) / UNIT
-            ring.append((x + ORIGIN[0], ORIGIN[1] - y, z, 1.19))
+            x, z, y = np.array(vertex.co + vertex.normal * (0.42 * UNIT)) / UNIT
+            ring.append((x + ORIGIN[0], ORIGIN[1] - y, z, 0.81))
             cur = edges.pop(cur)
             if cur == start:
                 break
@@ -236,24 +216,60 @@ def panels(obj):
         # Strap and binding taper around the front of the shoulder. The
         # far strap flows into a diagonal sash low across the rib cage.
         if x > 175:
-            edge = 171.0 + 0.31 * (z - 36) + 0.021 * (z - 36) ** 2
+            edge = 171.8 + 0.366 * (z - 36) + 0.021 * (z - 36) ** 2
             mask = min((edge - y) * 0.087, (z - 34.8) * 0.135)
             # Continue the near shoulder panel around the front edge of
             # the armhole and taper under the arm where the binding turns.
             if w < 0 and y > 155:
-                border = 47.0 + 0.278 * (y - 176) + 0.0039 * max(0, y - 197) ** 2
+                border = 47.2 + 0.375 * (y - 170) + 0.0039 * max(0, y - 197) ** 2
                 mask = max(mask, min((z - border) * 0.123, (223 - y) * 0.12))
             if w > 0 and y > 170:
                 mask = max(mask, min(0.105 * (z - (55.2 - 0.46 * (y - 187))), 0.15 * (y - 177)))
             if y > 222:
                 mask = max(mask, min((y - 245 + 0.207 * w) * 0.086, (279 - y - 0.19 * w) * 0.082))
         else:
-            mask = min((148.1 - y + 0.76 * (z - 44)) * 0.127, (z - 34.0) * 0.142)
+            mask = min((152.8 - y + 0.92 * (z - 44)) * 0.127, (z - 34.0) * 0.142)
         # Side inserts flare from the base of the underarm to the waist.
-        if x < 170 and y > 199 and z > 43:
-            mid = 140.6 - 18 * step(y, 216, 281) + 0.0059 * max(0, y - 285.0) ** 2
-            mask = max(mask, min((12.05 - abs(x - mid)) * 0.085, (y - 216) * 0.138))
+        if x < 170 and y > 199:
+            # The back edge wraps over the lats, then returns to the
+            # hip. The other edge follows the direction of the obliques.
+            rear = 95.62 + 0.00514 * (y - 266) ** 2 + 4.38 * step(y, 256, 215)
+            front = 146.9 - 20.4 * step(y, 205, 279) + 0.0069 * max(0, y - 286.0) ** 2
+            mask = max(
+                mask,
+                min(
+                    (x - rear) * 0.085,
+                    (front - x) * 0.085,
+                    (y - 211 - 0.63 * (135 - x)) * 0.138,
+                    (z - 37.2) * 0.17,
+                ),
+            )
         attr.data[i].value = np.clip(mask, -1.0, 1.0)
+
+
+def back_relief(y, lateral):
+    """An athletic back in flexion. The scapulae wrap onto the sides of
+    the ribs, spreading the garment between the two medial borders."""
+    w = abs(lateral)
+    # Spinal furrow. Skin and cloth span the valley under the trapezius.
+    mid = 0.72 * np.sin((y - 167) / 34.0)
+    spine = bell(lateral - mid, 6.3 + 5.8 * bell(y - 200, 49))
+    d = -1.71 * spine * bell(y - 231, 91)
+    cord = w - 11.8 - 4 * bell(y - 222, 65)
+    d += 1.73 * bell(cord, 7.9) * bell(y - 263, 66)
+    # Trapezius, rear edge of the shoulder blade and teres.
+    d += 2.57 * bell(w - 11.6 - 0.29 * (208 - y), 14) * bell(y - 171, 34)
+    d -= 1.41 * bell(w - 24.5 - 0.115 * (y - 190), 4.85) * bell(y - 198, 24)
+    d += 4.76 * bell(w - 42.7 + 0.14 * (y - 203), 16.2) * bell(y - 206, 30.8)
+    d -= 0.71 * bell(y - 191 + 0.45 * (w - 43), 4.6) * bell(w - 41, 15)
+    d += 1.47 * bell(y - 212 - 0.36 * (w - 47), 7.9) * bell(w - 52, 15)
+    # Latissimus tapers into the lumbodorsal fascia.
+    rib = w - 45.5 + 0.39 * (y - 246)
+    d += 2.32 * bell(y - 249, 37) * bell(rib, 16.4)
+    d -= 1.1 * bell(y - 251, 37) * bell(rib + 16, 7.4)
+    d += 0.76 * bell(y - 272, 22) * bell(rib - 20, 11.7)
+    d += 0.57 * np.sin(0.09 * lateral + y * 0.05) * bell(y - 211, 32)
+    return d
 
 
 def tension(vest):
@@ -282,10 +298,31 @@ def tension(vest):
         r = (y - at + slope * (x - 130) + 0.004 * (x - 130) ** 2) / width
         d += depth * side * (0.84 * bell(r - 0.98, 1.16) - bell(r, 0.87)) * bell(x - 144, 29.0)
     # Slight lines of tension at the shoulder blades and sternum.
-    back = step(x, 130, 100) * step(y, 155, 198) * step(y, 321, 279)
-    d += back * (1.87 * bell(z - 42.0, 16.1) - 1.02 * bell(z, 8.7))
+    # Keep these strokes inside the collar, armhole and trouser seams.
+    back = step(x, 137, 99) * step(y - 0.37 * z, 131, 153) * step(y, 347, 298)
+    bound = step(z, 68, 55) + step(z, 55, 68) * step(y, 231, 254)
+    d += 0.44 * back * bound * back_relief(y, w)
+    # Very shallow diagonals pull away from the armhole under tension.
+    for at, slope, radius, strength in [
+        (205, -0.57, 4.32, 0.76),
+        (227, -0.66, 3.05, 0.45),
+        (258, -0.51, 5.65, 0.78),
+        (302, -0.71, 4.45, 0.69),
+        (307, -0.79, 3.16, 0.38),
+        (335, -0.55, 3.5, 0.84),
+    ]:
+        u = (y - at - slope * (z - 29) + 0.0044 * (z - 29) ** 2) / radius
+        d += 0.86 * back * bound * strength * (bell(u + 1.11, 1.18) - bell(u, 0.97)) * bell(z - 39, 24)
+    # The rear hem stays stretched. At the flanks the fabric gathers
+    # a little before disappearing under the elastic.
+    top = y + 0.52 * (x - 111) + 0.0061 * z**2
+    hem = step(x, 99, 115) * step(x, 158, 139) * step(top, 347, 337)
+    d += hem * (0.9 * bell(top - 333, 4.1) - 0.96 * bell(top - 336, 2.71)) * step(z, 19, 45)
     chest = step(x, 194, 208) * step(y, 202, 226) * step(y, 272, 237)
     d += chest * (1.33 * bell(y - 230 - 0.41 * z, 3.8) - 1.14 * bell(y - 236 - 0.35 * z, 3.1))
+    # The lower edge is held by the elastic, even in front where the
+    # torso is folded over the legs.
+    d *= step(y + 0.006 * z**2 + 0.72 * np.maximum(x - 113, 0), 351, 339)
     p += d[:, None] * UNIT * read('normal')
     data.vertices.foreach_set('co', p.astype(np.float32).ravel())
     data.update()

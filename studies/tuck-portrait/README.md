@@ -1,6 +1,6 @@
 # Tuck portrait
 
-[Open the rendered still](../../design/renders/tuck-portrait.png) to see the single closed tuck. This is a new model of the faceless adult gymnast. The target is the second figure in the top row of the [tuck sheet](../../design/reference-turns/tuck.png). The other paintings guide the side and back. Their projections differ slightly, so the three-quarter view takes priority.
+[Open the rendered still](../../design/renders/tuck-portrait.png) to see the single closed tuck. The [waist and grip comparison](../../design/renders/tuck-details.png) shows the first sculpt beside the revised one from matching cameras. The target is the second figure in the top row of the [tuck sheet](../../design/reference-turns/tuck.png). The other paintings guide the side and back. Their projections differ slightly, so the three-quarter view takes priority.
 
 Blender creates the whole scene from the Python files in this directory. It uses Cycles, built-in modifiers and Blender’s bundled NumPy. It reads no external art, athlete meshes, textures or game data. The painting is only a visual reference.
 
@@ -31,7 +31,16 @@ blender --background --factory-startup --python-exit-code 1 \
   --views hero,profile,front,reverse,back
 ```
 
-The detail views are `grip`, `shoulder`, `head` and `cloth`. To inspect the saved model in Blender, orbit in the viewport and press Numpad 0 to return to the camera. In View Layer Properties, set Material Override to `Clay` for a clay render. Clear the override to restore the original materials.
+For a closer look, run a color pass with the detail cameras. `torso` shows the back and both shoulders, `waist` looks down the waistband, `hands` shows the two grips and `knuckles` follows the wrist into the fingers. The other close views are `grip`, `shoulder`, `head` and `cloth`.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 \
+  --python studies/tuck-portrait/portrait.py -- \
+  --out dist/portrait/details --width 880 --samples 44 \
+  --views torso,waist,hands,knuckles
+```
+
+To inspect the saved model in Blender, orbit in the viewport and press Numpad 0 to return to the camera. In View Layer Properties, set Material Override to `Clay` for a clay render. Clear the override to restore the original materials.
 
 ## Check a saved scene
 
@@ -40,14 +49,21 @@ blender --background --factory-startup dist/portrait/Tuck.blend \
   --python-exit-code 1 --python studies/tuck-portrait/check.py
 ```
 
-This reloads the full sculpt and checks for missing geometry, nonfinite vertices and external image dependencies. It checks the main surfaces for intersecting nonadjacent faces, verifies both arms clear the trousers and samples each finger pad within 1 mm of the cloth. A separate check keeps each hand on its own side of the center line. Review the still for shapes, lighting and other contacts.
+The check reopens the saved scene at its render subdivision levels and inspects the main surfaces for nonfinite vertices, self-intersections and missing dependencies. It also checks three contacts that can be hard to see in the main view.
+
+- **Hands.** Each arm has five vertex groups marking the underside of its finger pads. At least three points in each group must be within 1 mm of the trousers. The test rejects triangles crossing the fabric and hands that extend through the center plane.
+- **Armholes.** The check follows both armhole bindings and rejects exposed gaps larger than the backing fabric is thick. It measures from the inside of the rounded trim.
+- **Waist.** At each paired sample on the inner and outer edges of the turned elastic, an inward ray must hit the front surface of the singlet within 8 mm. The reported distance includes the thickness of the raised edge. It measures how far the cloth sits behind that edge.
+
+These checks cover the static sculpt. Inspect the rendered views for proportions, folds, lighting and contacts between other parts.
 
 ## Modeling notes
 
 - `forms.py` builds curved sections, sweeps and joined volumes. Drawing coordinates are forward, down and lateral. One unit is 2.5 mm.
 - `head.py` and `figure.py` build the bowed head, neck, ears and short curls. Individual strands follow coiled guides.
-- `arms.py` fits the fingers to the shin. Voxel remeshing joins the hand, fingers and arm. `sculpt.py` adds tapered strokes to the vertices in object space.
-- `singlet.py` constructs the garment from its panels and traces the armhole and neck bindings. `trousers.py` shapes a continuous seat, knee folds and stitched seams. A nearest-surface pass presses the cloth under the hands and forearms and spreads the displacement to neighboring vertices.
+- `arms.py` places each grip on its own shin. Each finger curves through the knuckles to a flattened pad. Voxel remeshing joins the hand, fingers and arm. `sculpt.py` smooths the joins and applies tapered strokes directly to the surface.
+- `waist.py` supplies a shared curve for the singlet hem, turned elastic and trouser panels. `singlet.py` shapes the back, side panels and bindings.
+- `trousers.py` shapes the seat, knee folds and seams. Each trouser leg responds independently to the nearby palm and forearm. A smoothing pass spreads the pressure to neighboring vertices while keeping the seam shared.
 - `surfaces.py` and `portrait.py` supply the procedural materials, studio lights and orthographic camera.
 
 The pressure folds are specific to this static pose. Retopology, rigging, moving cloth, browser rendering and the game are outside this study.

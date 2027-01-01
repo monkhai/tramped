@@ -8,7 +8,7 @@ U = np.array((0.52, 0.8542, 0))
 V = np.array((-0.8542, 0.52, 0))
 W = np.array((0.0, 0.0, 1.0))
 FRAME = np.array([U, V, W])
-BASE = np.array((242.0, 117.8, 0.0))
+BASE = np.array((238.74, 116.3, 0.0))
 
 # Height, forward position, length and breadth of each cranial section.
 CRANIUM = [
@@ -19,12 +19,12 @@ CRANIUM = [
     (-17, 4, 46, 38),
     (0, 4.7, 47, 39.5),
     (12, 5, 45, 40),
-    (24, 7, 41.5, 37),
-    (35, 10, 37, 32),
-    (44.6, 20.9, 25.8, 25.4),
-    (49.5, 30.8, 14.9, 17.5),
-    (51.2, 36, 8.65, 11),
-    (52.2, 39.2, 2, 3),
+    (24, 7, 41.45, 37.98),
+    (35, 10, 36.3, 33.68),
+    (43.8, 19.81, 25.4, 26.8),
+    (48.4, 28.37, 16.82, 20.7),
+    (50.65, 33.24, 9.47, 12.31),
+    (51.5, 35.79, 1.9, 3.85),
 ]
 PROFILE = spline(CRANIUM, 8).T
 
@@ -146,18 +146,18 @@ def curls(block):
         roll = a * 0.33 + 0.57 * sin(a * 3 + theta * 6.25) + rnd(-1.01, 1.23)
         left = along * cos(roll) + cross * sin(roll)
         across = cross * cos(roll) - along * sin(roll)
-        height = (0.90 + 0.27 * rnd()) * (1.0 - 0.14 * step(theta, 1.45, 2.55))
+        height = (0.87 + 0.23 * rnd()) * (1.0 - 0.14 * step(theta, 1.45, 2.55))
         height *= 0.69 + 0.31 * step(boundary - theta, -0.02, 0.25)
         height *= 1.0 - 0.29 * bell(cos(a) + 0.07, 0.29) * step(theta, 1.69, 1.99)
         s = np.linspace(0, 1, 38)
-        omega = rnd(0, 2 * pi) + rng.choice([-1, 1]) * s * rnd(7.7, 12.4)
+        omega = rnd(0, 2 * pi) + rng.choice([-1, 1]) * s * rnd(7.61, 11.4)
         rad = height * rnd(2.63, 3.79) * (0.9 + 0.12 * sin(s * 5.4))
         axis = unit(rnd(0.22, 0.79) * normal + left)
         up = unit(np.cross(axis, across))
         if np.dot(normal, up) < 0:
             up = -up
         r = cos(omega[:, None]) * across + sin(omega[:, None]) * up
-        growth = normal * (height * (4.2 + 1.07 * sin(s * pi)) - 5.43 * (2 * s - 1) ** 4)[:, None]
+        growth = normal * (height * (3.75 + 0.95 * sin(s * pi)) - 5.43 * (2 * s - 1) ** 4)[:, None]
         guide = pos + growth + rad[:, None] * r + axis * (height * 13.8 * (s - 0.5))[:, None]
         # The outer filaments follow the guide tangent. Place them on the
         # perimeter, with a little corkscrew and a few broken flyaways.
@@ -185,7 +185,7 @@ def curls(block):
                 direction = cross * cos(bend[:, None]) + ortho * sin(bend[:, None])
                 lift = loose(0.59, 1.85) * bell(s - loose(0.25, 0.72), loose(0.12, 0.34))
                 filament = guide + direction * ((2.95 + lift + 0.19 * sin(3.4 * omega)) * taper)[:, None]
-                line = np.column_stack((filament @ FRAME + BASE, loose(0.053, 0.115) * taper))
+                line = np.column_stack((filament @ FRAME + BASE, loose(0.034, 0.097) * taper))
                 paths['Hair' if j % 3 else 'Fibre'].append(line)
     for key, locks in paths.items():
         if locks:
@@ -197,6 +197,14 @@ def head(block):
     rows = [[*(BASE + x * U + y * V), *(r * U[:2]), w] for y, x, r, w in CRANIUM]
     skull, t, a = loft(rows, sides=64, power=0.911)
     skull += U * (1.75 * bell(t - 7.7, 1.18) * bell(np.abs(cos(a)) - 0.79, 0.18))[..., None]
+    # The drawing keeps a blank face but breaks the outline into the
+    # forehead, cheek plane and a short chin above the neck.
+    z = abs(skull[..., 2])
+    forward = step(cos(a), 0.4, 0.94)
+    ridge = 3.42 * bell(t - 6.56, 0.44) * bell(z, 6.26)
+    plane = 1.86 * bell(t - 6.35, 0.85) * bell(z - 22.51, 9.22)
+    chin = 1.62 * bell(t - 9.31, 0.87) * bell(z, 13.6)
+    skull += U * (forward * (ridge + plane + chin - 1.04 * bell(t - 5.75, 0.49)))[..., None]
     jaw = surface('Faceless head', skull, 'Skin', 'Head', sub=0)
     for s in [-1, 1]:
         ear(s)

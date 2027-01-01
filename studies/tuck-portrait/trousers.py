@@ -22,38 +22,34 @@ from forms import (
 )
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from waist import SEAM, frame
 
 # Each half starts at the waist, follows the centre back to the crotch and
 # closes underneath the folded thigh. Intermediate rings fan out around the seat.
 SEAT = [
     [
-        (153, 310, 68),
-        (136, 323, 64),
-        (119, 336, 51),
-        (112, 351, 28),
-        (110, 356, 0),
-        (114, 371, 0),
-        (126, 391, 0),
-        (149, 405, 0),
-        (173, 409, 0),
-        (191, 400, 0),
+        *SEAM[4::-1],
+        (122.5, 371, 0),
+        (135.1, 390.2, 0),
+        (155.1, 404.3, 0),
+        (176.5, 410.03, 0),
+        (192.15, 400, 0),
         (198, 385, 0),
         (193, 365, 0),
         (185, 344, 0),
         (174, 324, 0),
-        (164, 302, 0),
-        (156, 301, 41),
+        *SEAM[6:4:-1],
     ],
     [
-        (158, 310, 68),
-        (146, 326, 71),
-        (132, 342, 67),
-        (120, 351, 55),
-        (116, 361, 42),
-        (119, 376, 31),
-        (135, 397, 24),
-        (157, 408, 18),
-        (184, 412, 15),
+        (157.3, 310, 65.4),
+        (145.24, 326, 69.1),
+        (132.3, 342, 68.04),
+        (125.2, 351, 58.66),
+        (122.3, 361, 43.67),
+        (126.8, 376, 31.37),
+        (142.24, 397, 24),
+        (162.7, 409, 18),
+        (186, 413.9, 15),
         (206, 405, 13),
         (213, 385, 11),
         (205, 362, 9),
@@ -63,14 +59,14 @@ SEAT = [
         (159, 297, 43),
     ],
     [
-        (162, 304, 60),
-        (157, 322, 72),
-        (152, 340, 77),
-        (147, 360, 73),
-        (142, 377, 63),
-        (144, 392, 54),
-        (158, 406, 44),
-        (180, 414, 37),
+        (162.65, 304, 60),
+        (156.65, 322, 71.68),
+        (151.91, 340, 77.86),
+        (149.9, 360, 74.5),
+        (148.7, 377, 63),
+        (150.4, 392, 54),
+        (161.42, 406.36, 44),
+        (182.61, 414.39, 35.9),
         (205, 410, 30),
         (220, 399, 23),
         (222, 378, 16),
@@ -84,9 +80,9 @@ SEAT = [
         (165, 294, 47),
         (168, 313, 66),
         (170, 330, 76),
-        (173, 348, 82),
-        (173, 365, 80),
-        (178, 384, 74),
+        (174, 348, 82),
+        (174.63, 365, 80),
+        (180.2, 384, 74),
         (189, 396, 64),
         (210, 401, 53),
         (227, 396, 37),
@@ -138,7 +134,34 @@ def fold(x, y, start, end, width, depth, bow=0, peak=0.42):
     )
 
 
-def finish(p, t, a):
+def loaded_shin(t, a, y, side):
+    """Drape the grain towards the grasp, with the pull strongest at the
+    outer seam. The shorter creases stop just above and below the hand."""
+    u = 29.0 * arc(a - 0.48)
+    v = y + 1.5 * side
+    shin = step(t, 11.38, 12.84) * step(t, 18.6, 17.18)
+    width = step(u, -47, -24) * step(u, 43, 29)
+    # Wide pressure under the palm and short transverse folds against
+    # the curve of the shin, before the final fingertip collision pass.
+    relief = -1.28 * step(v, 244, 265) * step(v, 310, 295) * width
+    relief += 0.59 * bell(v - 303 + 0.13 * u, 5.8) * bell(u - 17, 23)
+    relief += 0.43 * bell(v - 247 - 0.22 * u, 5.4) * bell(u - 9, 18)
+    for row in [
+        ((-1, 257), (24, 220 + side * 3), 1.14, 1.17, -2.55, 0.47),
+        ((13, 257), (33, 228), 1.53, 0.95, -2.75, 0.34),
+        ((-9, 258), (12, 234), 1.19, 0.64, 1.71, 0.29),
+        ((-22, 254), (2, 241), 1.11, 0.68, -1.3, 0.42),
+        ((-4, 298), (23, 316 + 3 * side), 1.37, 0.92, -1.46, 0.42),
+        ((-14, 294), (14, 310), 1.51, 0.73, 1.63, 0.36),
+        ((21, 299), (-12, 345), 1.93, 1.58 + 0.29 * side, -4.3, 0.36),
+        ((28, 300), (11, 329 + 4 * side), 1.46, 1.11, -1.82, 0.49),
+        ((-15, 299), (-19, 335), 1.25, 0.51, 2.49, 0.39),
+    ]:
+        relief += fold(u, v, *row)
+    return relief * shin * width
+
+
+def finish(p, t, a, side):
     x, y, z = p.transpose(2, 0, 1)
     # Flatten the compressed outer gusset. The fabric spans the crook of
     # the knee between the thigh and the calf, with space beneath it.
@@ -150,51 +173,83 @@ def finish(p, t, a):
     crook = 1.93 * bell(y - 268, 18) * bell(z - 42, 7.5)
     seat = (1.15 * bell(y - 332, 13) + 1.22 * bell(y - 369, 8.5)) * step(z, 25, 34)
     x += (crook + seat) * step(t, 9.43, 8.19) * bell(arc(a - pi), 0.79)
+    # Both sides turn together in the popliteal fold. Overlap the
+    # silhouettes of thigh and shin while keeping their surfaces apart.
+    x += 1.91 * bell(y - 266, 11) * bell(x - 255, 13) * bell(z - 46, 6.7)
+    x += (1.73 * bell(z - 36.5, 7.68) - 0.76 * bell(z - 20.3, 3.19)) * bell(y - 376, 15) * bell(x - 237, 13.2)
     outer = step(sin(a), -0.035, 0.70)
     # Tension at the hip runs out rapidly on the broad face of the thigh.
     gathers = [
-        ((182, 299), (119, 378), 2.3, 2.98, -9, 0.57),
+        ((182, 299), (119, 371), 1.89, 2.27, -7.3, 0.52),
         ((179, 300), (140, 392), 1.69, 2.9, -9.22, 0.57),
-        ((183, 302), (156, 390), 2.67, 4.81, -8.5, 0.47),
+        ((183, 302), (156, 390), 2.24, 3.82, -8.5, 0.46),
         ((181, 301), (175, 390), 1.87, 2.57, -9, 0.56),
         ((187, 304), (195, 375), 2.32, 3.55, -5, 0.39),
         ((185, 304), (218, 380), 2.42, 3.47, -3.92, 0.41),
         ((182, 302), (236, 365), 2.24, 1.85, -3, 0.43),
         ((158, 312), (122, 370), 2.37, 2.46, -5, 0.37),
         ((144, 316), (119, 349), 1.37, 1.86, -2, 0.46),
-        ((133, 338), (196, 334), 1.72, 2.72, 2.11, 0.56),
+        ((131, 320), (183, 346), 1.38, 0.79, -6.1, 0.30),
     ]
     d = sum(fold(x, y, *row) for row in gathers) * outer * step(t, 6.3, 4.5) * step(t, 0.1, 0.87)
     d += fold(x, y, (187, 299), (216, 376), 1.59, 1.2, -3.61, 0.56) * outer * step(t, 6, 4) * step(t, 0.3, 1.4)
-    # Draw the fabric into the back of the knee and let it fan out
-    # toward the outside. The thigh and shin have different grain.
-    u, v = 10 * (t - 9), 32 * arc(a - pi / 2)
-    creases = [
-        ((21, 16), (-6, -19), 2.36, 1.57, 1.81, 0.40),
-        ((21, 15), (2, -19), 1.76, 2.39, 1.97, 0.41),
-        ((21, 17), (10, -24), 1.78, 2.54, 1.44, 0.35),
-        ((20, 16), (16, -28), 1.58, 3.32, 1.54, 0.37),
-        ((20, 17), (22, -30), 1.62, 2.16, 0.88, 0.46),
-        ((23, 17), (32, -24), 2.52, 2.06, 1.67, 0.53),
-        ((23, 18), (37, -18), 1.76, 1.18, 0.98, 0.66),
-        ((21, 16), (-17, 7), 2.08, 1.21, -3.51, 0.69),
-        ((19, 13), (-11, -8), 1.33, 1.01, -2.27, 0.60),
+    # Short pleats radiate from the elastic. They fade across the seat
+    # and bend towards the long tension lines on the outside of the leg.
+    # The long diagonal creases turn towards the outseam before they
+    # reach the back. Below the elastic the gathers are short and finer.
+    d *= 1.0 - 0.58 * step(x, 158, 129) * step(y, 326, 355)
+    rear = step(x, 155, 128) * step(y, 309, 344) * step(y, 412, 386)
+    edge = y - 356 + 0.0057 * z * z
+    # Lay each little crease along the grain instead of stamping a
+    # periodic wave across the different lengths of the two panels.
+    spread = z - 0.011 * z * edge
+    pleats = np.zeros_like(x)
+    for at, width, weight, length in [
+        (4.4, 1.02, 0.55, 12),
+        (9.6, 0.92, 0.82, 13),
+        (13.8, 1.01, 0.51, 9),
+        (19.2, 1.05, 1.02, 18),
+        (24.1, 1.24, 1.23, 16),
+        (29.8, 1.12, 0.93, 12),
+        (33.7, 0.97, 0.8, 15),
+        (37.2, 1.14, 1.17, 18),
+        (43, 1.21, 0.81, 13),
+    ]:
+        u = (spread - at) / width
+        pleats += weight * (0.41 * bell(u - 1.5, 1.24) - bell(u, 0.93)) * step(edge, length, 1.9)
+    d += 1.7 * rear * step(edge, -0.14, 2.3) * pleats
+    d += 1.54 * rear * bell(z - 30, 21) * bell(y - 378, 19)
+    # Seat seam tension flattens the high point at the sacrum, then
+    # draws the cloth into a shallow valley below the turned pelvis.
+    seat = step(y, 353, 396) * step(x, 210, 177)
+    d -= seat * (0.81 * bell(z, 3.52) + 2.07 * bell(z, 13.61))
+    d += seat * 1.48 * bell(z - 27, 18.5)
+    d -= 0.28 * bell(z, 1.33) * bell(y - 379, 32) * step(x, 177, 130)
+    # Shape a fan of compression folds leading into the crook. A
+    # displacement along the lateral axis leaves the very close opposing
+    # surfaces of the shin and thigh free to slide past one another.
+    pleat = [
+        ((255.1, 266.7), (247, 218), 1.77, 1.43, -1.23, 0.61),
+        ((254.5, 265), (258.2, 204), 1.31, 2.18, -1.55, 0.58),
+        ((254.8, 266.1), (272, 197.3), 1.48, 3.32, -1.96, 0.56),
+        ((254.4, 265.2), (277.14, 199.4), 1.82, 4.11, -1.14, 0.64),
+        ((256.1, 257.4), (288.3, 202.3), 1.72, 3.86, 2.6, 0.57),
+        ((257.7, 252.1), (298.5, 206.6), 1.56, 3.09, 3.5, 0.56),
+        ((258.8, 245), (296.1, 228.6), 1.39, 1.63, 1.92, 0.62),
+        ((254.5, 265.5), (305.4, 225.8), 2.01, 1.98, 3.11, 0.44),
+        ((260.2, 248.9), (277.1, 258.2), 1.1, 0.69, 1.46, 0.31),
+        ((249.6, 218.9), (251.6, 250.3), 1.08, 0.82, -2.44, 0.46),
     ]
-    d += sum(fold(u, v, *row) for row in creases)
-    d += fold(u, v, (17, 15), (2, -18), 1.49, 1.78, 1.56, 0.59)
-    d += fold(u, v, (27, 17), (17, -18), 1.59, 1.63, 1.86, 0.38)
-    d += fold(u, v, (25, 14), (33, -26), 2.41, 2.34, 1.92, 0.48)
-    d += fold(u, v, (37, 15), (28, -11), 1.63, 1.25, 0.72, 0.39)
-    d -= 2.16 * bell(t - 11.32, 1.53) * bell(v - 14, 7.48)
-    d += 0.79 * bell(t - 12.5, 1.64) * bell(v - 3, 14)
-    d *= 1.0 - 0.49 * step(t, 11.07, 11.99) * step(t, 15.0, 12.8)
+    fan = sum(fold(x, y, *row) for row in pleat)
+    lateral = step(t, 4.1, 5.3) * step(t, 13.5, 12.2) * step(z, 45, 60)
+    z += lateral * (fan - 2.12 * bell(x - 256 + 0.41 * (y - 252), 2.77) * bell(y - 250, 13.81))
     # Fabric breaks at the ankle and pools on the stiffer turned cuff.
     w = 22 * arc(a - 0.46)
     breaks = [
-        ((35, 365), (-6, 306), 3.8, 3.74, 5.04, 0.43),
-        ((41, 383), (-1, 321), 5.1, 4.04, 5.87, 0.38),
-        ((42, 373), (1, 316), 2.6, 2.69, 2.18, 0.58),
-        ((40, 376), (6, 337), 2.32, 3.59, 5.31, 0.52),
+        ((46, 363), (-5, 309), 3.12, 3.99, 5.56, 0.52),
+        ((49, 371), (2, 318), 4.3, 4.52, 6.2, 0.46),
+        ((56, 372), (8, 338), 2.55, 2.31, 5.57, 0.58),
+        ((43, 369), (12, 349), 1.93, 2.71, 4.13, 0.52),
         ((41, 356), (15, 374), 2.32, 4.16, -2.61, 0.43),
         ((29, 377), (45, 361), 1.97, 2.92, 2.25, 0.50),
         ((39, 370), (15, 386), 2.24, 3.95, 1.26, 0.48),
@@ -207,20 +262,23 @@ def finish(p, t, a):
         ((-7, 370), (-40, 359), 2.18, 2.81, 1.16, 0.62),
         ((-10, 339), (-53, 358), 4.58, 3.13, 3.11, 0.65),
     ]
-    d += 0.73 * sum(fold(w, y, *row) for row in breaks) * step(t, 15, 16) * step(t, 19.28, 19.05)
+    grain = w + side * (0.87 + 1.87 * cos(0.07 * y))
+    level = y + side * 1.91 * bell(w - 14, 19)
+    d += 0.73 * sum(fold(grain, level, *row) for row in breaks) * step(t, 15, 16) * step(t, 19.28, 19.05)
+    d += loaded_shin(t, a, y, side)
     # The side seam changes direction over the patella and runs down to
     # the outside of the ankle. A narrow channel each side catches light.
     seam = side_seam(t)
     seam_dist = arc(a - seam) * np.interp(t, [0, 5, 10, 15, 20], [57, 43, 32, 28, 20])
-    d += (0.24 * bell(seam_dist, 1.1) - 0.32 * bell(abs(seam_dist) - 1.39, 0.83)) * step(t, 0.45, 1.92)
-    d += (0.15 * bell(seam_dist - 2.67, 0.93) - 0.19 * bell(seam_dist - 3.93, 0.85)) * step(t, 0.2, 1.6)
+    d += (0.29 * bell(seam_dist, 1.1) - 0.48 * bell(abs(seam_dist) - 1.37, 0.77)) * step(t, 0.12, 0.62)
+    d += (0.19 * bell(seam_dist - 2.39, 0.78) - 0.21 * bell(seam_dist - 3.52, 0.79)) * step(t, 0.2, 1.6)
     d += 0.41 * bell(arc(a - 0.12), 0.085) * step(t, 9, 11) * step(t, 19.3, 18.5)
     d -= 0.66 * bell(t - 18.04 + 0.23 * sin(a), 0.143) * bell(arc(a - 1.86), 0.57)
     d += fold(w, y, (12, 362), (53, 374), 2.36, 2.45, 2.15, 0.69) * step(t, 17, 18)
     # A tilted hem turns over the heel.
     p[..., 1] += 2.59 * cos(a) * step(t, 17.8, 19.81)
     d *= 1.0 - step(a, 1.78, 2.14) * step(t, 4.8, 7) * step(t, 14.5, 12)
-    n = unit(np.cross(np.gradient(p, axis=0), np.roll(p, -1, 1) - np.roll(p, 1, 1)))
+    n = unit(np.cross(np.gradient(p, t[:, 0], axis=0), np.roll(p, -1, 1) - np.roll(p, 1, 1)))
     p += d[..., None] * n
     return p
 
@@ -228,6 +286,8 @@ def finish(p, t, a):
 def side_seam(t):
     return (
         1.63
+        - 0.31 * step(t, 3.4, 0.2)
+        - 0.46 * step(t, 4.8, 2.9)
         - 0.65 * bell(t - 1.12, 2.2)
         - 0.39 * bell(t - 3.04, 0.86)
         - 0.34 * bell(t - 11, 2.76)
@@ -242,7 +302,7 @@ def stitch(p, t, side):
     k = np.arange(len(j))
     f = (at - j)[:, None]
     line = (1 - f) * p[k, j] + f * p[k, j + 1]
-    gauge = 0.205 * step(t[:, 0], 1.32, 3.0) * step(t[:, 0], 19.1, 18.75)
+    gauge = 0.251 * step(t[:, 0], 0.08, 0.45) * step(t[:, 0], 19.1, 18.75)
     piping('Outseam', [np.column_stack((line, gauge))], 'Welt', 'Kit', side, bevel=1)
 
 
@@ -288,36 +348,46 @@ def pattern(block):
     stations = [[0.5 * (x + u), 0.5 * (y + v), w, 0.5 * (x - u), 0.5 * (y - v), r] for x, y, u, v, w, r in LEG]
     knee, _, a = loft(stations, 1, sides)
     seat = np.array([spline(row, samples, True) for row in SEAT])
-    p = spline(np.concatenate([seat, knee]), samples)
+    control = np.concatenate([seat, knee])
+    p = spline(control, samples)
     t = np.arange(len(p))[:, None] / samples
     if not block:
-        finish(p, t, a)
-    return p, t, a, samples
-
-
-def trousers(block, cloth, arm):
-    p, t, a, samples = cloth
+        # The fabric fans out from a single seam over the seat. Sample the
+        # first two spans more densely to keep the little gathers distinct.
+        high = spline(control[:4], 3 * samples)[: 6 * samples]
+        p = np.concatenate((high, p[2 * samples :]))
+        t = np.concatenate((np.arange(len(high))[:, None] / (3 * samples), t[2 * samples :]))
+    legs = {1: p, -1: p.copy()}
     if not block:
-        compression(p, arm)
-    # Weld the centre seam. Ease the inside of the leg into a compressed,
-    # nearly flat contact where the two knees meet.
-    z = p[..., 2]
-    z[:] = 0.09 + 0.5 * (z + np.sqrt(z * z + 2.3))
+        for side, leg in legs.items():
+            finish(leg, t, a, side)
+    return legs, t, a, samples
+
+
+def trousers(block, cloth, arms):
+    legs, t, a, samples = cloth
     rear = np.arange(4 * samples, 14 * samples + 1)
-    z[0, rear] = 0
-    n, m = p.shape[:2]
+    # Each hand loads its own leg. Only the stitched centre seam is
+    # shared between the two panels after solving the local pressure.
+    for side, leg in legs.items():
+        if not block:
+            compression(leg, arms[side])
+        z = leg[..., 2]
+        z[:] = 0.09 + 0.5 * (z + np.sqrt(z * z + 2.3))
+        z[0, rear] = 0
+    n, m = legs[1].shape[:2]
     faces = strips(n, m, caps=False)
     other = np.arange(n * m).reshape(n, m) + n * m
     other[0, rear] = rear
     faces += other.ravel()[np.array(faces)[:, ::-1]].tolist()
-    both = np.concatenate((p, mirror(p, -1))).reshape(-1, 3)
+    both = np.concatenate((legs[1], mirror(legs[-1], -1))).reshape(-1, 3)
     used, index = np.unique(np.array(faces).ravel(), return_inverse=True)
     mesh('Competition trousers', both[used], index.reshape(-1, 4).tolist(), 'Pearl', 'Kit', 1)
-    band(p, samples)
-    for side in [-1, 1]:
+    band(legs[1], samples)
+    for side, leg in legs.items():
         if not block:
-            stitch(p, t, side)
-        cuff(p, t, a, side)
+            stitch(leg, t, side)
+        cuff(leg, t, a, side)
 
 
 def cuff(p, t, a, side):
@@ -343,7 +413,7 @@ def cuff(p, t, a, side):
         (20, 0.58),
         (20, -1.82),
     ]:
-        i = min(len(level) - 2, int(at * (len(level) - 1) / 20))
+        i = np.searchsorted(level, at) - 1
         f = (at - level[i]) / (level[i + 1] - level[i])
         point = (1 - f) * p[i] + f * p[i + 1]
         n = (1 - f) * normal[i] + f * normal[i + 1]
@@ -356,49 +426,46 @@ def cuff(p, t, a, side):
 
 
 def band(p, k):
-    # Raised fabric at the elasticated waist.
-    indices = np.arange(-2 * k, 4 * k + 1)
-    edge = p[0, indices].copy()
-    edge[[0, -1], 2] = 0
-    # Ease the middle of the back into a curve across the centre seam.
-    edge[:, 1] = edge[:, 1] + (356.0 - 0.0063 * edge[:, 2] ** 2 - edge[:, 1]) * step(edge[:, 0], 122, 112)
-    path = np.vstack((edge, mirror(edge[-2:0:-1], -1)))
-    # The webbing follows the waist, never the thigh. Curve its profile
-    # around the edge of the trousers and recess the top under the vest.
-    side = np.clip(path[:, 2] / 65.0, -1.0, 1.0)
-    back = step(path[:, 0], 150.0, 106.0)
-    n = unit(np.column_stack((1.0 - 2 * back, 0.57 * (1.0 - back), side * 1.4)))
-    n[:, 0] -= 0.39 * bell(path[:, 0] - 137, 25)
-    up = np.column_stack((-4.08 * back, -6.75 + 1.35 * back, 2.18 * side))
-    drop = step(path[:, 0], 150, 116)
-    down = np.column_stack((1.89 * drop, 7.93 * drop, side * drop * 3.8))
+    # Follow the tilt of the tucked trunk, curling the elastic under at
+    # the upper and lower edges. The ribbing pulls into the trouser seam.
+    path, up, out = frame(4 * k)
+    angle = 2 * pi * np.arange(len(path)) / len(path)
+    rib = 0.101 * sin(129 * angle + 0.59 * sin(33 * angle)) + 0.052 * cos(71 * angle) + 0.082 * sin(31 * angle)
+    x, _, z = path.T
+    centre = (0.48 * bell(z, 0.84) - 0.18 * bell(abs(z) - 1.4, 0.55)) * step(x, 141, 122)
     rows = []
-    for f, amount in [
-        (1.0, -6.1),
-        (1.0, 0.31),
-        (0.96, 1.21),
-        (0.87, 1.43),
-        (0.77, 0.79),
-        (0.68, 1.34),
-        (0.21, 1.47),
-        (0.14, 1.08),
-        (0.08, 1.72),
-        (-0.07, 1.77),
-        (-0.13, 0.53),
-        (-0.13, -2.6),
+    for height, relief in [
+        (8.9, -3.7),
+        (10.0, -1.23),
+        (10.1, 0.41),
+        (9.7, 0.96),
+        (9.2, 1.17),
+        (8.91, 0.51),
+        (8.45, 0.79),
+        (7.62, 1.12),
+        (4.0, 0.98),
+        (1.8, 1.25),
+        (1.12, 0.79),
+        (0.58, 1.74),
+        (-0.08, 1.23),
+        (-0.51, 0.82),
+        (-1.56, -1.48),
     ]:
-        loop = path + f * up + n * amount + (1 - f) * down
-        for _ in range(12):
-            loop = 0.23 * np.roll(loop, 1, 0) + 0.54 * loop + 0.23 * np.roll(loop, -1, 0)
-        rows.append(loop)
+        welt = centre * step(relief, -1, 0.4)
+        grain = rib * step(height, 0, 2) * step(height, 10, 7.8)
+        rows.append(path + height * up + (relief + welt + grain)[:, None] * out)
     loop = np.array(rows)
-    mesh('Waistband', loop, strips(*loop.shape[:2], caps=False), 'Pearl', 'Kit', 2)
+    elastic = mesh('Waistband', loop, strips(*loop.shape[:2], caps=False), 'Pearl', 'Kit', 1)
+    size = len(path)
+    for label, row in [('Inner lip', 1), ('Outer lip', 3)]:
+        group = elastic.vertex_groups.new(name=label)
+        group.add(list(range(row * size, (row + 1) * size)), 1.0, 'REPLACE')
     # A single, fine welt runs down the back and under the folded seat.
     line = p[0, 4 * k : 9 * k + 1].copy()
     distance = np.arange(len(line)) / k
-    line[:, 0] -= 0.18 * step(distance, 3, 1.5)
+    line[:, 0] -= 0.062 * step(distance, 3, 1.5)
     line[:, 1] += 0.16 * step(distance, 1, 3)
-    gauge = 0.25 * step(distance, 0.56, 0.77) * step(distance, 5, 4)
+    gauge = 0.265 * step(distance, 0.0, 0.12) * step(distance, 5, 4)
     piping('Centre seam', [np.column_stack((line, gauge))], 'Welt', 'Kit', bevel=1)
 
 
@@ -424,6 +491,9 @@ def sock(side, block):
         6 if block else 10,
         80 if block else 224,
     )
+    # Keep active extension through the instep and the ends of the toes.
+    p[..., 0] += step(t, 1.45, 5.92) * (3.71 + side * 0.79)
+    p[..., 1] += side * step(t, 3.7, 10.6) * 0.73
     n = unit(np.cross(np.gradient(p, axis=0), np.roll(p, -1, 1) - np.roll(p, 1, 1)))
     # Long ribs break around the reinforced heel. At the tips the knit
     # bridges the gaps between the toes and retains only shallow valleys.
@@ -442,15 +512,16 @@ def sock(side, block):
     d += 0.17 * bell(line, 0.115) - 0.22 * bell(line + 0.12, 0.11)
     for j in range(4):
         toe = -0.46 + 0.46 * j + 0.113 * (t - 8.7)
-        d -= (1.01 - 0.069 * j) * bell(arc(a - toe), 0.183) * bell(t - 11.8 + 0.59 * j, 1.72)
+        d -= (0.81 - 0.063 * j) * bell(arc(a - toe), 0.183) * bell(t - 11.8 + 0.59 * j, 1.72)
         d += 0.43 * bell(arc(a - toe - 0.18), 0.252) * bell(t - 11.3 + 0.56 * j, 1.61)
     for j in range(4):
-        line = t - 8.82 - 0.97 * j - 0.62 * cos(a - 2.34) - 0.41 * sin(1.65 * a - 0.3)
+        line = t - 8.82 - 0.97 * j - side * 0.13 * sin(a) - 0.62 * cos(a - 2.34) - 0.41 * sin(1.65 * a - 0.3)
         d -= 1.09 * bell(line, 0.194) * bell(arc(a - 2.02), 0.835)
         d += 0.71 * bell(line - 0.341, 0.273) * bell(arc(a - 2.08), 0.764)
     d -= 0.13 * bell(t - 5.4 - 0.67 * cos(a), 0.14) * bell(arc(a + 0.08), 0.87)
     d -= 0.16 * bell(t - 4.95 - 0.66 * cos(a), 0.16) * bell(arc(a - 0.14), 0.86)
     p += d[..., None] * n
     z = p[..., 2]
-    z[:] = 0.051 + 0.5 * (z + np.sqrt(z * z + 0.18))
+    z -= 0.65 * step(t, 2.0, 5.65) + 0.38 * step(t, 9, 12)
+    z[:] = 0.039 + 0.5 * (z + np.sqrt(z * z + 0.14))
     surface('Ribbed sock', p, 'Sock', 'Kit', sub=0, side=side)

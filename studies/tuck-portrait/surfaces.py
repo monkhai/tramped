@@ -100,7 +100,7 @@ def inserts(jersey):
     colors = jersey.node('MixRGB', 'Competition colours', -220, 368)
     jersey.plug(cut.outputs[0], colors.inputs[0])
     jersey.plug(jersey.inputs['Base Color'].links[0].from_socket, colors.inputs[1])
-    colors.inputs[2].default_value = (0.812, 0.158, 0.0007, 1.0)
+    colors.inputs[2].default_value = (0.844, 0.186, 0.0016, 1.0)
     # Orange shares the same contact shadows around the arm and neck.
     dye = jersey.node('MixRGB', 'Dye in shadow', -455, 507)
     dye.blend_type = 'MULTIPLY'
@@ -114,7 +114,7 @@ def inserts(jersey):
 def palette():
     # Retain the clay override for inspection when the color scene reopens.
     Finish('Clay', (0.51, 0.422, 0.348), 0.63).mat.use_fake_user = True
-    nail = Finish('Nail', (0.673, 0.302, 0.152), 0.386, 0.42)
+    nail = Finish('Nail', (0.692, 0.335, 0.185), 0.37, 0.417)
     nail.inputs['Subsurface Weight'].default_value = 0.22
     nail.inputs['Subsurface Scale'].default_value = 0.0017
     edge = nail.node('Attribute', 'Short free edge', -727, 153)
@@ -122,15 +122,15 @@ def palette():
     tip = nail.node('MixRGB', 'Translucent keratin', -372, 233)
     nail.plug(edge.outputs['Fac'], tip.inputs[0])
     tip.inputs[1].default_value = (*nail.color, 1)
-    tip.inputs[2].default_value = (0.853, 0.585, 0.436, 1)
+    tip.inputs[2].default_value = (0.891, 0.582, 0.387, 1)
     nail.plug(tip.outputs[0], nail.inputs['Base Color'])
-    skin = Finish('Skin', (0.67, 0.34, 0.16), 0.412, 0.5)
+    skin = Finish('Skin', (0.67, 0.34, 0.16), 0.448, 0.4)
     skin.inputs['IOR'].default_value = 1.43
-    skin.inputs['Subsurface Weight'].default_value = 0.27
+    skin.inputs['Subsurface Weight'].default_value = 0.20
     skin.inputs['Subsurface Radius'].default_value = (1, 0.44, 0.23)
-    skin.inputs['Subsurface Scale'].default_value = 0.006
-    skin.pigment((0.57, 0.216, 0.091), (0.815, 0.414, 0.2), 10.3, 0.73)
-    skin.grain(535.0, 3.3, 0.00024, 0.49)
+    skin.inputs['Subsurface Scale'].default_value = 0.0046
+    skin.pigment((0.582, 0.22, 0.083), (0.824, 0.432, 0.212), 8.74, 0.654)
+    skin.grain(893.0, 3.1, 0.00019, 0.52)
     flush = skin.node('Attribute', 'Knuckles, elbows and creases', -910, 659)
     flush.attribute_name = 'Blood flow'
     tint = skin.node('MixRGB', 'Warm undertones', -657, 674)
@@ -143,27 +143,27 @@ def palette():
     skin.plug(skin.inputs['Base Color'].links[0].from_socket, color.inputs[1])
     skin.plug(tint.outputs[0], color.inputs[2])
     skin.plug(color.outputs[0], skin.inputs['Base Color'])
-    skin.variation(82.0, 0.178, (0.367, 0.531))
+    skin.variation(82.0, 0.147, (0.363, 0.512))
     Finish('Roots', (0.0037, 0.0019, 0.001), 0.736, 0.035)
     for name, color in [
         ('Hair', (0.0043, 0.0017, 0.001)),
-        ('Chestnut', (0.033, 0.014, 0.0081)),
-        ('Fibre', (0.078, 0.045, 0.026)),
+        ('Chestnut', (0.038, 0.016, 0.0081)),
+        ('Fibre', (0.098, 0.050, 0.028)),
     ]:
-        curl = Finish(name, color, 0.39, 0.29)
+        curl = Finish(name, color, 0.34, 0.32)
         curl.pigment([x * 0.48 for x in color], [x * 1.6 for x in color], 158.0, 0.41)
         aniso = curl.inputs.get('Anisotropic') or curl.inputs['Anisotropic IOR Level']
         aniso.default_value = 0.57
         curl.inputs['Coat Weight'].default_value = 0.068
         curl.inputs['Coat Roughness'].default_value = 0.31
     for name, color, roughness, soft in [
-        ('Shell', (0.001, 0.0047, 0.048), 0.55, 0.009),
+        ('Shell', (0.0016, 0.0055, 0.045), 0.51, 0.006),
         ('Tangerine', (0.899, 0.18, 0.0013), 0.47, 0.047),
-        ('Pearl', (0.501, 0.484, 0.479), 0.625, 0.097),
+        ('Pearl', (0.566, 0.537, 0.535), 0.625, 0.097),
         ('Welt', (0.572, 0.545, 0.539), 0.655, 0.11),
-        ('Sock', (0.913, 0.856, 0.966), 0.72, 0.18),
+        ('Sock', (0.888, 0.833, 0.988), 0.72, 0.18),
     ]:
-        jersey = Finish(name, color, roughness, 0.27)
+        jersey = Finish(name, color, roughness, 0.196 if name == 'Shell' else 0.27)
         jersey.inputs['Sheen Weight'].default_value = soft
         jersey.inputs['Sheen Roughness'].default_value = 0.68
         jersey.pigment([x * 0.86 for x in color], [x * 1.14 for x in color], 22.0, 0.665)

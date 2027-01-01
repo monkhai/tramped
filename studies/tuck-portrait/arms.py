@@ -14,8 +14,9 @@ from forms import (
     step,
     surface,
     unit,
+    world,
 )
-from sculpt import anatomy
+from sculpt import anatomy, read
 from singlet import BACK, BODICE, FRONT, STRAP
 
 
@@ -40,9 +41,9 @@ def shoulder(tube):
     anchor = (rim - [157, 181, 66]) * [1.066, 1.045, 0.85] + [157, 181, 57]
     inside += (anchor - inside) * rear
     lip = rim.copy()
-    lip[:, 2] -= 2.8
-    lip -= 0.062 * (lip - [157, 181, 62])
-    lip += 0.082 * (lip - [157, 181, 62]) * rear
+    lip[:, 2] -= 2.07
+    lip -= 0.059 * (lip - [157, 181, 62])
+    lip += 0.063 * (lip - [157, 181, 62]) * rear
     lip[:, 0] -= 2.68 * bell(lip[:, 0] - 125, 13) * bell(lip[:, 1] - 149, 15)
     crown = [
         (206, 202, 72),
@@ -125,11 +126,11 @@ def shoulder(tube):
     ax = np.arange(80)[None, :] * (pi / 40)
     z = p[..., 2]
     origin = np.array([167, 185, 74])
-    radii = np.array([39.15, 42.0, 33.8])
+    radii = np.array([37.67, 41.37, 32.1])
     d = (p - origin) / radii
     blend = step(rows, 1.37, 2.75) * step(rows, 8.75, 5.48) * step(z, 66, 87)
     distance = np.linalg.norm(d, axis=-1)
-    extra = 1.0 + 0.085 * bell(arc(ax - 1.05), 0.65) * bell(rows - 5.4, 2.0)
+    extra = 1.0 + 0.057 * bell(arc(ax - 1.05), 0.65) * bell(rows - 5.4, 2.0)
     extra -= 0.009 * bell(arc(ax - 1.8 + 0.18 * (rows - 5)), 0.115) * bell(rows - 5.4, 1.45)
     p += (p - origin) * ((extra / np.maximum(distance, 0.05) - 1) * blend)[..., None]
     for _ in range(9):
@@ -145,10 +146,82 @@ def shoulder(tube):
     x += 2.65 * roll
     z -= 1.42 * roll
     x += 1.69 * bell(x - 202, 13) * bell(y - 204, 7) * bell(z - 65, 8.3)
+    # Ease the posterior portion down into the triceps. Follow the
+    # muscle into its pointed insertion on the outside of the upper arm.
+    cap = step(z, 74, 99) * bell(y - 188, 30)
+    # Widen at the acromion and ease out again at the deltoid insertion.
+    z += 2.48 * cap + 0.41 * step(z, 77, 94) * bell(y - 170, 15)
+    z += cap * (0.75 - 0.82 * bell(x - 149 - 0.22 * (y - 191), 6.2))
+    z += 2.47 * bell(y - 211, 21.2) * bell(x - 160, 15.3) * step(z, 83, 99)
+    z -= step(z, 69, 87) * bell(y - 239, 17) * 0.89
+    # Leave room for the rolled jersey edge. The tucked-in side is
+    # hidden under the arm, the other side must run over the skin.
+    x += 1.09 * bell(x - 109, 14) * bell(y - 196, 24) * step(z, 87, 75)
+    x += 0.69 * bell(x - 126, 15) * bell(y - 143, 16) * step(z, 78, 59)
+    x -= 1.18 * bell(x - 206, 11) * bell(y - 202, 8.1) * bell(z - 66, 8)
+    # Take up the slack under the top of the shoulder strap.
+    strap = step(y, 182, 149) * step(z, 48, 56) * step(z, 82, 65) * bell(x - 167, 40)
+    y -= 1.64 * strap
+    x += 0.71 * bell(x - 203, 12.1) * bell(y - 182, 15.26) * bell(z - 73, 11.02)
+    # Deltopectoral groove and the upper margin of the biceps.
+    x -= 1.03 * bell(x - 204, 9.4) * bell(y - 201, 8.45) * bell(z - 71, 5.31)
+    x += 2.2 * bell(x - 201, 11.7) * bell(y - 196, 14.3) * bell(z - 84, 12)
+    # Fill the hollow where the last shoulder ring turns into the
+    # upper arm. Leave the longer crease on the biceps side visible.
+    x += 1.79 * bell(x - 202, 8.1) * bell(y - 201.8, 7.11) * bell(z - 76.2, 5.12)
+    # Back the lowest part of the front welt, where the edge curves
+    # abruptly under the shoulder. Keep the far end inside the axilla.
+    x += 1.88 * bell(x - 199, 7.7) * bell(y - 209.6, 4.29) * bell(z - 66.5, 7.7)
+    # Carry the long head of triceps down to the bony outer elbow.
+    # Keep a narrow flat area over the olecranon.
+    lateral = step(z, 74, 106)
+    z += lateral * (2.19 * bell(y - 253, 30) + 2.84 * bell(y - 278, 24.1)) * bell(x - 168, 27)
+    z -= lateral * 2.02 * bell(x - 217, 19) * bell(y - 291, 13)
+    z += 1.64 * step(z, 88, 111) * bell(x - 193, 28) * bell(y - 303, 9.56)
+    x -= 1.11 * bell(x - 149, 17) * bell(y - 283, 13.2) * step(z, 75, 95)
+    y -= 1.71 * bell(y - 314, 10.5) * bell(x - 221, 21.7)
+    y += 1.85 * bell(y - 307, 8.72) * bell(x - 250, 19.45)
+    y += 1.32 * bell(y - 269, 7.7) * bell(x - 242, 22)
+    y += 1.11 * bell(y - 297, 9.07) * bell(x - 261, 14.4)
+    # Keep the biceps and triceps long. Their widest points sit at
+    # different heights, and the outer head runs down past the elbow.
+    rear_arm = step(x, 164, 136) * step(x, 107, 130) * step(z, 68, 80)
+    x += rear_arm * (-4.59 * bell(y - 216, 17.9) + 2.75 * bell(y - 241, 17.1))
+    biceps = step(x, 172, 196) * step(x, 215, 202) * step(z, 65, 81)
+    x += biceps * (1.23 * bell(y - 221, 17.8) - 2.81 * bell(y - 247, 16.8))
+    z += (
+        lateral
+        * bell(x - 162, 33.7)
+        * (3.58 * bell(y - 210, 20.1) - 0.68 * bell(y - 247, 25.4) - 0.54 * bell(y - 281, 21))
+    )
+    # The radius slopes up to the wrist. Let the ulna finish in a
+    # distinct point below the elbow without a hard ridge across it.
+    z += step(z, 78, 101) * bell(x - 189, 13) * bell(y - 287, 11.1) * 0.9
+    x -= 1.08 * bell(x - 144, 11) * bell(y - 274, 21)
+    y += bell(x - 158, 8.03) * bell(y - 302, 8) * 1.96
+    x -= 0.84 * bell(x - 151, 10.17) * bell(y - 293, 6.94)
+    y -= 3.1 * bell(x - 252, 28) * step(y, 248, 274)
+    y -= 0.83 * bell(x - 257, 18) * step(y, 278, 296)
+    # The elbow comes in against the ribs. Leave the grip fixed as
+    # the forearm rolls over the thigh and the deltoid turns out.
+    upper = step(y, 193, 244) * step(x, 241, 185)
+    z += 1.57 * bell(y - 183, 23.1) * step(z, 78, 103)
+    x -= 2.05 * bell(y - 178, 22.3) * step(z, 79, 108) * step(x, 195, 166)
+    z -= upper * (1.76 + 3.61 * step(z, 76, 100))
+    x += 1.52 * upper
+    x += 1.76 * step(x, 172, 192) * bell(y - 235, 16.6) * step(z, 69, 85)
+    z += 1.45 * step(z, 90, 112) * bell(x - 178, 24) * bell(y - 244, 17.2)
+    y -= 2.83 * step(y, 249, 297) * step(x, 245, 176)
+    # In flexion, the long head of triceps fans out from the elbow
+    # towards the back of the shoulder. The inner contour clears the
+    # rib cage while the elbow still bears against the trouser leg.
+    sweep = step(x, 190, 161) * step(y, 213, 259) * step(y, 303, 262)
+    z += 4.74 * sweep
+    x += 2.67 * sweep
     return p
 
 
-def forelimb():
+def forelimb(side):
     # The sagittal section rolls through the crook of the elbow. Offsetting
     # the transverse vector towards the end turns the hand around the calf.
     stations = [
@@ -158,25 +231,24 @@ def forelimb():
         (168, 175, 74, 39, 3, 32, 0, 0),
         (168, 192, 75, 37, 3, 32, 0, 0),
         (168, 207, 76, 32, 2, 29, 0, 0),
-        (167, 219, 77, 29, 2, 28, 0, 0),
-        (169, 235, 79, 31, 2, 28, 0, 0),
-        (172, 250, 81, 28, 0, 26, 0, 0),
-        (175, 264, 84, 24, -3, 23, 0, 0),
-        (176, 277, 87, 22, -10, 21, 0, 0),
-        (177, 286, 89, 18, -18, 19, 0, 0),
-        (182, 291, 91, 11, -23, 21, 1, 0),
-        (192, 293, 91, 1, -25, 24, 3, 0),
-        (205, 293, 90, -4, -25, 23, 5, 0),
-        (221, 292, 87, -4, -23, 20, 6, 0),
-        (238, 289, 81, -4, -19, 17, 5, 0),
-        (253, 286, 75, -3, -16, 14, 4, 0),
-        (264, 285, 71, -2, -15, 13, 3, 0),
-        (276, 283, 69, 0, -17, 11, 3, 0),
-        (288, 282, 66, 2, -20, 10, 4, 0),
-        (299, 282, 61, 3, -22, 9, 6, 0),
-        (305, 282, 54, 3, -21, 7, 8, 0),
-        (308, 283, 47, 3, -20, 4, 7, 0),
-        (309, 283, 44, 3, -15, 1, 2, 0),
+        (164.3, 219, 80, 30, 2, 29, 0, 0),
+        (162.75, 235, 83, 32.1, 2, 30.4, 0, 0),
+        (162.81, 250, 86, 30.5, 0, 28.87, 0, 0),
+        (165.5, 264, 88.8, 24.5, -3.3, 25.25, 0, 0),
+        (165.8, 277, 90.65, 22, -10, 23.4, 0, 0),
+        (166.4, 285, 92.3, 19.6, -17.8, 22.1, 0, 0),
+        (171.2, 289, 93, 12.47, -22.84, 22.2, 0.7, 0),
+        (182, 291.6, 92.2, 1.1, -24.9, 22.3, 2, 0.8),
+        (197, 291.9, 90.9, -3.5, -25.6, 22.9, 4, 0.3),
+        (217, 290.4, 88.5, -3.5, -23.74, 21.32, 6, 0),
+        (237, 287.73, 82, -3.4, -19.85, 18.5, 5.4, 0),
+        (251, 284.8, 76.5, -2, -16.8, 15.71, 4, 0),
+        (263.4, 283.55, 71.3, -1.4, -15.44, 14.7, 3, 0),
+        (276, 283.35, 68.5, 0, -16.41, 12.3, 3.1, 0),
+        (288, 282.6, 65.48, 1, -17.91, 9.45, 4, 0),
+        (296.71, 282.07, 60.1, 2.7, -18.47, 7.09, 5.26, 0),
+        (303, 281.63, 54.02, 3.14, -15.62, 4.51, 5.13, 0),
+        (307.44, 281.53, 51, 1.87, -10, 1.13, 2.2, 0),
     ]
     p, t, a = loft(stations, 6, 80)
 
@@ -189,9 +261,9 @@ def forelimb():
     d -= 1.65 * lobe(5.4 + 0.53 * cos(2 * a - 3), 0.57, 0.62, 0.85)
     d -= 1.2 * lobe(4.75, 1.24, 0.6 - 0.19 * (t - 4), 0.12)
     d += 4.8 * lobe(7.1, 1.95, 0.12 + 0.06 * (t - 7), 0.68)
-    d += 4.1 * lobe(7.45, 2.05, 2.28 + 0.09 * (t - 7), 0.60)
-    d -= 2.2 * lobe(7.3, 1.7, 0.93 - 0.09 * (t - 7), 0.16)
-    d += 2.5 * lobe(8.04, 1.95, 1.23, 0.36)
+    d += 3.77 * lobe(7.45, 2.36, 2.28 + 0.09 * (t - 7), 0.69)
+    d -= 1.17 * lobe(7.3, 1.46, 0.93 - 0.09 * (t - 7), 0.20)
+    d += 1.93 * lobe(8.04, 1.95, 1.23, 0.44)
     d += 1.6 * lobe(9, 1.35, 2.9, 0.4)
     d += 1.4 * lobe(10.4, 0.63, 1.92, 0.43)
     d -= 1.4 * lobe(10.7, 1.35, 1.24, 0.41)
@@ -208,20 +280,22 @@ def forelimb():
     for j in range(4):
         v = 1.54 + (0.46 + 0.08 * (t - 21)) * (j - 1.5)
         d += 0.53 * lobe(20.6, 2.5, v, 0.095)
-    d -= 1.13 * lobe(10.81 + 1.21 * a, 0.13, 0.03, 0.57)
-    d -= 0.55 * lobe(10.46 + 1.05 * a, 0.10, 0.22, 0.43)
-    d += 2.4 * lobe(11.94, 0.68, 1.5, 0.59)
+    # Both creases cross the angle seam at the inside of the elbow.
+    # Keep the longitudinal coordinate continuous on that side.
+    d -= 0.57 * lobe(10.81 + 1.21 * arc(a), 0.13, 0.03, 0.57)
+    d -= 0.55 * lobe(10.46 + 1.05 * arc(a), 0.10, 0.22, 0.43)
+    d += 1.4 * lobe(11.94, 0.92, 1.5, 0.59)
     d += 1.7 * lobe(11.3, 0.61, 2.7, 0.38)
-    d += 3.13 * lobe(7.6, 1.63, 1.54, 0.48)
+    d += 1.97 * lobe(7.6, 1.63, 1.54, 0.48)
     d -= 1.46 * lobe(8.85, 1.05, 0.92 - 0.25 * (t - 8), 0.25)
-    d -= 1.55 * lobe(8.5, 1.61, 1.84 + 0.18 * (t - 8), 0.25)
+    d -= 0.84 * lobe(8.5, 1.61, 1.84 + 0.18 * (t - 8), 0.25)
     normal = unit(np.cross(np.gradient(p, axis=0), np.roll(p, -1, 1) - np.roll(p, 1, 1)))
-    d *= 0.702 - 0.48 * step(t, 8.3, 11.5) * step(t, 18.0, 15.75)
+    d *= 0.702 - 0.34 * step(t, 8.3, 11.5) * step(t, 18.0, 15.75)
     p += d[..., None] * normal
     # Sweep along the radius onto the thumb pad and gather at the knuckles.
     p[..., 1] -= 0.35 * bell(t - 21, 1.48) * bell(arc(a - 2.5), 1.12)
-    p[..., 2] += 2.47 * bell(t - 21.32, 0.9) * bell(arc(a - 2.5), 0.78)
-    p[..., 2] += 2.96 * bell(t - 20.54, 1.32) * bell(arc(a - 1.65), 0.97)
+    p[..., 2] += 0.97 * bell(t - 21.32, 0.9) * bell(arc(a - 2.5), 0.78)
+    p[..., 2] += 1.34 * bell(t - 20.54, 1.32) * bell(arc(a - 1.65), 0.97)
     # Turn the radius around the thigh. Flatten the soft tissue on
     # the underside of the forearm where it bears on the folded leg.
     roll = bell(t - 14.46, 2.54)
@@ -229,13 +303,17 @@ def forelimb():
     p[..., 2] += (4.33 + 3.2 * step(-sin(a), 0, 1)) * roll
     p[..., 1] -= 3.47 * bell(t - 12.74, 2.05) - 1.95 * bell(t - 16.7, 1.6)
     p[..., 1] += 0.71 * roll * step(-cos(a), 0.25, 1)
-    p[..., 1] += (2.23 * bell(t - 15.64, 1.34) + 1.04 * bell(t - 11.7, 0.7)) * step(-cos(a), -0.19, 0.92)
+    p[..., 1] += (0.72 * bell(t - 15.96, 1.34) + 0.3 * bell(t - 11.7, 0.7)) * step(-cos(a), -0.19, 0.92)
     bone = bell(t - 11.61, 0.72) * step(-cos(a), 0.15, 0.91)
-    p[..., 0] -= 2.91 * bone
+    p[..., 0] -= 1.93 * bone
     p[..., 1] += 0.73 * bone
     p[..., 0] -= 1.56 * bell(t - 8.24, 1.54)
     p[..., 0] += 3.47 * bell(t - 8.37, 1.64) * step(cos(a), -0.17, 0.77)
     p[..., 2] += 1.9 * bell(t - 15.85, 1.55) * sin(a)
+    # The right wrist sits just below the left. Carry the change all
+    # the way back to the elbow so there is no step at the wrist.
+    p[..., 1] -= (2.28 + side * 0.85) * step(t, 13.2, 20.1)
+    p[..., 0] += side * 0.61 * step(t, 13.2, 20.8)
     return shoulder(p)
 
 
@@ -255,8 +333,13 @@ def rest(calf, a, y):
     return p + ((y - p[:, 1]) / (q[:, 1] - p[:, 1]))[:, None] * (q - p)
 
 
-def phalanx(calf, rays):
+def phalanx(calf, rays, side, pad=False):
     b, y, h, w, inset = spline(rays, 4).T
+    # Roll the far wrist around the shin, with more rotation as we approach
+    # the fingertips. Each hand finds its own pressure points on the cloth.
+    y -= side * (1.36 + 0.72 * step(b, 50, -24))
+    y -= 2.72 - side * 0.6
+    b -= (0.85 + side * 0.82) * step(b, 106, 47)
     a = b * pi / 180
     # Find the outward normal from neighbouring points. The soft pads
     # flatten on the cloth while the joints sit slightly proud of it.
@@ -275,118 +358,186 @@ def phalanx(calf, rays):
     outward = unit(np.cross(axis, [0.0, 1.0, 0.0]))
     across = unit(np.cross(outward, axis))
     ring = np.arange(32)[None, :] * pi / 16
-    return section(line, outward * h[:, None], across * w[:, None], ring, 0.94)
+    if not pad:
+        return section(line, outward * h[:, None], across * w[:, None], ring, 0.94)
+    # The ends have a broad, compliant contact patch on the inside,
+    # and a shallower arch where the nail sits on the other side.
+    row = np.arange(len(line))[:, None] / 4
+    distal = step(row, 11, 14.6) * step(row, 18, 16.4)
+    depth = cos(ring)
+    power = 0.97 - distal * (0.14 + 0.21 * step(depth, 0.1, -0.88))
+    return section(line, outward * h[:, None], across * w[:, None], ring, power)
 
 
-def digits(calf):
-    def grip(rays):
-        return phalanx(calf, rays)
-
-    # Thenar eminence and the web between the thumb and index finger.
-    yield grip(
+def digits(calf, side):
+    # The web between the thumb and index finger slopes into the palm.
+    # Start inside the wrist, then fan out towards the first knuckle.
+    yield phalanx(
+        calf,
         [
-            (109, 282, 4, 8, 8),
-            (97, 279, 8, 12, 10),
-            (80, 277, 11, 17, 11.5),
-            (67, 274, 10, 17, 11.7),
-            (55, 273, 9, 15.4, 12.4),
-            (43, 269, 8, 10.1, 11.4),
-            (30, 268, 5, 5, 9),
-            (26, 267, 2, 3, 8),
-        ]
+            (106, 280, 3, 6, 10),
+            (93, 277, 7, 9, 11),
+            (82, 276.1, 8.61, 10.9, 10.52),
+            (65, 272.6, 8.81, 10.2, 10.36),
+            (55, 270.8, 8.75, 10.8, 10.43),
+            (43, 268.1, 7.83, 8.06, 10.73),
+            (33, 266.62, 6.79, 7.02, 9.45),
+            (21, 264.39, 5.09, 5.18, 7.92),
+            (14, 264.17, 4.54, 4.53, 7.27),
+            (9, 264.1, 3.1, 3.33, 6.68),
+            (5, 264.4, 1.36, 1.45, 6.27),
+        ],
+        side,
     )
-    yield grip(
+    # Surface of the palm under the knuckles. Taper the two corners
+    # where the thenar and hypothenar pads meet the folded fingers.
+    yield phalanx(
+        calf,
         [
-            (89, 286, 7, 12, 10),
-            (68, 284, 10, 18.9, 10.8),
-            (58, 284, 10, 20, 11.4),
-            (43, 284, 9, 20, 11.2),
-            (32, 284, 8.1, 19.8, 10.6),
-            (23, 283, 7.1, 18, 9.1),
-            (14, 282, 5.5, 16, 7.8),
-            (9, 282, 4, 11, 7.4),
-            (5, 280, 3, 8, 6),
-        ]
+            (90, 282.3, 5.9, 10, 10.4),
+            (72, 281.97, 8.83, 16.52, 10.21),
+            (54, 282.4, 9.27, 18.62, 10.27),
+            (39, 282.8, 8.47, 17.89, 9.87),
+            (29, 282.6, 7.33, 16.43, 8.22),
+            (22, 282.34, 6.13, 15.36, 7.44),
+            (13, 282, 5.1, 12.6, 6.67),
+            (9, 282, 2.6, 7.3, 6.32),
+            (6, 281.2, 1, 3, 6.16),
+        ],
+        side,
     )
-    for j, y in enumerate([269.53, 280.04, 290.24, 299.91]):
-        k = [1.016, 1.018, 0.985, 0.884][j]
-        end = [-51.13, -51.63, -49.28, -42.61][j]
-        drop = [-2.51, -3.28, -4.44, -6.23][j]
-        base = [-3.15, -0.86, 0.68, 1.0][j]
-        rays = [
-            (76, y + base * 0.17, 5, 6.5, 10),
-            (60, y + base, 7.3, 7.5, 11.5),
-            (48, y + base, 7.2, 6.74, 11.6),
-            (39, y + base * 0.95, 6.65, 6.5, 11.2),
-            (29, y + base * 0.75, 6.41, 6.05, 9.9),
-            (16, y + base * 0.3, 5.94, 5.17, 8.57),
-            (9, y, 6.57, 5.52, 8.26),
-            (5, y - 0.08, 6.49, 5.48, 8.0),
-            (2, y - 0.13, 5.86, 5.22, 7.72),
-            (-1, y - 0.32, 6.02, 5.24, 7.82),
-            (-11, y + 0.25 * drop, 5.33, 4.82, 6.61),
-            (-20, y + 0.44 * drop, 5.52, 5.12, 6.38),
-            (-23, y + 0.5 * drop, 5.14, 5, 6.01),
-            (-26, y + 0.61 * drop, 4.65, 4.86, 5.9),
-            (end + 7, y + 0.81 * drop, 4.78, 4.8, 5.74),
-            (end + 3, y + drop, 4.1, 4.38, 5.35),
-            (end, y + drop, 2.23, 2.96, 5.02),
-            (end - 1, y + drop, 0.55, 0.86, 4.67),
-        ]
-        # Stagger both rows of knuckles. The interphalangeal joints lift
-        # while the soft pads flatten into the fabric between them.
-        bent = []
-        for angle, v, h, w, d in rays:
-            v += [1.47, 0.86, 0.32, -0.31][j] * bell(angle - 21, 10) - 0.27 * bell(angle + 2, 12)
-            knuckle = 6 + [4, 0, -2, -5][j]
-            d += bell(angle - 27, 12) * [2.52, 1.76, 1.14, 0.68][j]
-            d += 1.27 * bell(angle - knuckle, 7.2) - 1.43 * bell(angle + 10, 10)
-            d -= 1.76 * step(angle, 3, -17) * step(angle, end - 2, end + 7)
-            a = angle + [2.15, 0, -1.38, -3.14][j] * bell(angle - 4, 21)
-            bent.append((a, v, h * k, w * k * (1.062 - 0.018 * bell(angle + 12, 9)), d))
-        finger = grip(bent)
-        r = np.arange(len(finger))[:, None] / 4
-        theta = np.arange(finger.shape[1])[None, :] * 2 * pi / finger.shape[1]
-        crease = np.zeros_like(finger[..., 0])
-        for row in [7.75, 11.76]:
-            along = r - row + 0.45 * cos(theta) - 0.16 * sin(theta)
-            crease -= 0.33 * bell(along, 0.23) + 0.17 * bell(along - 0.48, 0.18)
-            crease += 0.13 * bell(along - 0.32, 0.21)
-        out = unit(finger - finger.mean(axis=1, keepdims=True))
-        yield finger + out * (crease * step(cos(theta), -0.13, 0.71))[..., None]
-    yield grip(
-        [
-            (104, 279, 6, 8, 9),
-            (88, 275, 8, 10.5, 10),
-            (77, 269, 9, 10.7, 11.5),
-            (68, 264, 8.65, 9.7, 11.6),
-            (57, 260, 8.6, 8.8, 12.55),
-            (48, 257.4, 8.63, 8.45, 13.16),
-            (42, 255.73, 7.54, 8.01, 11.12),
-            (36, 254.66, 7.21, 7.2, 10.28),
-            (32, 253.61, 6.61, 6.6, 9.23),
-            (27, 252.46, 7.23, 6.64, 9.61),
-            (22, 251.93, 7.12, 6.48, 9.17),
-            (19, 252.11, 6.38, 6.23, 7.59),
-            (16, 252.57, 6.16, 6.05, 7.1),
-            (12, 253.36, 6.01, 5.97, 6.49),
-            (8, 253.82, 5.62, 5.4, 5.79),
-            (4, 253.53, 5.33, 5.11, 5.0),
-            (1, 253.86, 4.6, 4.29, 4.46),
-            (-2, 253.96, 2.96, 3.19, 4.36),
-            (-3, 253.65, 0.95, 1.15, 4.32),
-        ]
-    )
+    for j in range(4):
+        yield finger(calf, j, side)
+    yield thumb(calf, side)
 
 
-def nail(rings, thumb):
+def finger(calf, j, side):
+    """Sweep each ray around the shin. The knuckles fall on an arc.
+    Independent lengths let the finger pads fan out as the hand closes.
+    """
+    # Index through little finger. Angles on the shin locate the base
+    # knuckles, both interphalangeal joints, and the end of the pad.
+    mcp, pip, dip, end, root, high, mid, tip, size = [
+        (43, 9.8, -18.25, -47.89, 269.81, 270.02, 268.59, 267.68, 1.016),
+        (34.8, 2.22, -25.5, -51.73, 279.11, 279.73, 277.57, 276.13, 1.056),
+        (39, 7.35, -21.44, -46.86, 289.1, 289.86, 287.41, 285.09, 0.984),
+        (48.4, 17.85, -10.3, -37.65, 297.54, 299.29, 296.96, 293.57, 0.884),
+    ][j]
+    pip += side * (2.62, 1.97, -0.29, -1.2)[j]
+    dip += side * (1.85, 0.79, -0.76, -1.15)[j]
+    end += side * (1.43, 0.67, -0.93, -2.3)[j]
+    tip += side * (0.48, -0.14, -0.41, -0.32)[j]
+    # angle, height, depth across the pad, breadth, standoff
+    path = [
+        (83, root + 0.55, 4.21, 5.33, 10.91),
+        (mcp + 22, root + 0.38, 5.79, 6.26, 11.77),
+        (mcp + 11, root, 6.48, 6.5, 12.11),
+        (mcp + 3, root + 0.09, 7.29, 6.14, 12.87),
+        (mcp - 2, root + 0.29, 7.04, 5.55, 12.41),
+        (mcp - 11, 0.63 * root + 0.37 * high, 6.07, 5.08, 10.48),
+        (pip + 8, 0.27 * root + 0.73 * high, 5.39, 4.96, 8.21),
+        (pip + 3.87, high - 0.22, 5.55, 5.0, 7.89),
+        (pip, high, 5.69, 5.13, 7.47),
+        (pip - 3.5, high - 0.05, 5.35, 5.0, 6.84),
+        ((pip + dip) / 2, 0.54 * high + 0.46 * mid, 4.77, 4.56, 4.85),
+        (dip + 5.1, mid + 0.80, 4.6, 4.47, 4.67),
+        (dip, mid, 4.85, 4.63, 4.95),
+        (dip - 4.43, mid - 0.48, 4.61, 4.52, 4.32),
+        (end + 13, mid * 0.33 + tip * 0.67, 4.27, 4.25, 3.82),
+        (end + 8, tip + 0.17, 4.34, 4.1, 3.72),
+        (end + 5.1, tip + 0.04, 4.01, 3.91, 3.82),
+        (end + 2.62, tip, 3.35, 3.32, 3.93),
+        (end + 0.74, tip + 0.06, 1.89, 1.97, 4.05),
+        (end, tip + 0.1, 0.5, 0.59, 4.02),
+    ]
+    rows = []
+    for a, y, h, w, r in path:
+        s = 1 + (size - 1) * step(a, 66, 31)
+        lift = bell(a - mcp, 15) * (0.54, 0.18, 0.35, 0.44)[j]
+        coverage = 1.029 + 0.051 * bell(a - 12, 16) + 0.034 * bell(a + 20, 10)
+        # The metacarpals converge into a much narrower wrist.
+        fan = step(a, 45, 82)
+        y += (281.6 - root) * 0.32 * fan
+        # Roll the fifth metacarpal toward the palm. The outside
+        # edge of a closed grip curves inward below the ring finger.
+        if j == 3:
+            tuck = bell(a - 48, 19.31)
+            y -= 1.11 * tuck
+            lift -= 0.91 * tuck
+            w -= 0.4 * tuck
+        rows.append((a, y, h * s, w * s * coverage, r * s + lift))
+    rings = phalanx(calf, rows, side, pad=True)
+    return joints(rings, [8, 12], 1.53)
+
+
+def joints(p, pivots, mark):
+    # Skin compression on both sides of each hinge. Keep the crease
+    # markings shallow and off the palm side of the contact pads.
+    row = np.arange(len(p))[:, None] / 4
+    a = np.arange(p.shape[1])[None, :] * 2 * pi / p.shape[1]
+    d = np.zeros(p.shape[:2])
+    for i, pivot in enumerate(pivots):
+        v = row - pivot + 0.37 * cos(a) - 0.15 * sin(a)
+        d += (
+            mark
+            * (1 - 0.23 * i)
+            * (
+                -0.38 * bell(v - 0.11, 0.279)
+                + 0.115 * bell(v - 0.46, 0.174)
+                - 0.19 * bell(v - 0.72, 0.19)
+                - 0.16 * bell(v + 0.57, 0.209)
+            )
+        )
+    outward = unit(p - p.mean(axis=1, keepdims=True))
+    return p + outward * (d * step(cos(a), -0.19, 0.6))[..., None]
+
+
+def thumb(calf, side):
+    # Oppose the thumb. A broad basal joint passes into a narrower
+    # proximal segment, then the joint bends back onto a flat pad.
+    rays = [
+        (106, 281, 3, 6, 10.3),
+        (91, 277.2, 6.43, 9.22, 10.19),
+        (79, 274.61, 6.97, 9.4, 10.29),
+        (70.3, 271.11, 7.53, 9.25, 10.1),
+        (62, 268.75, 7.8, 9.0, 10.37),
+        (54, 264.5, 7.34, 8.3, 10.34),
+        (45.6, 260.72, 7.18, 7.46, 10.37),
+        (38, 258.54, 6.52, 6.62, 9.23),
+        (30, 255.62, 5.78, 5.71, 8.09),
+        (24.3, 254.58, 5.74, 5.49, 8.21),
+        (19, 253.86, 6.05, 6.03, 8.53),
+        (14.8, 254.46, 5.61, 5.67, 7.61),
+        (9.3, 255.61, 5.02, 4.98, 5.97),
+        (4.3, 256.58, 5.18, 5.06, 4.82),
+        (-1.1, 256.72, 5.13, 4.83, 4.42),
+        (-5.1, 256.61, 4.94, 4.69, 4.28),
+        (-8.1, 256.46, 4.32, 4.28, 4.51),
+        (-10.6, 256.3, 2.91, 3.07, 4.74),
+        (-12.23, 256.06, 0.87, 0.94, 4.81),
+    ]
+    for i, (a, y, h, w, r) in enumerate(rays):
+        curl = side * step(a, 58, 0)
+        reach = step(a, 57, 17) * (1 if side > 0 else 0)
+        rays[i] = (
+            a + curl * 3.12 - 4.31 * reach,
+            y + 0.36 * curl - 0.76 * step(a, 39, 12) + 1.09 * reach,
+            h,
+            w,
+            r - 1.28 * bell(a - 23, 15) * reach,
+        )
+    rings = phalanx(calf, rays, side, pad=True)
+    return joints(rings, [10], 1.25)
+
+
+def nail(rings, thumb, side):
     """A shallow inset nail following the rounded end of each finger."""
     u = np.linspace(-1.0, 1.0, 22)[:, None]
     v = np.linspace(-1.0, 1.0, 16)[None, :]
     half_width = np.maximum(0.03, 1.0 - u**4) ** 0.32
-    start, end = (12.46, 16.43) if thumb else (13.37, 15.58)
+    start, end = (12.66, 16.39) if thumb else (14.21, 17.26)
     row = 4 * (0.5 * (start + end) + u * 0.5 * (end - start))
-    a = (v * half_width * (0.756 if thumb else 0.77)) - (0.27 if thumb else 0.086)
+    a = (v * half_width * (0.78 if thumb else 0.75)) - (0.61 + 0.12 * u if thumb else 0.115)
     col = a * rings.shape[1] / (2 * pi)
     i = np.floor(row).astype(int)
     j = np.floor(col).astype(int) % rings.shape[1]
@@ -398,38 +549,48 @@ def nail(rings, thumb):
     centre = (1 - f) * rings[i].mean(axis=-2) + f * rings[i + 1].mean(axis=-2)
     p = (1 - f) * point(i) + f * point(i + 1)
     out = unit(p - centre)
-    relief = 0.19 - 0.48 * (u**10 + v**10) + 0.085 * bell(u - 0.74, 0.08)
+    relief = 0.078 - 0.32 * (u**8 + v**8) + 0.031 * bell(u - 0.64, 0.12)
     patch = p + out * relief[..., None]
     obj = surface('Thumbnail' if thumb else 'Nail', patch, 'Nail', 'Arms', sub=1, closed=False, caps=False)
     tone = obj.data.attributes.new('Nail tip', 'FLOAT', 'POINT')
-    edge = 0.6 * step(u + 0.14 * v**2, 0.59, 0.79)
+    edge = 0.39 * step(u + 0.13 * v**2, 0.56, 0.92)
     tone.data.foreach_set('value', edge.astype(np.float32).ravel())
     thickness = obj.modifiers.new('Nail bed', 'SOLIDIFY')
     thickness.thickness = 0.00066
     thickness.offset = -1
     if np.dot(obj.data.polygons[len(obj.data.polygons) // 2].normal, out[11, 8][[0, 2, 1]] * [1, 1, -1]) < 0:
         obj.data.flip_normals()
-    mirror(obj)
+    obj.scale.y = side
 
 
-def mirror(obj):
-    near = obj.copy()
-    near.scale.y = -1
-    obj.users_collection[0].objects.link(near)
+def label_pads(arm, digits):
+    """Keep the point of purchase of each fingertip in the editable scene.
+
+    Sample the underside of the distal phalanx, then identify the same
+    patch of skin after all the parts have been joined and remeshed.
+    """
+    xyz = read(arm.data, 'co')
+    for name, rings in zip(('Index', 'Middle', 'Ring', 'Little', 'Thumb'), digits, strict=True):
+        center = world(rings[14 * 4, rings.shape[1] // 2])
+        indices = np.flatnonzero(np.linalg.norm(xyz - center, axis=1) < 0.008)
+        group = arm.vertex_groups.new(name=f'{name} pad')
+        group.add(indices.tolist(), 1.0, 'REPLACE')
 
 
-def arms(block, calf):
-    side = 1
-    parts = [surface('Arm', forelimb(), 'Skin', 'Arms', 0, side)]
-    hand = list(digits(calf))
-    parts.extend(surface('Finger', digit, 'Skin', 'Arms', 0, side) for digit in hand)
+def arm_sculpt(block, calf, side):
+    # Work in one outward-facing local frame. Contact is solved here,
+    # before the object transform places this arm on the correct side.
+    parts = [surface('Arm', forelimb(side), 'Skin', 'Arms', 0)]
+    hand = list(digits(calf, side))
+    parts.extend(surface('Finger', digit, 'Skin', 'Arms', 0) for digit in hand)
     arm = fuse('Arm and hand', parts, 0.78 if block else 0.385, 10)
     if not block:
         anatomy(arm)
+        label_pads(arm, hand[2:])
         polish = arm.modifiers.new('Finish the clay', 'SMOOTH')
         polish.factor = 0.57
         polish.iterations = 4
         for i, digit in enumerate(hand[2:]):
-            nail(digit, i == 4)
-    mirror(arm)
+            nail(digit, i == 4, side)
+    arm.scale.y = side
     return arm
