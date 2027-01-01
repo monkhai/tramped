@@ -1142,21 +1142,33 @@ async function playableTwists(touch) {
   await key('Space', false)
 
   // Compare at the same point on the rise with the same half-second charge.
-  async function launchHeld(shape, arrow = 'ArrowLeft') {
+  async function launch(shape, arrow = 'ArrowLeft') {
     await page.keyboard.press('KeyR')
     await key('Space', true)
     await wait(255)
     await key(arrow, true)
     await wait(500)
     await key(arrow, false)
-    await key(shape, true)
+    if (shape) await key(shape, true)
     await wait(375)
     return Number(await canvas.getAttribute('data-flip-rate'))
   }
-  const layoutRate = await launchHeld('KeyF')
+  const layoutRate = await launch('KeyF')
   await key('KeyF', false)
   await key('Space', false)
-  const exitRate = await launchHeld(exit)
+  for (const arrow of ['ArrowLeft', 'ArrowRight']) {
+    const rate = await launch(null, arrow)
+    assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
+    assert.ok(Math.abs(rate) > 0 && Math.abs(rate) < layoutRate)
+    await key(exit, true)
+    await wait(150)
+    assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
+    await key(exit, false)
+    await wait(200)
+    assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
+    await key('Space', false)
+  }
+  const exitRate = await launch(exit)
   assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
   assert.ok(layoutRate > 0 && Math.abs(exitRate / layoutRate - 1.05) < 1e-6, 'Exit / Layout = ' + exitRate / layoutRate)
   await snap(page, touch ? 'free-play-touch-exit' : 'free-play-exit')
@@ -1170,7 +1182,7 @@ async function playableTwists(touch) {
   assert.equal(await canvas.getAttribute('data-exit-held'), 'false')
   await key('Space', false)
   // Keep Exit held through the double, the loaded bed and the next takeoff.
-  await launchHeld(exit)
+  await launch(exit)
   await wait(2025)
   assert.equal(await canvas.getAttribute('data-phase'), 'bed')
   assert.equal(await canvas.getAttribute('data-exit-held'), 'true')
@@ -1182,8 +1194,8 @@ async function playableTwists(touch) {
   await key(exit, false)
   await key('Space', false)
   // Repeat the same half-second charge facing forward, on keys and pads.
-  const frontRate = await launchHeld(exit, 'ArrowRight')
-  assert.ok(frontRate < 0)
+  const frontRate = await launch(exit, 'ArrowRight')
+  assert.ok(Math.abs(frontRate / layoutRate + 1.05) < 1e-6)
   await wait(250)
   await snap(page, touch ? 'free-play-touch-forward-exit' : 'free-play-forward-exit')
   await wait(2225)
@@ -1231,7 +1243,7 @@ try {
     await playableShapes()
     await playableTwists(false)
     await playableTwists(true)
-    console.log('Live twists · two full layouts, replay, A and touch through landing, Exit key swaps and reset')
+    console.log('Live flips · arrows alone, manual Exit on keyboard and touch, two full twists, replay and key swaps')
   }
   assert.deepEqual(errors, [])
 } finally {

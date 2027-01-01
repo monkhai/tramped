@@ -313,7 +313,13 @@ export class PlayableSpring extends SpringFlight {
       // A held exit may already have spent the layout kick. Smooth
       // only a fresh launch impulse, in the direction of this flip.
       const boost=this.kicks ? 0 : Math.sign(this.flipInput.request)*this.shapeBoost(name)
-      this.shapeInput={name,time:this.total-dt,boost}
+      const time=this.total-dt
+      // The first forward reach starts at the open arms. It replaces
+      // the exit fade, so a return to A blends from the partial grip.
+      const forward=!this.flipInput.airborne&&this.flipInput.request*Math.cos(this.startYaw)<0
+      const fromExit=forward?exitAmount(this.exitInput,time):0
+      if(fromExit)this.exitInput={time,from:0,held:false,peak:Math.max(this.exitInput.peak,fromExit)}
+      this.shapeInput={name,time,boost,fromExit}
     }
   }
   commitFlip(request){

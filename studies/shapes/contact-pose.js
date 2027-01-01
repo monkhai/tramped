@@ -206,7 +206,7 @@ function upright(frame, rig) {
   return {...frame, pose, planted: true, plantX: frame.x + dx}
 }
 
-export function reboundFrames(frames, direction, rig, entry, extension = poses.takeoff.ankle) {
+export function reboundFrames(frames, direction, rig, entry, {extension = poses.takeoff.ankle, longFront = false} = {}) {
   const start = entry?.frames.at(-1) ?? upright(frames[0], rig)
   const lift = frames.length - 1
   const target = exits[direction]
@@ -249,9 +249,14 @@ export function reboundFrames(frames, direction, rig, entry, extension = poses.t
     pose.hip = thigh - tilt
     // Keep the rib cage over the pelvis through the leg drive. The
     // small residual extension softens as the legs finish pointing.
-    pose.lean = direction === 'backward'
-      ? tilt - rotation + (target.hip - straight) * rise + (start.pose.lean - pitchOf(start)) * (1 - push)
-      : tilt + target.lean * turn
+    if (direction === 'backward') {
+      pose.lean = tilt - rotation + (target.hip - straight) * rise + (start.pose.lean - pitchOf(start)) * (1 - push)
+    } else if (longFront) {
+      // In play the arm sweep and ribs lead the turn. Extend the hips
+      // with the knees and leave the fold to the player's shape key.
+      const extended = lerp(start.pose.hip + start.pose.lean, straight, push)
+      pose.lean = extended - straight * t * t - pose.hip
+    } else pose.lean = tilt + target.lean * turn
     pose.ankle = thigh - pose.knee - flatPitch + roll
     // The heel is free to round into the cuff before the toes unload.
     return {...frame, displayPose: undefined, pose, planted: i < lift, plantX: start.plantX + facing(start) * advance,

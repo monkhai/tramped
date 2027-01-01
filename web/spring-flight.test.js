@@ -31,6 +31,19 @@ function exitFlight(key,{powered=true,onRise=false,arrow='ArrowLeft'}={}){
   return g
 }
 
+test('releasing a flip arrow on the bed or on the rise does not hold Exit or spend a shape boost',()=>{
+  for(const onRise of [false,true])for(const arrow of ['ArrowLeft','ArrowRight']){
+    const g=exitFlight(null,{onRise,arrow})
+    for(let i=0;i<45;i++){
+      g.step()
+      assert.ok(g.flipped&&g.rotation!==0)
+      assert.equal(g.exitHeld,false)
+      assert.equal(g.kicks,0)
+      assert.equal(g.spinBlend.nextShape,'open')
+    }
+  }
+})
+
 test('the exit hold gets 105% of the total layout rate on passive and powered flips',()=>{
   for(const powered of [false,true])for(const onRise of [false,true])for(const arrow of ['ArrowLeft','ArrowRight']){
     const options={powered,onRise,arrow}
@@ -156,6 +169,34 @@ test('Shift keeps the overhead set and mixed layout/exit taps complete the same 
   assert.equal(exit.t,layout.t)
   assert.equal(exit.count,layout.count)
   assert.equal(exit.yaw,layout.yaw)
+})
+
+test('a half twist carries the first Exit into a tuck or pike across the 100 ms boundary',()=>{
+  function run(tap,shape,arrow){
+    const g=exitFlight('Shift',{arrow})
+    for(let i=0;i<150;i++){
+      if(i===tap)g.press('ArrowUp')
+      if(i===tap+10)g.release('ArrowUp')
+      if(i===32)g.press(shape)
+      if(i===38)g.release('Shift')
+      g.step()
+    }
+    assert.equal(g.twist,.5)
+    assert.equal(g.activeShape,shape==='KeyS'?'tuck':'pike')
+    assert.equal(g.kicks,2)
+    return {rate:Math.abs(g.rotation)*180/Math.PI,angle:Math.abs(g.angle-g.startAngle)*180/Math.PI}
+  }
+  for(const arrow of ['ArrowLeft','ArrowRight'])for(const shape of ['KeyS','KeyD']){
+    let last=run(0,shape,arrow)
+    const direct=last.rate
+    for(let i=1;i<=21;i++){
+      const next=run(i,shape,arrow)
+      assert.ok(Math.abs(next.rate-last.rate)<10,'speed jump at '+i)
+      assert.ok(Math.abs(next.angle-last.angle)<10,'turn jumps at '+i)
+      last=next
+    }
+    assert.ok(last.rate>direct+100,'a full set still earns more than an immediate wrap')
+  }
 })
 
 test('a late exit hold rewinds its edges on the same clock as the flight',()=>{

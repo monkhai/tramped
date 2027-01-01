@@ -21,6 +21,7 @@ export class TwistFlight extends TimedFlight {
     this.flipCost=null
     this.wrapStart=null
     this.wrapGain=1
+    this.wrapWeight=1
     this.bedTapTimes=[]
     this.straightLead=0
     this.foldBrake=null
@@ -62,6 +63,18 @@ export class TwistFlight extends TimedFlight {
     if(!pull)return
     this.wrapArms(pull,0,0)
   }
+  // Exit uses the straight impulse, but its arms are still overhead.
+  // Starting a wrap used to discard the entire set until the last tick
+  // of the blend. Keep the completed share on its original clock.
+  pendingExit(){
+    if(this.exitSpinReference==null||this.settings.exitCarry===false||!this.flipped||this.kicks)return
+    const {activeShape,nextShape,blendElapsed}=this.spinBlend
+    if(activeShape!=='open'||nextShape!=='straight')return
+    const weight=MathUtils.smoothstep(blendElapsed,this.stepSize,blendTime)
+    if(!weight)return
+    return {weight,due:this.t+blendTime-blendElapsed,
+      impulse:Math.sign(this.exitSpinReference)*this.shapeBoost('straight')*weight}
+  }
   planTwist(amount,last){
     const plan=super.planTwist(amount,last)
     const {turn,chain}=plan
@@ -72,7 +85,10 @@ export class TwistFlight extends TimedFlight {
         // the arms or releasing F can't buy a faster clock on this bounce.
         // An exit hold scales somersault rotation but shares the layout
         // clock for yaw, including the cost sampled before a wrap.
-        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(this,this.exitSpinReference??this.spin))/layoutRate)**2
+        const setup=!last&&this.pendingExit()
+        if(setup)turn.exitSetup=setup
+        const entry=setup?{pendingSpin:this.pendingSpin+setup.impulse}:this
+        this.flipCost??=.14*Math.min(1,Math.abs(impulseRate(entry,this.exitSpinReference??this.spin))/layoutRate)**2
         turn.cruise+=this.flipCost/2
         turn.end+=this.flipCost*amount
       }
@@ -99,6 +115,11 @@ export class TwistFlight extends TimedFlight {
     this.yaw=this.startYaw+2*Math.PI*this.twist
   }
   updateShape(dt){
+    const setup=this.turns[0]?.exitSetup
+    if(setup&&!this.kicks&&this.t+1e-9>=setup.due){
+      this.pendingSpin+=setup.impulse
+      this.kicks=1
+    }
     const before=this.spinBlend
     if(this.impulseShape!=='pike')this.straightLead=0
     else if(this.flipped&&before.activeShape==='open'&&before.nextShape==='straight'&&
@@ -119,7 +140,13 @@ export class TwistFlight extends TimedFlight {
     }
   }
   changeWrap(from,to){
-    if(this.flipped&&from==='straight'&&to==='twist'&&this.turns[0]?.shape==='straight'){
+    const turn=this.turns[0]
+    const setup=from==='open'&&turn?.exitSetup
+    if(this.flipped&&(from==='straight'||setup)&&to==='twist'&&turn?.shape==='straight'){
+      // The uncompleted share follows a direct twist. Together the
+      // set and wrap spend exactly one kick, even with linked taps.
+      this.wrapWeight=setup?.weight??1
+      if(setup)this.pendingSpin+=Math.sign(setup.impulse)*this.shapeBoost('twist')*(1-setup.weight)
       // One short boost per completed wrap, regardless of taps in the queue.
       this.wrapStart=this.t
       return
@@ -128,8 +155,11 @@ export class TwistFlight extends TimedFlight {
       this.spin/=this.wrapGain
       this.wrapGain=1
       this.wrapStart=null
-      // Returning to layout simply removes the temporary boost.
-      if(to==='straight')return
+      // Only the direct-twist share brakes on a return to layout.
+      if(to==='straight'){
+        this.spin*=MathUtils.lerp(shapeFraction,1,this.wrapWeight)
+        return
+      }
     }
     super.changeSpin(from,to)
   }
@@ -181,7 +211,7 @@ export class TwistFlight extends TimedFlight {
     // Only the normal shape blend after the last turn can open the flip.
     if(this.wrapStart!==null){
       const age=this.t-this.wrapStart
-      const gain=1+.06*(1-MathUtils.smoothstep(age,.18,.33))
+      const gain=1+.06*this.wrapWeight*(1-MathUtils.smoothstep(age,.18,.33))
       this.spin*=gain/this.wrapGain
       this.wrapGain=gain
     }

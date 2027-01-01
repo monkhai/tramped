@@ -540,7 +540,7 @@ test('holding Exit keeps the backward arch, then lets go on the replay clock', t
   sameDraws(frames, play(input, 290, i => i >= 120 && i % 17 === 0).frames)
 })
 
-test('the forward Exit opens over 200 ms from visible toe-off and stays long into entry', t => {
+test('the forward Exit opens over 160 ms from visible toe-off and stays long into entry', t => {
   const input = preview(examples.exit.input)
   for (const athlete of ['male', 'female']) {
     const play = playback(t, athlete)
@@ -548,20 +548,56 @@ test('the forward Exit opens over 200 ms from visible toe-off and stays long int
     const lift = frames.findIndex(f => f.count === 1 && !f.planted && f.point > .98)
     assert.ok(lift > 0 && frames[lift - 1].planted)
     const flight = frames.slice(lift, lift + 201)
-    for (const [tick, fold, spine] of [[0, 42, 13], [20, 21, 6.5], [40, 0, 0], [200, 0, 0]]) {
-      assert.ok(Math.abs(flight[tick].fold - fold) < 1e-6, 'hip at ' + tick)
+    for (const [tick, spine] of [[0, 13], [16, 6.5], [32, 0], [200, 0]]) {
       assert.ok(Math.abs(flight[tick].spine - spine) < 1e-6, 'spine at ' + tick)
     }
     for (const [i, f] of flight.entries()) {
       assert.ok(Math.abs(f.shoulder - 116) < .01 && f.knee === 0)
-      if (i) assert.ok(f.fold <= flight[i - 1].fold + 1e-6, 'hips close at ' + f.i)
-      if (i >= 40) assert.ok(Math.abs(f.chest - f.leg) < .1)
+      assert.ok(Math.abs(f.fold) < 1e-6, 'hips close at ' + f.i)
+      if (i) assert.ok(f.spine <= flight[i - 1].spine + 1e-6, 'spine closes at ' + f.i)
+      if (i >= 32) assert.ok(Math.abs(f.chest - f.leg) < .1)
     }
     // The landing matcher must pick up the straight hold, not the folded set.
     for (const f of frames.filter(f => f.i >= 390 && f.i <= 435)) assert.ok(f.fold < 1, 'refold at ' + f.i)
     assert.equal(game.lastLanding.skill, 'Double front')
     assert.equal(game.count, 2)
     sameDraws(frames, play(input, 560, i => i >= 120 && i % 17 === 0).frames)
+  }
+})
+
+test('a short forward push goes from Exit into a single fold, including after a half twist', t => {
+  // Commit only 40 ms before takeoff, then pike on the rise. Repeat
+  // facing the other way with a longer set and a tuck instead.
+  const cases = [
+    [1, 164, 'KeyD', sequence(['ArrowRight', 31, 131], ['Shift', 122, 175], ['KeyD', 164])],
+    [-1, 533, 'KeyS', sequence(['ArrowLeft', 31, 131], ['ArrowUp', 240, 246],
+      ['ArrowLeft', 382, 486], ['Shift', 489, 539], ['KeyS', 533])]
+  ]
+  for (const athlete of ['male', 'female']) {
+    const play = playback(t, athlete)
+    for (const [facing, press, key, input] of cases) {
+      const from = press - 32
+      const run = every => play(preview(input), press + 70, i => i >= from && every(i), .5).frames
+      const frames = run(() => true)
+      const lift = frames.findIndex(f => !f.planted)
+      assert.ok(lift > 0 && frames[lift].facing === facing)
+      assert.ok(frames[lift].i < press)
+      for (const [index, f] of frames.entries()) {
+        if (f.i < press) assert.ok(f.fold < .01, 'early fold at ' + f.i)
+        if (!index) continue
+        const previous = frames[index - 1]
+        if (index >= lift && f.i < press + 30) {
+          assert.ok(Math.abs(f.shoulder - previous.shoulder) < 5, 'arm snap at ' + f.i)
+          assert.ok(f.shoulder <= previous.shoulder + .01, 'second arm lift at ' + f.i)
+          // The first clear sock sample can precede the final toe key.
+          if (index > lift + 1 && f.i < press) assert.ok(f.spine <= previous.spine + 1e-6)
+        }
+        if (f.i >= press) assert.ok(f.fold >= previous.fold - 1e-6, 'second fold at ' + f.i)
+      }
+      const grip = key === 'KeyS' ? poses.tuck : poses.pike
+      assert.ok(Math.abs(frames.at(-1).fold - grip.hip - grip.lean) < 1e-6)
+      sameDraws(frames, run(i => i % 11 === 0))
+    }
   }
 })
 
@@ -577,6 +613,22 @@ test('releasing or tapping Exit again on the rise never replays the forward bend
     }
     assert.ok(Math.abs(frames.at(-1).fold) < .01)
     sameDraws(frames, play(input, 230, i => i >= 141 && i % 19 === 0, .5).frames)
+  }
+})
+
+test('returning to a forward Exit keeps the arm reach from an interrupted pike', t => {
+  const play = playback(t)
+  for (const hold of [[['Shift', 114]], [['Shift', 114, 171], ['Shift', 186]]]) {
+    const input = preview(sequence(['ArrowRight', 31, 114], ...hold, ['KeyD', 164, 186]))
+    const run = every => play(input, 249, i => i >= 156 && every(i), .5).frames
+    const frames = run(() => true)
+    assert.ok(frames.some(f => f.shoulder < 90 && f.fold > 20))
+    for (let i = 1; i < frames.length; i++) {
+      assert.ok(Math.abs(frames[i].shoulder - frames[i - 1].shoulder) < 6, 'arm jump at ' + frames[i].i)
+    }
+    assert.ok(Math.abs(frames.at(-1).shoulder - 116) < .01)
+    assert.ok(Math.abs(frames.at(-1).fold) < .01)
+    sameDraws(frames, run(i => i % 13 === 0))
   }
 })
 

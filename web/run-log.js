@@ -74,7 +74,8 @@ export class RecordedFlight extends PlayableSpring {
       safetyPlatforms:this.initialPlatforms,settings:trampolineSettings}
     if(this.settings.controlledTravel){
       const {entryTime,entryStart,entryLimit,exitRate:rate=exitRate}=this.settings
-      header.settings={...trampolineSettings,controlledTravel:true,exitRate:rate,entryTime,entryStart,entryLimit}
+      const exitCarry=this.settings.exitCarry!==false
+      header.settings={...trampolineSettings,controlledTravel:true,exitRate:rate,exitCarry,entryTime,entryStart,entryLimit}
       if(this.fall?.matchedEntry)header.settings.matchedEntry=true
     }
     const at=tick(this)
@@ -105,6 +106,8 @@ export function replayRun(text,meter,clips,onTick){
     // Preview runs saved before the rate was recorded used 90% of layout.
     const {entryTime,entryStart,entryLimit,exitRate:rate=.9}=header.settings
     if(rate===.9||rate===exitRate)g.settings.exitRate=rate
+    // Earlier previews dropped an unfinished Exit on the first twist.
+    g.settings.exitCarry=header.settings.exitCarry===true
     if(validEntrySetting('time',entryTime))g.settings.entryTime=entryTime
     if(validEntrySetting('start',entryStart))g.settings.entryStart=entryStart
     if(validEntrySetting('limit',entryLimit))g.settings.entryLimit=entryLimit

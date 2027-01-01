@@ -130,6 +130,32 @@ test('shape taps keep both timestamps through a stall just before landing',()=>{
   }
 })
 
+test('an early half twist preserves the Exit buildup only in new preview recordings',()=>{
+  const g=new RecordedFlight(meter,clips)
+  g.settings.controlledTravel=true
+  g.press('Space')
+  g.press('ArrowLeft')
+  for(let i=0;i<110;i++)g.step()
+  g.release('ArrowLeft')
+  g.press('Shift')
+  while(!g.count)g.step()
+  for(let i=0;i<150;i++){
+    if(i===18)g.press('ArrowUp')
+    if(i===32){g.release('ArrowUp');g.press('KeyS')}
+    if(i===38)g.release('Shift')
+    g.step()
+    if(i===18)compare(g,runLog(g.snapshot()))
+  }
+  const snapshot=g.snapshot()
+  assert.equal(snapshot.header.settings.exitCarry,true)
+  const current=compare(g,runLog(snapshot))
+  delete snapshot.header.settings.exitCarry
+  const old=replayRun(runLog(snapshot),meter,clips)
+  assert.equal(Math.round(current.rotation*180/Math.PI),744)
+  assert.equal(Math.round(old.rotation*180/Math.PI),629)
+  assert.equal(old.kicks,current.kicks)
+})
+
 test('exit holds round-trip in contact logs and old quarter taps still replay',()=>{
   const g=new RecordedFlight(meter,clips)
   g.settings.controlledTravel=true

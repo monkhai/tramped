@@ -135,12 +135,13 @@ export function entryExample(sample) {
 
 // Open the forward set from visible toe-off, keeping the arms in their
 // exit position. The landing matcher starts from the finished hold.
-const forwardOpening = .2
+const forwardOpening = .16
 const forwardBend = ['hip', 'lean', 'lumbar', 'middle', 'chest', 'neck']
-function normalizedExit(rig, direction, age = forwardOpening) {
+function normalizedExit(rig, direction, age = forwardOpening, set = 1) {
   const pose = exitPose(direction)
   if (direction === 'forward') {
-    const bend = 1 - smoothstep(age, 0, forwardOpening)
+    pose.lean = -pose.hip
+    const bend = set * (1 - smoothstep(age, 0, forwardOpening))
     for (const key of forwardBend) pose[key] *= bend
   }
   // The spring supplies the flip. Recenter each sample on the same
@@ -267,7 +268,8 @@ function project(game, rig, tracks, previous, priorPlant = previous?.priorPlant)
   // Leave the last few degrees for the first airborne frames. The
   // standalone exit ends at toe-off and shows the complete point.
   const forward = sim.flipped && sim.flipInput?.request * Math.cos(sim.startYaw) < 0 && !sim.flipInput.airborne
-  const exit = reboundFrames(frames.slice(low), forward ? 'forward' : 'backward', rig, entry, poses.takeoff.ankle - 2.8)
+  const exit = reboundFrames(frames.slice(low), forward ? 'forward' : 'backward', rig, entry,
+    {extension: poses.takeoff.ankle - 2.8, longFront: forward})
   const last = exit.at(-1)
   fitRelease(exit, rig, forward ? t => smoothstep(t, .36, 1) : undefined)
   const line = bodyLine(rig, last.pose)
@@ -897,18 +899,23 @@ export function contactMotion(athlete) {
     // Preserve the actual toe-off, including a short set on a late
     // commit. During a new reach, use the held exit as its starting pose.
     const age = frame.time - plan.lift
-    const weight = amount && age > 1e-7 ? amount * lerp(setWeight(run, plan.lift), 1, smoothstep(age, 0, .12)) : 0
-    const exit = weight && !backward && age < forwardOpening ? normalizedExit(rig, 'forward', age) : held
-    const fromHold = weight && (!shape || shape.time >= game.exitInput.time)
+    const set = setWeight(run, plan.lift)
+    const remaining = .12 * Math.sqrt(1 - set)
+    const reach = age > 1e-7 ? smoothstep(age, 0, remaining) : 0
+    const weight = amount * reach
+    const returning = weight && shape && shape.time < game.exitInput.time
+    const fromHold = shape?.fromExit ? shape.fromExit * reach : returning ? 0 : weight
+    const exit = (weight || fromHold) && !backward && age < forwardOpening
+      ? normalizedExit(rig, 'forward', age, set) : held
     if (fromHold) {
       const target = pose && age < .12 ? {...exit, ankle: pose.ankle} : exit
       // Use the same starting pose on both sides of the last hold
       // tick. The live shape below already blends toward ordinary.
-      pose = blendPose(pose ?? (shape ? poses.takeoff : ordinary), target, weight)
+      pose = blendPose(pose ?? (shape ? poses.takeoff : ordinary), target, fromHold)
     }
     if (twist && frame.time > plan.lift) pose = twist(frame, pose ?? poses.takeoff, ordinary)
     if (shape && frame.time > plan.lift) pose = liveShape(game, plan.lift, frame, pose ?? poses.takeoff, ordinary)
-    if (weight && !fromHold) pose = blendPose(pose ?? ordinary, exit, weight)
+    if (returning) pose = blendPose(pose ?? ordinary, exit, weight)
     if (fading) pose = fadeEntry(run.interruption, frame, pose ?? free, meter)
     if (!pose) return
     frame.pose = pose
