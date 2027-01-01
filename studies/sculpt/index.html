@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcf4eb">
+<title>Pose study · Tramped</title>
+<link rel="icon" href="data:,">
+<!-- style -->
+</head>
+<body data-mode="compare">
+<header>
+  <div class="brand"><span class="mark"><!-- mark --></span><b>Tramped</b><span>Pose study</span></div>
+  <div class="modes" role="group" aria-label="View">
+    <button data-mode="model" data-icon="cube" aria-pressed="false">Model</button>
+    <button data-mode="compare" data-icon="columns" aria-pressed="true">Compare</button>
+    <button data-mode="overlay" data-icon="layers" aria-pressed="false">Overlay</button>
+  </div>
+  <div class="tools">
+    <button id="poses" class="text" data-icon="grid" aria-haspopup="dialog">Poses</button>
+    <button id="help" data-icon="help" aria-label="Controls and keyboard shortcuts"></button>
+    <button id="full" data-icon="expand" aria-label="Full screen"></button>
+  </div>
+</header>
+
+<main id="workspace">
+  <div class="panes">
+    <section id="live" aria-label="Interactive athlete">
+      <div class="flag">
+        <span class="indicator"></span><b id="live-label">Live 3D</b>
+        <button id="base" aria-pressed="false" title="Show the original fitted mesh">Show base</button>
+      </div>
+      <canvas id="model" aria-label="Drag to orbit the gymnast, scroll to zoom"></canvas>
+    </section>
+    <section id="art" aria-label="Original artwork">
+      <div class="flag">
+        <span data-icon="picture"></span><b>Concept art</b>
+        <span id="ref-name">Tuck</span>
+      </div>
+      <canvas id="paper" aria-label="Selected view from the pose sheet"></canvas>
+    </section>
+    <label id="blend">Art <input id="opacity" aria-label="Artwork opacity" type="range" min="0" max="100" value="45"><output>45%</output></label>
+    <div id="notice" role="status">Preparing the athlete…</div>
+  </div>
+  <div class="camera">
+    <div class="orbit">
+      <button id="spin" data-icon="rotate" aria-pressed="false" aria-label="Auto-rotate the model"></button>
+      <output id="bearing">45°</output>
+    </div>
+    <div id="views" role="group" aria-label="View angle"></div>
+    <div class="zoom">
+      <button id="minus" data-icon="minus" aria-label="Zoom out"></button>
+      <button id="reset" aria-label="Reset view">100%</button>
+      <button id="plus" data-icon="plus" aria-label="Zoom in"></button>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <label class="choice" id="takes">
+    <span id="take-label">Tuck sequence</span><span data-icon="chevron"></span>
+    <select id="take" aria-label="Motion clip"></select>
+  </label>
+  <div id="jog">
+    <button id="back" data-icon="back" aria-label="Previous frame"></button>
+    <button id="play" data-icon="play" aria-label="Play"></button>
+    <button id="next" data-icon="next" aria-label="Next frame"></button>
+  </div>
+  <div id="timeline">
+    <div id="ticks"></div>
+    <input id="scrub" aria-label="Frame" type="range" min="0" max="41" step="0.01" value="20">
+    <div id="stops"></div>
+  </div>
+  <output id="counter" aria-label="Frame number">20 / 41</output>
+  <nav id="still-nav" aria-label="Still pose">
+    <button id="prior-pose" data-icon="back" aria-label="Previous pose"></button>
+    <output id="pose-number"></output>
+    <button id="next-pose" data-icon="next" aria-label="Next pose"></button>
+  </nav>
+  <button id="resume" data-icon="play">Back to motion</button>
+  <div id="playback">
+    <label class="choice speed">
+      <span id="rate-label">0.1×</span><span data-icon="chevron"></span>
+      <select id="rate" aria-label="Playback speed">
+        <option value=".05">0.05×</option>
+        <option value=".1" selected>0.1×</option>
+        <option value=".25">0.25×</option>
+        <option value=".5">0.5×</option>
+        <option value="1">1×</option>
+      </select>
+    </label>
+    <button id="loop" data-icon="loop" aria-label="Loop motion" aria-pressed="false"></button>
+    <button id="lock" data-icon="lock" aria-label="Keep camera scale fixed" aria-pressed="false"></button>
+  </div>
+</footer>
+
+<dialog id="library">
+  <div class="heading"><h2>Pose sheets</h2><button data-close data-icon="close" aria-label="Close pose sheets"></button></div>
+  <div id="sheets"></div>
+</dialog>
+<dialog id="guide">
+  <div class="heading"><h2>Explore the study</h2><button data-close data-icon="close" aria-label="Close help"></button></div>
+  <p>Drag to orbit. Hold Shift while dragging to pan, or use two fingers to pan and pinch. Double-click to reset.</p>
+  <p>The model follows recorded Free Play poses with the flip held level. Playback keeps the camera at a constant scale. Use the lock to keep that scale when you pause.</p>
+  <p>Choose a pose below the timeline to compare its outline. The painting stays on the selected pose and snaps to the nearest 45° view. Show base restores the original fitted study mesh.</p>
+  <dl>
+    <dt>Play or pause</dt><dd><kbd>Space</kbd></dd>
+    <dt>Step one frame</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
+    <dt>Step a quarter frame</dt><dd><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></dd>
+    <dt>Change angle</dt><dd><kbd>[</kbd> <kbd>]</kbd></dd>
+    <dt>Toggle the base mesh</dt><dd><kbd>B</kbd></dd>
+    <dt>Reset camera</dt><dd><kbd>0</kbd></dd>
+  </dl>
+</dialog>
+<!-- notices -->
+<!-- script -->
+</body>
+</html>
