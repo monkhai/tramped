@@ -179,10 +179,15 @@ async function bedStudies() {
   await direction(page, 'Backward').click()
   await button('Straight → Pike').click()
   await key('End')
+  const pikeEnd = read('straight-pike', 'backward').frames.length - 1
+  assert.equal(await frame(page), pikeEnd)
   await button('Blind entry').click()
   await direction(page, 'Backward').click()
   assert.equal(new URL(page.url()).hash, '#straight-pike/backward')
+  assert.equal(await frame(page), pikeEnd)
+  await button('Pike grip').click()
   assert.equal(await frame(page), 21)
+  assert.equal(await page.locator('.timing').innerText(), '+100 ms')
   await page.close()
   console.log('Bed contact · four independent studies, first touch, full compression, liftoff, speed, links and history')
 }
