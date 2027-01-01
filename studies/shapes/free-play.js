@@ -1002,7 +1002,7 @@ export function installPreview(look, athlete, invalidate) {
   const preview = contactMotion(athlete)
   const modes = document.querySelectorAll('#contactMode button')
   let active = true
-  look.previewContact = (game, frame, pose) => preview(game, frame, pose, active)
+  look.previewContact = (game, frame, pose) => preview(game, frame, pose, game.reviewStudio ?? active)
   for (const mode of modes) mode.onclick = () => {
     active = mode === modes[1]
     for (const button of modes) button.setAttribute('aria-pressed', String(mode === button))

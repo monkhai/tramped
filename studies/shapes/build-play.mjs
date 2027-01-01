@@ -1,4 +1,4 @@
-import {mkdir, writeFile} from 'node:fs/promises'
+import {mkdir, readFile, writeFile} from 'node:fs/promises'
 import {standalonePage} from '../../web/home/pages.mjs'
 
 // Use the file edition of the game. The study should be playable offline
@@ -21,6 +21,7 @@ const demos = `<div id="shapeDemos" role="group" aria-label="Free Play demos">
 const hold = `<button data-key="Shift"><kbd data-bind="Shift">A</kbd><span>Set</span></button>`
 const editor = `<a id="entryEditor" target="_blank" rel="noopener">Tune entry timing and angles ↗</a>`
 const style = `<style>
+${await readFile(new URL('./review.css', import.meta.url), 'utf8')}
 #entryEditor{display:inline-block;font-size:14px;color:var(--mint);padding:10px 0}
 .pads{max-width:945px}
 @media(max-width:850px){.pads button{flex-direction:column;gap:3px}.pads span{font-size:12px}}

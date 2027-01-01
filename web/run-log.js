@@ -95,7 +95,7 @@ export function runLog({header,log,end}){
 
 // Only controls and venue changes drive playback. Recorded contacts and
 // the final state are observations to compare against a fresh simulation.
-export function replayRun(text,meter,clips,onTick){
+export function openRun(text,meter,clips){
   const [header,...rows]=text.trim().split('\n').map(line=>JSON.parse(line))
   if(header.format!==format||header.version!==version||header.rulesVersion!==rulesVersion||
       header.tickMs!==tickMs||!['paused','result'].includes(rows.at(-1)?.type))
@@ -120,22 +120,47 @@ export function replayRun(text,meter,clips,onTick){
   let at=0
   for(const row of rows){
     if(!Number.isSafeInteger(row.at)||row.at<at)throw Error('Invalid replay tick.')
-    while(at<row.at){
-      onTick?.(g,at)
-      g.buffer=0
-      g.step()
-      at++
-    }
+    if(row.offsetSeconds!==undefined&&(!Number.isFinite(row.offsetSeconds)||row.offsetSeconds<0||row.offsetSeconds>releaseTick+1e-9))
+      throw Error('Invalid replay input time.')
+    if(row.type==='input'&&!row.cancel&&!commands.includes(row.key)&&!(row.key==='Shift'&&g.settings.controlledTravel))
+      throw Error('Unknown replay control.')
+    at=row.at
+  }
+  return {header,rows,game:g,at:0,index:0,end:at}
+}
+
+// A seek and a full replay consume the same events in the same order.
+// The cursor includes all inputs accepted at this tick, even a short tap.
+export function advanceRun(cursor,to,onTick){
+  const {game:g,rows}=cursor
+  if(!Number.isSafeInteger(to)||to<cursor.at||to>cursor.end)throw Error('Invalid replay target.')
+  while(cursor.index<rows.length&&rows[cursor.index].at<=to){
+    const row=rows[cursor.index]
+    stepTo(row.at)
+    cursor.index++
     // Fractional tap spacing determines whether the arms fold at 175 ms.
     if(row.offsetSeconds!==undefined)g.buffer=row.offsetSeconds
     if(row.type==='platforms')g.setSafetyPlatforms(row.enabled)
     if(row.type!=='input')continue
     if(row.cancel)g.clearKeys()
-    else if(!commands.includes(row.key)&&!(row.key==='Shift'&&g.settings.controlledTravel))
-      throw Error('Unknown replay control.')
     else if(row.down)g.press(row.key,row.twist)
     else g.release(row.key)
   }
-  onTick?.(g,at)
+  stepTo(to)
+  onTick?.(g,cursor.at)
   return g
+
+  function stepTo(tick){
+    while(cursor.at<tick){
+      onTick?.(g,cursor.at)
+      g.buffer=0
+      g.step()
+      cursor.at++
+    }
+  }
+}
+
+export function replayRun(text,meter,clips,onTick){
+  const cursor=openRun(text,meter,clips)
+  return advanceRun(cursor,cursor.end,onTick)
 }

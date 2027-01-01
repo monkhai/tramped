@@ -123,6 +123,8 @@ The [nine reference sheets](design/reference-turns/README.md) are original artwo
 
 ## Shape Studio
 
+To report an animation glitch, play in the [contact preview](http://127.0.0.1:5276/contact.html) after running `npm run shapes`. Press **V** or choose **Pause → Review run**. Step with **← / →**, tap the spot that moved, and write a note. **Save review** downloads one JSONL file with the run and marked frames. [Try a sample landing](http://127.0.0.1:5276/contact.html?review=example) or [read the review controls](studies/shapes/README.md#review-a-free-play-run).
+
 Try [Pike, Tuck, Straight and Twist in Free Play](http://127.0.0.1:5276/contact.html?demo=shapes) after launching `npm run shapes`. Release a flip arrow to start rotating. Hold **A** or the **Set** pad to turn slowly with the arms up. After 100 ms of game time, pull into **S** (tuck) or **D** (pike) for the same spin speed as a pull from **F** (layout). Going from Set into layout gives regular layout speed. Watch the [forward set](http://127.0.0.1:5276/contact.html?demo=set) straighten over 160 ms. A backward set keeps the arch. Each **↑** adds a half twist. [Watch a triff half in half out](http://127.0.0.1:5276/contact.html?demo=triff) or [tune the entry timing and angles](http://127.0.0.1:5276/shapes.html#entry/visible?sample=short&time=220&start=62&limit=25).
 
 Run `npm ci` and `npm run shapes`, then open [Blind entry](http://127.0.0.1:5276/shapes.html#entry/blind) or [Visible entry](http://127.0.0.1:5276/shapes.html#entry/visible) at first contact. Follow the rebound from full compression to liftoff with [Forward exit](http://127.0.0.1:5276/shapes.html#exit/forward) or [Backward exit](http://127.0.0.1:5276/shapes.html#exit/backward).

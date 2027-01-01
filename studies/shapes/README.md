@@ -126,6 +126,18 @@ A full Set takes 100 ms of game time, about 137 ms at the default speed. It turn
 - [The renderer](free-play.js) follows the actual bed to maximum compression and liftoff. The accepted arrow and the facing at touchdown determine the exit. A late input has less time to build a set. The pose blends into the airborne clip while the controller keeps the flight path and spin. In a committed back, the last 2.8° of the toe point ease out over the first 14 ms of flight. The shorter studio recording shows the full point on its last frame.
 - Both comparison modes use the same experimental damping for horizontal travel on feet. It can change off-center landings. Preview run files record this setting for replay. The contact page has no ranked play or badge awards. The ordinary game uses its existing travel rules.
 
+## Review a Free Play run
+
+1. Play in the [contact preview](http://127.0.0.1:5276/contact.html). After a shift, press **V** or choose **Pause → Review run**. After a miss you can also tap **Review**. The current attempt pauses. Use **Back → Resume** to return to it. If you already retried, check **Review last run** in the pause menu.
+2. The latest landing opens in close-up. **Landing 13** means the contact between jumps 13 and 14. The shaded band runs from the recorded contact to takeoff. Select either label to jump there, choose another landing with **[ / ]**, or select **Full run** for the whole flight. **B** switches the close-up on or off.
+3. **← / →** move one frame at a time. Hold **Shift** for ten. **Space** starts and pauses playback, **L** toggles looping, and **Home / End** jump to the edges of the interval. On a phone use the frame buttons or drag the timeline.
+4. Tap the exact spot on the picture, or use **M** to flag the frame without a pin. Type a note and press **Enter** to return to stepping. Mark both sides of a jump if it helps. **Marks** lists the frames and lets you revisit them.
+5. **Save review** downloads one JSONL file. Attach it to the report. **Pause → Open JSONL** loads it in another copy of the preview. The file opens on the selected mark, or the first mark if you moved on. A plain **Download JSONL** contains the inputs without the screen history or notes.
+
+**As played** redraws the poses and bed surface from the most recent 2,400 rendered frames, plus any older frames you marked. Playback follows the measured time between draws, including a hitch or two draws on the same tick. It skips time in the pause menu. You can reframe and zoom the picture. The capture contains no screen pixels, microphone audio or unrelated keystrokes. Review data stays in memory until you save it or leave the page.
+
+**5 ms steps** replays the accepted controls with the current build, including the time of short taps within a tick. It covers the whole run. This is also how [the example](http://127.0.0.1:5276/contact.html?review=example) and older JSONL files open. To investigate a hitch, compare adjacent frames in **As played** with the same moment in **5 ms steps**. Note whether the shift appears in one view or both.
+
 ## Review a position
 
 Choose a direction and a transition on the left. On a phone, choose the direction above the scene and tap the title to change transitions. Drag the gymnast to orbit the camera. Pinch or scroll to zoom. Double-click the scene to reset the view.

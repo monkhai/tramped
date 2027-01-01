@@ -1247,6 +1247,170 @@ async function playableTwists(touch) {
   await page.close()
 }
 
+// Keep the exported review on disk only for the life of the first browser
+// context. Reopen it on a separate phone with no shared keys or state.
+async function reviewRun() {
+  async function boot(touch) {
+    const page = await open(touch)
+    await page.clock.install()
+    await page.goto(new URL('../contact.html?perf=0', url).href)
+    await page.locator('canvas[data-phase=ready]').waitFor()
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500))
+    const draw = () => page.clock.runFor(42)
+    const button = async id => {
+      const control = page.locator('#' + id)
+      if (touch) await control.tap({force: true})
+      else await control.click({force: true})
+      await draw()
+    }
+    const canvas = page.locator('canvas[data-phase]')
+    const data = () => canvas.evaluate(c => ({...c.dataset}))
+    const picture = async () => {
+      const s = await data()
+      return [s.reviewMode, s.reviewFrame, s.reviewX, s.reviewY, s.reviewFoot]
+    }
+    const input = async (id, file) => {
+      const picker = page.waitForEvent('filechooser')
+      await button(id)
+      await (await picker).setFiles(file)
+      await page.locator('main.reviewing').waitFor()
+      await draw()
+    }
+    const download = async id => {
+      const event = page.waitForEvent('download')
+      await button(id)
+      return (await event).path()
+    }
+    const press = async code => {
+      await page.keyboard.press(code)
+      await draw()
+    }
+    return {page, canvas, data, picture, button, input, press, draw, download}
+  }
+
+  const run = await boot(false)
+  const {page, canvas, data, picture, button, press, draw, download} = run
+  await page.keyboard.down('Space')
+  for (let i = 0; i < 136; i++) await page.clock.fastForward(27)
+  const live = await data()
+  assert.equal(live.bounce, '2')
+  await press('KeyV')
+  await page.keyboard.up('Space')
+  assert.equal((await data()).reviewMode, 'screen')
+  assert.equal(await page.locator('#reviewRange').inputValue(), '1')
+  await page.locator('#reviewRange').selectOption('-1')
+  await press('End')
+  const last = await data()
+  for (const [a, b] of [['centerX', 'reviewX'], ['centerY', 'reviewY'], ['footX', 'reviewFoot']]) {
+    assert.equal(Number(last[b]).toFixed(5), live[a])
+  }
+  await press('BracketLeft')
+  await press('ArrowRight')
+  const marked = await picture()
+  await press('ArrowLeft')
+  await press('ArrowRight')
+  assert.deepEqual(await picture(), marked)
+  await snap(page, 'review-contact')
+
+  const box = await canvas.boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * .77)
+  const note = 'Watch the planted foot on the next push'
+  await page.locator('#reviewNote').focus()
+  await page.keyboard.type(note)
+  await press('Enter')
+  await snap(page, 'review-marker')
+  assert.equal(await page.locator('#reviewPoint').isVisible(), true)
+  await button('reviewTick')
+  await press('ArrowRight')
+  const tick = await picture()
+  assert.equal(tick[0], 'tick')
+  await press('KeyM')
+  await page.locator('#reviewNote').fill('Check the hips')
+  await press('Enter')
+  await button('reviewMarks')
+  assert.equal(await page.locator('#reviewItems li').count(), 2)
+  await button('reviewCopy')
+  assert.match(await page.evaluate(() => window.copied), /Screen .*Watch the planted foot.*\n.*Frame .*Check the hips/)
+  await page.locator('#reviewItems button').first().click({force: true})
+  await draw()
+  assert.deepEqual(await picture(), marked)
+  const saved = await download('reviewSave')
+  await press('Space')
+  await page.clock.fastForward(275)
+  await press('Space')
+  assert.notDeepEqual(await picture(), marked)
+  assert.equal((await data()).bounce, live.bounce)
+  await press('Escape')
+  const original = await download('savePaused')
+  await button('resume')
+  await page.clock.fastForward(80)
+  await press('KeyV')
+  assert.equal(await page.locator('#reviewMarks b').textContent(), '2')
+
+  const phone = await boot(true)
+  const mobile = phone.page
+  async function checkImage() {
+    // A ResizeObserver running after a paused draw can erase the entire
+    // WebGL buffer, while the DOM still reports the correct pose.
+    const box = await phone.canvas.boundingBox()
+    const clip = {x: box.x + .43 * box.width, y: box.y + .41 * box.height,
+      width: .14 * box.width, height: .22 * box.height}
+    const {data} = PNG.sync.read(await mobile.screenshot({clip}))
+    const shades = new Set()
+    for (let i = 0; i < data.length; i += 4) shades.add(data[i])
+    assert.ok(shades.size > 24, 'Visible gymnast in the paused review')
+  }
+  await phone.button('pause')
+  await phone.input('reviewOpen', saved)
+  assert.deepEqual(await phone.picture(), marked)
+  assert.equal(await mobile.locator('#reviewNote').inputValue(), note)
+  assert.equal(await mobile.locator('#reviewPoint').isVisible(), true)
+  await checkImage()
+  await snap(mobile, 'review-phone')
+  await phone.button('reviewNext')
+  await phone.button('reviewPrev')
+  assert.deepEqual(await phone.picture(), marked)
+  // A note needs its own row in landscape. Toggling it while stepping
+  // must leave the foot and the transport controls in the same place.
+  await mobile.setViewportSize({width: 667, height: 375})
+  await phone.draw()
+  const field = await mobile.locator('#reviewNote').boundingBox()
+  const slider = await mobile.locator('#reviewScrub').boundingBox()
+  assert.ok(field.y >= slider.y + slider.height && field.y + field.height <= 375)
+  const markedBox = await phone.canvas.boundingBox()
+  await phone.button('reviewNext')
+  assert.deepEqual(await phone.canvas.boundingBox(), markedBox)
+  await phone.button('reviewPrev')
+  assert.deepEqual(await phone.picture(), marked)
+  await mobile.setViewportSize({width: 393, height: 852})
+  await phone.draw()
+  await phone.button('reviewMarks')
+  await mobile.locator('#reviewItems button').last().tap({force: true})
+  await phone.draw()
+  assert.deepEqual(await phone.picture(), tick)
+  await phone.button('reviewRemove')
+  assert.equal(await mobile.locator('#reviewMarks b').textContent(), '1')
+  await phone.input('reviewImport', original)
+  await mobile.locator('#reviewScreen:disabled').waitFor()
+  await phone.draw()
+  assert.equal((await phone.data()).reviewMode, 'tick')
+  assert.equal(await mobile.locator('#reviewMarks b').textContent(), '0')
+  await phone.button('reviewPrevBed')
+  await phone.button('reviewNextBed')
+  assert.equal(await mobile.locator('#reviewRange').inputValue(), '1')
+  await mobile.setViewportSize({width: 852, height: 393})
+  await phone.draw()
+  await phone.button('reviewNext')
+  await checkImage()
+  await snap(mobile, 'review-landscape')
+  await phone.input('reviewImport', {name: 'broken.jsonl', mimeType: 'text/plain', buffer: Buffer.from('{')})
+  await mobile.locator('#reviewMessage').filter({hasText: 'Choose a Trampoline'}).waitFor()
+  assert.equal((await phone.data()).reviewMode, 'tick')
+  await mobile.close()
+  await page.close()
+  console.log('Review · captured pose, 5 ms steps, pin, notes, resume, desktop to touch, old and invalid files')
+}
+
 try {
   await compareGame()
   await bedStudies()
@@ -1265,6 +1429,7 @@ try {
     await playableTwists(false)
     await playableTwists(true)
     console.log('Live flips · arrows alone, manual Set on keyboard and touch, two full twists, replay and key swaps')
+    await reviewRun()
   }
   assert.deepEqual(errors, [])
 } finally {

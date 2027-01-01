@@ -37,7 +37,7 @@ const demoLink=new URLSearchParams(location.search).get('demo')
 const entry=__CONTACT_REVIEW__?entrySettings(new URLSearchParams(location.search)):null
 const demoLabel=$('demo').getAttribute('aria-label')
 let exampleRun=strongHeightRun
-let startPreview,entryFall
+let startPreview,entryFall,review
 let savedKeys
 try{savedKeys=JSON.parse((__CONTACT_REVIEW__&&localStorage.getItem(name))||localStorage.getItem(gameKeys))}catch{/* Local file storage is optional. */}
 let map=restoreBindings(savedKeys,__CONTACT_REVIEW__)
@@ -95,10 +95,12 @@ function change(next){
   clock.reset()
 }
 function startDemo(example){
+  if(__CONTACT_REVIEW__)review?.suspend()
   change(createRun(0,example))
   closeMenu()
 }
 function start(minutes){
+  if(__CONTACT_REVIEW__)review?.reset()
   player.board.reset({minutes})
   player=createRun(minutes,null,player.board)
   change(player)
@@ -106,6 +108,7 @@ function start(minutes){
 }
 function recenter(retry=false){
   if(ranked?.active)return ranked.abort('Attempt ended')
+  if(__CONTACT_REVIEW__)review?.reset()
   const keepJump=retry&&!run.example&&run.game.phase==='miss'
   if(run.example)change(player)
   if(run.board.ended){start(run.board.minutes);return}
@@ -165,6 +168,7 @@ function tab(id){
 function openMenu(){
   if(!ready||menu.open||ranked?.active||ranked?.open)return
   pausedRun=snapshot()
+  if(__CONTACT_REVIEW__)review?.paused(pausedRun)
   $('savePaused').hidden=!pausedRun
   clear()
   chooseMinutes(player.board.minutes)
@@ -301,6 +305,12 @@ for(const b of pads){
 }
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey||!ready||arenas.open)return
+  if(__CONTACT_REVIEW__&&review?.active)return
+  if(__CONTACT_REVIEW__&&e.code==='KeyV'&&!lookup(map,e.code)&&!capturing&&!run.example&&!e.repeat){
+    e.preventDefault()
+    review.open()
+    return
+  }
   if(e.code==='Space'&&e.target.closest?.('.arena-controls,.camera-zoom,#camera,#cameraPanel,#saveRun'))return
   if(e.target.matches?.('#cameraPanel input')&&e.code.startsWith('Arrow'))return
   if(e.code==='Escape'){
@@ -332,6 +342,7 @@ addEventListener('keyup',e=>{
   release(action,e.timeStamp)
 })
 function interrupt(){
+  if(__CONTACT_REVIEW__&&review?.active){review.pause();return}
   if(ranked?.active||ranked?.open)return
   if(!arenas.open&&run.started&&!run.board.ended)openMenu()
   else clear()
@@ -397,7 +408,10 @@ function display(stats){
   attr(canvas,'data-fall',s.fall?(s.fall.settled?'resting':'falling'):'')
   attr(canvas,'data-bounce',s.count)
   attr(canvas,'data-flip-rate',s.phase==='air'?s.rotation*180/Math.PI:0)
-  if(__CONTACT_REVIEW__)attr(canvas,'data-exit-held',String(s.exitHeld))
+  if(__CONTACT_REVIEW__){
+    attr(canvas,'data-exit-held',String(s.exitHeld))
+    review.showAction(run===player&&!retry.hidden)
+  }
   attr(canvas,'data-twist',Math.round(s.twist*360))
   attr(canvas,'data-twist-shape',s.twisting?s.twistShape:'')
   attr(canvas,'data-preparing',s.preparing?s.turns[0].shape:'')
@@ -439,6 +453,9 @@ async function init(){
   if(__CONTACT_REVIEW__){
     const {installPreview,examples,entryExample}=await import('../studies/shapes/free-play.js')
     entryFall=installPreview(look,arenas.athlete,invalidate)
+    const {installReview}=await import('../studies/shapes/review.js')
+    review=installReview({look,canvas,menu,meter,clips,camera,invalidate,openMenu,athlete:arenas.athlete,
+      current:()=>run===player?player.game:null,bindings:()=>map})
     startPreview=demoLink==='entry'?entryExample(entry.sample):Object.hasOwn(examples,demoLink)?examples[demoLink]:null
     exampleRun=['over','under','entry','set','exit'].includes(demoLink)?startPreview:examples.contact
     $('entryEditor').href='shapes.html?athlete='+arenas.athlete+'#entry/visible?'+entryQuery(entry)
@@ -462,10 +479,19 @@ async function init(){
     world.resize(w,h)
     return true
   }
-  new ResizeObserver(()=>{if(resize())invalidate()}).observe(canvas)
+  new ResizeObserver(()=>{
+    // Switching decks changes the CSS box. Don't clear an already drawn
+    // review frame between animation callbacks, especially while paused.
+    if(__CONTACT_REVIEW__&&review.active)invalidate()
+    else if(resize())invalidate()
+  }).observe(canvas)
   resize()
   function frame(now,updated){
     if(menu.open||arenas.open||document.hidden)return
+    if(__CONTACT_REVIEW__&&review.active){
+      if((updated||density!==devicePixelRatio)&&resize())updated=true
+      return review.draw(world,now,updated)
+    }
     if(__PREVIEW_STATS__)perf?.start()
     if(density!==devicePixelRatio&&resize())updated=true
     // A capped display may skip a draw but never the underlying clock.
@@ -517,6 +543,7 @@ async function init(){
     pictureOnly(canvas,ranked,()=>{resize();invalidate()})
     if(demoLink==='seat'&&!ranked?.pending)startDemo(seatDrop)
     if(startPreview)startDemo(startPreview)
+    if(__CONTACT_REVIEW__&&!startPreview&&new URLSearchParams(location.search).get('review')==='example')review.open()
   })
   startFrames(frame,performance.now())
 }
